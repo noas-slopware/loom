@@ -660,33 +660,6 @@ void App::drawTracks(const Rect &r)
 
 // --- Search --------------------------------------------------------------------------------------------
 
-std::vector<Json> App::searchRows() const
-{
-    std::vector<Json> out;
-    const Json &sv = m_store.prop("searchView");
-    const Json &top = jget(sv, "top");
-    if (top.is_object() && !jstr(top, "title").empty()) {
-        out.push_back(Json{{"_header", "Top result"}});
-        out.push_back(top);
-    }
-    const struct {
-        const char *field, *title, *kind;
-    } secs[] = {{"artists", "Artists", "artist"}, {"albums", "Albums", "album"}, {"tracks", "Tracks", "track"}, {"playlists", "Playlists", "playlist"}};
-    for (const auto &s : secs) {
-        const Json &rows = jget(sv, s.field);
-        if (!rows.is_array() || rows.empty())
-            continue;
-        out.push_back(Json{{"_header", s.title}});
-        for (const auto &r : rows) {
-            Json x = r;
-            if (!x.contains("kind"))
-                x["kind"] = s.kind;
-            out.push_back(x);
-        }
-    }
-    return out;
-}
-
 void App::drawSearch(const Rect &r)
 {
     const Style dim = Style{}.withFg(m_theme.dim);
@@ -703,12 +676,16 @@ void App::drawSearch(const Rect &r)
     const int listY = r.y + 2;
     const int listH = r.h - 2;
     if (rows.empty()) {
-        std::string s = st == "searching" ? "Searching…" : !jstr(sv, "terms").empty() ? "No results found" : "Type, then Enter.";
+        std::string s = st == "searching" ? "Searching…" : !jstr(sv, "terms").empty() ? (m_searchFilter.empty() ? "No results found" : "No matches for \"" + sanitize(m_searchFilter) + "\"") : "Type, then Enter. F filters the results, O limits them to the library.";
         m_screen.text(2, listY, s, dim);
+        if (m_searchEditing)
+            drawSearchSuggest(r);
         return;
     }
-    if (st == "timeout")
-        m_screen.text(r.w - 44, r.y, "Can't connect to Roon Search. Library only.", dim, 43);
+    if (st == "timeout" || !sanitize(jstr(sv, "notice")).empty())
+        m_screen.text(r.w - 44, r.y, sanitize(jstr(sv, "notice")).empty() ? std::string("Can't connect to Roon Search. Library results only.") : sanitize(jstr(sv, "notice")), Style{}.withFg(m_theme.red), 43);
+    if (m_libOnly || !m_searchFilter.empty())
+        m_screen.text(r.w - 44, r.y + 1, std::string(m_libOnly ? "Library only  " : "") + (m_searchFilter.empty() ? "" : "Filter: " + sanitize(m_searchFilter)), dim, 43);
     // Keep the selection on an item.
     m_search.sel = std::clamp(m_search.sel, 0, int(rows.size()) - 1);
     while (m_search.sel < int(rows.size()) - 1 && rows[size_t(m_search.sel)].contains("_header"))
@@ -727,13 +704,11 @@ void App::drawSearch(const Rect &r)
         }
         const bool sel = idx == m_search.sel;
         const std::string kind = jstr(row, "kind");
-        listRow({0, y, listW, 1}, sel, m_search, idx, [this, row, kind] {
-            if (kind == "album")
-                openAlbum(jstr(row, "key"));
-            else if (kind == "artist" || kind == "composer")
-                openArtist(jstr(row, "key"));
+        listRow({0, y, listW, 1}, sel, m_search, idx, [this, row] {
+            if (row.contains("_more"))
+                openSearchAll(jstr(row, "_more"));
             else
-                playItem(row, kind, "now");
+                searchOpenRow(row);
         });
         const Style base = sel ? Style{}.withBg(m_theme.selBg) : Style{};
         int w = m_screen.text(3, y, str(row, "title"), sel ? base.with(AttrBold) : base, listW - 6);
@@ -745,6 +720,8 @@ void App::drawSearch(const Rect &r)
         if (!sub.empty() && 3 + w + 2 < listW - 2)
             m_screen.text(3 + w + 2, y, sub, base.withFg(m_theme.dim), listW - w - 7);
     }
+    if (m_searchEditing)
+        drawSearchSuggest(r);
     // The selected item's art.
     if (side) {
         const Json &row = rows[size_t(m_search.sel)];
@@ -1350,6 +1327,20 @@ bool App::handleView(const InputEvent &e)
     case View::Search: {
         if (k == '/' || (k == KeyEnter && searchRows().empty())) {
             m_searchEditing = true;
+            searchTyped();
+            return true;
+        }
+        if (k == 'F') {
+            openPrompt("Filter the results (empty clears)", m_searchFilter, [this](const std::string &t) {
+                m_searchFilter = base::trimmed(t);
+                m_search = {};
+            });
+            return true;
+        }
+        if (k == 'O') {
+            m_libOnly = !m_libOnly;
+            m_search = {};
+            showMessage(m_libOnly ? "Library only: on" : "Library only: off", 2000);
             return true;
         }
         const std::vector<Json> rows = searchRows();
@@ -1363,15 +1354,13 @@ bool App::handleView(const InputEvent &e)
         const Json &row = rows[size_t(m_search.sel)];
         const std::string kind = jstr(row, "kind");
         if (k == KeyEnter) {
-            if (kind == "album")
-                openAlbum(jstr(row, "key"));
-            else if (kind == "artist" || kind == "composer")
-                openArtist(jstr(row, "key"));
+            if (row.contains("_more"))
+                openSearchAll(jstr(row, "_more"));
             else
-                playItem(row, kind, "now");
+                searchOpenRow(row);
             return true;
         }
-        if (const std::string how = playMode(); !how.empty()) {
+        if (const std::string how = playMode(); !how.empty() && !row.contains("_more")) {
             playItem(row, kind, how);
             return true;
         }

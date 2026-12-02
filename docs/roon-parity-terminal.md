@@ -42,7 +42,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SH-31 | Page filter key `/` and Focus key (listed in tooltips) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-103 | Tooltips with key hints (`tooltip_with_keys`, tooltip_objects.broo) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-32 | Top bar title: click scrolls the page to the top | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| SH-33 | Search icon and search popup with autocomplete (`popup_search`, topbar.broo:705-1100) | partial Views.cpp:748 (missing: autocomplete as you type) (mock: search) | missing |
+| SH-33 | Search icon and search popup with autocomplete (`popup_search`, topbar.broo:705-1100) | partial Search.cpp:169 void App::searchTyped (autocomplete while you type and recents; missing: Roon's popup is a dialog; here it is a dropdown under the field) | missing |
 | SH-34 | Back button | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-35 | Forward button | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-36 | Refresh button | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -59,8 +59,8 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SH-47 | "Manage profiles" link in the profile popup | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-48 | Account nag in the top bar (`topbar_nag_alert`, topbar.broo:300-325) | excluded | excluded |
 | SH-49 | Sidebar header (logo) and "Back to app" | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| SH-50 | Browse section: Home, Genres, streaming services, Live Radio, Listen Later, Tags, History | partial Browse.cpp:32 (missing: streaming services, Live Radio) (Home, Listen Later, Genres, Tags, History) | missing |
-| SH-51 | My Library section | missing | missing |
+| SH-50 | Browse section: Home, Genres, streaming services, Live Radio, Listen Later, Tags, History | done Streaming.cpp:267 void App::openBrowseMenu (F8: Home, Genres, the services, Live Radio, Listen Later, Tags, History) | missing |
+| SH-51 | My Library section | done Streaming.cpp:288 rows.push_back(pHead("My Lib | missing |
 | SH-52 | Playlists in the sidebar: header link, list, sort menu, "New playlist..." | partial Browse.cpp:38 (missing: header link, "New playlist...") (list + sort menu; mock: chooseSort) | missing |
 | SH-53 | Sidebar bottom bar: background work, bookmarks, notifications, settings, profile, "..." menu | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-54 | Sidebar "More" menu (`sidebar_context_menu`, home.broo:4644-4670) | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -466,105 +466,105 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 
 | ID | Feature | TUI | CLI |
 |---|---|---|---|
-| SV-01 | Tab bar | missing | missing |
-| SV-02 | WHAT'S NEW shelves | missing | missing |
-| SV-03 | EXPLORE: genre buttons | missing | missing |
-| SV-04 | EXPLORE: mood buttons | missing | missing |
-| SV-05 | EXPLORE shelves | missing | missing |
-| SV-06 | PLAYLISTS tab | missing | missing |
-| SV-07 | MY TIDAL COLLECTION (favourites) | missing | missing |
-| SV-08 | Collection load failure text | missing | missing |
-| SV-09 | Shelf header, "More", paging | missing | missing |
-| SV-10 | Shelf load error | missing | missing |
-| SV-11 | Hide empty shelves / loading line | missing | missing |
+| SV-01 | Tab bar | done Streaming.cpp:176 void App::openService (F8 > the service; Left / Right change the tab; shelves load with shelf {service, method, key}; mock: shelf) | missing |
+| SV-02 | WHAT'S NEW shelves | done Streaming.cpp:35 {"new", "WHAT'S NEW" | missing |
+| SV-03 | EXPLORE: genre buttons | done Streaming.cpp:37 {"Genres", "GetGenres", "gen (a genre row opens its New playlists / albums / tracks) | missing |
+| SV-04 | EXPLORE: mood buttons | done Streaming.cpp:38 {"Moods", "GetMoods", "mood" | missing |
+| SV-05 | EXPLORE shelves | done Streaming.cpp:39 {"Top albums", "GetTopAlbums | missing |
+| SV-06 | PLAYLISTS tab | done Streaming.cpp:40 {"playlists", "PLAYLISTS" | missing |
+| SV-07 | MY TIDAL COLLECTION (favourites) | done Streaming.cpp:42 MY TIDAL COLLECTION | missing |
+| SV-08 | Collection load failure text | done Streaming.cpp:222 Failed to load aritists ((sic, as Roon)) | missing |
+| SV-09 | Shelf header, "More", paging | done Streaming.cpp:172 rows.push_back(pItem("More" (shelf header, More opens the whole shelf, More there loads the next page (shelf {more true})) | missing |
+| SV-10 | Shelf load error | done Streaming.cpp:157 Error loading content (modelStatus failure text) | missing |
+| SV-11 | Hide empty shelves / loading line | done Streaming.cpp:218 if (m && m->known && n == 0  (empty shelves are left out; "Loading…" while they load) | missing |
 | SV-12 | Page-reload alert bar on load failure | missing | missing |
 | SV-13 | Page state: tab, scroll position, reload | missing | missing |
 | SV-14 | Settings button (account) | excluded | excluded |
 | SV-15 | "Upgrade your TIDAL account." / "You aren't currently signed into TIDAL." | excluded | excluded |
-| SV-16 | View-all page for albums / artists / playlists / mixes | missing | missing |
-| SV-17 | View-all page for tracks | missing | missing |
+| SV-16 | View-all page for albums / artists / playlists / mixes | done Streaming.cpp:145 void App::openShelfList (albums, artists, playlists and mixes, with More) | missing |
+| SV-17 | View-all page for tracks | done Streaming.cpp:145 void App::openShelfList (tracks: Enter plays) | missing |
 | SV-18 | Keyboard select all / none on view pages | missing | missing |
-| SV-19 | Genre page shelves | missing | missing |
-| SV-20 | Mood page shelf | missing | missing |
-| SV-21 | Genre / mood "More" pages | missing | missing |
-| SV-22 | Tab bar | missing | missing |
-| SV-23 | New releases shelves | missing | missing |
-| SV-24 | Playlists tab shelves | missing | missing |
-| SV-25 | Taste of Qobuz shelves | missing | missing |
-| SV-26 | My Qobuz | missing | missing |
-| SV-27 | "Genres:" filter row | missing | missing |
-| SV-28 | Genre menu (`menu_qobuz_genres`, desktopqobuz.broo:2) | missing | missing |
+| SV-19 | Genre page shelves | done Streaming.cpp:128 GetGenrePlaylists | missing |
+| SV-20 | Mood page shelf | done Streaming.cpp:51 GetMoodPlaylists | missing |
+| SV-21 | Genre / mood "More" pages | done Streaming.cpp:172 loadShelf(svc, method, argKi | missing |
+| SV-22 | Tab bar | done Streaming.cpp:47 {"new", "New releases" | missing |
+| SV-23 | New releases shelves | done Streaming.cpp:47 Qobuz Grand Selection | missing |
+| SV-24 | Playlists tab shelves | done Streaming.cpp:49 Qobuz new releases | missing |
+| SV-25 | Taste of Qobuz shelves | done Streaming.cpp:53 Qobuz ideal discography | missing |
+| SV-26 | My Qobuz | done Streaming.cpp:54 My Qobuz playlists | missing |
+| SV-27 | "Genres:" filter row | done Streaming.cpp:196 Genres: (the page's genre filter) | missing |
+| SV-28 | Genre menu (`menu_qobuz_genres`, desktopqobuz.broo:2) | done Streaming.cpp:205 openMenu("Genres" (genres from the shelf qobuz/GetGenres) | missing |
 | SV-29 | Empty tab text | missing | missing |
 | SV-30 | Settings / upgrade (account) | excluded | excluded |
-| SV-31 | Qobuz view-all pages | missing | missing |
-| SV-32 | Tab bar | missing | missing |
-| SV-33 | FOR YOU shelves | missing | missing |
-| SV-34 | PLAYLISTS shelves | missing | missing |
-| SV-35 | MY LIBRARY shelves | missing | missing |
-| SV-36 | KKBOX view-all pages (`component_kkbox_view_albums` kkbox.broo:286, `component_kkbox_view_playlists` kkbox.broo:346, `component_kkbox_view_tracks` kkbox.broo:203) | missing | missing |
+| SV-31 | Qobuz view-all pages | done Streaming.cpp:145 void App::openShelfList | missing |
+| SV-32 | Tab bar | done Streaming.cpp:60 {"foryou", "FOR YOU" | missing |
+| SV-33 | FOR YOU shelves | done Streaming.cpp:60 Because you listened to | missing |
+| SV-34 | PLAYLISTS shelves | done Streaming.cpp:61 New hits playlists | missing |
+| SV-35 | MY LIBRARY shelves | done Streaming.cpp:63 Favorite playlists | missing |
+| SV-36 | KKBOX view-all pages (`component_kkbox_view_albums` kkbox.broo:286, `component_kkbox_view_playlists` kkbox.broo:346, `component_kkbox_view_tracks` kkbox.broo:203) | done Streaming.cpp:145 void App::openShelfList | missing |
 | SV-37 | Settings / upgrade (account) | excluded | excluded |
-| SV-38 | Tab bar | missing | missing |
-| SV-39 | What's New shelves | missing | missing |
-| SV-40 | Browse tab | missing | missing |
-| SV-41 | My nugs | missing | missing |
-| SV-42 | nugs view-all pages (`component_nugs_view_albums` nugs.broo:355, `component_nugs_view_artists` nugs.broo:511) | missing | missing |
+| SV-38 | Tab bar | done Streaming.cpp:68 {"new", "What's New" | missing |
+| SV-39 | What's New shelves | done Streaming.cpp:68 Recently Added Releases | missing |
+| SV-40 | Browse tab | done Streaming.cpp:71 {"browse", "Browse" | missing |
+| SV-41 | My nugs | done Streaming.cpp:72 {"my", "My nugs" | missing |
+| SV-42 | nugs view-all pages (`component_nugs_view_albums` nugs.broo:355, `component_nugs_view_artists` nugs.broo:511) | done Streaming.cpp:145 void App::openShelfList | missing |
 | SV-43 | Artists-by-year page (`component_nugs_view_artists_by_year`, nugs.broo:726) | missing | missing |
 | SV-44 | nugs tracks page (`component_nugs_view_tracks`, nugs.broo:897) | missing | missing |
-| SV-45 | Songs-releases page (`component_nugs_song_releases`, nugssongreleases.broo:2) | missing | missing |
-| SV-46 | Venue-releases page (`component_nugs_venue_releases`, nugsvenuereleases.broo:2) | missing | missing |
-| SV-47 | View-all nugs search results (`component_view_all_nugs_search_results`, init.broo:4882) | missing | missing |
+| SV-45 | Songs-releases page (`component_nugs_song_releases`, nugssongreleases.broo:2) | done Search.cpp:144 GetSongReleases (a song of the search results) | missing |
+| SV-46 | Venue-releases page (`component_nugs_venue_releases`, nugsvenuereleases.broo:2) | done Search.cpp:146 GetReleasesByVenues (a venue of the search results) | missing |
+| SV-47 | View-all nugs search results (`component_view_all_nugs_search_results`, init.broo:4882) | done Search.cpp:45 {"nugsVenues", {"Shows: Venu | missing |
 | SV-48 | nugs sign-in text and settings (account) | excluded | excluded |
-| SV-49 | Page and loads | missing | missing |
-| SV-50 | "Recently played" section | missing | missing |
-| SV-51 | "Local stations" section | missing | missing |
-| SV-52 | "Categories" section | missing | missing |
-| SV-53 | "Popular stations" section | missing | missing |
+| SV-49 | Page and loads | done Streaming.cpp:303 void App::openLiveRadio (F9; loadList liveradio, recentradio, localradio, radiocategories, myliveradio; mock: loadList) | missing |
+| SV-50 | "Recently played" section | done Streaming.cpp:351 Recently played | missing |
+| SV-51 | "Local stations" section | done Streaming.cpp:352 Local stations radius (radius 25, 50, 100, 250, 500) | missing |
+| SV-52 | "Categories" section | done Streaming.cpp:359 section("Categories" | missing |
+| SV-53 | "Popular stations" section | done Streaming.cpp:360 section("Popular stations" | missing |
 | SV-54 | "More" view-all page for stations | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SV-55 | Sort dropdowns (`component_radio_browse_popular_dropdown`, radiobrowser.broo:949; `component_radio_browse_local_dropdown`, radiobrowser.broo:978) | missing | missing |
 | SV-56 | Language / region picker (`popup_radio_language_region_picker`, radiobrowser.broo:829) | missing | missing |
-| SV-57 | Local stations radius | missing | missing |
+| SV-57 | Local stations radius | done Streaming.cpp:352 Local stations radius | missing |
 | SV-58 | Filter box | missing | missing |
 | SV-59 | Network error and focus-empty states | missing | missing |
-| SV-60 | Station tile | missing | missing |
-| SV-61 | Library list | missing | missing |
-| SV-62 | "Add station" link | missing | missing |
+| SV-60 | Station tile | done Streaming.cpp:371 void App::openStationMenu (Enter plays (activateRow), M station menu) | missing |
+| SV-61 | Library list | done Streaming.cpp:361 section("My Live Radio" | missing |
+| SV-62 | "Add station" link | done Streaming.cpp:362 Add station… | missing |
 | SV-63 | Filter box | missing | missing |
 | SV-64 | Empty library | missing | missing |
-| SV-65 | Category page | missing | missing |
-| SV-66 | Header | missing | missing |
-| SV-67 | Add to library / more menu | missing | missing |
-| SV-68 | Categories, Website, Keywords, Description | missing | missing |
-| SV-69 | Streams list | missing | missing |
-| SV-70 | Load error state | missing | missing |
-| SV-71 | Add dialog: URL | missing | missing |
+| SV-65 | Category page | done Streaming.cpp:382 void App::openRadioCategory (radioCategoryOpen, stations / local / child categories) | missing |
+| SV-66 | Header | done Streaming.cpp:399 rows.push_back(pHead(s(c, "n | missing |
+| SV-67 | Add to library / more menu | done Streaming.cpp:377 Add to library (stationLibrary {oid, add}) | missing |
+| SV-68 | Categories, Website, Keywords, Description | done Streaming.cpp:455 Keywords (categories, Website, Keywords, Description) | missing |
+| SV-69 | Streams list | done Streaming.cpp:467 radioStreamPlay (Streams: play, Default stream / Make default (radioStreamDefault)) | missing |
+| SV-70 | Load error state | done Streaming.cpp:433 s(e, "title") (Roon's load error title and text) | missing |
+| SV-71 | Add dialog: URL | done Streaming.cpp:479 liveRadioStationAdd | missing |
 | SV-72 | Add dialog: knowledge-base link | missing | missing |
-| SV-73 | Add dialog: errors | missing | missing |
-| SV-74 | Editor: fields | missing | missing |
-| SV-75 | Editor: image | missing | missing |
+| SV-73 | Add dialog: errors | done Streaming.cpp:368 liveRadioAddErrorClear (Roon's add-error texts from loomd) | missing |
+| SV-74 | Editor: fields | done Streaming.cpp:490 void App::openStationEditorP (name, description, website, location, frequency, band, URLs) | missing |
+| SV-75 | Editor: image | done Streaming.cpp:526 Image… (path prompt; Remove image) | missing |
 | SV-76 | Editor: per-field reset | missing | missing |
-| SV-77 | Editor: validation errors | missing | missing |
-| SV-78 | Add to library (stations) | missing | missing |
-| SV-79 | Search run and heading | missing | missing |
-| SV-80 | Top result | missing | missing |
-| SV-81 | Result sections | missing | missing |
-| SV-82 | Labels section | missing | missing |
-| SV-83 | Classical layout | missing | missing |
-| SV-84 | Live Radio first | missing | missing |
-| SV-85 | Section "More" view-all pages | missing | missing |
-| SV-86 | Filter on the results | missing | missing |
-| SV-87 | Library-only toggle | missing | missing |
-| SV-88 | Remote timeout and error banners | missing | missing |
-| SV-89 | Empty results | missing | missing |
-| SV-90 | nugs shows: Venues / Songs carousel (`component_nugs_carousel_tabs`, desktopsearch.broo:705) | missing | missing |
-| SV-91 | Result selection and keys | missing | missing |
-| SV-92 | Source badges on results | missing | missing |
+| SV-77 | Editor: validation errors | done Streaming.cpp:532 s(err, "text") (validation errors from loomd) | missing |
+| SV-78 | Add to library (stations) | done Streaming.cpp:377 stationLibrary | missing |
+| SV-79 | Search run and heading | done Views.cpp:97 drawSearch (search {terms}; Search: heading) | missing |
+| SV-80 | Top result | done Search.cpp:66 out.push_back(Json{{"_header | missing |
+| SV-81 | Result sections | done Search.cpp:52 std::vector<Json> App::searc (sections in Roon's order) | missing |
+| SV-82 | Labels section | done Search.cpp:44 {"labels", {"Labels", "label (opens the album browser with the label Focus) | missing |
+| SV-83 | Classical layout | done Search.cpp:33 const std::pair<std::string, (isClassical: Composers and Compositions first) | missing |
+| SV-84 | Live Radio first | done Search.cpp:34 radio{"stations", {"Live Rad (Live Radio first) | missing |
+| SV-85 | Section "More" view-all pages | done Search.cpp:93 void App::openSearchAll ("All <section> search results for ...") | missing |
+| SV-86 | Filter on the results | done Views.cpp:1333 k == 'F' (F filters the results client side) | missing |
+| SV-87 | Library-only toggle | done Views.cpp:1340 k == 'O' (O limits them to the library) | missing |
+| SV-88 | Remote timeout and error banners | done Views.cpp:686 Can't connect to Roon Search | missing |
+| SV-89 | Empty results | done Views.cpp:679 No results found | missing |
+| SV-90 | nugs shows: Venues / Songs carousel (`component_nugs_carousel_tabs`, desktopsearch.broo:705) | done Search.cpp:46 {"nugsSongs", {"Shows: Songs | missing |
+| SV-91 | Result selection and keys | done Views.cpp:709 openSearchAll(jstr(row, "_mo (Enter opens or plays, P N Q S R, M menu) | missing |
+| SV-92 | Source badges on results | done Views.cpp:719 "streaming" (source on rows that are not in the library) | missing |
 | SV-93 | Phone layout states (`component_phone_unified_search`, search.broo:48 / phonesearch.broo) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| SV-94 | Recent searches | missing | missing |
-| SV-96 | Autocomplete as you type | missing | missing |
-| SV-97 | "See all results" | missing | missing |
-| SV-98 | Searching and empty states | missing | missing |
-| SV-99 | Remote timeout and error in the popup | missing | missing |
-| SV-95 | Keyboard and dismissal | missing | missing |
+| SV-94 | Recent searches | done Search.cpp:160 recentSearches (recents under the input while it is empty) | missing |
+| SV-96 | Autocomplete as you type | done Search.cpp:169 void App::searchTyped (searchSuggest after a 180 ms debounce; mock: searchSuggest) | missing |
+| SV-97 | "See all results" | done Search.cpp:205 Enter: See all results | missing |
+| SV-98 | Searching and empty states | done Views.cpp:679 Searching… | missing |
+| SV-99 | Remote timeout and error in the popup | done Search.cpp:206 jstr(ss, "notice") | missing |
+| SV-95 | Keyboard and dismissal | done Search.cpp:181 void App::drawSearchSuggest (Up / Down pick, Enter, Esc) | missing |
 
 ## Now playing, footer, queue, Roon Radio, volume, signal path, sleep timer
 

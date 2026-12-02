@@ -160,6 +160,13 @@ private:
     void enableDevice(const Json &d);
     void openDeviceMenu(const Json &d);
     void openDisplays();
+    // Search.cpp
+    const std::vector<std::pair<std::string, std::pair<std::string, std::string>>> &searchSections() const;
+    void openSearchAll(const std::string &field);
+    void searchOpenRow(const Json &row);
+    std::vector<Json> searchSuggestions() const;
+    void searchTyped();
+    void drawSearchSuggest(const Rect &r);
     // Streaming.cpp
     void loadShelf(const std::string &svc, const std::string &method, const std::string &kind, const std::string &name, const std::string &path, bool more, int count);
     void openShelfRow(const std::string &svc, const Json &row, const std::string &kind);
@@ -316,7 +323,7 @@ private:
     std::unique_ptr<Images> m_images;
     InputParser m_input;
     std::unique_ptr<base::IoWatch> m_stdin;
-    base::Timer m_escTimer, m_tick, m_lyricTimer, m_msgTimer;
+    base::Timer m_escTimer, m_tick, m_lyricTimer, m_msgTimer, m_suggestTimer;
     Theme m_theme;
     bool m_renderQueued = false;
     bool m_quit = false;
@@ -354,7 +361,9 @@ private:
     bool m_markAll = false;
     std::string m_markModel, m_markKind, m_markSurface, m_markPage;
     std::set<std::string> m_qMarked, m_queueOpen;   // marked queue rows, expanded skipped groups (first row ids)
-    std::string m_radioAdded, m_queueScope = "all";
+    std::string m_radioAdded, m_queueScope = "all", m_searchFilter;
+    bool m_libOnly = false;
+    int m_suggestSel = -1;
     std::string m_confirmText;
     std::function<void()> m_confirmYes;
     std::vector<client2::LyricLine> m_lines;

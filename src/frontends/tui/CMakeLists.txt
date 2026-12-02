@@ -20,6 +20,7 @@ add_executable(loom-tui
     Settings.cpp
     Muse.cpp
     Streaming.cpp
+    Search.cpp
     Pages.cpp
     Editors.cpp
 )

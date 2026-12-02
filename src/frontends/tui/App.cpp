@@ -74,7 +74,14 @@ App::App(Options o)
     , m_tick(m_loop)
     , m_lyricTimer(m_loop)
     , m_msgTimer(m_loop)
+    , m_suggestTimer(m_loop)
 {
+    m_suggestTimer.setSingleShot(true);
+    m_suggestTimer.setCallback([this] {
+        const std::string t = base::trimmed(m_searchText);
+        if (m_searchEditing && !t.empty())
+            m_ipc.call("searchSuggest", Json{{"terms", t}});
+    });
     m_escTimer.setSingleShot(true);
     m_escTimer.setCallback([this] {
         std::vector<InputEvent> evs;
@@ -463,13 +470,50 @@ void App::handle(const InputEvent &e)
         return;
     }
     if (m_searchEditing) {
+        const std::vector<Json> sug = searchSuggestions();
+        if ((e.key == KeyDown || (e.key == 'n' && (e.mods & ModCtrl))) && !sug.empty()) {
+            m_suggestSel = std::min(int(sug.size()) - 1, m_suggestSel + 1);
+            scheduleRender();
+            return;
+        }
+        if ((e.key == KeyUp || (e.key == 'p' && (e.mods & ModCtrl))) && !sug.empty()) {
+            m_suggestSel = std::max(-1, m_suggestSel - 1);
+            scheduleRender();
+            return;
+        }
+        if (e.key == KeyEnter && m_suggestSel >= 0 && m_suggestSel < int(sug.size())) {
+            const Json x = sug[size_t(m_suggestSel)];
+            const std::string kind = jstr(x, "suggestKind");
+            m_searchEditing = false;
+            if (kind.empty() || kind == "text" || kind == "recent" || jstr(x, "key").empty()) {
+                m_searchText = jstr(x, "title");
+                m_ipc.call("search", Json{{"terms", base::trimmed(m_searchText)}});
+                m_ipc.call("addRecentSearch", Json{{"terms", base::trimmed(m_searchText)}});
+                m_search = {};
+            } else {
+                Json row = x;
+                row["kind"] = kind == "track" ? "track" : kind;
+                searchOpenRow(row);
+            }
+            m_ipc.call("searchSuggestClear");
+            scheduleRender();
+            return;
+        }
+        const std::string before = m_searchText;
         handleText(e, m_searchText, [this] {
             m_searchEditing = false;
             if (!base::trimmed(m_searchText).empty()) {
                 m_ipc.call("search", Json{{"terms", base::trimmed(m_searchText)}});
+                m_ipc.call("addRecentSearch", Json{{"terms", base::trimmed(m_searchText)}});
                 m_search = {};
             }
-        }, [this] { m_searchEditing = false; });
+            m_ipc.call("searchSuggestClear");
+        }, [this] {
+            m_searchEditing = false;
+            m_ipc.call("searchSuggestClear");
+        });
+        if (m_searchEditing && m_searchText != before)
+            searchTyped();
         scheduleRender();
         return;
     }
