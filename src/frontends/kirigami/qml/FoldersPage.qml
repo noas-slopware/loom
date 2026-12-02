@@ -51,6 +51,8 @@ Kirigami.ScrollablePage {
         property var rows: null
         readonly property var d: rows ? rows.get(index) || ({}) : ({})
         Layout.fillWidth: true
+        topPadding: Ui.rowPadding
+        bottomPadding: Ui.rowPadding
         onClicked: if (d.location) Router.window.openFolder(d.location, d.path || "")
         contentItem: RowLayout {
             spacing: Kirigami.Units.largeSpacing

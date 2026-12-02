@@ -77,7 +77,9 @@ Kirigami.ScrollablePage {
         readonly property int columns: Math.max(2, Math.floor((width - barW - inset * 2) / (Kirigami.Units.gridUnit * 9.5)))
         clip: true
         cellWidth: Math.floor((width - barW - inset * 2) / columns)
-        cellHeight: cellWidth - gap + Kirigami.Units.gridUnit * 2.2
+        cellHeight: probe.implicitHeight + Ui.gridRowGap
+        // Row height from a real cell (round picture, name) plus Ui.gridRowGap, as the album grid.
+        AlbumCell { id: probe; visible: false; width: grid.cellWidth - grid.gap; circle: true; title: "X" }
         model: pg.listModel
         boundsBehavior: Flickable.StopAtBounds
         focus: true

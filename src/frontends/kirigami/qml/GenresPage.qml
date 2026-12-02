@@ -65,9 +65,14 @@ Kirigami.ScrollablePage {
     GridView {
         id: grid
         readonly property real gap: Kirigami.Units.largeSpacing
-        readonly property int columns: Math.max(2, Math.floor(width / (Kirigami.Units.gridUnit * 15)))
+        // The page gutter is largeSpacing, as on Albums: the cells keep gap / 2 each, the grid's margins make up the rest
+        // (the covers sat 4 px left of every other page's edge).
+        readonly property real inset: Math.max(0, Kirigami.Units.largeSpacing - gap / 2)
+        leftMargin: inset
+        rightMargin: inset
+        readonly property int columns: Math.max(2, Math.floor((width - inset * 2) / (Kirigami.Units.gridUnit * 15)))
         clip: true
-        cellWidth: Math.floor(width / columns)
+        cellWidth: Math.floor((width - inset * 2) / columns)
         cellHeight: Math.round((cellWidth - gap) * 0.56) + gap
         model: snap.items
         boundsBehavior: Flickable.StopAtBounds
@@ -77,15 +82,16 @@ Kirigami.ScrollablePage {
         TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: grid.forceActiveFocus() }
 
         header: Item {
-            width: grid.width
-            height: headRow.implicitHeight + Kirigami.Units.largeSpacing
+            width: grid.width - grid.inset * 2
+            // largeSpacing to the covers, as on Albums (the cells' own gap / 2 counts).
+            height: headRow.implicitHeight + Kirigami.Units.largeSpacing - grid.gap / 2
             // The bar below grows once its sort and filter are known; a grid keeps its contentY meanwhile, so the page
             // opened scrolled by that growth, with "24 genres" under the title bar. At the top it stays at the top.
             onHeightChanged: if (!grid.dragging && !grid.flicking && grid.contentY < grid.originY + Kirigami.Units.gridUnit * 3) Qt.callLater(grid.positionViewAtBeginning)
             ColumnLayout {
                 id: headRow
-                x: Kirigami.Units.smallSpacing
-                width: parent.width - Kirigami.Units.smallSpacing * 2
+                x: Kirigami.Units.largeSpacing - grid.inset
+                width: parent.width - (Kirigami.Units.largeSpacing - grid.inset) * 2
                 spacing: Kirigami.Units.smallSpacing
                 RowLayout {
                     Layout.fillWidth: true
