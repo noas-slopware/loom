@@ -14,6 +14,9 @@ add_executable(loom-tui
     Panels.cpp
     Menus.cpp
     Select.cpp
+    Queue.cpp
+    Playback.cpp
+    Zones.cpp
     Pages.cpp
     Editors.cpp
 )

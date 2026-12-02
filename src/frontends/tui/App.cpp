@@ -258,6 +258,8 @@ int App::run()
         }
         if (name == "album" && m_view == View::Album)
             m_album.clamp(int(jget(m_store.prop("album"), "tracks").size()), 1);
+        if (name == "playFeedback")
+            playFeedbackChanged();
         if (name == "trackMenu" && m_menuWait) {
             m_menuWait = false;
             showItemMenu();
@@ -523,6 +525,10 @@ void App::confirm(const std::string &text, std::function<void()> yes)
 void App::go(View v)
 {
     closePanels();
+    if (v != m_view && (v == View::Queue || m_view == View::Queue)) {
+        m_ipc.call("radioRecommendation", Json{{"on", v == View::Queue}});   // Roon builds its swim browser only while the page shows
+        m_radioAdded.clear();
+    }
     if (v != m_view)
         clearMarks();
     if (v == m_view)
@@ -751,14 +757,37 @@ bool App::handleGlobal(const InputEvent &e)
         toggleMute();
         return true;
     case 'z':
-        m_zonePicker = true;
-        m_zones = {};
-        {
-            const Json &zones = m_store.prop("zones");
-            for (size_t i = 0; zones.is_array() && i < zones.size(); ++i)
-                if (jstr(zones[i], "id") == m_store.propStr("currentZoneId"))
-                    m_zones.sel = int(i);
+        openZoneList();
+        return true;
+    case 's':
+        m_ipc.call("stop", Json{{"zone", jstr(zone(), "id")}});
+        return true;
+    case 'L':
+        cycleLoop();
+        return true;
+    case 'X':
+        toggleShuffle();
+        return true;
+    case 'u':
+        if (jbool(zone(), "canUndo")) {
+            m_ipc.call("undo", Json{{"zone", jstr(zone(), "id")}});
+            return true;
         }
+        return false;
+    case KeyF2:
+        openVolumePanel();
+        return true;
+    case KeyF3:
+        openSignalPath();
+        return true;
+    case KeyF4:
+        openSleepTimer();
+        return true;
+    case KeyF6:
+        openAlerts();
+        return true;
+    case KeyF7:
+        openMessages();
         return true;
     case '[':
         seekBy(-10);

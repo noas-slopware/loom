@@ -102,8 +102,10 @@ void App::render()
         case View::Artist: drawArtist({content.x, content.y + 1, content.w, content.h - 1}); break;
         }
     }
-    if (m_panels.empty())
+    if (m_panels.empty()) {
         drawSelectionBar(content);
+        drawQueueBar(content);
+    }
     drawPlayer();
     if (m_zonePicker)
         drawZonePicker();
@@ -203,7 +205,7 @@ void App::drawTabs()
         m_screen.text(zx, 0, label, Style{}.with(AttrBold));
         m_hits.push_back({{zx, 0, lw, 1}, [this](const InputEvent &e) {
                               if (e.button == 0)
-                                  m_zonePicker = true;
+                                  openZoneList();
                           }});
     }
 }
@@ -249,7 +251,7 @@ void App::drawPlayer()
         m_screen.text(x, yInfo, "●", Style{}.withFg(toneColor(jstr(sp, "tone"), m_theme.light)));
         m_hits.push_back({{x, yInfo, 1, 1}, [this](const InputEvent &e) {
                               if (e.button == 0)
-                                  go(View::NowPlaying);
+                                  openSignalPath();
                           }});
         x += 2;
     }
@@ -283,7 +285,7 @@ void App::drawPlayer()
                               else if (e.button == 65)
                                   changeVolume(-2);
                               else if (e.button == 0)
-                                  toggleMute();
+                                  openVolumePanel();
                           }});
     }
     // Title — artist · album.
@@ -415,91 +417,6 @@ void App::drawNowPlaying(const Rect &r)
                 m_screen.text(x, y, "  " + str(st, "subtitle"), dim, tw - (x - tx));
                 ++y;
             }
-    }
-}
-
-// --- Queue ---------------------------------------------------------------------------------------------
-
-void App::drawQueue(const Rect &r)
-{
-    const Style dim = Style{}.withFg(m_theme.dim);
-    const Json &qi = m_store.prop("queueInfo");
-    const Json &ri = m_store.prop("radioInfo");
-    const int remaining = jint(qi, "trackCountRemaining");
-    std::string head = remaining == 0 ? "Nothing queued" : remaining == 1 ? "1 track remaining" : std::to_string(remaining) + " tracks remaining";
-    if (remaining)
-        head += " (" + formatTime(jdouble(qi, "lengthSecondsRemaining")) + ")";
-    m_screen.text(1, r.y, head, Style{}.with(AttrBold));
-    const std::string clear = jstr(qi, "clearLabel");
-    if (!clear.empty()) {
-        const std::string lbl = clear + " (c)";
-        const int cx = r.w - displayWidth(lbl) - 1;
-        m_screen.text(cx, r.y, lbl, Style{}.withFg(m_theme.accent));
-        m_hits.push_back({{cx, r.y, displayWidth(lbl), 1}, [this](const InputEvent &e) {
-                              if (e.button == 0)
-                                  m_ipc.call("clearQueueAuto");
-                          }});
-    }
-    // Roon Radio panel.
-    std::string radio;
-    if (jbool(ri, "running"))
-        radio = "Roon Radio · " + (jstr(ri, "seed").empty() ? std::string("running") : str(ri, "seed")) + "   r: end";
-    else
-        radio = std::string("Roon Radio · ") + (jbool(ri, "paused") ? "paused when loop is on" : jbool(ri, "auto") ? "on, picks music when the queue ends" : "off")
-              + "   r: " + (jbool(ri, "auto") ? "off" : "on");
-    m_screen.text(1, r.y + 1, radio, dim, r.w - 2);
-    m_hits.push_back({{1, r.y + 1, std::min(r.w - 2, displayWidth(radio)), 1}, [this](const InputEvent &e) {
-                          if (e.button != 0)
-                              return;
-                          const Json &ri2 = m_store.prop("radioInfo");
-                          if (jbool(ri2, "running"))
-                              m_ipc.call("endRadio");
-                          else if (!jbool(ri2, "paused"))
-                              m_ipc.call("radio", Json{{"on", !jbool(ri2, "auto")}, {"zone", jstr(zone(), "id")}});
-                      }});
-    const client2::Model *m = m_store.findModel("queue");
-    const int count = m ? m->count() : 0;
-    const Rect list{0, r.y + 3, r.w, r.h - 3};
-    m_queue.clamp(count, list.h);
-    scrollTarget(list, m_queue, count);
-    if (!count) {
-        m_screen.text(2, list.y, "The queue is empty.", dim);
-        return;
-    }
-    m_store.ensureRows("queue", m_queue.top, list.h);
-    const int numW = int(std::to_string(count).size());
-    for (int i = 0; i < list.h && m_queue.top + i < count; ++i) {
-        const int idx = m_queue.top + i;
-        const Json &row = m->row(idx);
-        const bool sel = idx == m_queue.sel;
-        const Rect rr{0, list.y + i, r.w, 1};
-        listRow(rr, sel, m_queue, idx, [this, idx] {
-            const client2::Model *mm = m_store.findModel("queue");
-            if (mm && mm->hasRow(idx))
-                m_ipc.call("queueFrom", Json{{"id", jstr(mm->row(idx), "id")}});
-        });
-        Style base = sel ? Style{}.withBg(m_theme.selBg) : Style{};
-        if (row.is_null()) {
-            m_screen.text(2, rr.y, "…", base.withFg(m_theme.dim));
-            continue;
-        }
-        const std::string kind = jstr(row, "kind");
-        const bool now = kind == "now" || jbool(row, "current");
-        const bool past = kind == "played" || kind == "skipped";
-        Style st = now ? base.withFg(m_theme.accent).with(AttrBold) : past ? base.withFg(m_theme.dim) : base;
-        std::string num = std::to_string(idx + 1);
-        num = std::string(size_t(numW - int(num.size())), ' ') + num;
-        int x = 1;
-        x += m_screen.text(x, rr.y, num + (now ? " ▶ " : jbool(row, "fromRadio") ? " ◌ " : "   "), now ? st : base.withFg(m_theme.dim));
-        const std::string len = formatTime(jdouble(row, "length"));
-        const int lenX = r.w - displayWidth(len) - 2;
-        const int avail = lenX - x - 2;
-        const int titleW = std::min(avail, std::max(avail / 2, displayWidth(str(row, "title"))));
-        const int used = m_screen.text(x, rr.y, client2::truncateCols(str(row, "title"), titleW), st);
-        const std::string sub = str(row, "artist") + (kind == "skipped" ? "  (skipped)" : "");
-        if (avail - used > 4)
-            m_screen.text(x + used + 2, rr.y, client2::truncateCols(sub, avail - used - 2), base.withFg(m_theme.dim));
-        m_screen.text(lenX, rr.y, len, base.withFg(m_theme.dim));
     }
 }
 
@@ -1346,38 +1263,8 @@ bool App::handleView(const InputEvent &e)
             return true;
         }
         return false;
-    case View::Queue: {
-        const client2::Model *m = m_store.findModel("queue");
-        const int count = m ? m->count() : 0;
-        if (nav(m_queue, count))
-            return true;
-        const bool has = m && m->hasRow(m_queue.sel);
-        const std::string id = has ? jstr(m->row(m_queue.sel), "id") : std::string();
-        if (k == KeyEnter && has) {
-            m_ipc.call("queueFrom", Json{{"id", id}});
-        } else if ((k == 'd' || k == KeyDelete || k == 'x') && has) {
-            m_ipc.call("removeQueueItem", Json{{"id", id}});
-        } else if ((k == 'J' || k == 'K') && has) {
-            const int to = m_queue.sel + (k == 'J' ? 1 : -1);
-            if (to >= 0 && to < count && m->hasRow(to)) {
-                m_ipc.call("moveQueueItem", Json{{"id", id}, {"on", jstr(m->row(to), "id")}});
-                m_queue.sel = to;
-            }
-        } else if (k == 'c') {
-            m_ipc.call("clearQueueAuto");
-        } else if (k == 'r') {
-            const Json &ri = m_store.prop("radioInfo");
-            if (jbool(ri, "running"))
-                m_ipc.call("endRadio");
-            else if (jbool(ri, "paused"))
-                showMessage("Roon Radio is paused while loop is on.");
-            else
-                m_ipc.call("radio", Json{{"on", !jbool(ri, "auto")}, {"zone", jstr(zone(), "id")}});
-        } else {
-            return false;
-        }
-        return true;
-    }
+    case View::Queue:
+        return handleQueue(e);
     case View::Library: {
         if (k == '/') {
             m_filterEditing = true;
@@ -1648,7 +1535,7 @@ bool App::menuKey()
         default: return model("library:works", m_works.sel, "work", "grid");
         }
     case View::Queue:
-        return model("queue", m_queue.sel, "queue", "queue");
+        return false;   // handleQueue: M on a queue row
     case View::Search: {
         const std::vector<Json> rows = searchRows();
         if (m_search.sel < int(rows.size()) && !rows[size_t(m_search.sel)].contains("_header")) {

@@ -135,6 +135,30 @@ private:
     void openImprover();
     void openGenreByName(const std::string &name);
     void openTagByKey(const std::string &key, const std::string &title);
+    // Playback.cpp, Zones.cpp
+    void cycleLoop();
+    void toggleShuffle();
+    void playFeedbackChanged();
+    void volumeStep(const std::string &output, const std::string &dir);
+    void openVolumePanel();
+    void openSignalPath();
+    void openSleepTimer();
+    void openAlerts();
+    void openMessages();
+    void openZoneList();
+    void openZoneMenu(const Json &z);
+    void openZoneInfo(const Json &z);
+    void openGroup(const std::string &zoneId);
+    void openTransfer();
+    void openZoneSettings();
+    void openDeviceSetupFor(const std::string &endpoint);
+    void openZoneSetup(const std::string &kind, const std::string &endpoint);
+    void openZoneSetupOpen();
+    void openProductPicker(const std::string &filter);
+    void openAudioDevices();
+    void enableDevice(const Json &d);
+    void openDeviceMenu(const Json &d);
+    void openDisplays();
     void addStrip(std::vector<PRow> &rows, const std::string &title, const Json &items, const std::string &kindDefault, const std::string &context);
     void addChips(std::vector<PRow> &rows, const std::string &label, const Json &items, const std::function<void(const Json &)> &open);
     void copyText(const std::string &text);
@@ -155,6 +179,21 @@ private:
     bool handleGlobal(const InputEvent &e);
     bool handleView(const InputEvent &e);
     bool menuKey();
+    // Queue page (Queue.cpp)
+    struct QRow {
+        int idx;       // model row
+        int skipped;   // > 0: the "N skipped items" row that stands for this many rows
+    };
+    std::vector<QRow> queueDisplay() const;
+    bool handleQueue(const InputEvent &e);
+    void queueActivate(int di);
+    void openQueueRowMenu();
+    void openRadioFeedback(const std::string &id);
+    void openRadioMenu();
+    void openQueueParts(const std::string &id);
+    void openBeTheDj();
+    void queueSelectMenu();
+    void drawQueueBar(const Rect &r);
     // Selection bar (Select.cpp)
     struct SelCtx {
         std::string model, kind, surface, page;
@@ -265,6 +304,8 @@ private:
     std::set<std::string> m_marked;  // marked oids of the list on screen (with m_markAll: the ones NOT selected)
     bool m_markAll = false;
     std::string m_markModel, m_markKind, m_markSurface, m_markPage;
+    std::set<std::string> m_qMarked, m_queueOpen;   // marked queue rows, expanded skipped groups (first row ids)
+    std::string m_radioAdded;
     std::string m_confirmText;
     std::function<void()> m_confirmYes;
     std::vector<client2::LyricLine> m_lines;
