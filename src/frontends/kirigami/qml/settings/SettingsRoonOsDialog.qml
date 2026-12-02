@@ -32,11 +32,12 @@ SheetDialog {
                 background: null
                 contentItem: RowLayout {
                     spacing: Kirigami.Units.largeSpacing
-                    Controls.BusyIndicator {
-                        running: root.os.searching === true
-                        visible: running
-                        Layout.preferredWidth: Kirigami.Units.iconSizes.medium
-                        Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                    Item {
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                        Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                        Layout.alignment: Qt.AlignTop
+                        visible: root.os.searching === true
+                        Controls.BusyIndicator { anchors.fill: parent; padding: 0; running: parent.visible }
                     }
                     ColumnLayout {
                         Layout.fillWidth: true

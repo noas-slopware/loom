@@ -36,6 +36,7 @@ SheetDialog {
 
     title: "Edit genre mapping"
     preferredWidth: Kirigami.Units.gridUnit * 26
+    padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
     customFooterActions: [
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; enabled: root.busyText === ""; onTriggered: root.close() },
@@ -51,7 +52,7 @@ SheetDialog {
     Timer { id: failSafe; interval: 10000; onTriggered: root.busyText = "" }
 
     ColumnLayout {
-        spacing: Kirigami.Units.smallSpacing
+        spacing: Kirigami.Units.largeSpacing
         Layout.preferredWidth: Kirigami.Units.gridUnit * 24
         Controls.Label {
             Layout.fillWidth: true
