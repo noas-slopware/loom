@@ -195,6 +195,8 @@ def measure(path, top=48):
     # The page's own column: the red frames' extent (a page may be clamped narrower than the window), else the gutters.
     LG, RG = (L + G, R) if G else (None, None)
     reds = [f for f in frames(a, RED, 3) if f[1] >= top and f[3] <= B + 1] if G else []
+    if G and not reds:   # a page whose body holds one box of sections (search): the column is that box's children's extent
+        reds = [f for f in frames(a, PURPLE, 0) if f[1] >= top and f[3] <= B + 1 and (f[2] - f[0]) * 2 >= (Rr - L)]
     if reds:
         LG, RG = min(f[0] for f in reds), max(f[2] for f in reds)
         if abs((LG - L) - (W - RG)) > 1:

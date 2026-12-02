@@ -318,6 +318,32 @@ Form formDialog(const char *title, const char *okLabel, int height)
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), page);
     adw_dialog_set_child(d, tv);
     adw_dialog_set_default_widget(d, ok);
+    // Once on screen with its rows, the dialog shrinks to the form when the form is shorter than `height` (no empty strip under a short
+    // one); a longer form keeps `height` and scrolls. The page's scrolled window asks for no height itself, so its content is measured.
+    g_object_set_data(G_OBJECT(page), "fit-height", GINT_TO_POINTER(height));
+    g_signal_connect(page, "map", G_CALLBACK(+[](GtkWidget *pg, gpointer) {
+        g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, +[](gpointer q) -> gboolean {   // the page is held until the idle has run
+            GtkWidget *pg2 = GTK_WIDGET(q);
+            const int height = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(pg2), "fit-height"));
+            GtkWidget *dlg = gtk_widget_get_ancestor(pg2, ADW_TYPE_DIALOG);   // still in its dialog (closed: nothing to do)
+            GtkWidget *tv2 = gtk_widget_get_ancestor(pg2, ADW_TYPE_TOOLBAR_VIEW);
+            if (!dlg || !tv2)
+                return G_SOURCE_REMOVE;
+            GtkWidget *sw = gtk_widget_get_first_child(pg2);
+            while (sw && !GTK_IS_SCROLLED_WINDOW(sw))
+                sw = gtk_widget_get_next_sibling(sw);
+            GtkWidget *inner = sw ? gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(sw)) : nullptr;
+            const int w = sw ? gtk_widget_get_width(sw) : 0;
+            if (inner && w > 0) {
+                int nat = 0;
+                gtk_widget_measure(inner, GTK_ORIENTATION_VERTICAL, w, nullptr, &nat, nullptr, nullptr);
+                const int want = nat + adw_toolbar_view_get_top_bar_height(ADW_TOOLBAR_VIEW(tv2));
+                if (want > 0 && want < height)
+                    adw_dialog_set_content_height(ADW_DIALOG(dlg), want);
+            }
+            return G_SOURCE_REMOVE;
+        }, g_object_ref(pg), g_object_unref);
+    }), nullptr);
     return {d, page, ok};
 }
 
