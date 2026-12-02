@@ -90,7 +90,8 @@ progressbar.mini-progress > trough > progress { min-height: 3px; border-radius: 
 button.play-button { min-width: 40px; min-height: 40px; background-color: alpha(currentColor, 0.10); }
 
 /* now playing */
-.now-playing { background-color: @window_bg_color; }
+/* the Now Playing sheet (its backdrop overlay); a track row that is now playing has the same class name and keeps its list's background */
+.now-playing:not(.track-row) { background-color: @window_bg_color; }
 .np-backdrop { filter: blur(80px) saturate(1.3); opacity: 0.32; }
 .np-backdrop.np-bg-text { opacity: 0.14; }
 .np-backdrop.np-bg-clean { opacity: 0; }
@@ -164,9 +165,11 @@ scale.comfort-limit trough { background-image: linear-gradient(to right, alpha(@
 // frame (3 px out) and theirs a purple one (against the box), so the sections of a page are found exactly.
 constexpr const char *kMeasureCss = R"css(
 label { background-color: #ff00ff; }
+.dim-label, .dimmed { opacity: 1; }   /* libadwaita dims by opacity, which would dim a block's frame with it (Orchis dims by colour) */
 image { background-color: #00ffff; }
 picture, .cover { background-color: #ffff00; }
 picture { opacity: 0; }
+.cover image { background-color: #ffff00; color: transparent; opacity: 1; }   /* a cover still showing its placeholder icon is a cover: one flat box (a theme dims the icon, which mixed it with the cover's colour) */
 avatar:not(#loom-skin) { background-color: #ffff00; background-image: none; }   /* a round photo is a cover too: its circle's box is read like a cover's (above avatar.colorN) */
 avatar:not(#loom-skin) label, avatar:not(#loom-skin) image { background-color: transparent; color: transparent; }   /* its initials fill the whole circle's box */
 button, menubutton { background-color: #00ff00; background-image: none; }
@@ -177,6 +180,7 @@ switch { background-clip: border-box; }   /* a theme that draws a widget inside 
 drawingarea, .np-wave { background-color: #ffc0ff; }   /* a drawn widget (the waveform) has its box measured, not the ink it happens to draw */
 columnview row { background-color: #d8ffd8; }
 headerbar { background-color: #c8c8ff; background-image: none; box-shadow: none; }
+button.scroll-top { opacity: 0; }   /* "Back to top" floats over the page once it scrolls: no block of the layout */
 .page-body > * { outline: 1px solid #ff0000; outline-offset: 3px; }
 .page-body > * > * { outline: 1px solid #a000ff; outline-offset: 0; }
 )css";
@@ -197,8 +201,23 @@ sidebar .navigation-sidebar > .header > box > .heading { margin-left: 17px; }
 /* a cell's title that is a link (a station's name opens its page) reads as the title until hovered (a theme colours links: here, above it) */
 .album-cell .cell-title > link { color: inherit; text-decoration: none; }
 .album-cell .cell-title > link:hover { text-decoration: underline; }
+/* A page's toolbar row under its header bar keeps its own 6 px above and below (the page's grid then starts 18 under it, as under any
+   theme): libadwaita's stacked top bars ("collapse-spacing") add 3 px under the last bar for bars of its own that pad 3 there. */
+toolbarview > .top-bar .collapse-spacing { padding-bottom: 0; }
+/* the player bar's button (the bottom sheet's bar): no padding or border of a theme's buttons, so its row's margins are the gutter */
+bottom-sheet > sheet > stack > button { padding: 0; border: none; margin: 0; }
 .page-block { margin-left: $gutter; margin-right: $gutter; }
 .narrow .page-block { margin-left: $gutter_narrow; margin-right: $gutter_narrow; }
+/* a phone's two-line table rows: the list spans the window, each row's highlight 6 in from its edges and its content 6 further, on the
+   12 px gutter (a sidebar's own row padding left the content at 33) */
+.narrow listview.narrow-table.page-block { margin-left: 0; margin-right: 0; }
+listview.narrow-table > row { margin: 0 $s; padding: 0; }
+/* the queue: a row is its box (6 px in from the column, its highlight reaching to the column), headings and the skipped group on the same
+   6 px edge as the queue's header line and the Roon Radio card (a theme's list row padding pushed rows 9 px further in) */
+listview.queue-list > row { padding: 0; }
+.queue-row { padding: 0 $s; }
+/* the lyrics sit on the Now Playing backdrop (a theme's own list background drew a white box behind them) */
+list.lyrics, list.lyrics > row:not(:hover) { background: none; }
 )css";
 
 void loadLayoutOverrides()

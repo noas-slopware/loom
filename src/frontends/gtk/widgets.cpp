@@ -1124,6 +1124,12 @@ void AlbumCell::setTitleLines(int n)
     gtk_label_set_lines(GTK_LABEL(m_title), n);
 }
 
+void AlbumCell::setTitleTop(int px)
+{
+    gtk_widget_set_margin_top(m_title, px);
+    gtk_widget_set_margin_top(m_ghostTitle, px);
+}
+
 void AlbumCell::keepTitleRoom(bool on)
 {
     gtk_label_set_text(GTK_LABEL(m_ghostTitle), on ? "M\nM" : "M");

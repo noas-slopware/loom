@@ -44,6 +44,7 @@ struct ResultOpts {
     const char *placeholder = "audio-x-generic-symbolic";
     bool menu = false;              // a ⋯ button
     bool play = false;              // a Play button (albums, tracks, stations)
+    bool playSlot = false;          // without one, keep its room (a list that mixes playable rows with others)
     std::string trackKey;           // now-playing bars over the cover while it plays
     bool radius = true;
 };

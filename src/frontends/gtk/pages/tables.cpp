@@ -736,7 +736,7 @@ GtkWidget *narrowList(const TableSpec &spec)
         auto *ctx = static_cast<NarrowCtx *>(ud);
         auto *n = new NCell;
         GtkWidget *box = hbox(sp::m);
-        setMargins(box, sp::s, sp::s, sp::s, sp::m);
+        setMargins(box, sp::s, sp::s, sp::s, sp::s);   // with the row's own 6 (style.cpp: narrow-table) the row's content sits on the gutter
         if (ctx->spec->sel) {
             n->check = gtk_check_button_new();
             gtk_widget_set_valign(n->check, GTK_ALIGN_CENTER);
@@ -816,7 +816,7 @@ GtkWidget *narrowList(const TableSpec &spec)
     }), ctx);
     GtkSelectionModel *sel = GTK_SELECTION_MODEL(gtk_no_selection_new(G_LIST_MODEL(g_object_ref(S().list(spec.modelId, spec.sectionRole)))));
     GtkWidget *lv = gtk_list_view_new(sel, f);
-    addClasses(lv, {"navigation-sidebar"});
+    addClasses(lv, {"navigation-sidebar", "narrow-table"});
     gtk_list_view_set_single_click_activate(GTK_LIST_VIEW(lv), TRUE);
     if (!spec.sectionRole.empty()) {
         GtkListItemFactory *hf = gtk_signal_list_item_factory_new();
@@ -1017,7 +1017,7 @@ AdwNavigationPage *pageTracks(const NavArgs &args)
     s.placeholder = "audio-x-generic-symbolic";
     // Roon's default columns (survey N5c); the others it lists need data the Core doesn't send.
     s.cols = {
-        {"number", "Track number", "", 70, false, true, [] { return textCell("number", true, true); }},
+        {"number", "Track number", "", 124, false, true,   /* the header says "Track number" whole */ [] { return textCell("number", true, true); }},
         {"title", "Track name", "title", 0, true, true, [] { return titleCell("audio-x-generic-symbolic"); }},
         {"length", "Length", "length", 84, false, true, [] { return textCell("length", true, true); }},
         {"artist", "Album artist", "album_artist", 0, true, true, [] { return textCell("subtitle"); }},

@@ -338,7 +338,13 @@ void updateGenre(const GenreP &st)
         const std::string name = st->name;
         {
             GtkWidget *tiles = hbox(sp::m);
+            gtk_box_set_homogeneous(GTK_BOX(tiles), TRUE);   // two halves of one width, whatever their labels
             gtk_widget_set_name(tiles, "genre-library-tiles");
+            auto stack = [tiles] {   // a phone: one above the other, each with its whole name
+                gtk_orientable_set_orientation(GTK_ORIENTABLE(tiles), windowCollapsed() ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
+            };
+            stack();
+            onCollapsedChanged(tiles, stack);
             auto tile = [&](const char *title, const char *icon, const char *id, std::function<void()> fn) {
                 GtkWidget *b = gtk_button_new();
                 addClasses(b, {"card"});
@@ -349,6 +355,9 @@ void updateGenre(const GenreP &st)
                 gtk_box_append(GTK_BOX(in), gtk_image_new_from_icon_name(icon));
                 GtkWidget *l = label(title, {"heading"}, 0.0f);
                 gtk_widget_set_hexpand(l, TRUE);
+                gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);   // two halves of a phone's width: the words give way, not the page
+                gtk_label_set_max_width_chars(GTK_LABEL(l), 1);
+                gtk_widget_set_tooltip_text(b, title);
                 gtk_box_append(GTK_BOX(in), l);
                 gtk_box_append(GTK_BOX(in), gtk_image_new_from_icon_name("go-next-symbolic"));
                 gtk_button_set_child(GTK_BUTTON(b), in);

@@ -99,6 +99,10 @@ def frames(a, colour, off=0):
             continue
         if m[y0:y1 + 1, x0:x1 + 1].sum() > 3 * ((x1 - x0) + (y1 - y0)):   # a frame is a thin line round a box: a filled patch of that colour (a photo) is not one
             continue
+        # and it closes round the box: most of each side is drawn (a link's purple underline and glyphs are no frame)
+        sides = (g[y0, x0:x1 + 1].mean(), g[y1, x0:x1 + 1].mean(), g[y0:y1 + 1, x0].mean(), g[y0:y1 + 1, x1].mean())
+        if min(sides) < 0.8:
+            continue
         boxes.append((x0 + 1 + off, y0 + 1 + off, x1 - off, y1 - off))
     return sorted(boxes, key=lambda b: (b[1], b[0]))
 
@@ -169,10 +173,11 @@ def measure(path, top=48):
     H, W, _ = a.shape
     name = path.split('/')[-1]
     dialog = any(k in name for k in ('-dlg-', '-set-', '-nowplaying', '-queue', '-lyrics', '-credits', '-popover'))   # sheets and dialogs: no sidebar, libadwaita's own rows
-    if not dialog:   # the header bar is painted HEADER in the skin: the page starts under it
-        col = is_col(a[:200, W - 3:W - 2], HEADER)[:, 0]
-        if col.any():
-            top = int(np.nonzero(col)[0].max()) + 1
+    if not dialog:   # the header bar is painted HEADER in the skin: the page starts under it (its lowest painted row across the page's
+        # width: one column at the window's edge can end a few rows higher, under a theme that rounds or insets the bar there)
+        rows_h = is_col(a[:200, W // 2:W - 2], HEADER).any(axis=1)
+        if rows_h.any():
+            top = int(np.nonzero(rows_h)[0].max()) + 1
     bg, L, top, B, Rr, barTop = regions(a, top, dialog)
     avail = Rr - L
     G = None if dialog else (12 if avail <= 600 else 24)
@@ -230,7 +235,10 @@ def measure(path, top=48):
         if e0 - s0 < 4 or s0 <= top + 1 or e0 >= B - 1:
             continue
         lefts.setdefault(x0, []).append(s0)
-        rights.setdefault(x1, []).append(s0)
+        # a right edge is compared only for a band as wide as half the column (a block, a row of cells): left-aligned text ends where its
+        # words do, and two lines of different text ending a few pixels apart is no misalignment
+        if (x1 - x0) * 2 >= (Rr - L):
+            rights.setdefault(x1, []).append(s0)
     for tag, d, want in (('left', lefts, None if dialog else LG), ('right', rights, None if dialog else RG)):
         xs = sorted(d)
         for k in range(len(xs) - 1):

@@ -923,31 +923,17 @@ Player::Player(App &a)
     m_bar = gtk_overlay_new();
     gtk_widget_add_css_class(m_bar, "mini-player");
     GtkWidget *row = hbox(sp::m);
-    // The bar's content sits on the page gutter, like every block above it. The sheet around it is libadwaita's (or a theme's, which pads
-    // it by its own amount), so the margins are read off the laid-out row instead of being guessed per theme.
-    setMargins(row, sp::s, sp::l, sp::s, sp::l);
-    auto fitBar = [](gpointer d) -> gboolean {
-        GtkWidget *r = GTK_WIDGET(d);
-        GtkWidget *win = GTK_WIDGET(gtk_widget_get_root(r));
-        graphene_point_t zero = GRAPHENE_POINT_INIT(0, 0), at;
-        const int w = gtk_widget_get_width(r), ww = win ? gtk_widget_get_width(win) : 0;
-        if (win && w > 0 && ww > 0 && gtk_widget_compute_point(r, win, &zero, &at)) {
-            const int g = windowCollapsed() ? sp::gutterNarrow : sp::gutter, x = int(std::lround(at.x));
-            const int ms = gtk_widget_get_margin_start(r), me = gtk_widget_get_margin_end(r);
-            const int ns = std::max(0, ms + (g - x)), ne = std::max(0, me + (x + w) - (ww - g));
-            if (ns != ms)
-                gtk_widget_set_margin_start(r, ns);
-            if (ne != me)
-                gtk_widget_set_margin_end(r, ne);
-        }
-        g_object_unref(r);
-        return G_SOURCE_REMOVE;
+    // The bar's content sits on the page gutter, like every block above it. The bottom sheet's button around it has no padding or border
+    // under any theme (style.cpp's layout sheet says so above a theme's own button rules), so the gutter is simply the row's margin. (It was
+    // read off the laid-out row in an idle after map, which a layout still settling could catch: 18 px instead of 24 on some starts.)
+    setMargins(row, sp::s, sp::gutter, sp::s, sp::gutter);
+    auto fitBar = [row] {
+        const int g = windowCollapsed() ? sp::gutterNarrow : sp::gutter;
+        gtk_widget_set_margin_start(row, g);
+        gtk_widget_set_margin_end(row, g);
     };
-    auto schedule = [row, fitBar] { g_idle_add(fitBar, g_object_ref(row)); };
-    on(row, "map", schedule);
-    on(row, "notify::scale-factor", schedule);
-    on(gtk_settings_get_default(), "notify::gtk-theme-name", schedule);
-    onCollapsedChanged(row, schedule);
+    fitBar();
+    onCollapsedChanged(row, fitBar);
     gtk_overlay_set_child(GTK_OVERLAY(m_bar), row);
     GtkWidget *art = cover("", 48, CoverShape::Square, "audio-x-generic-symbolic");
     gtk_widget_set_valign(art, GTK_ALIGN_CENTER);
@@ -1343,6 +1329,13 @@ Player::Player(App &a)
     adw_inline_view_switcher_set_can_shrink(ADW_INLINE_VIEW_SWITCHER(switcher), TRUE);
     gtk_widget_add_css_class(switcher, "flat");
     gtk_widget_set_halign(switcher, GTK_ALIGN_CENTER);
+    // a phone has no room for eight words (they shrank to "…" each): its tabs are the pages' icons, their names in the tooltips
+    auto switcherMode = [switcher] {
+        adw_inline_view_switcher_set_display_mode(ADW_INLINE_VIEW_SWITCHER(switcher),
+                                                  windowCollapsed() ? ADW_INLINE_VIEW_SWITCHER_ICONS : ADW_INLINE_VIEW_SWITCHER_LABELS);
+    };
+    switcherMode();
+    onCollapsedChanged(switcher, switcherMode);
     gtk_box_append(GTK_BOX(dcol), switcher);
     gtk_box_append(GTK_BOX(dcol), m_details);
     // NP-49: the blurred cover behind each page as Roon dims it: 85% black on art pages (queue, disc), 98% on text pages (lyrics, credits,

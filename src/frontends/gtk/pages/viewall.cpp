@@ -382,7 +382,8 @@ AdwNavigationPage *pageMix(const NavArgs &args)
     });
     p.onShowing([oid] { S().call("openMix", J{{"oid", oid}}); });
     onDestroy(holder, [] { S().call("mixClear"); });
-    S().watch(holder, "mix", [p, holder, oid, tracks] {
+    auto build = std::make_shared<std::function<void()>>();
+    *build = [p, holder, oid, tracks] {
         clearChildren(holder);
         gtk_widget_set_visible(tracks, FALSE);
         JsonObject *m = S().propObj("mix");
@@ -395,14 +396,20 @@ AdwNavigationPage *pageMix(const NavArgs &args)
             return;
         }
         p.setTitle(jstr(m, "title"), "Daily Mix");
-        GtkWidget *hero = hbox(sp::xl);
-        GtkWidget *art = cover(jstr(m, "image"), 220, CoverShape::Square, "loom-playlist-symbolic", "large");
+        // a phone: the cover above the texts, smaller, so the hero is never wider than the window
+        const bool narrow = windowCollapsed();
+        GtkWidget *hero = narrow ? vbox(sp::m) : hbox(sp::xl);
+        GtkWidget *art = cover(jstr(m, "image"), narrow ? 160 : 220, CoverShape::Square, "loom-playlist-symbolic", "large");
+        gtk_widget_set_halign(art, GTK_ALIGN_START);
         gtk_box_append(GTK_BOX(hero), art);
         GtkWidget *info = vbox(sp::s);
         gtk_widget_set_valign(info, GTK_ALIGN_END);
+        gtk_widget_set_hexpand(info, TRUE);
         gtk_box_append(GTK_BOX(info), label("DAILY MIX", {"caption-heading", "accent"}));
         GtkWidget *t = label(jstr(m, "title"), {"hero-title"});
         gtk_label_set_wrap(GTK_LABEL(t), TRUE);
+        gtk_label_set_wrap_mode(GTK_LABEL(t), PANGO_WRAP_WORD_CHAR);
+        gtk_label_set_max_width_chars(GTK_LABEL(t), 1);
         gtk_box_append(GTK_BOX(info), t);
         std::string touch;
         JsonArray *ts = jarr(m, "touchstones");
@@ -410,8 +417,12 @@ AdwNavigationPage *pageMix(const NavArgs &args)
             const std::string n = jstr(jat(ts, i), "name").empty() ? jstrAt(ts, i) : jstr(jat(ts, i), "name");
             touch += (touch.empty() ? "" : ", ") + n;
         }
-        if (!touch.empty())
-            gtk_box_append(GTK_BOX(info), label(touch, {"dim-label"}));
+        if (!touch.empty()) {
+            GtkWidget *tl = label(touch, {"dim-label"});
+            gtk_label_set_wrap(GTK_LABEL(tl), TRUE);
+            gtk_label_set_max_width_chars(GTK_LABEL(tl), 1);
+            gtk_box_append(GTK_BOX(info), tl);
+        }
         const gint64 n = jint(m, "trackCount", 0);
         std::string counts = jstr(m, "counts").empty() ? (n == 1 ? std::string("1 track") : std::to_string(n) + " tracks") : jstr(m, "counts");
         if (jint(m, "lengthSeconds", 0) > 0)
@@ -436,7 +447,9 @@ AdwNavigationPage *pageMix(const NavArgs &args)
             gtk_box_append(GTK_BOX(holder), label(jstr(m, "itemsError"), {"error"}));
         gtk_widget_set_visible(tracks, TRUE);
         S().ensureAll("list:mixItems");
-    });
+    };
+    S().watch(holder, "mix", [build] { (*build)(); });
+    onCollapsedChanged(holder, [build] { (*build)(); });
     return p.page;
 }
 

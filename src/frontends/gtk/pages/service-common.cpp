@@ -75,6 +75,7 @@ GtkWidget *coverCell(bool artist)
     if (!artist) {
         date = label("", {"dim-label", "caption", "svc-date"});
         gtk_box_insert_child_after(GTK_BOX(root), date, gtk_widget_get_first_child(root));   // under the cover, above the title
+        ac->setTitleTop(sp::text);   // the date is the cell's first text line: date, title, artist and format follow each other alike
     }
     // A two-line title is measured at the cell's width, or the shelf cuts the last line off.
     gtk_widget_set_size_request(ac->titleLabel(), o.size, -1);
@@ -87,6 +88,7 @@ GtkWidget *coverCell(bool artist)
             const std::string d = jstr(r, "date");
             gtk_label_set_text(GTK_LABEL(date), d.c_str());
             gtk_widget_set_visible(date, !d.empty());
+            ac->setTitleTop(d.empty() ? sp::s : sp::text);   // without the date the title is under the cover again
         }
     });
     return root;

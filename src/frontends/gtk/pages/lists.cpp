@@ -398,6 +398,16 @@ ResultRow resultRow(const std::string &image, const std::string &titleText, cons
         r.playButton = iconButton("media-playback-start-symbolic", "Play now", {"flat", "circular"});
         gtk_widget_set_valign(r.playButton, GTK_ALIGN_CENTER);
         gtk_box_append(GTK_BOX(r.root), r.playButton);
+    } else if (opts.playSlot) {
+        // the Play button's room, empty: a list of playable and other rows keeps its trailing buttons in one column
+        GtkWidget *slot = iconButton("media-playback-start-symbolic", "", {"flat", "circular"});
+        gtk_widget_set_opacity(slot, 0);
+        gtk_widget_set_can_target(slot, FALSE);
+        gtk_widget_set_focusable(slot, FALSE);
+        gtk_widget_set_can_focus(slot, FALSE);
+        gtk_accessible_update_state(GTK_ACCESSIBLE(slot), GTK_ACCESSIBLE_STATE_HIDDEN, TRUE, -1);
+        gtk_widget_set_valign(slot, GTK_ALIGN_CENTER);
+        gtk_box_append(GTK_BOX(r.root), slot);
     }
     if (opts.menu) {
         r.more = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});

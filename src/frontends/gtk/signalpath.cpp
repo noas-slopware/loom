@@ -206,12 +206,12 @@ GtkWidget *stageRow(const std::string &epId, JsonObject *st, bool first, bool la
             if (!text.empty())
                 bubble = label(text, {"caption-heading", "sp-bubble"}, 0.5f);
         }
-        if (bubble) {
-            gtk_widget_set_size_request(bubble, 64, -1);
-            gtk_widget_set_valign(bubble, GTK_ALIGN_CENTER);
-            gtk_widget_set_name(bubble, "sp-bubble");
-            gtk_box_append(GTK_BOX(row), bubble);
-        }
+        if (!bubble)
+            bubble = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);   // the bubble's column, empty: every stage's title starts at the same x
+        gtk_widget_set_size_request(bubble, 64, -1);
+        gtk_widget_set_valign(bubble, GTK_ALIGN_CENTER);
+        gtk_widget_set_name(bubble, "sp-bubble");
+        gtk_box_append(GTK_BOX(row), bubble);
     }
     GtkWidget *text = vbox(sp::xs);
     gtk_widget_set_hexpand(text, TRUE);

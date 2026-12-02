@@ -129,6 +129,7 @@ public:
     void setTitleLines(int n);   // 2 in a grid, 1 on a shelf
     void keepTitleRoom(bool on);   // a grid view's cell: room for a two-line title even under a short one (see the constructor)
     GtkWidget *titleLabel() const { return m_title; }
+    void setTitleTop(int px);   // the gap above the title (a line put between the cover and the title takes the cover's gap)
     int baseSize() const { return m_opts.size; }
     bool round() const { return m_opts.round; }   // a shelf's cells share its width out so the last visible one ends on the gutter
     std::function<void(JsonObject *)> onOpen;   // default: open album / artist / playlist by kind

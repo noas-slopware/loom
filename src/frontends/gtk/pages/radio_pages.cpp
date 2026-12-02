@@ -169,18 +169,33 @@ Section section(const std::string &title, GtkWidget *extra, std::function<void()
 {
     Section s;
     s.root = vbox(sp::m);
+    // The heading with its controls on one line; on a phone the controls (radius, sort, More) go under the heading, so the section
+    // is never wider than the window.
     GtkWidget *head = hbox(sp::m);
     GtkWidget *t = label(title, {"title-3"});
     gtk_widget_set_hexpand(t, TRUE);
     gtk_box_append(GTK_BOX(head), t);
+    GtkWidget *ctrls = hbox(sp::toolbar);
     if (extra)
-        gtk_box_append(GTK_BOX(head), extra);
+        gtk_box_append(GTK_BOX(ctrls), extra);
     if (more) {
         GtkWidget *b = gtk_button_new_with_label("More");
         addClasses(b, {"flat"});
+        gtk_widget_set_hexpand(b, TRUE);
+        gtk_widget_set_halign(b, GTK_ALIGN_END);
         onClick(b, more);
-        gtk_box_append(GTK_BOX(head), b);
+        gtk_box_append(GTK_BOX(ctrls), b);
     }
+    if (gtk_widget_get_first_child(ctrls))
+        gtk_box_append(GTK_BOX(head), ctrls);
+    auto place = [head, t, ctrls] {
+        const bool narrow = windowCollapsed() && gtk_widget_get_first_child(ctrls) && gtk_widget_get_next_sibling(gtk_widget_get_first_child(ctrls));
+        gtk_orientable_set_orientation(GTK_ORIENTABLE(head), narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
+        gtk_box_set_spacing(GTK_BOX(head), narrow ? sp::s : sp::m);
+        gtk_widget_set_halign(t, GTK_ALIGN_FILL);
+    };
+    place();
+    onCollapsedChanged(head, place);
     gtk_box_append(GTK_BOX(s.root), head);
     s.body = tilesFlow();
     gtk_box_append(GTK_BOX(s.root), s.body);
