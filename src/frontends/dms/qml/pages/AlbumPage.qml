@@ -620,11 +620,11 @@ Flickable {
                                 anchors.right: vmore.left
                                 anchors.rightMargin: Ui.spacingS
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: Math.min(implicitWidth, Math.max(120, vrow.width * 0.4))
-                                StyledText { width: parent.width; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight; text: vrow.modelData.current ? "Currently viewing" : (vrow.modelData.tracks ? vrow.modelData.tracks + " tracks" : ""); color: vrow.modelData.current ? Theme.primary : Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-                                StyledText { width: parent.width; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight; text: vrow.modelData.formatText || vrow.modelData.format || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-                                StyledText { width: parent.width; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight; visible: !!vrow.modelData.dynamicRange; text: "Dynamic range " + (vrow.modelData.dynamicRange || ""); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-                                StyledText { width: parent.width; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight; visible: (vrow.modelData.storageLocations || []).length > 0; text: "Storage location: " + (vrow.modelData.storageLocations || []).join(", "); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                                readonly property real cap: Math.max(120, vrow.width * 0.4)   // a long storage location elides instead of running under the cover
+                                StyledText { anchors.right: parent.right; width: Math.min(implicitWidth, vmeta.cap); elide: Text.ElideRight; text: vrow.modelData.current ? "Currently viewing" : (vrow.modelData.tracks ? vrow.modelData.tracks + " tracks" : ""); color: vrow.modelData.current ? Theme.primary : Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                                StyledText { anchors.right: parent.right; width: Math.min(implicitWidth, vmeta.cap); elide: Text.ElideRight; text: vrow.modelData.formatText || vrow.modelData.format || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                                StyledText { anchors.right: parent.right; width: Math.min(implicitWidth, vmeta.cap); elide: Text.ElideRight; visible: !!vrow.modelData.dynamicRange; text: "Dynamic range " + (vrow.modelData.dynamicRange || ""); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                                StyledText { anchors.right: parent.right; width: Math.min(implicitWidth, vmeta.cap); elide: Text.ElideRight; visible: (vrow.modelData.storageLocations || []).length > 0; text: "Storage location: " + (vrow.modelData.storageLocations || []).join(", "); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
                                 DButton {
                                     anchors.right: parent.right
                                     visible: !!vrow.modelData.canAddToLibrary
