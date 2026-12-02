@@ -33,10 +33,14 @@ Flickable {
         x: root.margin
         width: root.width - root.margin * 2
         spacing: Ui.spacingL
-        StyledText { visible: root.mode !== "year"; text: root.mode === "song" ? "SONG" : "LOCATION"; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; color: Theme.primary; font.letterSpacing: 1; topPadding: Ui.spacingM }
-        PageHeader {
-            title: root.mode === "year" ? String(root.args.year || "") : root.mode === "song" ? (root.args.song || "") : (root.args.name || "")
-            subtitle: root.mode === "year" ? "" : !root.shelf ? "" : root.shelf.total === 1 ? "1 show" : root.shelf.total + " shows"
+        // The label sits on the title (the display face's tall line box already holds it off), not a section gap above it.
+        Column {
+            spacing: Ui.spacingS
+            StyledText { visible: root.mode !== "year"; text: root.mode === "song" ? "SONG" : "LOCATION"; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; color: Theme.primary; font.letterSpacing: 1; topPadding: Ui.spacingM }
+            PageHeader {
+                title: root.mode === "year" ? String(root.args.year || "") : root.mode === "song" ? (root.args.song || "") : (root.args.name || "")
+                subtitle: root.mode === "year" ? "" : !root.shelf ? "" : root.shelf.total === 1 ? "1 show" : root.shelf.total + " shows"
+            }
         }
         Row {
             visible: root.mode !== "year"
