@@ -1,6 +1,7 @@
 // Settings > Backups (backup.broo): the scheduled destinations with their status and menu, the schedule editor,
 // "Backup now", the restore / delete list of a backup folder, and the progress windows Roon covers the app with.
 #include "settings.h"
+#include "../spacing.h"
 #include "../weblinks.h"
 
 #include <adwaita.h>
@@ -292,8 +293,8 @@ GtkWidget *scheduleMenu(JsonObject *s)
     gtk_widget_set_tooltip_text(mb, "More");
     gtk_widget_set_name(mb, "backup-menu");
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *box = vbox(2);
-    setMargins(box, 6);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::s);
     auto entry = [&](const char *text, const char *name, std::function<void()> fn) {
         GtkWidget *b = gtk_button_new();
         addClasses(b, {"flat", "menu-entry"});

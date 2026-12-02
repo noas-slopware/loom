@@ -128,7 +128,7 @@ Kirigami.ScrollablePage {
     }
 
     ColumnLayout {
-        spacing: Kirigami.Units.largeSpacing * 1.5
+        spacing: Ui.blockGap
 
         // ------------------------------------------------------------ hero
         GridLayout {
@@ -155,8 +155,8 @@ Kirigami.ScrollablePage {
                     anchors.fill: parent
                     visible: mosaic.images.length > 1
                     columns: 2
-                    rowSpacing: 2
-                    columnSpacing: 2
+                    rowSpacing: Kirigami.Units.smallSpacing / 2
+                    columnSpacing: Kirigami.Units.smallSpacing / 2
                     Repeater {
                         model: mosaic.images.length > 1 ? mosaic.images : []
                         delegate: CoverImage {

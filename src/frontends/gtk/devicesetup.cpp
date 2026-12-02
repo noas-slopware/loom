@@ -3,6 +3,7 @@
 // controls) with "Show advanced" / "Hide advanced", "Load defaults", Save / Cancel. The device picker
 // (dialog_device_picker, "Find your device" / "Enable this device") and the Device info popup (menu_audiodevice_info).
 #include "zones.h"
+#include "spacing.h"
 
 #include "app.h"
 #include "pages/pages.h"
@@ -182,8 +183,8 @@ void fieldRow(GtkWidget *g, JsonObject *f)
         addClasses(add, {"flat"});
         gtk_widget_set_name(add, "devicesetup-source-add");
         GtkWidget *pop = gtk_popover_new();
-        GtkWidget *pbox = vbox(2);
-        setMargins(pbox, 4);
+        GtkWidget *pbox = vbox(sp::xs);
+        setMargins(pbox, sp::xs);
         int offered = 0;
         for (guint i = 0; i < jlen(opts); ++i) {
             const std::string v = jstr(jat(opts, i), "value");
@@ -407,7 +408,7 @@ void pickerRender(Picker *p)
     JsonArray *products = jarr(zs, "products");
     JsonArray *vendors = jarr(zs, "vendors");
     if (!p->deviceName.empty() || !jstr(deviceObj(), "deviceName").empty()) {
-        GtkWidget *dn = vbox(2);
+        GtkWidget *dn = vbox(sp::xs);
         gtk_box_append(GTK_BOX(dn), label("Device name", {"dim-label", "caption-heading"}));
         gtk_box_append(GTK_BOX(dn), label(!p->deviceName.empty() ? p->deviceName : p->bridged ? jstr(deviceObj(), "bridgedDeviceName") : jstr(deviceObj(), "deviceName"), {"heading"}));
         gtk_box_append(GTK_BOX(p->content), dn);
@@ -415,7 +416,7 @@ void pickerRender(Picker *p)
     // "Current device" with Clear (only when one is set, not in the enable flow)
     JsonObject *cur = jobj(deviceObj(), p->bridged ? "bridgedProduct" : "product");
     if (p->enableOid.empty() && !jstr(cur, "name").empty()) {
-        GtkWidget *row = hbox(8);
+        GtkWidget *row = hbox(sp::s);
         gtk_box_append(GTK_BOX(row), cover(jstr(cur, "lineArt"), 40, CoverShape::Square, "audio-speakers-symbolic"));
         GtkWidget *t = vbox(0);
         gtk_widget_set_hexpand(t, TRUE);
@@ -486,12 +487,12 @@ void pickerRender(Picker *p)
         gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
         gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(fb), 2);
         gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 4);
-        gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 6);
-        gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 6);
+        gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::s);
+        gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::s);
         for (guint i = 0; i < jlen(vendors); ++i) {
             JsonObject *v = jat(vendors, i);
             GtkWidget *b = gtk_button_new();
-            GtkWidget *bx = vbox(4);
+            GtkWidget *bx = vbox(sp::xs);
             if (!jstr(v, "image").empty())
                 gtk_box_append(GTK_BOX(bx), cover(jstr(v, "image"), 64, CoverShape::Square, "applications-engineering-symbolic"));
             GtkWidget *n = label(jstr(v, "name"), {"caption"}, 0.5f);
@@ -539,8 +540,8 @@ void openDevicePicker(bool bridged, const std::string &enableDeviceOid, const st
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     GtkWidget *clamp = adw_clamp_new();
-    GtkWidget *body = vbox(12);
-    setMargins(body, 12, 16, 24, 16);
+    GtkWidget *body = vbox(sp::m);
+    setMargins(body, sp::m, sp::l, sp::xl, sp::l);
     GtkWidget *intro = label(enable ? "To finish enabling this device, choose your product below so that Roon can use the proper artwork and audio settings for your setup."
                                     : "By selecting your device Roon can use the proper artwork and audio settings for your setup.", {"dim-label"});
     gtk_label_set_wrap(GTK_LABEL(intro), TRUE);
@@ -550,7 +551,7 @@ void openDevicePicker(bool bridged, const std::string &enableDeviceOid, const st
     gtk_widget_set_name(search, "picker-search");
     g_object_set_data(G_OBJECT(p->dlg), "search", search);
     gtk_box_append(GTK_BOX(body), search);
-    p->content = vbox(10);
+    p->content = vbox(sp::m);
     gtk_box_append(GTK_BOX(body), p->content);
     adw_clamp_set_child(ADW_CLAMP(clamp), body);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), clamp);

@@ -173,7 +173,7 @@ Kirigami.ScrollablePage {
 
     ColumnLayout {
         width: page.width - Kirigami.Units.largeSpacing * (page.compact ? 4 : 2)
-        spacing: Kirigami.Units.gridUnit * 1.5
+        spacing: Ui.sectionGap
 
         // ---------------------------------------------------------------- "needs an update" (HM-40)
         UpdateBanner {}
@@ -319,12 +319,12 @@ Kirigami.ScrollablePage {
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 2
+                    spacing: Ui.textGap
                     Kirigami.Heading { level: 2; text: "Discover" }
                     Controls.Label {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
-                        text: "The classic way to explore your library and re-discover music you’ve collected."
+                        text: "Loom’s classic way to explore your library and re-discover music you’ve collected."
                     }
                 }
                 Kirigami.Icon {
@@ -683,7 +683,7 @@ Kirigami.ScrollablePage {
                         ColumnLayout {
                             Layout.fillWidth: true
                             Layout.alignment: Qt.AlignTop
-                            spacing: 2
+                            spacing: Ui.textGap
                             Controls.Label {
                                 Layout.fillWidth: true
                                 text: nr.modelData.artist || ""
@@ -1214,7 +1214,7 @@ Kirigami.ScrollablePage {
                                         }
                                         ColumnLayout {
                                             Layout.fillWidth: true
-                                            spacing: 2
+                                            spacing: Ui.textGap
                                             RowLayout {
                                                 Layout.fillWidth: true
                                                 Controls.Label {

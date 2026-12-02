@@ -3,6 +3,7 @@
 // content shows the selected filter's editor. The prop `zoneDsp` is re-read on every change; an
 // editor that is being dragged is left alone until the drag ends.
 #include "muse.h"
+#include "spacing.h"
 
 #include "app.h"
 #include "pages/settings.h"
@@ -193,7 +194,7 @@ void nameDialog(const std::string &heading, const std::string &field, const std:
                 std::function<void(const std::string &)> fn, const std::string &extraLabel, std::function<void()> onExtra, const std::string &placeholder)
 {
     AdwDialog *d = adw_alert_dialog_new(heading.c_str(), nullptr);
-    GtkWidget *box = vbox(6);
+    GtkWidget *box = vbox(sp::s);
     GtkWidget *entry = nullptr;
     if (placeholder.empty()) {
         entry = adw_entry_row_new();
@@ -324,8 +325,8 @@ void managePresets()
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    GtkWidget *box = vbox(12);
-    setMargins(box, 12);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::m);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), box);
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), sw);
     adw_dialog_set_child(d, tv);
@@ -367,8 +368,8 @@ void managePresets()
 GtkWidget *presetPopover(JsonObject *cfg)
 {
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *box = vbox(2);
-    setMargins(box, 6);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::s);
     gtk_widget_set_size_request(box, 260, -1);
     const std::string active = jstr(jobj(cfg, "activePreset"), "oid");
     JsonArray *presets = jarr(cfg, "presets");
@@ -380,7 +381,7 @@ GtkWidget *presetPopover(JsonObject *cfg)
         GtkWidget *b = gtk_button_new();
         addClasses(b, {"flat", "menu-entry"});
         gtk_widget_set_name(b, "muse-preset-load");
-        GtkWidget *row = hbox(8);
+        GtkWidget *row = hbox(sp::s);
         GtkWidget *l = label(jstr(p, "name"));
         gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
         gtk_label_set_max_width_chars(GTK_LABEL(l), 1);
@@ -405,7 +406,7 @@ GtkWidget *presetPopover(JsonObject *cfg)
             gtk_popover_popdown(GTK_POPOVER(pop));
             renamePreset(oid, name);
         });
-        GtkWidget *line = hbox(2);
+        GtkWidget *line = hbox(sp::xs);
         gtk_box_append(GTK_BOX(line), b);
         gtk_box_append(GTK_BOX(line), edit);
         gtk_box_append(GTK_BOX(box), line);
@@ -462,7 +463,7 @@ GtkWidget *controlRow(JsonObject *c)
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), lbl.c_str());
         if (!help.empty())
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row), help.c_str());
-        GtkWidget *line = hbox(6);
+        GtkWidget *line = hbox(sp::s);
         gtk_widget_set_valign(line, GTK_ALIGN_CENTER);
         GtkWidget *scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, jnum(c, "min", 0), jnum(c, "max", 1), jnum(c, "step", 0.01));
         gtk_range_set_value(GTK_RANGE(scale), jnum(c, "value"));
@@ -750,7 +751,7 @@ void hpBrowse(const std::string &sub)
 void customRepoDialog(const std::string &sub, const std::string &current)
 {
     AdwDialog *d = adw_alert_dialog_new("Use custom repo", nullptr);
-    GtkWidget *box = vbox(8);
+    GtkWidget *box = vbox(sp::s);
     gtk_box_append(GTK_BOX(box), label("If you'd like to import EQ curves from a different repository, enter the URL below.", {}, 0.0f));
     gtk_box_append(GTK_BOX(box), label("REPO URL", {"heading"}));
     GtkWidget *entry = gtk_entry_new();
@@ -794,7 +795,7 @@ void headphoneEditor(GtkWidget *box, JsonObject *item)
 
     // load error: Roon's red alert line
     if (!jstr(item, "loadErrorText").empty()) {
-        GtkWidget *err = hbox(8);
+        GtkWidget *err = hbox(sp::s);
         gtk_widget_set_name(err, "muse-hp-error");
         GtkWidget *icon = gtk_image_new_from_icon_name("dialog-warning-symbolic");
         gtk_widget_add_css_class(icon, "error");
@@ -972,7 +973,7 @@ void headphoneEditor(GtkWidget *box, JsonObject *item)
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(cg), clr);
         gtk_box_append(GTK_BOX(box), cg);
     }
-    GtkWidget *foot = hbox(6);
+    GtkWidget *foot = hbox(sp::s);
     gtk_box_append(GTK_BOX(foot), label("Distributed by OPRA from Roon", {"caption"}));
     GtkWidget *repo = iconButton("view-more-symbolic", "Use custom repo", {"flat", "circular"});
     gtk_widget_set_valign(repo, GTK_ALIGN_CENTER);
@@ -996,8 +997,8 @@ bool knownKind(const std::string &k)
 // MUSE's intro (MU-03): shown when nothing is selected and for kinds without a panel.
 GtkWidget *introPane()
 {
-    GtkWidget *box = vbox(12);
-    setMargins(box, 36, 24, 24, 24);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::xl, sp::xl, sp::xl, sp::xl);
     gtk_widget_set_name(box, "muse-intro");
     GtkWidget *icon = gtk_image_new_from_icon_name("multimedia-equalizer-symbolic");
     gtk_image_set_pixel_size(GTK_IMAGE(icon), 96);
@@ -1019,7 +1020,7 @@ GtkWidget *introPane()
 // Audeze presets: Roon's model cards grouped by series, each with its description and "More info".
 GtkWidget *audezeList(JsonObject *c)
 {
-    GtkWidget *box = vbox(18);
+    GtkWidget *box = vbox(sp::l);
     const std::string oid = jstr(c, "oid"), prop = jstr(c, "prop"), cur = jstr(c, "value");
     JsonArray *opts = jarr(c, "options");
     GtkWidget *grp = nullptr;
@@ -1054,8 +1055,8 @@ GtkWidget *buildEditor(JsonObject *item)
     const std::string kind = jstr(item, "kind"), oid = jstr(item, "oid");
     if (!knownKind(kind))
         return introPane();
-    GtkWidget *box = vbox(18);
-    setMargins(box, 12, 18, 24, 18);
+    GtkWidget *box = vbox(sp::l);
+    setMargins(box, sp::m, sp::l, sp::xl, sp::l);
     if (!jstr(item, "description").empty()) {
         GtkWidget *d = webLabel(linkifyText(jstr(item, "description"), jarr(item, "descriptionLinks")), {"dim-label"});
         gtk_widget_set_name(d, "muse-description");
@@ -1155,8 +1156,8 @@ GtkWidget *filterMenu(JsonObject *it)
     gtk_widget_set_tooltip_text(mb, "More");
     gtk_widget_set_name(mb, "muse-filter-menu");
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *box = vbox(2);
-    setMargins(box, 6);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::s);
     auto entry = [&](const char *text, const char *name, bool enabled, std::function<void()> fn) {
         GtkWidget *b = gtk_button_new();
         addClasses(b, {"flat", "menu-entry"});
@@ -1190,8 +1191,8 @@ GtkWidget *addFilterButton(JsonObject *cfg)
     gtk_menu_button_set_child(GTK_MENU_BUTTON(mb), content);
     addClasses(mb, {"flat"});
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *box = vbox(2);
-    setMargins(box, 6);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::s);
     gtk_widget_set_size_request(box, 240, -1);
     gtk_box_append(GTK_BOX(box), label("Add filter", {"heading", "dim-label"}));
     JsonArray *types = jarr(cfg, "addTypes");
@@ -1270,7 +1271,7 @@ void buildSidebar(GtkWidget *box)
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(pg), pr);
     if (active && modified) {
         GtkWidget *row = adw_action_row_new();
-        GtkWidget *btns = hbox(8);
+        GtkWidget *btns = hbox(sp::s);
         gtk_widget_set_halign(btns, GTK_ALIGN_END);
         gtk_widget_set_hexpand(btns, TRUE);
         gtk_widget_set_valign(btns, GTK_ALIGN_CENTER);
@@ -1283,8 +1284,8 @@ void buildSidebar(GtkWidget *box)
         onClick(revert, [] { S().call("dspRevert"); });
         gtk_box_append(GTK_BOX(btns), revert);
         gtk_box_append(GTK_BOX(btns), save);
-        gtk_widget_set_margin_top(btns, 6);
-        gtk_widget_set_margin_bottom(btns, 6);
+        gtk_widget_set_margin_top(btns, sp::s);
+        gtk_widget_set_margin_bottom(btns, sp::s);
         adw_action_row_add_suffix(ADW_ACTION_ROW(row), btns);
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(pg), row);
     }
@@ -1292,7 +1293,7 @@ void buildSidebar(GtkWidget *box)
 
     // filters
     GtkWidget *fg = group("Filters");
-    GtkWidget *hdr = hbox(8);
+    GtkWidget *hdr = hbox(sp::s);
     gtk_box_append(GTK_BOX(hdr), label("Bypass all filters", {"caption", "dim-label"}));
     GtkWidget *bypass = gtk_switch_new();
     gtk_widget_set_valign(bypass, GTK_ALIGN_CENTER);
@@ -1380,7 +1381,7 @@ void buildSidebar(GtkWidget *box)
 
     GtkWidget *sg = group("Signal path");
     GtkWidget *card = signalPathCard(false);
-    setMargins(card, 12);
+    setMargins(card, sp::m);
     GtkWidget *cardFrame = gtk_frame_new(nullptr);
     gtk_widget_add_css_class(cardFrame, "card");
     gtk_frame_set_child(GTK_FRAME(cardFrame), card);
@@ -1492,17 +1493,17 @@ GtkWidget *overflowButton()
     gtk_widget_set_tooltip_text(mb, "More");
     gtk_widget_set_name(mb, "muse-overflow");
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *box = vbox(2);
-    setMargins(box, 6);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::s);
     gtk_widget_set_size_request(box, 260, -1);
-    GtkWidget *autoRow = hbox(8);
+    GtkWidget *autoRow = hbox(sp::s);
     gtk_box_append(GTK_BOX(autoRow), label("Automatically apply settings"));
     gtk_widget_set_hexpand(gtk_widget_get_first_child(autoRow), TRUE);
     GtkWidget *sw = gtk_switch_new();
     gtk_widget_set_valign(sw, GTK_ALIGN_CENTER);
     gtk_widget_set_name(sw, "muse-auto-apply");
     gtk_box_append(GTK_BOX(autoRow), sw);
-    setMargins(autoRow, 6, 8, 6, 8);
+    setMargins(autoRow, sp::s, sp::s, sp::s, sp::s);
     g->autoSwitch = sw;
     g_signal_connect(sw, "notify::active", cb(+[](GObject *o, GParamSpec *, gpointer) {
         const bool on = gtk_switch_get_active(GTK_SWITCH(o));
@@ -1586,8 +1587,8 @@ void openMuseImpl(const std::string &select)
     adw_header_bar_pack_start(ADW_HEADER_BAR(shdr), g->applyBtn);
     adw_header_bar_pack_end(ADW_HEADER_BAR(shdr), overflowButton());
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(stv), shdr);
-    g->sideBox = vbox(18);
-    setMargins(g->sideBox, 12, 12, 18, 12);
+    g->sideBox = vbox(sp::l);
+    setMargins(g->sideBox, sp::m, sp::m, sp::l, sp::m);
     g->sideScroll = scrolled(g->sideBox);
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(stv), g->sideScroll);
     AdwNavigationPage *sidePage = adw_navigation_page_new(stv, "Filters");

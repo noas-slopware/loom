@@ -3,6 +3,7 @@
 // type (slider with hard and soft limits, + and - that repeat while held, incremental, fixed or unavailable), the
 // grouped zone's endpoint names, Mute all, the volume limits nag and its tip.
 #include "zones.h"
+#include "spacing.h"
 
 #include "app.h"
 #include "muse.h"
@@ -146,7 +147,7 @@ GtkWidget *sliderRow(JsonObject *o, GtkWidget *pop)
     const std::string oid = jstr(o, "id");
     const double lo = hardMin(o), hi = hardMax(o), soft = softLimit(o);
     GtkWidget *col = vbox(0);
-    GtkWidget *row = hbox(4);
+    GtkWidget *row = hbox(sp::toolbar);
     GtkWidget *mute = iconButton(jbool(o, "muted") ? "audio-volume-muted-symbolic" : "audio-volume-high-symbolic", jbool(o, "muted") ? "Unmute" : "Mute", {"flat", "circular"});
     gtk_widget_set_valign(mute, GTK_ALIGN_CENTER);
     gtk_widget_set_name(mute, ("volume-mute-" + oid).c_str());
@@ -229,7 +230,7 @@ GtkWidget *sliderRow(JsonObject *o, GtkWidget *pop)
 GtkWidget *incrementalRow(JsonObject *o)
 {
     const std::string oid = jstr(o, "id");
-    GtkWidget *row = hbox(4);
+    GtkWidget *row = hbox(sp::toolbar);
     GtkWidget *hint = label("", {"dim-label"});
     gtk_widget_set_hexpand(hint, TRUE);
     gtk_widget_set_name(hint, ("volume-hint-" + oid).c_str());
@@ -256,14 +257,14 @@ GtkWidget *incrementalRow(JsonObject *o)
 
 GtkWidget *textRow(const char *icon, const char *text)
 {
-    GtkWidget *row = hbox(8);
+    GtkWidget *row = hbox(sp::s);
     GtkWidget *img = gtk_image_new_from_icon_name(icon);
     gtk_widget_add_css_class(img, "dim-label");
     gtk_box_append(GTK_BOX(row), img);
     GtkWidget *l = label(text, {"dim-label"});
     gtk_widget_set_hexpand(l, TRUE);
     gtk_box_append(GTK_BOX(row), l);
-    setMargins(row, 6, 6, 6, 10);
+    setMargins(row, sp::s, sp::s, sp::s, sp::m);
     return row;
 }
 
@@ -272,7 +273,7 @@ void showLimitsTip(GtkWidget *anchor)
 {
     GtkWidget *tip = gtk_popover_new();
     GtkWidget *t = label("Set volume limits here", {"heading"});
-    setMargins(t, 6);
+    setMargins(t, sp::s);
     gtk_popover_set_child(GTK_POPOVER(tip), t);
     gtk_widget_add_css_class(tip, "limits-tip");
     gtk_widget_set_name(tip, "volume-limits-tip");
@@ -296,7 +297,7 @@ void fillVolumePopup(GtkWidget *box, GtkWidget *pop)
     const bool audioInput = hasPrefix(jstr(z, "mode"), "AudioInput");
 
     // the zone's buttons (Roon's row above the list)
-    GtkWidget *head = hbox(2);
+    GtkWidget *head = hbox(sp::toolbar);
     GtkWidget *name = label(jstr(z, "name"), {"heading"});
     gtk_label_set_ellipsize(GTK_LABEL(name), PANGO_ELLIPSIZE_END);
     gtk_widget_set_hexpand(name, TRUE);
@@ -402,7 +403,7 @@ void fillVolumePopup(GtkWidget *box, GtkWidget *pop)
                                && jnum(ep, "volumeHardLimitMax", jnum(ep, "maxVolume")) >= jnum(ep, "maxVolume");
         if (!jbool(ep, "supportsVolumeLimits") || !untouched)
             continue;
-        GtkWidget *hint = hbox(8);
+        GtkWidget *hint = hbox(sp::s);
         GtkWidget *txt = label("Volume limits ensure your music doesn't get too loud.", {"dim-label", "caption"});
         gtk_label_set_wrap(GTK_LABEL(txt), TRUE);
         gtk_label_set_max_width_chars(GTK_LABEL(txt), 28);
@@ -460,7 +461,7 @@ void showVolumeOsd(const std::string &what)
     static AdwToast *last = nullptr;
     if (last)
         adw_toast_dismiss(last);
-    GtkWidget *row = hbox(10);
+    GtkWidget *row = hbox(sp::m);
     GtkWidget *icon = gtk_image_new_from_icon_name(muted ? "audio-volume-muted-symbolic" : "audio-volume-high-symbolic");
     gtk_image_set_pixel_size(GTK_IMAGE(icon), 32);
     gtk_box_append(GTK_BOX(row), icon);

@@ -90,7 +90,7 @@ SheetDialog {
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 2
+                        spacing: Ui.textGap
                         RowLayout {
                             Layout.fillWidth: true
                             Controls.Label { Layout.fillWidth: true; text: row.modelData.title || row.modelData.name || ""; elide: Text.ElideRight; font.weight: Font.DemiBold }

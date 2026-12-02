@@ -1,4 +1,5 @@
 #include "player.h"
+#include "spacing.h"
 
 #include "lyrics.h"
 #include "menus.h"
@@ -241,7 +242,7 @@ GtkWidget *seekBar()
     s->elapsed = label("", {"caption", "numeric", "dim-label"});
     s->remain = label("", {"caption", "numeric", "dim-label"}, 1.0f);
     gtk_widget_set_hexpand(s->remain, TRUE);
-    setMargins(times, 0, 10, 0, 10);
+    setMargins(times, 0, sp::m, 0, sp::m);
     GtkWidget *loopIcon = gtk_image_new_from_icon_name("media-playlist-repeat-symbolic");
     GtkWidget *shuffleIcon = gtk_image_new_from_icon_name("media-playlist-shuffle-symbolic");
     for (GtkWidget *i : {loopIcon, shuffleIcon}) {
@@ -250,8 +251,8 @@ GtkWidget *seekBar()
     }
     gtk_widget_set_name(loopIcon, "np-loop-status");
     gtk_widget_set_name(shuffleIcon, "np-shuffle-status");
-    gtk_widget_set_margin_end(loopIcon, 4);
-    gtk_widget_set_margin_start(shuffleIcon, 4);
+    gtk_widget_set_margin_end(loopIcon, sp::xs);
+    gtk_widget_set_margin_start(shuffleIcon, sp::xs);
     gtk_box_append(GTK_BOX(times), loopIcon);
     gtk_box_append(GTK_BOX(times), s->elapsed);
     gtk_box_append(GTK_BOX(times), s->remain);
@@ -339,8 +340,8 @@ GtkWidget *zoneButton(bool showName)
     auto *z = new ZonePop;
     z->pop = gtk_popover_new();
     adaptivePopover(z->pop, "Zones");
-    z->box = vbox(6);
-    setMargins(z->box, 6);
+    z->box = vbox(sp::s);
+    setMargins(z->box, sp::s);
     gtk_widget_set_size_request(z->box, 320, -1);
     gtk_popover_set_child(GTK_POPOVER(z->pop), z->box);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), z->pop);
@@ -369,8 +370,8 @@ GtkWidget *volumeButton(bool showLabel)
     auto *v = new VolPop;
     v->pop = gtk_popover_new();
     adaptivePopover(v->pop, "Volume");
-    v->box = vbox(8);
-    setMargins(v->box, 8);
+    v->box = vbox(sp::s);
+    setMargins(v->box, sp::s);
     gtk_widget_set_size_request(v->box, 320, -1);
     gtk_popover_set_child(GTK_POPOVER(v->pop), v->box);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), v->pop);
@@ -553,7 +554,7 @@ void buildDisplaysPage(GtkWidget *page, bool showType)
     {
         GtkWidget *about = label("Launch a Roon web display in a supported browser.", {"dim-label"});
         gtk_label_set_wrap(GTK_LABEL(about), TRUE);
-        gtk_widget_set_margin_bottom(about, 6);
+        gtk_widget_set_margin_bottom(about, sp::s);
         adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(g2), nullptr);
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(g2), about);
     }
@@ -707,7 +708,7 @@ GtkWidget *lyricsPage()
     l->list = gtk_list_box_new();
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(l->list), GTK_SELECTION_NONE);
     gtk_widget_add_css_class(l->list, "lyrics");
-    setMargins(l->list, 120, 12, 240, 12);
+    setMargins(l->list, 120, sp::m, 240, sp::m);
     g_signal_connect(l->list, "row-activated", cb(+[](GtkListBox *, GtkListBoxRow *row, gpointer ud) {
         auto *l = static_cast<LyricsView *>(ud);
         const double sec = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "ms")) / 1000.0;
@@ -737,14 +738,14 @@ GtkWidget *lyricsPage()
     l->plain = label("", {"lyrics-plain"});
     gtk_label_set_wrap(GTK_LABEL(l->plain), TRUE);
     gtk_label_set_selectable(GTK_LABEL(l->plain), TRUE);
-    setMargins(l->plain, 24);
+    setMargins(l->plain, sp::xl);
     GtkWidget *plainScroll = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(plainScroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(plainScroll), l->plain);
     l->stack = stateStack(l->scroll, statusPage("loom-lyrics-symbolic", "No lyrics for this track."));
     gtk_stack_add_named(GTK_STACK(l->stack), plainScroll, "plain");
     GtkWidget *lyHead = label("Lyrics", {"title-2"});
-    setMargins(lyHead, 6, 12, 0, 12);
+    setMargins(lyHead, sp::s, sp::m, 0, sp::m);
     gtk_box_append(GTK_BOX(l->root), lyHead);
     GtkWidget *lyOv = gtk_overlay_new();
     gtk_overlay_set_child(GTK_OVERLAY(lyOv), l->stack);
@@ -758,7 +759,7 @@ GtkWidget *lyricsPage()
     addClasses(jump, {"pill", "osd"});
     gtk_widget_set_halign(jump, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(jump, GTK_ALIGN_END);
-    gtk_widget_set_margin_bottom(jump, 12);
+    gtk_widget_set_margin_bottom(jump, sp::m);
     gtk_widget_set_name(jump, "lyrics-jump");
     gtk_widget_set_visible(jump, FALSE);
     onClick(jump, [l, jump] {
@@ -770,7 +771,7 @@ GtkWidget *lyricsPage()
     g_object_set_data(G_OBJECT(l->scroll), "jump", jump);
     gtk_box_append(GTK_BOX(l->root), lyOv);
     l->source = label("", {"dim-label", "caption"}, 0.5f);
-    setMargins(l->source, 6);
+    setMargins(l->source, sp::s);
     gtk_box_append(GTK_BOX(l->root), l->source);
     S().onEvent(l->root, "lyrics", [l](JsonObject *) { lyricsRebuild(l); });
     S().onEvent(l->root, "tick", [l](JsonObject *) { lyricsFollow(l, false); });
@@ -817,8 +818,8 @@ GtkWidget *textPage(const char *overline, std::initializer_list<const char *> pr
     auto *t = new TextPage;
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    t->root = vbox(12);
-    setMargins(t->root, 18);
+    t->root = vbox(sp::m);
+    setMargins(t->root, sp::l);
     g_object_set_data_full(G_OBJECT(t->root), "tp", t, +[](gpointer p) { delete static_cast<TextPage *>(p); });
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), t->root);
     t->overline = label(overline, {"accent", "caption-heading"});
@@ -921,8 +922,32 @@ Player::Player(App &a)
     // --- mini player (bottom bar) ---
     m_bar = gtk_overlay_new();
     gtk_widget_add_css_class(m_bar, "mini-player");
-    GtkWidget *row = hbox(12);
-    setMargins(row, 8, 12, 8, 12);
+    GtkWidget *row = hbox(sp::m);
+    // The bar's content sits on the page gutter, like every block above it. The sheet around it is libadwaita's (or a theme's, which pads
+    // it by its own amount), so the margins are read off the laid-out row instead of being guessed per theme.
+    setMargins(row, sp::s, sp::l, sp::s, sp::l);
+    auto fitBar = [](gpointer d) -> gboolean {
+        GtkWidget *r = GTK_WIDGET(d);
+        GtkWidget *win = GTK_WIDGET(gtk_widget_get_root(r));
+        graphene_point_t zero = GRAPHENE_POINT_INIT(0, 0), at;
+        const int w = gtk_widget_get_width(r), ww = win ? gtk_widget_get_width(win) : 0;
+        if (win && w > 0 && ww > 0 && gtk_widget_compute_point(r, win, &zero, &at)) {
+            const int g = windowCollapsed() ? sp::gutterNarrow : sp::gutter, x = int(std::lround(at.x));
+            const int ms = gtk_widget_get_margin_start(r), me = gtk_widget_get_margin_end(r);
+            const int ns = std::max(0, ms + (g - x)), ne = std::max(0, me + (x + w) - (ww - g));
+            if (ns != ms)
+                gtk_widget_set_margin_start(r, ns);
+            if (ne != me)
+                gtk_widget_set_margin_end(r, ne);
+        }
+        g_object_unref(r);
+        return G_SOURCE_REMOVE;
+    };
+    auto schedule = [row, fitBar] { g_idle_add(fitBar, g_object_ref(row)); };
+    on(row, "map", schedule);
+    on(row, "notify::scale-factor", schedule);
+    on(gtk_settings_get_default(), "notify::gtk-theme-name", schedule);
+    onCollapsedChanged(row, schedule);
     gtk_overlay_set_child(GTK_OVERLAY(m_bar), row);
     GtkWidget *art = cover("", 48, CoverShape::Square, "audio-x-generic-symbolic");
     gtk_widget_set_valign(art, GTK_ALIGN_CENTER);
@@ -969,7 +994,7 @@ Player::Player(App &a)
     m_narrowDot = signalDot();
     gtk_widget_set_visible(m_narrowDot, FALSE);
     gtk_box_append(GTK_BOX(row), m_narrowDot);
-    GtkWidget *miniTransport = hbox(4);
+    GtkWidget *miniTransport = hbox(sp::toolbar);
     gtk_widget_add_css_class(miniTransport, "mini-transport");
     gtk_widget_set_valign(miniTransport, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(miniTransport), prev);
@@ -978,7 +1003,7 @@ Player::Player(App &a)
     gtk_box_append(GTK_BOX(miniTransport), next);
     gtk_box_append(GTK_BOX(row), miniTransport);
     // NP-03 / ZN-13: with no zone at all, only "No audio devices found" and "Audio"
-    GtkWidget *noAudio = hbox(12);
+    GtkWidget *noAudio = hbox(sp::m);
     gtk_widget_set_name(noAudio, "mini-no-audio");
     gtk_widget_set_halign(noAudio, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(noAudio, GTK_ALIGN_CENTER);
@@ -1085,10 +1110,10 @@ Player::Player(App &a)
     s.watch(hdrTitle, "currentZone", [hdrTitle] { adw_window_title_set_subtitle(ADW_WINDOW_TITLE(hdrTitle), jstr(S().currentZone(), "name").c_str()); });
 
     // player column
-    GtkWidget *pcol = vbox(12);
+    GtkWidget *pcol = vbox(sp::m);
     gtk_widget_add_css_class(pcol, "np-player");
     gtk_widget_set_valign(pcol, GTK_ALIGN_CENTER);
-    setMargins(pcol, 6, 24, 18, 24);
+    setMargins(pcol, sp::s, sp::xl, sp::l, sp::xl);
     GtkWidget *clamp = adw_clamp_new();
     adw_clamp_set_maximum_size(ADW_CLAMP(clamp), 440);
     GtkWidget *frame = gtk_aspect_frame_new(0.5f, 0.5f, 1.0f, FALSE);
@@ -1098,17 +1123,17 @@ Player::Player(App &a)
     adw_clamp_set_child(ADW_CLAMP(clamp), frame);
     gtk_widget_set_vexpand(clamp, TRUE);
     // the gallery strip beside the cover (images and PDFs; rotates the art when that setting is on)
-    GtkWidget *artRow = hbox(8);
+    GtkWidget *artRow = hbox(sp::s);
     gtk_widget_set_hexpand(clamp, TRUE);
     gtk_box_append(GTK_BOX(artRow), clamp);
     gtk_box_append(GTK_BOX(artRow), npGalleryStrip(npCover));
     gtk_widget_set_vexpand(artRow, TRUE);
     gtk_box_append(GTK_BOX(pcol), artRow);
-    GtkWidget *info = vbox(4);
+    GtkWidget *info = vbox(sp::xs);
     GtkWidget *modeHeader = npModeHeader();
     gtk_box_append(GTK_BOX(info), modeHeader);
     gtk_box_append(GTK_BOX(info), npStatusLine());
-    GtkWidget *tRow = hbox(6);
+    GtkWidget *tRow = hbox(sp::s);
     GtkWidget *npTitle = linkLabel("", {"title-2", "np-title"}, 0.5f);
     gtk_label_set_justify(GTK_LABEL(npTitle), GTK_JUSTIFY_CENTER);
     gtk_label_set_max_width_chars(GTK_LABEL(npTitle), 1);
@@ -1146,7 +1171,7 @@ Player::Player(App &a)
     gtk_label_set_justify(GTK_LABEL(onAlbum), GTK_JUSTIFY_CENTER);
     gtk_label_set_max_width_chars(GTK_LABEL(onAlbum), 1);
     gtk_box_append(GTK_BOX(info), onAlbum);
-    GtkWidget *credits = vbox(2);
+    GtkWidget *credits = vbox(sp::xs);
     gtk_box_append(GTK_BOX(info), credits);
     GtkWidget *morePeople = gtk_button_new_with_label("More...");
     addClasses(morePeople, {"flat", "caption"});
@@ -1157,11 +1182,11 @@ Player::Player(App &a)
     gtk_box_append(GTK_BOX(info), npInfoExtras());
     GtkWidget *fmt = label("", {"format-chip"});
     gtk_widget_set_halign(fmt, GTK_ALIGN_CENTER);
-    gtk_widget_set_margin_top(fmt, 4);
+    gtk_widget_set_margin_top(fmt, sp::xs);
     // the format and the signal path light read as one line under the credits
-    GtkWidget *fmtRow = hbox(8);
+    GtkWidget *fmtRow = hbox(sp::s);
     gtk_widget_set_halign(fmtRow, GTK_ALIGN_CENTER);
-    gtk_widget_set_margin_top(fmtRow, 4);
+    gtk_widget_set_margin_top(fmtRow, sp::xs);
     gtk_widget_set_margin_top(fmt, 0);
     GtkWidget *npLight = signalDot(true);
     gtk_widget_add_css_class(npLight, "signal-pill-solo");
@@ -1171,7 +1196,7 @@ Player::Player(App &a)
     gtk_box_append(GTK_BOX(pcol), info);
     gtk_box_append(GTK_BOX(pcol), seekBar());
 
-    GtkWidget *transport = hbox(12);
+    GtkWidget *transport = hbox(sp::m);
     gtk_widget_set_halign(transport, GTK_ALIGN_CENTER);
     GtkWidget *shuffle = gtk_toggle_button_new();
     gtk_button_set_icon_name(GTK_BUTTON(shuffle), "media-playlist-shuffle-symbolic");
@@ -1202,7 +1227,7 @@ Player::Player(App &a)
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(b), !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(b)));
         S().call("shuffle", J{{"on", !jbool(S().currentZone(), "shuffle")}});
     }), nullptr);
-    GtkWidget *tools = hbox(6);
+    GtkWidget *tools = hbox(sp::s);
     gtk_widget_set_halign(tools, GTK_ALIGN_CENTER);
     GtkWidget *npZone = zoneButton(true), *npVolume = volumeButton(true);
     gtk_widget_set_name(npZone, "np-zone-button");
@@ -1298,9 +1323,9 @@ Player::Player(App &a)
     });
 
     // details: Queue / Lyrics / Credits / Composition / Review / Artist bio
-    GtkWidget *dcol = vbox(6);
+    GtkWidget *dcol = vbox(sp::s);
     gtk_widget_add_css_class(dcol, "np-details");
-    setMargins(dcol, 6, 18, 12, 6);
+    setMargins(dcol, sp::s, sp::l, sp::m, sp::s);
     m_details = adw_view_stack_new();
     adw_view_stack_set_vhomogeneous(ADW_VIEW_STACK(m_details), FALSE);
     gtk_widget_set_vexpand(m_details, TRUE);

@@ -3,6 +3,7 @@
 // mixes and artists are a cover grid, playlists the wide cards three to a row, tracks a table with
 // Play now.
 #include "service-common.h"
+#include "../spacing.h"
 
 #include "table.h"
 #include "../selection.h"
@@ -80,8 +81,8 @@ std::vector<TableColumn> trackColumns(const std::shared_ptr<bool> &narrow, Selec
     std::vector<TableColumn> cols;
     cols.push_back({"title", "Track", 0, true, false, [narrow, sel]() {
         auto *c = new TableCell;
-        GtkWidget *row = hbox(12);
-        setMargins(row, 6, 6, 6, 6);
+        GtkWidget *row = hbox(sp::m);
+        setMargins(row, sp::s, sp::s, sp::s, sp::s);
         GtkWidget *check = nullptr;
         if (sel) {
             check = gtk_check_button_new();
@@ -95,10 +96,10 @@ std::vector<TableColumn> trackColumns(const std::shared_ptr<bool> &narrow, Selec
         GtkWidget *art = cover("", 40, CoverShape::Square, "audio-x-generic-symbolic");
         gtk_widget_set_valign(art, GTK_ALIGN_CENTER);
         gtk_box_append(GTK_BOX(row), art);
-        GtkWidget *texts = vbox(1);
+        GtkWidget *texts = vbox(sp::xs);
         gtk_widget_set_valign(texts, GTK_ALIGN_CENTER);
         gtk_widget_set_hexpand(texts, TRUE);
-        GtkWidget *line = hbox(6);
+        GtkWidget *line = hbox(sp::s);
         GtkWidget *title = clipped(label(""));
         gtk_label_set_max_width_chars(GTK_LABEL(title), 60);
         gtk_widget_set_hexpand(title, FALSE);
@@ -152,7 +153,7 @@ std::vector<TableColumn> trackColumns(const std::shared_ptr<bool> &narrow, Selec
     cols.push_back({"length", "Length", 72, false, false, []() {
         auto *c = new TableCell;
         GtkWidget *l = label("", {"dim-label", "numeric"}, 1.0f);
-        gtk_widget_set_margin_end(l, 6);
+        gtk_widget_set_margin_end(l, sp::s);
         c->root = l;
         c->bind = [l](JsonObject *r, guint) { gtk_label_set_text(GTK_LABEL(l), jstr(r, "length").c_str()); };
         return c;
@@ -237,8 +238,8 @@ AdwNavigationPage *pageServiceMore(const NavArgs &args)
     GtkWidget *stack = stateStack(scroller, statusPage("loom-stream-symbolic", "Nothing here"));
     GtkWidget *root = vbox(0);
     if (tracks) {
-        GtkWidget *bar = hbox(8);
-        setMargins(bar, 12, 24, 6, 24);
+        GtkWidget *bar = hbox(sp::s);
+        gutterMargins(bar, sp::m, sp::s);
         gtk_box_append(GTK_BOX(bar), playSplit("playlist", [id](const std::string &how) {
             Model *m = S().model(id);
             S().ensureAll(id);

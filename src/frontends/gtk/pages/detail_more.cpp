@@ -1,6 +1,7 @@
 // Shared pieces of the detail pages (load states, copy title, mentions, view-all shelves) and Roon's additions to the
 // composition, tag and playlist pages (workdetails.broo, tagdetails.broo, playlistdetails.broo).
 #include "detail_more.h"
+#include "../spacing.h"
 
 #include "../menus.h"
 #include "../nowplaying.h"
@@ -44,8 +45,8 @@ GtkWidget *tagChips(JsonArray *tags, const std::string &kind, const std::string 
     if (!jlen(tags))
         return nullptr;
     GtkWidget *chips = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), 6);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(chips), 6);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), sp::s);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(chips), sp::s);
     for (guint i = 0; i < jlen(tags); ++i) {
         JsonObject *t = jat(tags, i);
         GtkWidget *b = gtk_button_new_with_label(jstr(t, "name").c_str());
@@ -110,7 +111,7 @@ GtkWidget *viewAllShelf(const std::string &title, const std::string &prop, const
 // ============================================================================================
 GtkWidget *workExtras(JsonObject *w)
 {
-    GtkWidget *box = vbox(16);
+    GtkWidget *box = vbox(sp::l);
     gtk_widget_set_name(box, "work-extras");
     // "N recordings" scrolls to the recordings
     const gint64 recs = jint(w, "total", jint(w, "recordings", 0));
@@ -149,7 +150,7 @@ GtkWidget *workExtras(JsonObject *w)
     if (jlen(parts)) {
         GtkWidget *ex = gtk_expander_new(("Parts · " + std::to_string(jlen(parts))).c_str());
         gtk_widget_set_name(ex, "work-parts");
-        GtkWidget *pl = vbox(4);
+        GtkWidget *pl = vbox(sp::xs);
         std::string section;
         for (guint i = 0; i < jlen(parts); ++i) {
             JsonObject *pt = jat(parts, i);
@@ -181,14 +182,14 @@ GtkWidget *workExtras(JsonObject *w)
 // ============================================================================================
 GtkWidget *tagHeaderExtras(JsonObject *info, const std::string &tagOid)
 {
-    GtkWidget *box = vbox(8);
+    GtkWidget *box = vbox(sp::s);
     gtk_widget_set_name(box, "tag-extras");
     // up to four sample covers
     JsonArray *imgs = jarr(info, "sampleImages");
     if (jlen(imgs)) {
         GtkWidget *grid = gtk_grid_new();
-        gtk_grid_set_row_spacing(GTK_GRID(grid), 2);
-        gtk_grid_set_column_spacing(GTK_GRID(grid), 2);
+        gtk_grid_set_row_spacing(GTK_GRID(grid), sp::xs);
+        gtk_grid_set_column_spacing(GTK_GRID(grid), sp::xs);
         for (guint i = 0; i < std::min<guint>(4, jlen(imgs)); ++i)
             gtk_grid_attach(GTK_GRID(grid), cover(jstrAt(imgs, i), 63), int(i % 2), int(i / 2), 1, 1);
         gtk_widget_set_halign(grid, GTK_ALIGN_START);
@@ -215,8 +216,8 @@ GtkWidget *tagHeaderExtras(JsonObject *info, const std::string &tagOid)
         gtk_widget_set_halign(mb, GTK_ALIGN_START);
         gtk_widget_set_name(mb, "tag-viewall");
         GtkWidget *pop = gtk_popover_new();
-        GtkWidget *pb = vbox(2);
-        setMargins(pb, 4);
+        GtkWidget *pb = vbox(sp::xs);
+        setMargins(pb, sp::xs);
         const std::string name = jstr(info, "name");
         for (const Entry *e : shown) {
             GtkWidget *b = gtk_button_new_with_label(e->text);
@@ -246,7 +247,7 @@ GtkWidget *tagHeaderExtras(JsonObject *info, const std::string &tagOid)
 // ============================================================================================
 GtkWidget *playlistHeaderExtras(const std::string &oid)
 {
-    GtkWidget *box = vbox(8);
+    GtkWidget *box = vbox(sp::s);
     gtk_widget_set_name(box, "playlist-extras");
     S().call("playlistExtras", J{{"oid", oid}});
     S().watchMany(box, {"playlistExtras", "smartPlaylistFocus", "playlistInfo"}, [box, oid] {
@@ -254,7 +255,7 @@ GtkWidget *playlistHeaderExtras(const std::string &oid)
         JsonObject *x = S().propObj("playlistExtras");
         if (!x || jstr(x, "oid") != oid)
             return;
-        GtkWidget *row = hbox(12);
+        GtkWidget *row = hbox(sp::m);
         // the cover: the custom image, else the mosaic; edit / add / remove when the playlist takes one
         GtkWidget *art = cover(jstr(x, "cover"), 96, CoverShape::Square, "loom-playlist-symbolic");
         gtk_box_append(GTK_BOX(row), art);
@@ -266,8 +267,8 @@ GtkWidget *playlistHeaderExtras(const std::string &oid)
             gtk_widget_set_tooltip_text(edit, "Playlist image");
             gtk_widget_set_name(edit, "playlist-cover-edit");
             GtkWidget *pop = gtk_popover_new();
-            GtkWidget *pb = vbox(2);
-            setMargins(pb, 4);
+            GtkWidget *pb = vbox(sp::xs);
+            setMargins(pb, sp::xs);
             const bool has = jbool(x, "hasCustomCover");
             GtkWidget *pick = gtk_button_new_with_label(has ? "Change image" : "Add image");
             addClasses(pick, {"flat"});
@@ -304,7 +305,7 @@ GtkWidget *playlistHeaderExtras(const std::string &oid)
             gtk_menu_button_set_popover(GTK_MENU_BUTTON(edit), pop);
             gtk_box_append(GTK_BOX(row), edit);
         }
-        GtkWidget *texts = vbox(4);
+        GtkWidget *texts = vbox(sp::xs);
         gtk_widget_set_valign(texts, GTK_ALIGN_END);
         // the folder link (none at the root)
         if (JsonObject *folder = jobj(x, "folder")) {
@@ -350,7 +351,7 @@ GtkWidget *playlistHeaderExtras(const std::string &oid)
             JsonArray *genres = jarr(x, "genres");
             if (jlen(genres)) {
                 GtkWidget *chips = adw_wrap_box_new();
-                adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), 6);
+                adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), sp::s);
                 for (guint i = 0; i < jlen(genres); ++i) {
                     const std::string g = jstrAt(genres, i).empty() ? jstr(jat(genres, i), "name") : jstrAt(genres, i);
                     GtkWidget *b = gtk_button_new_with_label(g.c_str());
@@ -369,7 +370,7 @@ GtkWidget *playlistHeaderExtras(const std::string &oid)
                 S().call("smartPlaylistFocus", J{{"oid", oid}});
             else {
                 GtkWidget *chips = adw_wrap_box_new();
-                adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), 6);
+                adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), sp::s);
                 gtk_widget_set_name(chips, "playlist-smart-focus");
                 adw_wrap_box_append(ADW_WRAP_BOX(chips), label(jstr(sf, "kind") == "album" ? "ALBUM FOCUS" : "TRACK FOCUS", {"chip-label", "caption-heading"}));
                 // DT-112: chips from the criteria as the browser view (view.focus [{text, exclude}], "Favorites"), else the raw members
@@ -437,7 +438,7 @@ void openImproverOverlay(const std::string &oid, const std::string &onlyLabel)
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
     GtkWidget *sw = gtk_scrolled_window_new();
     GtkWidget *list = boxedList();
-    setMargins(list, 12);
+    setMargins(list, sp::m);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), list);
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), sw);
     adw_dialog_set_child(d, tv);

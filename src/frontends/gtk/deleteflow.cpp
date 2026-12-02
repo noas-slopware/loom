@@ -2,6 +2,7 @@
 // the list of tracks that could not be deleted. One dialog set follows the `deletePreview` prop;
 // moving from one step to the next never sends clearDeletePreview, closing any step does.
 #include "app.h"
+#include "spacing.h"
 #include "menus.h"
 #include "widgets.h"
 
@@ -102,7 +103,7 @@ AdwDialog *newDialog(const char *title, int width)
 
 GtkWidget *buttonRow(GtkWidget *a, GtkWidget *b)
 {
-    GtkWidget *row = hbox(8);
+    GtkWidget *row = hbox(sp::s);
     gtk_widget_set_halign(row, GTK_ALIGN_END);
     gtk_box_append(GTK_BOX(row), a);
     gtk_box_append(GTK_BOX(row), b);
@@ -146,7 +147,7 @@ void showResult()
         gtk_list_box_append(GTK_LIST_BOX(list), row);
     }
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), list);
-    GtkWidget *extra = vbox(8);
+    GtkWidget *extra = vbox(sp::s);
     // tracks only iTunes can delete: Roon's count line and hint, not table rows
     if (JsonObject *it = jobj(r, "itunes"); it && jint(it, "count", 0) > 0) {
         gtk_box_append(GTK_BOX(extra), wrappedLabel("<b>" + esc(jstr(it, "text")) + "</b>"));
@@ -168,8 +169,8 @@ void openConfirm()
     JsonObject *p = S().propObj("deletePreview");
     JsonObject *counts = jobj(p, "counts");
     g.confirm = newDialog("Delete", 440);
-    GtkWidget *box = vbox(12);
-    setMargins(box, 18);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::l);
     GtkWidget *head = label("Are you sure you want to delete these tracks?", {"title-3"});
     gtk_label_set_wrap(GTK_LABEL(head), TRUE);
     gtk_label_set_max_width_chars(GTK_LABEL(head), 1);
@@ -318,9 +319,9 @@ void openItems()
     adw_dialog_set_content_height(g.items, 560);
     GtkWidget *tv = adw_toolbar_view_new();
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
-    GtkWidget *box = vbox(8);
-    setMargins(box, 12);
-    GtkWidget *bar = hbox(8);
+    GtkWidget *box = vbox(sp::s);
+    setMargins(box, sp::m);
+    GtkWidget *bar = hbox(sp::s);
     g.itemsCount = label("", {"heading"});
     gtk_widget_set_hexpand(g.itemsCount, TRUE);
     GtkWidget *all = gtk_button_new_with_label("Select all");
@@ -376,14 +377,14 @@ void mainUpdate()
 void openMain()
 {
     g.main = newDialog("Delete", 440);
-    GtkWidget *box = vbox(12);
-    setMargins(box, 18);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::l);
     g.title = label("", {"heading"});
     gtk_label_set_wrap(GTK_LABEL(g.title), TRUE);
     gtk_label_set_xalign(GTK_LABEL(g.title), 0);
     gtk_label_set_max_width_chars(GTK_LABEL(g.title), 1);
     gtk_box_append(GTK_BOX(box), g.title);
-    g.summary = vbox(6);
+    g.summary = vbox(sp::s);
     gtk_widget_set_name(g.summary, "delete-summary");
     gtk_box_append(GTK_BOX(box), g.summary);
     g.viewItems = gtk_button_new_with_label("View items");

@@ -67,7 +67,7 @@ ColumnLayout {
     }
     Component.onDestruction: if (watching) { if (isAlbums) Roon.watchFocus(false); else Roon.watchFocusFor(page, false); }
 
-    spacing: Kirigami.Units.smallSpacing
+    spacing: 0   // the dialog Loaders above are visible with no height: a spacing would add up once for each of them
 
     function updateView(delta) {
         const v = Object.assign({}, view);
@@ -285,7 +285,7 @@ ColumnLayout {
         id: randomTip
         parent: sortButton
         x: sortButton.width - width
-        y: -height - Kirigami.Units.smallSpacing
+        y: sortButton.height + Kirigami.Units.smallSpacing   // under the sort button: above it the tip covered the page's own Select and tool buttons
         padding: Kirigami.Units.largeSpacing
         margins: Kirigami.Units.largeSpacing   // stays inside the window (on a phone the sort button is at the left edge)
         closePolicy: Controls.Popup.CloseOnPressOutside | Controls.Popup.CloseOnEscape
@@ -294,7 +294,7 @@ ColumnLayout {
             color: Kirigami.Theme.highlightColor
         }
         contentItem: ColumnLayout {
-            spacing: 2
+            spacing: Ui.textGap
             Controls.Label { text: "New random sort"; font.weight: Font.Bold; color: Kirigami.Theme.highlightedTextColor }
             Controls.Label { text: "Your collection, reshuffled every time!"; color: Kirigami.Theme.highlightedTextColor }
         }
@@ -311,6 +311,7 @@ ColumnLayout {
     RowLayout {
         visible: !!bar.editSmart && !!bar.editSmart.oid
         Layout.fillWidth: true
+        Layout.bottomMargin: Kirigami.Units.smallSpacing
         Kirigami.Icon { source: "tools-wizard"; Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium; Layout.preferredHeight: Layout.preferredWidth }
         Controls.Label { Layout.fillWidth: true; text: "Editing the Focus of " + ((bar.editSmart && bar.editSmart.name) || "this Smart Playlist"); elide: Text.ElideRight; font.weight: Font.DemiBold }
         Controls.Button {
@@ -329,6 +330,7 @@ ColumnLayout {
 
         Flow {
             Layout.fillWidth: true
+            visible: bar.canPlay || bar.canFocus || bar.canSmart   // History and Genres have only the sort and filter: no empty row above them
             spacing: Kirigami.Units.smallSpacing
             PlaySplitButton {
                 visible: bar.canPlay

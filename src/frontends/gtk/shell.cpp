@@ -1,4 +1,5 @@
 #include "shell.h"
+#include "spacing.h"
 
 #include "menus.h"
 #include "pages/browse.h"
@@ -38,6 +39,35 @@ AdwSidebarItem *sidebarItem(const char *title, const char *icon, const NavArgs &
     adw_sidebar_item_set_icon_name(it, icon);
     g_object_set_data_full(G_OBJECT(it), "nav", new NavArgs(args), +[](gpointer p) { delete static_cast<NavArgs *>(p); });
     return it;
+}
+
+// A section title ("Browse") starts where its rows' icons do. The sidebar is libadwaita's (or a theme's: Orchis pads its rows by its
+// own 9 px), so the title's inset is read off the laid-out rows instead of being guessed per theme.
+void alignSidebarTitles(GtkWidget *sidebar)
+{
+    GtkWidget *icon = nullptr;
+    std::vector<GtkWidget *> titles;
+    std::function<void(GtkWidget *, bool)> walk = [&](GtkWidget *w, bool inRow) {
+        const char *n = gtk_widget_get_css_name(w);
+        if (!inRow && !strcmp(n, "label") && gtk_widget_has_css_class(w, "heading"))
+            titles.push_back(w);
+        if (inRow && !icon && !strcmp(n, "image") && gtk_widget_get_mapped(w))
+            icon = w;
+        for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c))
+            walk(c, inRow || !strcmp(n, "row"));
+    };
+    walk(sidebar, false);
+    graphene_point_t at, zero = GRAPHENE_POINT_INIT(0, 0);
+    if (!icon || !gtk_widget_compute_point(icon, sidebar, &zero, &at))
+        return;
+    for (GtkWidget *t : titles) {
+        graphene_point_t tp;
+        if (!gtk_widget_compute_point(t, sidebar, &zero, &tp))
+            continue;
+        const int diff = int(std::lround(at.x - tp.x));
+        if (diff != 0)
+            gtk_widget_set_margin_start(t, std::max(0, gtk_widget_get_margin_start(t) + diff));
+    }
 }
 
 void rebuildBrowse()
@@ -185,7 +215,7 @@ GtkWidget *playlistsSuffix()
     adaptivePopover(pop, "Sort");
     gtk_widget_add_css_class(pop, "menu");
     GtkWidget *list = vbox(0);
-    setMargins(list, 6);
+    setMargins(list, sp::s);
     gtk_popover_set_child(GTK_POPOVER(pop), list);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(sort), pop);
     S().watch(list, "railPlaylistsSort", [list, pop] {
@@ -194,13 +224,13 @@ GtkWidget *playlistsSuffix()
         const std::string key = jstr(cur, "key").empty() ? "modified" : jstr(cur, "key");
         const bool asc = jbool(cur, "ascending", key == "name");
         GtkWidget *head = label("Sort by", {"heading"});
-        setMargins(head, 6, 12, 6, 12);
+        setMargins(head, sp::s, sp::m, sp::s, sp::m);
         gtk_box_append(GTK_BOX(list), head);
         const std::pair<const char *, const char *> opts[] = {{"name", "Name"}, {"tracks", "Track count"}, {"length", "Length"}, {"modified", "Date modified"}};
         for (const auto &[k, text] : opts) {
             GtkWidget *b = gtk_button_new();
             gtk_widget_add_css_class(b, "flat");
-            GtkWidget *row = hbox(12);
+            GtkWidget *row = hbox(sp::m);
             GtkWidget *t = label(text);
             gtk_widget_set_hexpand(t, TRUE);
             gtk_box_append(GTK_BOX(row), t);
@@ -238,8 +268,8 @@ GtkWidget *profileButton()
     gtk_menu_button_set_child(GTK_MENU_BUTTON(mb), av);
     GtkWidget *pop = gtk_popover_new();
     adaptivePopover(pop, "Profile");
-    GtkWidget *box = vbox(2);
-    setMargins(box, 6);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::s);
     gtk_widget_set_size_request(box, 240, -1);
     gtk_popover_set_child(GTK_POPOVER(pop), box);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
@@ -258,7 +288,7 @@ GtkWidget *profileButton()
             const std::string id = jstr(p, "id");
             GtkWidget *b = gtk_button_new();
             gtk_widget_add_css_class(b, "flat");
-            GtkWidget *row = hbox(12);
+            GtkWidget *row = hbox(sp::m);
             gtk_box_append(GTK_BOX(row), avatar(jstr(p, "name"), jstr(p, "image"), 32));
             GtkWidget *n = label(jstr(p, "name"));
             gtk_widget_set_hexpand(n, TRUE);
@@ -278,7 +308,7 @@ GtkWidget *profileButton()
         gtk_box_append(GTK_BOX(box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
         GtkWidget *settings = gtk_button_new();
         gtk_widget_add_css_class(settings, "flat");
-        GtkWidget *srow = hbox(12);
+        GtkWidget *srow = hbox(sp::m);
         GtkWidget *sic = gtk_image_new_from_icon_name("emblem-system-symbolic");
         gtk_widget_set_size_request(sic, 32, -1);
         gtk_box_append(GTK_BOX(srow), sic);
@@ -505,7 +535,7 @@ void manualCoreDialog()
     gtk_editable_set_text(GTK_EDITABLE(entry), S().propStr("manualCoreHost").c_str());
     gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
     gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "IP address or hostname   (ex. 1.2.3.4)");
-    GtkWidget *extra = vbox(6);
+    GtkWidget *extra = vbox(sp::s);
     gtk_box_append(GTK_BOX(extra), entry);
     adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), extra);
     if (!S().propStr("manualCoreHost").empty())
@@ -585,16 +615,18 @@ void addHeaderActions(GtkWidget *header, const NavArgs &args, bool root)
     GtkWidget *profile = profileButton();
     GtkWidget *alerts = alertsButton(true);
     GtkWidget *bell = notificationsButton();
-    adw_header_bar_pack_end(ADW_HEADER_BAR(header), profile);
-    adw_header_bar_pack_end(ADW_HEADER_BAR(header), alerts);
-    adw_header_bar_pack_end(ADW_HEADER_BAR(header), bell);
+    // One box for the three, shown or hidden as a whole: the buttons keep their own show / hide logic (alerts only with
+    // work, the bell only with messages), and a hidden box takes no room in the header (child-visible alone left their
+    // space empty).
+    GtkWidget *sidebarCopies = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, sp::toolbar);
+    gtk_box_append(GTK_BOX(sidebarCopies), bell);
+    gtk_box_append(GTK_BOX(sidebarCopies), alerts);
+    gtk_box_append(GTK_BOX(sidebarCopies), profile);
+    adw_header_bar_pack_end(ADW_HEADER_BAR(header), sidebarCopies);
     {
-        // child-visible, not visible: the buttons keep their own show / hide logic (alerts only with work, the bell only
-        // with messages); GTK lays out neither when either is off.
-        auto sync = [profile, alerts, bell] {
+        auto sync = [sidebarCopies] {
             const bool sidebarBar = adw_overlay_split_view_get_show_sidebar(app().split) && !adw_overlay_split_view_get_collapsed(app().split);
-            for (GtkWidget *w : {profile, alerts, bell})
-                gtk_widget_set_child_visible(w, !sidebarBar);
+            gtk_widget_set_visible(sidebarCopies, !sidebarBar);
         };
         on(app().split, "notify::show-sidebar", sync);
         on(app().split, "notify::collapsed", sync);
@@ -765,6 +797,8 @@ void buildShell(App &a)
             app().navigate(*nav);
     }), nullptr);
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(stv), GTK_WIDGET(a.sidebar));
+    on(a.sidebar, "map", [sb = GTK_WIDGET(a.sidebar)] { g_idle_add(+[](gpointer p) -> gboolean { alignSidebarTitles(GTK_WIDGET(p)); return G_SOURCE_REMOVE; }, sb); });
+    on(gtk_settings_get_default(), "notify::gtk-theme-name", [sb = GTK_WIDGET(a.sidebar)] { g_idle_add(+[](gpointer p) -> gboolean { alignSidebarTitles(GTK_WIDGET(p)); return G_SOURCE_REMOVE; }, sb); });
     {
         GtkWidget *bm = gtk_menu_button_new();
         gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(bm), "user-bookmarks-symbolic");

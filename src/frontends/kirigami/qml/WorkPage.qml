@@ -139,7 +139,7 @@ Kirigami.ScrollablePage {
     }
 
     ColumnLayout {
-        spacing: Kirigami.Units.largeSpacing * 1.5
+        spacing: Ui.blockGap
         TextEdit { id: clip; visible: false }
 
         // ------------------------------------------------------------ header
@@ -578,7 +578,7 @@ Kirigami.ScrollablePage {
                                 Layout.preferredWidth: 1
                                 Layout.horizontalStretchFactor: 4
                                 visible: !page.narrow
-                                spacing: 2
+                                spacing: Ui.textGap
                                 Controls.Label { Layout.fillWidth: true; visible: text !== ""; text: entry.modelData.released || ""; color: Kirigami.Theme.disabledTextColor; font: Ui.smallFont }
                                 Controls.Label {
                                     Layout.fillWidth: true
@@ -597,7 +597,7 @@ Kirigami.ScrollablePage {
                                 Layout.preferredWidth: 1
                                 Layout.horizontalStretchFactor: 4
                                 visible: !page.narrow
-                                spacing: 2
+                                spacing: Ui.textGap
                                 Controls.Label { text: "Performed by"; font.capitalization: Font.AllUppercase; color: Kirigami.Theme.disabledTextColor; font.pointSize: Ui.smallFont.pointSize; font.letterSpacing: 0.5 }
                                 LinkLine {
                                     Layout.fillWidth: true
@@ -635,7 +635,7 @@ Kirigami.ScrollablePage {
                                 Layout.preferredWidth: 1
                                 Layout.horizontalStretchFactor: 4
                                 visible: !page.narrow
-                                spacing: 2
+                                spacing: Ui.textGap
                                 Controls.Label { text: "Appears on"; font.capitalization: Font.AllUppercase; color: Kirigami.Theme.disabledTextColor; font.pointSize: Ui.smallFont.pointSize; font.letterSpacing: 0.5 }
                                 LinkText {
                                     Layout.fillWidth: true
@@ -651,7 +651,7 @@ Kirigami.ScrollablePage {
                                 Layout.preferredWidth: 1
                                 Layout.horizontalStretchFactor: 3
                                 visible: !page.narrow && page.hasPerformed
-                                spacing: 2
+                                spacing: Ui.textGap
                                 Controls.Label { text: entry.modelData.performedLabel || "Performed"; font.capitalization: Font.AllUppercase; color: Kirigami.Theme.disabledTextColor; font.pointSize: Ui.smallFont.pointSize; font.letterSpacing: 0.5 }
                                 Controls.Label {
                                     Layout.fillWidth: true

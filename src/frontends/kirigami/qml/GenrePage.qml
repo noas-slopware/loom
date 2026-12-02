@@ -91,7 +91,7 @@ Kirigami.ScrollablePage {
     }
 
     ColumnLayout {
-        spacing: Kirigami.Units.largeSpacing * 1.5
+        spacing: Ui.blockGap
 
         // ------------------------------------------------------------ hero
         Item {

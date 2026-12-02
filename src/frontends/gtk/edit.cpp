@@ -4,6 +4,7 @@
 // Every field is drawn from its unit (docs/ipc-protocol.md "Editors"): its layers (Roon / file / your edit), its kind
 // (text, date, number, choice, yes/no, date and time, image, grouping, lists of strings / artists, credits).
 #include "menus.h"
+#include "spacing.h"
 
 #include "app.h"
 #include "editparts.h"
@@ -133,8 +134,8 @@ GtkWidget *layerMenu(Editor *e, FieldState *f, JsonObject *u)
     gtk_widget_set_tooltip_text(mb, "Metadata preference");
     gtk_widget_set_name(mb, ("edit-prefs-" + f->key).c_str());
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *box = vbox(4);
-    setMargins(box, 8);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::s);
     struct Layer {
         const char *pref, *text;
         bool has;
@@ -243,7 +244,7 @@ GtkWidget *dateRow(Editor *e, FieldState *f, JsonObject *u, bool withTime)
     GtkWidget *row = adw_action_row_new();
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), f->label.c_str());
     gtk_widget_set_name(row, ("edit-" + f->key).c_str());
-    GtkWidget *line = hbox(4);
+    GtkWidget *line = hbox(sp::xs);
     gtk_widget_set_valign(line, GTK_ALIGN_CENTER);
     std::vector<GtkWidget *> parts;
     const char *ph[] = {"YYYY", "MM", "DD", "HH", "MM", "SS"};
@@ -431,18 +432,18 @@ GtkWidget *listGroup(Editor *e, FieldState *f, JsonObject *u)
     adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(grp), f->label.c_str());
     gtk_widget_set_name(grp, ("edit-" + f->key).c_str());
     GtkWidget *chips = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), 6);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(chips), 6);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), sp::s);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(chips), sp::s);
     GtkWidget *holder = gtk_list_box_row_new();
     gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(holder), FALSE);
-    setMargins(chips, 10, 12, 10, 12);
+    setMargins(chips, sp::m, sp::m, sp::m, sp::m);
     gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(holder), chips);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), holder);
     auto render = std::make_shared<std::function<void()>>();
     *render = [e, f, chips, render] {
         clearChildren(chips);
         for (size_t i = 0; i < f->values.size(); ++i) {
-            GtkWidget *chip = hbox(4);
+            GtkWidget *chip = hbox(sp::xs);
             addClasses(chip, {"genre-edit-chip"});
             if (f->kind == "performers") {
                 JsonNode *n = f->values[i].node();
@@ -486,8 +487,8 @@ GtkWidget *listGroup(Editor *e, FieldState *f, JsonObject *u)
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(add), f->key == "genres" ? "Search for genre" : f->key == "labels" ? "Additional labels?" : "Add");
     gtk_widget_set_name(add, ("edit-" + f->key + "-add").c_str());
     GtkWidget *sugg = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(sugg), 6);
-    setMargins(sugg, 6, 12, 6, 12);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(sugg), sp::s);
+    setMargins(sugg, sp::s, sp::m, sp::s, sp::m);
     GtkWidget *suggRow = gtk_list_box_row_new();
     gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(suggRow), FALSE);
     gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(suggRow), sugg);
@@ -1184,7 +1185,7 @@ void build(Editor *e, JsonObject *info)
     JsonObject *h = jobj(info, "header");
     std::string coverKey = jstr(jobj(jobj(info, "mainImage"), "value"), "key");
     gtk_box_append(GTK_BOX(e->header), cover(coverKey, 56, e->kind == "artist" || e->kind == "composer" ? CoverShape::Round : CoverShape::Square));
-    GtkWidget *col = vbox(2);
+    GtkWidget *col = vbox(sp::xs);
     gtk_widget_set_valign(col, GTK_ALIGN_CENTER);
     GtkWidget *t = label(jstr(h, "title"), {"heading"});
     gtk_label_set_ellipsize(GTK_LABEL(t), PANGO_ELLIPSIZE_END);
@@ -1316,9 +1317,9 @@ void openMetadataEditor(const std::string &kindIn, const std::string &oidIn)
     adw_view_switcher_set_stack(ADW_VIEW_SWITCHER(e->switcher), ADW_VIEW_STACK(e->tabs));
     gtk_widget_set_name(e->switcher, "edit-tabs");
     gtk_widget_set_halign(e->switcher, GTK_ALIGN_CENTER);
-    e->header = hbox(12);
-    GtkWidget *top = vbox(12);
-    setMargins(top, 12, 18, 0, 18);
+    e->header = hbox(sp::m);
+    GtkWidget *top = vbox(sp::m);
+    setMargins(top, sp::m, sp::l, 0, sp::l);
     gtk_box_append(GTK_BOX(top), e->header);
     gtk_box_append(GTK_BOX(top), e->switcher);
     GtkWidget *formBox = vbox(0);

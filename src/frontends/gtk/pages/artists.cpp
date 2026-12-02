@@ -1,5 +1,6 @@
 // My Artists, My Composers (classical-only switch) and a genre's artists: grids of round cells.
 #include "pages.h"
+#include "../spacing.h"
 
 #include "focus.h"
 #include "../selection.h"
@@ -15,7 +16,7 @@ Store &S() { return app().store; }
 static GtkWidget *countRow(GtkWidget *count)
 {
     GtkWidget *row = hbox(0);
-    setMargins(row, 0, 24, 6, 24);
+    setMargins(row, 0, sp::xl, sp::s, sp::xl);
     gtk_box_append(GTK_BOX(row), count);
     return row;
 }

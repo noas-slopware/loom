@@ -2,6 +2,7 @@
 // limits and Device Setup ("Identify this device"). The last three go through the setup transaction:
 // zoneSetupBegin opens it, the controls change it, Save commits it, anything else cancels it.
 #include "player.h"
+#include "spacing.h"
 
 #include "app.h"
 #include "widgets.h"
@@ -274,7 +275,7 @@ void openVolumeLimits(const std::string &endpoint)
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g1),
             "Set a limit here to ensure the volume slider can't be raised above a comfortable level. Only the + and - buttons can be used above this limit.");
         // the comfort handle between the safety limits; past it the slider is red (style.cpp .comfort-limit)
-        GtkWidget *sbox = vbox(2);
+        GtkWidget *sbox = vbox(sp::xs);
         st->comfort = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, hMin, std::max(hMin + 1, hMax), 1);
         gtk_scale_set_draw_value(GTK_SCALE(st->comfort), FALSE);
         gtk_widget_add_css_class(st->comfort, "comfort-limit");
@@ -285,7 +286,7 @@ void openVolumeLimits(const std::string &endpoint)
         st->comfortValue = label(fmt(gtk_range_get_value(GTK_RANGE(st->comfort))), {"numeric", "heading"}, 0.5f);
         gtk_box_append(GTK_BOX(sbox), st->comfortValue);
         gtk_box_append(GTK_BOX(sbox), st->comfort);
-        setMargins(sbox, 6);
+        setMargins(sbox, sp::s);
         on(st->comfort, "value-changed", [st, fmt] {
             gtk_label_set_text(GTK_LABEL(st->comfortValue), fmt(gtk_range_get_value(GTK_RANGE(st->comfort))).c_str());
             if (st->updating)
@@ -367,9 +368,9 @@ void openZoneIcons()
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 3);
     gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(fb), 2);
     gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 6);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 6);
-    setMargins(fb, 12);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::s);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::s);
+    setMargins(fb, sp::m);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), fb);
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), sw);
     adw_dialog_set_child(d, tv);

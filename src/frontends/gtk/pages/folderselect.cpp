@@ -2,6 +2,7 @@
 // folder take a check box in selection mode; play, the ⋯ menu and the bar come from loomd's selectionBar {surface: folder}.
 // The composer page's compositions get the same bar with Roon's "Merge compositions" (surface composer).
 #include "pages.h"
+#include "../spacing.h"
 
 #include "../selection.h"
 #include "table.h"
@@ -71,7 +72,7 @@ void setupComposerWorksSelection(const Page &p, Selection &sel, GtkWidget *tabs,
 
 GtkWidget *withSelectionCheck(Selection &sel, const std::string &id, GtkWidget *child)
 {
-    GtkWidget *box = hbox(6);
+    GtkWidget *box = hbox(sp::s);
     GtkWidget *check = gtk_check_button_new();
     addClasses(check, {"selection-mode"});
     gtk_widget_set_valign(check, GTK_ALIGN_CENTER);

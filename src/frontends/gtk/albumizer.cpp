@@ -11,6 +11,7 @@
 // albumizerRevert, albumizerFindMissing {text}, albumizerAddTracks {tracks, mediaNumber?}, albumizerSave {renumber? | confirmDuplicates?},
 // albumizerClear (when the dialog closes).
 #include "app.h"
+#include "spacing.h"
 #include "store.h"
 #include "widgets.h"
 #include "wizards.h"
@@ -238,8 +239,8 @@ void openMove(const std::vector<std::string> &tracks, int fromDisc)
             choices->push_back({"Move to " + std::string("disc ") + std::to_string(jint(d, "mediaNumber")), int(jint(d, "mediaNumber"))});
     }
     choices->push_back({"Move tracks to new disc", -1});
-    GtkWidget *col = vbox(12);
-    GtkWidget *titles = vbox(2);
+    GtkWidget *col = vbox(sp::m);
+    GtkWidget *titles = vbox(sp::xs);
     const std::set<std::string> want(tracks.begin(), tracks.end());
     for (guint i = 0; i < jlen(discsOf(p)); i++) {
         JsonArray *ts = jarr(jat(discsOf(p), i), "tracks");
@@ -401,8 +402,8 @@ void openFind()
     adw_header_bar_pack_end(ADW_HEADER_BAR(header), f->add);
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(view), header);
 
-    GtkWidget *col = vbox(12);
-    setMargins(col, 12, 16, 16, 16);
+    GtkWidget *col = vbox(sp::m);
+    setMargins(col, sp::m, sp::l, sp::l, sp::l);
     GtkWidget *intro = label("Search tracks in your library by file name, artist, album, and track tags. This search can take a few seconds, so please be patient.",
                              {"dim-label"});
     gtk_label_set_wrap(GTK_LABEL(intro), TRUE);
@@ -420,7 +421,7 @@ void openFind()
             S().call("albumizerFindMissing", J{{"text", text}});
     });
     gtk_box_append(GTK_BOX(col), f->entry);
-    GtkWidget *status = hbox(8);
+    GtkWidget *status = hbox(sp::s);
     f->spinner = adw_spinner_new();
     gtk_widget_set_size_request(f->spinner, 16, 16);
     gtk_widget_set_visible(f->spinner, FALSE);
@@ -811,7 +812,7 @@ GtkWidget *listPane(GtkWidget *list, GtkWidget *&scroll)
     scroll = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_widget_set_vexpand(scroll, TRUE);
-    setMargins(list, 12, 12, 12, 12);
+    setMargins(list, sp::m, sp::m, sp::m, sp::m);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), list);
     return scroll;
 }
@@ -858,8 +859,8 @@ void openAlbumizer(const std::vector<std::string> &albumOids, const std::vector<
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(view), header);
 
     // bottom bar: the summary and Revert changes
-    GtkWidget *bottom = hbox(12);
-    setMargins(bottom, 6, 12, 6, 12);
+    GtkWidget *bottom = hbox(sp::m);
+    setMargins(bottom, sp::s, sp::m, sp::s, sp::m);
     e->summary = label("", {"dim-label"});
     gtk_label_set_wrap(GTK_LABEL(e->summary), TRUE);
     gtk_label_set_wrap_mode(GTK_LABEL(e->summary), PANGO_WRAP_WORD_CHAR);
@@ -932,7 +933,7 @@ void openAlbumizer(const std::vector<std::string> &albumOids, const std::vector<
 
     e->warning = label("", {"warning"});
     gtk_label_set_wrap(GTK_LABEL(e->warning), TRUE);
-    setMargins(e->warning, 8, 16, 8, 16);
+    setMargins(e->warning, sp::s, sp::l, sp::s, sp::l);
     gtk_widget_set_visible(e->warning, FALSE);
     GtkWidget *content = vbox(0);
     gtk_box_append(GTK_BOX(content), e->warning);

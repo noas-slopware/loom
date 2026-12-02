@@ -2,6 +2,7 @@
 // "Add to Library", the "View complete album on" banners, the sections under the tracks, Release information,
 // the disc header's cover and "Other versions", a version's storage location and Add to library, the full-screen image.
 #include "detail_more.h"
+#include "../spacing.h"
 
 #include "../menus.h"
 #include "../nowplaying.h"
@@ -136,7 +137,7 @@ void openFullscreenImage(const std::string &imageKey)
     GtkWidget *close = iconButton("window-close-symbolic", "Close", {"osd", "circular"});
     gtk_widget_set_halign(close, GTK_ALIGN_START);
     gtk_widget_set_valign(close, GTK_ALIGN_START);
-    setMargins(close, 12);
+    setMargins(close, sp::m);
     gtk_widget_set_name(close, "fullscreen-close");
     onClick(close, [d] { adw_dialog_close(d); });
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), close);
@@ -219,12 +220,12 @@ void albumDiscRuler(GtkWidget *overlay, GtkScrolledWindow *sw, GtkWidget *conten
     gtk_widget_add_css_class(rail, "disc-ruler");
     gtk_widget_set_halign(rail, GTK_ALIGN_END);
     gtk_widget_set_valign(rail, GTK_ALIGN_CENTER);
-    setMargins(rail, 0, 4, 0, 0);
+    setMargins(rail, 0, sp::xs, 0, 0);
     GtkWidget *flag = label("", {"osd", "heading", "disc-flag"});
     gtk_widget_set_name(flag, "disc-flag");
     gtk_widget_set_halign(flag, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(flag, GTK_ALIGN_START);
-    setMargins(flag, 12, 0, 0, 0);
+    setMargins(flag, sp::m, 0, 0, 0);
     gtk_widget_set_visible(flag, FALSE);
     auto findHeader = [content](int disc) -> GtkWidget * {
         std::function<GtkWidget *(GtkWidget *)> f = [&](GtkWidget *w) -> GtkWidget * {
@@ -304,8 +305,8 @@ void albumDiscRuler(GtkWidget *overlay, GtkScrolledWindow *sw, GtkWidget *conten
 GtkWidget *albumHeaderExtras(JsonObject *a)
 {
     GtkWidget *box = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(box), 6);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(box), 4);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(box), sp::s);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(box), sp::xs);
     gtk_widget_set_name(box, "album-header-extras");
     const std::string oid = jstr(a, "oid");
     // "Unidentified" opens the album editor; "Duplicate"
@@ -368,7 +369,7 @@ GtkWidget *albumCompleteBanners(JsonObject *a)
 
 GtkWidget *albumMoreSections(JsonObject *a)
 {
-    GtkWidget *box = vbox(24);
+    GtkWidget *box = vbox(sp::xl);
     CellOptions co;
     co.playable = true;
     if (JsonObject *mc = jobj(a, "moreFromCollaborators")) {
@@ -435,7 +436,7 @@ GtkWidget *albumReleaseInformation(JsonObject *a)
 GtkWidget *albumDiscExtras(JsonObject *a, int disc)
 {
     JsonObject *dm = jobj(jobj(a, "discHeaders"), std::to_string(disc).c_str());
-    GtkWidget *box = hbox(8);
+    GtkWidget *box = hbox(sp::s);
     const std::string image = jstr(dm, "image");
     if (!image.empty()) {
         GtkWidget *art = cover(image, 40);
@@ -453,7 +454,7 @@ GtkWidget *albumDiscExtras(JsonObject *a, int disc)
 
 GtkWidget *albumVersionExtras(JsonObject *v)
 {
-    GtkWidget *box = vbox(2);
+    GtkWidget *box = vbox(sp::xs);
     JsonArray *locs = jarr(v, "storageLocations");
     if (jlen(locs)) {
         std::string t = "Storage location: ";

@@ -1,4 +1,5 @@
 #include "menus.h"
+#include "spacing.h"
 #include "queueextras.h"
 
 #include "app.h"
@@ -301,7 +302,7 @@ void queueScopePicker(const std::string &then, std::function<void(const std::str
     const gint64 prev = jint(t, "previous", 0), up = jint(t, "upcoming", 0);
     const std::string body = "Select which queue items you want to add, then press continue to " + then + ".";
     AdwDialog *d = adw_alert_dialog_new("Queue", body.c_str());
-    GtkWidget *box = vbox(6);
+    GtkWidget *box = vbox(sp::s);
     GtkWidget *cp = gtk_check_button_new_with_label(prev == 1 ? "1 previously queued item" : (std::to_string(prev) + " previously queued items").c_str());
     GtkWidget *cu = gtk_check_button_new_with_label(up == 1 ? "1 upcoming item" : (std::to_string(up) + " upcoming items").c_str());
     gtk_widget_set_name(cp, "queue-pick-previous");
@@ -315,7 +316,7 @@ void queueScopePicker(const std::string &then, std::function<void(const std::str
     GtkWidget *hint = label("To select individual queue items, right-click or long press them in the queue.", {"dim-label", "caption"});
     gtk_label_set_wrap(GTK_LABEL(hint), TRUE);
     gtk_label_set_max_width_chars(GTK_LABEL(hint), 1);
-    gtk_widget_set_margin_top(hint, 6);
+    gtk_widget_set_margin_top(hint, sp::s);
     gtk_box_append(GTK_BOX(box), hint);
     adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), box);
     adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "cancel", "Cancel", "ok", "Continue", nullptr);
@@ -634,7 +635,7 @@ GtkWidget *menuButton(const std::string &name, const std::string &text, const ch
     gtk_widget_set_name(b, name.c_str());
     if (!tip.empty())
         gtk_widget_set_tooltip_text(b, tip.c_str());
-    GtkWidget *row = hbox(12);
+    GtkWidget *row = hbox(sp::m);
     gtk_box_append(GTK_BOX(row), gtk_image_new_from_icon_name(icon));
     GtkWidget *l = label(text);
     gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
@@ -656,9 +657,9 @@ GtkWidget *menuButton(const std::string &name, const std::string &text, const ch
 GtkWidget *headerRow(Menu *m, JsonObject *hdr, JsonObject *t)
 {
     const std::string kind = m->kind;
-    GtkWidget *head = hbox(12);
+    GtkWidget *head = hbox(sp::m);
     gtk_widget_add_css_class(head, "menu-header");
-    setMargins(head, 6);
+    setMargins(head, sp::s);
     const char *ph = kind == "artist" || kind == "composer" ? "avatar-default-symbolic"
                      : kind == "tag"                         ? "loom-tag-symbolic"
                      : kind == "station"                     ? "loom-radio-symbolic"
@@ -673,7 +674,7 @@ GtkWidget *headerRow(Menu *m, JsonObject *hdr, JsonObject *t)
         gtk_box_append(GTK_BOX(head), avatar(title, image, 48));
     else
         gtk_box_append(GTK_BOX(head), cover(image, 48, CoverShape::Square, ph));
-    GtkWidget *tcol = vbox(2);
+    GtkWidget *tcol = vbox(sp::xs);
     gtk_widget_set_hexpand(tcol, TRUE);
     gtk_widget_set_valign(tcol, GTK_ALIGN_CENTER);
     GtkWidget *tl = label(title, {"heading"});
@@ -774,8 +775,8 @@ void menuRebuild(Menu *m)
         // not here yet: the header from the row's own hint, and a spinner under it
         GtkWidget *sp = adw_spinner_new();
         gtk_widget_set_size_request(sp, 24, 24);
-        gtk_widget_set_margin_top(sp, 12);
-        gtk_widget_set_margin_bottom(sp, 12);
+        gtk_widget_set_margin_top(sp, sp::m);
+        gtk_widget_set_margin_bottom(sp, sp::m);
         gtk_box_append(GTK_BOX(m->box), sp);
         represent(m->pop);
         return;
@@ -785,16 +786,16 @@ void menuRebuild(Menu *m)
     // Roon's three tiles
     JsonArray *quick = jarr(menu, "quick");
     if (jlen(quick)) {
-        GtkWidget *row = hbox(6);
+        GtkWidget *row = hbox(sp::s);
         gtk_box_set_homogeneous(GTK_BOX(row), TRUE);
-        setMargins(row, 0, 6, 6, 6);
+        setMargins(row, 0, sp::s, sp::s, sp::s);
         for (guint i = 0; i < jlen(quick); ++i) {
             JsonObject *q = jat(quick, i);
             const std::string id = jstr(q, "id"), text = jstr(q, "label");
             const bool selected = jbool(q, "selected"), enabled = jbool(q, "enabled");
             GtkWidget *b = gtk_button_new();
             gtk_widget_set_name(b, ("tile-" + id).c_str());
-            GtkWidget *c = vbox(4);
+            GtkWidget *c = vbox(sp::xs);
             gtk_widget_set_halign(c, GTK_ALIGN_CENTER);
             gtk_box_append(GTK_BOX(c), gtk_image_new_from_icon_name(tileIcon(id, selected)));
             GtkWidget *l = label(text, {"caption"}, 0.5f);
@@ -845,7 +846,7 @@ void menuRebuild(Menu *m)
             gtk_box_append(GTK_BOX(m->box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
             if (*x.text) {
                 GtkWidget *h = label(x.text, {"dim-label", "caption-heading"});
-                setMargins(h, 6, 10, 2, 10);
+                setMargins(h, sp::s, sp::m, sp::xs, sp::m);
                 gtk_box_append(GTK_BOX(m->box), h);
             }
             sepPending = false;
@@ -925,7 +926,7 @@ static void openMenuImpl(GtkWidget *anchor, const std::string &kind, const std::
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
     gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(sw), 560);
-    m->box = vbox(2);
+    m->box = vbox(sp::xs);
     gtk_widget_add_css_class(m->box, "item-menu-box");
     gtk_widget_set_name(m->box, "item-menu-box");
     gtk_widget_set_size_request(m->box, 300, -1);
@@ -1000,10 +1001,10 @@ void openQueueRowMenu(GtkWidget *anchor, double x, double y, const std::string &
     gtk_popover_set_pointing_to(GTK_POPOVER(pop), &r);
     gtk_popover_set_has_arrow(GTK_POPOVER(pop), FALSE);
     gtk_widget_set_halign(pop, GTK_ALIGN_START);
-    GtkWidget *box = vbox(2);
+    GtkWidget *box = vbox(sp::xs);
     gtk_widget_add_css_class(box, "item-menu-box");
     gtk_widget_set_size_request(box, 220, -1);
-    setMargins(box, 4);
+    setMargins(box, sp::xs);
     auto add = [&](const char *name, const char *text, const char *icon, const char *action) {
         const std::string a = action;
         gtk_box_append(GTK_BOX(box), menuButton(name, text, icon, "", [pop, id, a] {
@@ -1260,7 +1261,7 @@ void openPlaylistPicker(const std::string &kind, const std::string &oid, const J
     };
     adw_view_stack_add_titled_with_icon(ADW_VIEW_STACK(stack), all, "all", "All", "view-list-symbolic");
     // Search
-    GtkWidget *sbox = vbox(12);
+    GtkWidget *sbox = vbox(sp::m);
     GtkWidget *filter = gtk_search_entry_new();
     gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(filter), "Filter");
     gtk_widget_set_name(filter, "picker-filter");
@@ -1450,7 +1451,7 @@ void editPlaylist(const std::string &oid)
     // DT-120: the playlist image ("Add image" / "Change image" / "Remove image"), the read-only note with "Save a local copy",
     // and the image error; all from prop playlistExtras
     GtkWidget *gx = adw_preferences_group_new();
-    GtkWidget *extras = vbox(8);
+    GtkWidget *extras = vbox(sp::s);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(gx), extras);
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(gx));
     S().call("playlistExtras", J{{"oid", oid}});
@@ -1464,10 +1465,10 @@ void editPlaylist(const std::string &oid)
         gtk_widget_set_sensitive(owner, !readOnly);
         gtk_widget_set_sensitive(folder, !readOnly);
         if (jbool(x, "supportsCover") && !readOnly && jstr(x, "type") != "Smart") {
-            GtkWidget *row = hbox(12);
+            GtkWidget *row = hbox(sp::m);
             gtk_box_append(GTK_BOX(row), cover(jstr(x, "cover"), 64, CoverShape::Square, "loom-playlist-symbolic"));
             gtk_box_append(GTK_BOX(row), label("Playlist image", {"heading"}));
-            GtkWidget *buttons = hbox(6);
+            GtkWidget *buttons = hbox(sp::s);
             gtk_widget_set_hexpand(buttons, TRUE);
             gtk_widget_set_halign(buttons, GTK_ALIGN_END);
             gtk_widget_set_valign(buttons, GTK_ALIGN_CENTER);
@@ -1588,7 +1589,7 @@ static void showTrackSheet()
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), l);
         if (!jstr(s, "footer").empty()) {
             GtkWidget *f = label("Lyrics by " + jstr(s, "footer"), {"dim-label"});
-            gtk_widget_set_margin_top(f, 12);
+            gtk_widget_set_margin_top(f, sp::m);
             adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), f);
         }
     } else if (kind == "info" && jlen(jarr(s, "items")) > 1) {
@@ -1628,7 +1629,7 @@ static void showTrackSheet()
             GtkWidget *b = gtk_button_new_with_label(("View on " + (jstr(s, "service").empty() ? std::string("the service") : jstr(s, "service"))).c_str());
             addClasses(b, {"pill"});
             gtk_widget_set_halign(b, GTK_ALIGN_CENTER);
-            gtk_widget_set_margin_top(b, 12);
+            gtk_widget_set_margin_top(b, sp::m);
             onClick(b, [url] { app().openUri(url); });
             adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), b);
         }

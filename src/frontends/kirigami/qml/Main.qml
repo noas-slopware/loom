@@ -682,6 +682,7 @@ Kirigami.ApplicationWindow {
             shotFirst("album");
             hookTimer.run(() => { const t = (Roon.album.tracks || [])[0]; if (t) root.openContextMenu("track", t.oid, { context: "album", title: t.title }); });
             return true;
+        case "sidebar-end": hookTimer.run(() => { const f = navScroll.contentItem; f.contentY = Math.max(0, f.contentHeight - f.height); }); return true;
         case "railcollapsed": railManual = true; railManualExpanded = false; return true;
         }
         return false;

@@ -2,6 +2,7 @@
 // other profiles, the Shared Tags switch, New Tag…), sort and filter; and a tag's page with one
 // section per kind, a play split and ⋯ (Rename, Shared, Delete).
 #include "lists.h"
+#include "../spacing.h"
 #include "detail_more.h"
 
 #include "../menus.h"
@@ -72,7 +73,7 @@ AdwNavigationPage *pageTags(const NavArgs &args)
     Page &p = st->page;
 
     // Scope (whose tags, shared, new) and sort live in one row above the list.
-    GtkWidget *tools = hbox(8);
+    GtkWidget *tools = hbox(sp::s);
     st->scope = gtk_menu_button_new();
     gtk_menu_button_set_always_show_arrow(GTK_MENU_BUTTON(st->scope), TRUE);
     gtk_widget_set_tooltip_text(st->scope, "Whose tags");
@@ -338,7 +339,7 @@ void openRow(JsonObject *r)
 
 GtkWidget *sectionFor(const std::string &kind, const std::string &title, const std::vector<JsonObject *> &rows)
 {
-    GtkWidget *sec = vbox(12);
+    GtkWidget *sec = vbox(sp::m);
     gtk_box_append(GTK_BOX(sec), sectionHeader(title, label(std::to_string(rows.size()), {"dim-label", "numeric"})));
     if (kind == "album" || kind == "artist" || kind == "composer") {
         const bool round = kind != "album";
@@ -434,12 +435,12 @@ void renderTag(const std::shared_ptr<TagPageState> &st)
     st->page.setTitle(name.empty() ? "Tag" : name, "");
 
     const bool narrow = st->page.narrow();
-    GtkWidget *row = gtk_box_new(narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, 18);
+    GtkWidget *row = gtk_box_new(narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, sp::l);
     GtkWidget *badge = tagBadge(smart, narrow ? 96 : 128);
     if (narrow)
         gtk_widget_set_halign(badge, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(row), badge);
-    GtkWidget *info_ = vbox(8);
+    GtkWidget *info_ = vbox(sp::s);
     gtk_widget_set_valign(info_, GTK_ALIGN_CENTER);
     gtk_widget_set_hexpand(info_, TRUE);
     GtkWidget *title = label(name.empty() ? (state == "notfound" ? "Tag" : "") : name, {"hero-title"});
@@ -454,8 +455,8 @@ void renderTag(const std::shared_ptr<TagPageState> &st)
             gtk_box_append(GTK_BOX(info_), tx);
     if (current && state == "ready") {
         GtkWidget *buttons = adw_wrap_box_new();
-        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), 8);
-        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(buttons), 8);
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), sp::s);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(buttons), sp::s);
         if (smart || count > 0) {
             const std::string id = st->id;
             adw_wrap_box_append(ADW_WRAP_BOX(buttons), playSplit("tag", [id](const std::string &how) { S().call("playTag", J{{"id", id}, {"how", how}}); }));
@@ -540,7 +541,7 @@ AdwNavigationPage *pageTag(const NavArgs &args)
     st->id = args.get("id");
     Page &p = st->page;
     st->hero = vbox(0);
-    st->content = vbox(24);
+    st->content = vbox(sp::xl);
     gtk_box_append(GTK_BOX(p.body), st->hero);
     gtk_box_append(GTK_BOX(p.body), st->content);
     std::weak_ptr<TagPageState> weak = st;

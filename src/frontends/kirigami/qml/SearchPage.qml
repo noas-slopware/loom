@@ -656,7 +656,7 @@ Kirigami.ScrollablePage {
 
     ColumnLayout {
         width: pg.width - Kirigami.Units.largeSpacing * 2
-        spacing: Kirigami.Units.largeSpacing * 1.5
+        spacing: Ui.blockGap
 
         // ---- autocomplete
         ColumnLayout {

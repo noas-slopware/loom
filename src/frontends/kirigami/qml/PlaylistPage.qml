@@ -395,8 +395,8 @@ Kirigami.ScrollablePage {
                         anchors.fill: parent
                         visible: !coverBox.custom && page.mosaicImages.length >= 2
                         columns: 2
-                        rowSpacing: 2
-                        columnSpacing: 2
+                        rowSpacing: Kirigami.Units.smallSpacing / 2
+                        columnSpacing: Kirigami.Units.smallSpacing / 2
                         Repeater {
                             model: (!coverBox.custom && page.mosaicImages.length >= 2) ? page.mosaicImages : []
                             delegate: CoverImage {
@@ -441,7 +441,7 @@ Kirigami.ScrollablePage {
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignVCenter
+                    Layout.alignment: Qt.AlignBottom   // the Play row sits on the cover's bottom edge, as on the album page
                     spacing: Kirigami.Units.smallSpacing
                     Kirigami.Heading {
                         Layout.fillWidth: true

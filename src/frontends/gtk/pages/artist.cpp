@@ -2,6 +2,7 @@
 // heart, Listen Later and ⋯; Overview / Discography / Compositions tabs. Each section is rebuilt
 // only when its own data changes, because the Core fills the page in over several seconds.
 #include "browse.h"
+#include "../spacing.h"
 #include "detail_more.h"
 #include "lists.h"
 
@@ -145,8 +146,8 @@ GtkWidget *buildHero(const StateP &st, JsonObject *ar, bool narrow)
     const std::string img = h.avatarImage;
     h.buttons = [st, name, img](bool onImage) {
         GtkWidget *buttons = adw_wrap_box_new();
-        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), 8);
-        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(buttons), 8);
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), sp::s);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(buttons), sp::s);
         adw_wrap_box_append(ADW_WRAP_BOX(buttons), playSplit("artist", [](const std::string &how) { S().call("playArtist", J{{"how", how}}); }));
         GtkWidget *heart = heartButton(false, [](bool on) {
             S().call("itemAction", J{{"kind", "artist"}, {"oid", ""}, {"action", on ? "favorite" : "unfavorite"}, {"args", J()}});
@@ -175,7 +176,7 @@ GtkWidget *buildHero(const StateP &st, JsonObject *ar, bool narrow)
 // --- overview sections --------------------------------------------------------------------------
 GtkWidget *fact(const std::string &name, GtkWidget *value)
 {
-    GtkWidget *b = vbox(2);
+    GtkWidget *b = vbox(sp::xs);
     gtk_box_append(GTK_BOX(b), label(name, {"dim-label", "caption-heading"}));
     gtk_box_append(GTK_BOX(b), value);
     return b;
@@ -192,8 +193,8 @@ GtkWidget *factText(const std::string &name, const std::string &text)
 GtkWidget *buildFacts(JsonObject *ar)
 {
     GtkWidget *wrap = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(wrap), 32);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(wrap), 12);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(wrap), sp::xl);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(wrap), sp::m);
     bool any = false;
     auto add = [&](GtkWidget *w) {
         adw_wrap_box_append(ADW_WRAP_BOX(wrap), w);
@@ -228,8 +229,8 @@ GtkWidget *buildFacts(JsonObject *ar)
     GtkWidget *web = nullptr;
     if (jlen(links)) {
         GtkWidget *chips = adw_wrap_box_new();
-        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), 6);
-        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(chips), 6);
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), sp::s);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(chips), sp::s);
         for (guint i = 0; i < jlen(links); ++i) {
             const std::string url = jstrAt(links, i);
             if (url.empty())
@@ -244,7 +245,7 @@ GtkWidget *buildFacts(JsonObject *ar)
     }
     if (!any && !web)
         return nullptr;
-    GtkWidget *box = vbox(12);
+    GtkWidget *box = vbox(sp::m);
     if (any)
         gtk_box_append(GTK_BOX(box), wrap);
     if (web)
@@ -264,8 +265,8 @@ GtkWidget *buildTracks(const StateP &st, JsonObject *ar, const std::function<voi
     if (which == "library" && jlen(library) == 0)
         which = "popular";
     JsonArray *rows = which == "popular" ? popular : library;
-    GtkWidget *box = vbox(12);
-    GtkWidget *head = hbox(12);
+    GtkWidget *box = vbox(sp::m);
+    GtkWidget *head = hbox(sp::m);
     gtk_box_append(GTK_BOX(head), label(both ? "Tracks" : "Tracks in my library", {"title-4"}));
     if (both)
         gtk_box_append(GTK_BOX(head), segmented({{"popular", "Popular"}, {"library", "My library"}}, which, [st, redo](const std::string &v) {
@@ -361,7 +362,7 @@ GtkWidget *buildLibrary(const StateP &st, JsonObject *ar)
     };
     std::stable_sort(tabs.begin(), tabs.end(), [&](const Tab &a, const Tab &b) { return rank(a.title) < rank(b.title); });
 
-    GtkWidget *box = vbox(24);
+    GtkWidget *box = vbox(sp::xl);
     if (jlen(main)) {
         // Roon's header-less grid with its "Sort by" drop-down (Popularity / Release date / Title) and a direction toggle
         const std::string sort = libSortNow();
@@ -398,7 +399,7 @@ GtkWidget *buildLibrary(const StateP &st, JsonObject *ar)
         CellOptions co;
         co.playable = true;
         for (const Tab &t : tabs) {
-            GtkWidget *row = hbox(18);
+            GtkWidget *row = hbox(sp::l);
             for (JsonObject *a : t.albums)
                 gtk_box_append(GTK_BOX(row), albumCell(a, co));
             gtk_stack_add_named(GTK_STACK(pages), row, t.title.c_str());
@@ -426,15 +427,15 @@ GtkWidget *buildLibraryWorks(JsonObject *ar)
     JsonArray *works = jarr(ar, "libraryWorks");
     if (jlen(works) == 0)
         return nullptr;
-    GtkWidget *box = vbox(12);
+    GtkWidget *box = vbox(sp::m);
     gtk_box_append(GTK_BOX(box), label("Compositions in your library", {"title-4"}));
     GtkWidget *fb = gtk_flow_box_new();
     gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
     gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
     gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(fb), 1);
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 2);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 12);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 12);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::m);
     gtk_flow_box_set_activate_on_single_click(GTK_FLOW_BOX(fb), FALSE);
     for (guint i = 0; i < jlen(works); ++i) {
         GtkWidget *c = workCard(jat(works, i), false);
@@ -450,7 +451,7 @@ GtkWidget *buildForms(JsonObject *ar)
     JsonArray *forms = jarr(ar, "worksByForm");
     if (jlen(forms) == 0)
         return nullptr;
-    GtkWidget *box = vbox(24);
+    GtkWidget *box = vbox(sp::xl);
     for (guint i = 0; i < jlen(forms); ++i) {
         JsonObject *f = jat(forms, i);
         const std::string form = jstr(f, "form").empty() ? "composition" : jstr(f, "form");
@@ -468,12 +469,12 @@ GtkWidget *buildDisco(const StateP &st, JsonObject *ar, const std::function<void
     JsonArray *groups = jarr(ar, "discography");
     if (jlen(groups) == 0)
         return statusPage("media-optical-cd-audio-symbolic", "Roon has no discography for this artist.");
-    GtkWidget *box = vbox(24);
+    GtkWidget *box = vbox(sp::xl);
     for (guint g = 0; g < jlen(groups); ++g) {
         JsonObject *grp = jat(groups, g);
         JsonArray *albums = jarr(grp, "albums");
         const std::string title = jstr(grp, "title");
-        GtkWidget *sec = vbox(12);
+        GtkWidget *sec = vbox(sp::m);
         gtk_box_append(GTK_BOX(sec), label(title + " · " + std::to_string(jlen(albums)), {"title-4"}));
         const bool open = st->discoOpen[title];
         const guint shown = open ? jlen(albums) : std::min<guint>(jlen(albums), 10);
@@ -524,10 +525,10 @@ void syncWorks(const StateP &st, JsonObject *ar)
 
 void buildCompositionsTab(const StateP &st)
 {
-    GtkWidget *box = vbox(12);
+    GtkWidget *box = vbox(sp::m);
     GtkWidget *bar = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(bar), 8);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(bar), 8);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(bar), sp::s);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(bar), sp::s);
     st->libBtn = toggleButton("folder-music-symbolic", "Library", "Only compositions in my library", [st](bool on) {
         if (JsonObject *ar = artistNow(st))
             changeWorks(ar, {{"library", Jv(on)}});
@@ -580,13 +581,13 @@ void buildCompositionsTab(const StateP &st)
         const bool loading = jbool(ar, "worksLoading");
         if (jlen(works) == 0)
             return loading || !jhas(ar, "worksTotal") ? spinnerPage() : statusPage("loom-composition-symbolic", "No compositions match.");
-        GtkWidget *col = vbox(6);
+        GtkWidget *col = vbox(sp::s);
         for (guint i = 0; i < jlen(works); ++i)
             gtk_box_append(GTK_BOX(col), st->wsel ? withSelectionCheck(*st->wsel, jstr(jat(works, i), "oid"), workCard(jat(works, i), true)) : workCard(jat(works, i), true));
         if (loading) {
             GtkWidget *sp = adw_spinner_new();
             gtk_widget_set_size_request(sp, 24, 24);
-            setMargins(sp, 12);
+            setMargins(sp, sp::m);
             gtk_box_append(GTK_BOX(col), sp);
         }
         return col;
@@ -617,13 +618,13 @@ void update(const StateP &st)
         gtk_box_append(GTK_BOX(holder), sw);
         gtk_box_append(GTK_BOX(holder), st->stack);
 
-        GtkWidget *ov = vbox(24);
+        GtkWidget *ov = vbox(sp::xl);
         GtkWidget *dg = vbox(0);
         adw_view_stack_add_titled(ADW_VIEW_STACK(st->stack), ov, "overview", "Overview");
         st->overview = std::make_unique<Slots>(ov);
         st->disco = std::make_unique<Slots>(dg);
         // DT-52: on small screens the bio, facts, genres, tags and links move from Overview to an "Info" tab
-        GtkWidget *infoBox = vbox(24);
+        GtkWidget *infoBox = vbox(sp::xl);
         gtk_widget_set_name(infoBox, "artist-info");
         AdwViewStackPage *infoPage = adw_view_stack_add_titled(ADW_VIEW_STACK(st->stack), infoBox, "info", "Info");
         adw_view_stack_page_set_visible(infoPage, st->narrow);
@@ -642,8 +643,8 @@ void update(const StateP &st)
             if (jlen(genres) == 0)
                 return nullptr;
             GtkWidget *chips = adw_wrap_box_new();
-            adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), 6);
-            adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(chips), 6);
+            adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), sp::s);
+            adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(chips), sp::s);
             for (guint i = 0; i < jlen(genres); ++i) {
                 const std::string g = jstrAt(genres, i);
                 if (g.empty())
@@ -662,7 +663,7 @@ void update(const StateP &st)
             GtkWidget *c = tagChips(jarr(ar, "composerTags"), "composer", jstr(ar, "oid"), "composer");
             if (!a && !c)
                 return nullptr;
-            GtkWidget *box = vbox(6);
+            GtkWidget *box = vbox(sp::s);
             if (a)
                 gtk_box_append(GTK_BOX(box), a);
             if (c)
@@ -782,7 +783,7 @@ AdwNavigationPage *pageArtist(const NavArgs &args)
     st->key = args.get("key");
     st->oid = st->key.empty() ? args.get("oid") : std::string();
     GtkWidget *loading = spinnerPage();
-    GtkWidget *holder = vbox(24);
+    GtkWidget *holder = vbox(sp::xl);
     gtk_widget_set_visible(holder, FALSE);
     gtk_box_append(GTK_BOX(p.body), loading);
     gtk_box_append(GTK_BOX(p.body), holder);

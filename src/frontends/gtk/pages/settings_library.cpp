@@ -1,6 +1,7 @@
 // Settings > Library (settings_library.broo): the pane rows, Import settings, Un-merge artists / compositions, Genre
 // mappings with their editor, Skipped files, Library maintenance and the audio analysis / background work settings.
 #include "settings.h"
+#include "../spacing.h"
 #include "../weblinks.h"
 
 #include <adwaita.h>
@@ -31,7 +32,7 @@ GtkWidget *filterEntry(const char *placeholder, GtkWidget *group)
 {
     GtkWidget *e = gtk_search_entry_new();
     gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(e), placeholder);
-    gtk_widget_set_margin_bottom(e, 12);
+    gtk_widget_set_margin_bottom(e, sp::m);
     on(e, "search-changed", [e, group] {
         const std::string q = lower(gtk_editable_get_text(GTK_EDITABLE(e)));
         std::function<void(GtkWidget *)> walk = [&](GtkWidget *w) {
@@ -403,8 +404,8 @@ GtkWidget *skippedPrefs()
     addClasses(mb, {"flat", "circular"});
     gtk_widget_set_name(mb, "skipped-menu");
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *box = vbox(2);
-    setMargins(box, 6);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::s);
     auto refresh = std::make_shared<std::function<void()>>();
     auto entry = [&](const std::string &text, std::function<void()> fn) {
         GtkWidget *b = gtk_button_new();
@@ -496,8 +497,8 @@ GtkWidget *skippedPrefs()
             gtk_widget_set_tooltip_text(info, "Path to file");
             gtk_widget_set_name(info, "skipped-path");
             GtkWidget *ip = gtk_popover_new();
-            GtkWidget *ib = vbox(4);
-            setMargins(ib, 12);
+            GtkWidget *ib = vbox(sp::xs);
+            setMargins(ib, sp::m);
             gtk_box_append(GTK_BOX(ib), label("Storage location", {"heading"}));
             gtk_box_append(GTK_BOX(ib), label(storage));
             gtk_box_append(GTK_BOX(ib), label("Path to file", {"heading"}));
