@@ -300,12 +300,12 @@ uint64_t Session::serviceOid(const std::string &shortName) const
 bool Session::isReadOnlyMethod(const std::string &m)
 {
     // ^(Get[A-Z]\w*|Browse[A-Z]\w*|Load|UnifiedSearch|UnifiedAutocomplete|RetainPage|ReleasePage|Dispose|Destroy
-    //   |Virtual[A-Za-z]*Query|ChannelQuery|GenreQuery|SelectAll|SelectNone)$
+    //   |Virtual[A-Za-z]*Query|ChannelQuery|GenreQuery|Select|SelectAll|SelectNone)$
     // plus the editors' lookups (pickers, metadata searches, file search): they only read.
-    // SelectAll / SelectNone only move the selection of loomd's own VirtualQuery (Roon's browser "Select all"); nothing in
-    // the library changes.
+    // Select / SelectAll / SelectNone only move the selection of loomd's own VirtualQuery (Roon's browser "Select all", the
+    // folder browser's recursive selection; only the Virtual*Query types have a Select); nothing in the library changes.
     static const char *const exact[] = {"Load", "UnifiedSearch", "UnifiedAutocomplete", "RetainPage", "ReleasePage",
-                                        "Dispose", "Destroy", "ChannelQuery", "GenreQuery", "SelectAll", "SelectNone",
+                                        "Dispose", "Destroy", "ChannelQuery", "GenreQuery", "Select", "SelectAll", "SelectNone",
                                         "PerformerQuery", "CreditRoleQuery", "PlaceQuery", "CountryQuery", "LabelQuery",
                                         "AutomaticSearch", "UserSearch", "FileSearch"};
     for (const char *e : exact)

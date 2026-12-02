@@ -207,6 +207,48 @@ bool LiveSource2::handleSelectionCommand(const std::string &command, const Json 
         return true;
     }
 
+    // The folder browser (GMS.type 'folderbrowser', ED-054): a selection with folders in it stands for the tracks under them.
+    // Roon selects the rows on the Core's VirtualFolderItemQuery and reads GetSelectedTracksRecursive (⋯:
+    // folderbrowserselection -> get_selected_tracks_recursive; the bar: SelectedTrackCountRecursive + " tracks selected").
+    // loomd does the same on its folder query, then runs the command (or draws the bar) as a track selection.
+    if (hasList && m_folderItems && (command == "selectionBar" || takesSelection.contains(command))) {
+        const ObjectGraph &g = m_session->graph();
+        const std::vector<uint64_t> asked = oidList(args);
+        const bool hasFolder = std::any_of(asked.begin(), asked.end(), [&](uint64_t o) {
+            const RoonObject *ob = g.object(o);
+            return ob && ob->typeName.ends_with(".Folder");
+        });
+        if (hasFolder) {
+            const auto life = m_life.guard();
+            m_folderItems->selectRecursiveTracks(asked, [this, life, command, args](std::vector<uint64_t> tracks) {
+                if (!life || !m_session)
+                    return;
+                if (command == "selectionBar") {
+                    Json h = asObject(jget(args, "hint"));
+                    h["count"] = int(tracks.size());
+                    selectionBar(jstr(args, "surface"), "track", tracks, h);
+                    return;
+                }
+                if (tracks.empty()) {
+                    m_roon.notify("Some of the selected items aren't loaded any more; select them again.");
+                    return;
+                }
+                // Nothing else holds what GetSelectedTracksRecursive sent: keep it while the menu, editor or dialog that
+                // follows names it (until the next selection or selectionBarClear).
+                for (uint64_t o : std::exchange(m_selectionHeld, std::vector<uint64_t>{}))
+                    m_session->release(o);
+                for (uint64_t o : tracks)
+                    m_session->retain(o);
+                m_selectionHeld = tracks;
+                Json a = args;
+                a["kind"] = "track";
+                a["oids"] = oidsJson(tracks);
+                handleCommand(command, a);
+            });
+            return true;
+        }
+    }
+
     const std::string kind = jstr(args, "kind");
     // Every named item must still be there: a selection is never acted on in part.
     auto resolved = [&](const std::string &k, std::vector<uint64_t> &out) {

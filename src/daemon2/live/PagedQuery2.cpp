@@ -1,11 +1,13 @@
 #include "PagedQuery2.h"
 
+#include "roon2/intern/Args.h"
 #include "roon2/intern/Session.h"
 
 #include "base/Log.h"
 
 #include <algorithm>
 #include <cstdlib>
+#include <set>
 #include <vector>
 
 namespace loom::daemon2 {
@@ -65,6 +67,83 @@ void PagedQuery2::selectAll(std::function<void(std::vector<uint64_t>)> cb)
             if (self && sessionAlive() && generation == m_generation)
                 m_session->call(query, type, "SelectNone", {"ResultCallback"}, {}, [](const CallResult &) {});
             (*done)(std::move(oids));
+        }, 30000);
+    }, 15000);
+}
+
+void PagedQuery2::selectRecursiveTracks(const std::vector<uint64_t> &dataOids, std::function<void(std::vector<uint64_t>)> cb)
+{
+    if (!sessionAlive() || !m_queryOid || dataOids.empty()) {
+        cb({});
+        return;
+    }
+    const ObjectGraph &g = m_session->graph();
+    const std::set<uint64_t> wanted(dataOids.begin(), dataOids.end());
+    std::vector<uint64_t> elements;
+    for (const auto &[page, els] : m_pageElements)
+        for (uint64_t e : els) {
+            const RoonObject *el = g.object(e);
+            const uint64_t data = m_directElements ? e : (el ? el->ref("Data") : 0);
+            if (wanted.contains(data))
+                elements.push_back(e);
+        }
+    if (elements.size() < wanted.size()) {
+        loom::base::logDebug("loom: folder selection: {} of {} rows are on a retained page", elements.size(), wanted.size());
+        cb({});
+        return;
+    }
+    // Select(IEnumerable<VirtualQueryElement<FolderItem>>): the length-prefixed collection of object refs.
+    const Bytes args = Args().refCollection(elements).data();
+    const std::string type = liteType();
+    const std::string lite = m_kind;
+    const uint64_t query = m_queryOid;
+    const uint64_t generation = m_generation;
+    const loom::base::Guard self = m_life.guard();
+    auto done = std::make_shared<std::function<void(std::vector<uint64_t>)>>(std::move(cb));
+    m_session->call(query, type, "Select", {"IEnumerable<VirtualQueryElement<" + lite + ">>", "ResultCallback"}, args,
+                    [this, self, query, generation, type, done](const CallResult &r) {
+        if (!self || !sessionAlive() || generation != m_generation || !r.success) {
+            loom::base::logWarning("loom: {}.Select failed: {}", type, r.status);
+            (*done)({});
+            return;
+        }
+        m_session->call(query, type, "GetSelectedTracksRecursive", {"ResultCallback<IList<TrackBase>>"}, {},
+                        [this, self, query, generation, type, done](const CallResult &got) {
+            if (self && sessionAlive() && generation == m_generation)
+                m_session->call(query, type, "SelectNone", {"ResultCallback"}, {}, [](const CallResult &) {});
+            if (!self || !sessionAlive() || !got.success) {
+                if (!got.success)
+                    loom::base::logWarning("loom: {}.GetSelectedTracksRecursive failed: {}", type, got.status);
+                (*done)({});
+                return;
+            }
+            // The Core answers the tracks as TrackLink values ({TrackId, Broker}), not object refs; Library.GetTrackLites(
+            // IEnumerable<long>) gives the TrackLite objects the rest of loomd (menus, play, editors) works with.
+            std::vector<uint64_t> refs;
+            std::vector<uint64_t> trackIds;
+            for (const Value &v : m_session->graph().decodeListReturn(got.payload)) {
+                if (v.isRef() && v.refOid())
+                    refs.push_back(v.refOid());
+                else if (v.isMap())
+                    if (const auto it = v.mapRef().find("TrackId"); it != v.mapRef().end() && it->second.toLongLong() > 0)
+                        trackIds.push_back(uint64_t(it->second.toLongLong()));
+            }
+            if (trackIds.empty()) {
+                (*done)(std::move(refs));
+                return;
+            }
+            // GetTrackLites(IEnumerable<long>): length-prefixed integer(count) + one long each, the refCollection layout.
+            m_session->call(m_session->serviceOid("Library"), "Library", "GetTrackLites",
+                            {"IEnumerable<long>", "ResultCallback<IList<TrackLite>>"}, Args().refCollection(trackIds).data(),
+                            [this, self, done, refs](const CallResult &lites) mutable {
+                if (self && sessionAlive() && lites.success)
+                    for (const Value &v : m_session->graph().decodeListReturn(lites.payload))
+                        if (v.isRef() && v.refOid())
+                            refs.push_back(v.refOid());
+                if (!lites.success)
+                    loom::base::logWarning("loom: Library.GetTrackLites failed: {}", lites.status);
+                (*done)(std::move(refs));
+            }, 30000);
         }, 30000);
     }, 15000);
 }
