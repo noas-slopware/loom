@@ -969,7 +969,7 @@ void App::drawAlbum(const Rect &r)
     const Style dim = Style{}.withFg(m_theme.dim);
     const Json &a = m_store.prop("album");
     if (jstr(a, "key") != m_albumKey || jstr(a, "title").empty()) {
-        m_screen.text(2, r.y + 1, "Loading the album…", dim);
+        m_screen.text(2, r.y + 1, jstr(a, "key") == m_albumKey && !jstr(a, "statusText").empty() && jstr(a, "status") != "InProgress" ? str(a, "statusText") : std::string("Loading album..."), dim);
         return;
     }
     const int coverRows = std::min(10, std::max(4, r.h / 2 - 1));
@@ -1005,7 +1005,24 @@ void App::drawAlbum(const Rect &r)
     const Json &tracks = jget(a, "tracks");
     const int count = tracks.is_array() ? int(tracks.size()) : 0;
     const int listY = cover ? r.y + coverRows + 1 : y + 1;
-    const Rect list{0, listY, r.w, r.y + r.h - listY};
+    Rect list{0, listY, r.w, r.y + r.h - listY};
+    // The credits of the selected track under the list (Roon's credit lines of a track row).
+    if (count && m_album.sel < count && list.h > 4) {
+        const Json &t = tracks[size_t(m_album.sel)];
+        std::string credits;
+        for (const auto &[label, field] : {std::pair<const char *, const char *>{"Composed by", "composedBy"}, {"Conducted by", "conductedBy"}, {"Performed by", "performedBy"}, {"Lyrics by", "lyricsBy"}, {"Arranged by", "arrangedBy"}, {"Ensembles", "ensembles"}}) {
+            std::string names;
+            for (const auto &p : jget(t, field))
+                names += (names.empty() ? "" : ", ") + sanitize(jstr(p, "name"));
+            if (!names.empty())
+                credits += (credits.empty() ? "" : "  ·  ") + std::string(label) + " " + names;
+        }
+        if (jint(t, "plays"))
+            credits += (credits.empty() ? "" : "  ·  ") + std::to_string(jint(t, "plays")) + (jint(t, "plays") == 1 ? " play" : " plays");
+        if (!credits.empty())
+            m_screen.text(2, list.y + list.h - 1, credits, dim, r.w - 4);
+        list.h -= 1;
+    }
     m_album.clamp(count, list.h);
     scrollTarget(list, m_album, count);
     for (int i = 0; i < list.h && m_album.top + i < count; ++i) {
@@ -1020,9 +1037,24 @@ void App::drawAlbum(const Rect &r)
         m_screen.field(2, list.y + i, num, base.withFg(m_theme.dim), 5, true);
         const std::string len = formatTime(jdouble(t, "length"));
         const int lenX = r.w - 8;
-        const int used = m_screen.text(9, list.y + i, str(t, "title"), sel ? base.with(AttrBold) : base, lenX - 12);
+        int used = m_screen.text(9, list.y + i, str(t, "title"), sel ? base.with(AttrBold) : base, lenX - 12);
+        std::string marks;
         if (jbool(t, "favorite"))
-            m_screen.text(9 + used + 1, list.y + i, "♥", base.withFg(m_theme.accent));
+            marks += "♥";
+        if (jbool(t, "isPick"))
+            marks += "★";
+        if (jbool(t, "banned"))
+            marks += "⊘";
+        if (jbool(t, "hidden"))
+            marks += "…";
+        if (jbool(t, "listenLater"))
+            marks += "⏲";
+        if (!jbool(t, "available") || jbool(t, "corrupt"))
+            marks += "⚠";
+        if (!marks.empty())
+            m_screen.text(9 + used + 1, list.y + i, marks, base.withFg(m_theme.accent));
+        if (!marks.empty())
+            used += displayWidth(marks) + 1;
         if (str(t, "artist") != str(a, "artist") && used + 14 < lenX - 12)
             m_screen.text(9 + used + 3, list.y + i, str(t, "artist"), base.withFg(m_theme.dim), lenX - used - 14);
         m_screen.field(lenX, list.y + i, len, base.withFg(m_theme.dim), 6, true);
@@ -1037,6 +1069,15 @@ std::vector<Json> App::artistRows() const
     if (popular.is_array() && !popular.empty()) {
         out.push_back(Json{{"_header", "Popular"}});
         for (const auto &t : popular) {
+            Json x = t;
+            x["kind"] = "track";
+            out.push_back(x);
+        }
+    }
+    const Json &libt = jget(ar, "libraryTracks");
+    if (libt.is_array() && !libt.empty()) {
+        out.push_back(Json{{"_header", "Top tracks in my library by " + jstr(ar, "name")}});
+        for (const auto &t : libt) {
             Json x = t;
             x["kind"] = "track";
             out.push_back(x);
@@ -1069,7 +1110,7 @@ void App::drawArtist(const Rect &r)
     const Style dim = Style{}.withFg(m_theme.dim);
     const Json &ar = m_store.prop("artist");
     if (jstr(ar, "key") != m_artistKey || jstr(ar, "name").empty()) {
-        m_screen.text(2, r.y + 1, "Loading the artist…", dim);
+        m_screen.text(2, r.y + 1, jstr(ar, "key") == m_artistKey && !jstr(ar, "statusText").empty() && jstr(ar, "status") != "InProgress" ? str(ar, "statusText") : std::string("Loading artist..."), dim);
         return;
     }
     const int coverRows = std::min(8, std::max(4, r.h / 3));
@@ -1518,14 +1559,30 @@ bool App::handleView(const InputEvent &e)
             playItem(a, "album", how);
             return true;
         }
+        if (k == 'i') {
+            openAlbumInfo();
+            return true;
+        }
+        if (k == 'c') {
+            openAlbumCredits();
+            return true;
+        }
         if (k == 'o') {   // the album's header menu
             openItemMenu("album", "", Json{{"context", "albumPage"}, {"title", jstr(a, "title")}, {"subtitle", jstr(a, "artist")}, {"image", jstr(a, "image")}, {"hidden", jbool(a, "hidden")}});
             return true;
         }
         if (k == 'A') {
             const Json &artists = jget(a, "artists");
-            if (artists.is_array() && !artists.empty())
+            if (artists.is_array() && artists.size() == 1) {
                 openArtist(jstr(artists[0], "key"));
+            } else if (artists.is_array() && artists.size() > 1) {
+                std::vector<MenuItem> items;
+                for (const auto &ar : artists) {
+                    const std::string key = jstr(ar, "key");
+                    items.push_back({sanitize(jstr(ar, "name")), 0, [this, key] { openArtist(key); }});
+                }
+                openMenu("Go to", std::move(items));
+            }
             return true;
         }
         return false;
@@ -1540,6 +1597,10 @@ bool App::handleView(const InputEvent &e)
         const Json &ar = m_store.prop("artist");
         if (jstr(ar, "key") != m_artistKey)
             return false;
+        if (k == 'i') {
+            openArtistInfo();
+            return true;
+        }
         if (k == 'o') {   // the artist's header menu
             openItemMenu("artist", "", Json{{"context", "artistPage"}, {"title", jstr(ar, "name")}, {"image", jstr(ar, "image")}});
             return true;
@@ -1626,7 +1687,12 @@ bool App::menuKey()
             kind = m_drillKind == "playlist" ? "track" : "album";
         if (kind == "show")
             kind = "album";
-        openRowMenu(row, kind, m_browseTab == 1 ? "history" : m_browseTab == 2 ? "listenLater" : !m_drillModel.empty() ? "tagItem" : "home");
+        Json hint = Json::object();
+        if (!m_drillModel.empty() && m_drillKind == "tag")
+            hint["tagOid"] = jstr(m_store.prop("tagInfo"), "oid");
+        if (!m_drillModel.empty() && m_drillKind == "playlist")
+            hint["playlistItem"] = jstr(row, "key");
+        openRowMenu(row, kind, m_browseTab == 1 ? "history" : m_browseTab == 2 ? "listenLater" : !m_drillModel.empty() ? (m_drillKind == "playlist" ? "playlistItem" : "tagItem") : "home", hint);
         return true;
     }
     case View::NowPlaying: {

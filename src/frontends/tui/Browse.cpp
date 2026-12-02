@@ -327,6 +327,8 @@ void App::browseOpenRow(const Json &row)
             openAlbum(jstr(row, "key"));
         else if (kind == "artist")
             openArtist(jstr(row, "key"));
+        else if (m_drillKind == "playlist")
+            m_ipc.call("playPlaylist", Json{{"how", "now"}, {"from", jstr(row, "key")}, {"playlist", ""}});
         else
             playItem(row, "track", "now");
         return;
@@ -517,6 +519,14 @@ bool App::handleBrowse(const InputEvent &e)
         openMenu("Play " + m_drillTitle, std::move(items));
         return true;
     }
+    if (k == 'i' && drill) {
+        openDrillInfo();
+        return true;
+    }
+    if (k == 'o' && drill) {
+        openItemMenu(m_drillKind, "", Json{{"context", m_drillKind == "tag" ? "tagItem" : "grid"}, {"title", m_drillTitle}});
+        return true;
+    }
     if (k == 'u' && !drill && m_browseTab == 2) {
         m_ipc.call("listenLaterMarkAllUnplayed");
         return true;
@@ -558,6 +568,10 @@ actions:
         return false;
     if (k == KeyEnter) {
         browseOpenRow(row);
+        return true;
+    }
+    if (k == 'i' && jstr(row, "kind") == "mix") {
+        openMix(jstr(row, "oid"));
         return true;
     }
     std::string how;

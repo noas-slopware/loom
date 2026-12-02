@@ -126,6 +126,17 @@ private:
     void openShareLink(const std::string &kind, const std::string &oid);
     void openEditor(const std::string &kind, const std::string &oid);
     void openWork(const std::string &key);
+    void openMix(const std::string &oid);
+    void openAlbumInfo();
+    void openAlbumCredits();
+    void openAlbumVersions();
+    void openArtistInfo();
+    void openDrillInfo();
+    void openImprover();
+    void openGenreByName(const std::string &name);
+    void openTagByKey(const std::string &key, const std::string &title);
+    void addStrip(std::vector<PRow> &rows, const std::string &title, const Json &items, const std::string &kindDefault, const std::string &context);
+    void addChips(std::vector<PRow> &rows, const std::string &label, const Json &items, const std::function<void(const Json &)> &open);
     void copyText(const std::string &text);
     // A generic list of rows with `title`/`subtitle`/`trailing` (history, genres, tags, composers ...).
     void drawRows(const Rect &r, ListState &st, int count, const std::function<const Json &(int)> &rowAt, const std::function<void(const Json &)> &activate);

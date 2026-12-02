@@ -330,40 +330,40 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 
 | ID | Feature | TUI | CLI |
 |---|---|---|---|
-| DT-01 | Load, loading, error and deleted states | missing | missing |
+| DT-01 | Load, loading, error and deleted states | done Views.cpp:972 statusText (album / artist show loomd's statusText; mock: openAlbum) | missing |
 | DT-02 | Cover image, opens the image gallery | n/a (image gallery window is pixel UI; the cover is drawn by Images.cpp) | missing |
 | DT-03 | Title, copy to clipboard | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| DT-04 | Artist links and release date line | missing | missing |
+| DT-04 | Artist links and release date line | done Views.cpp:1002 m_screen.text(tx, y++, meta, (artist link (A, click) and the date line) | missing |
 | DT-05 | Header play buttons | done Views.cpp:1491 (keys P N Q S R on the album page) | missing |
-| DT-06 | "Add to Library" button | missing | missing |
-| DT-07 | Heart (favorite / ban) | missing | missing |
-| DT-08 | Listen later toggle | missing | missing |
-| DT-09 | "More" menu button | missing | missing |
-| DT-10 | Metadata block: Length, Type, Format, Dynamic range, Version, Released, Recorded, Added | missing | missing |
-| DT-11 | Rating stars and Pick badge | missing | missing |
-| DT-12 | Unidentified and Duplicate flags | missing | missing |
-| DT-13 | Images and PDFs links | missing | missing |
-| DT-14 | Review / show notes text | missing | missing |
-| DT-15 | Review source selector | missing | missing |
-| DT-16 | "Mentioned in this review" | missing | missing |
-| DT-17 | Genre and tag chips | missing | missing |
+| DT-06 | "Add to Library" button | done Pages.cpp:138 pItem("Add to Library" (album info panel (i); itemAction addLibrary) | missing |
+| DT-07 | Heart (favorite / ban) | done Pages.cpp:128 pToggle("Favorite", jbool(a, (album info panel; ban is the menu entry) | missing |
+| DT-08 | Listen later toggle | done Pages.cpp:131 pToggle("Listen Later", jboo (album info panel; removeListenLater / itemAction listenLater) | missing |
+| DT-09 | "More" menu button | done Views.cpp:1570 k == 'o') {   // the album's (o on the album page: itemMenu {kind album, oid ""}) | missing |
+| DT-10 | Metadata block: Length, Type, Format, Dynamic range, Version, Released, Recorded, Added | done Pages.cpp:94 rows.push_back(pField("Lengt (album info panel (i): Length, Type, Format, Dynamic range, Version, Released, Recorded, Added; mock: album info) | missing |
+| DT-11 | Rating stars and Pick badge | done Pages.cpp:141 pItem("Rating", mine (half stars menu: albumRating {oid, stars}; Pick toggle: albumPick) | missing |
+| DT-12 | Unidentified and Duplicate flags | done Pages.cpp:122 pText("Unidentified" (Unidentified and Duplicate lines in the info panel) | missing |
+| DT-13 | Images and PDFs links | n/a (images and PDFs open in a viewer; the info panel shows their count) | missing |
+| DT-14 | Review / show notes text | done Pages.cpp:164 rows.push_back(pHead("Review (album info panel, Roon's text) | missing |
+| DT-15 | Review source selector | done Pages.cpp:166 const std::string src = (one block per source, labelled with the source and language) | missing |
+| DT-16 | "Mentioned in this review" | done Pages.cpp:171 Mentioned in this review (rows open the album or artist) | missing |
+| DT-17 | Genre and tag chips | done Pages.cpp:159 addChips(rows, "Genre", jget (genre and tag rows open the genre / tag page) | missing |
 | DT-18 | Tabs | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-19 | Track filter | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-20 | Focus panel (^G) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-21 | Disc header and disc actions | missing | missing |
-| DT-22 | Track row: number, title, state marks | missing | missing |
-| DT-23 | Track credit info lines and playlists/tags | missing | missing |
-| DT-24 | Track row right side | missing | missing |
+| DT-22 | Track row: number, title, state marks | done Views.cpp:1047 marks += "⊘" (number, title, heart, pick, banned, hidden, listen later and unavailable marks) | missing |
+| DT-23 | Track credit info lines and playlists/tags | done Views.cpp:1013 "Composed by", "composedBy" (credit line of the selected track under the list) | missing |
+| DT-24 | Track row right side | done Views.cpp:1060 m_screen.field(lenX, list.y  (length; plays in the credit line) | missing |
 | DT-25 | Track click, play from here, selection | partial Views.cpp:990 (missing: selection) (Enter plays from the track) | missing |
 | DT-26 | Scroll ruler and disc flag | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| DT-27 | Credits tab | missing | missing |
+| DT-27 | Credits tab | done Pages.cpp:188 void App::openAlbumCredits (c on the album page: credits grouped by section, rows open the artist) | missing |
 | DT-28 | Credit role click goes to the label browser | missing | missing |
-| DT-29 | Versions tab | missing | missing |
-| DT-30 | Library version row menu | missing | missing |
-| DT-31 | "View complete album on" banners | missing | missing |
-| DT-32 | Sections under the track list | missing | missing |
+| DT-29 | Versions tab | done Pages.cpp:210 void App::openAlbumVersions (info panel > Other versions: primary / currently viewing marks) | missing |
+| DT-30 | Library version row menu | done Pages.cpp:230 Make primary (row menu: versionsMakePrimary, versionsRemove, addLibrary) | missing |
+| DT-31 | "View complete album on" banners | done Pages.cpp:151 jget(a, "completeAlbum") (openStreamingAlbum {service, id}) | missing |
+| DT-32 | Sections under the track list | done Pages.cpp:181 More from " (info panel: more from the artist, similar artists, Explore (genre)) | missing |
 | DT-33 | Quality, source and length labels | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| DT-34 | `album_performers_menu` (artist chooser popup) | missing | missing |
+| DT-34 | `album_performers_menu` (artist chooser popup) | done Views.cpp:1584 openMenu("Go to" (A with several artists opens a chooser) | missing |
 | DT-35 | Album gallery (`dialog_album_gallery`) | n/a (pictures only where Images.cpp already draws them (covers, artist photos): no gallery) | missing |
 | DT-36 | Full-screen image (`dialog_album_fullscreen`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-37 | Image info popup (`popup_image_info`) | n/a (image info popup belongs to the gallery window, DT-02) | missing |
@@ -371,30 +371,30 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | DT-39 | Disc cover dialog (`dialog_disc_cover`) | n/a (pictures only where Images.cpp already draws them: no disc cover dialog) | missing |
 | DT-40 | Big image dialog (`bigger_image_dialog`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-41 | Disc versions dialog (`dialog_disc_versions`) | missing | missing |
-| DT-42 | Track credits window (`win_track_credits`) | missing | missing |
+| DT-42 | Track credits window (`win_track_credits`) | done Menus.cpp:349 void App::openTextSheet (credits sheet from trackAction credits) | missing |
 | DT-43 | Track credits menu (`menu_track_credits`) | missing | missing |
 | DT-44 | Credited-on listing dialog (`dialog_credits_track_listing`) | missing | missing |
-| DT-45 | Rating menu (`menu_albumdetails_rating`) | missing | missing |
-| DT-46 | Track info dialog (`dialog_extended_track_info`) | missing | missing |
-| DT-47 | Lyrics window (`win_lyrics`) | missing | missing |
-| DT-48 | Load, loading, error and deleted states | missing | missing |
-| DT-49 | Photo header, name, native name | missing | missing |
+| DT-45 | Rating menu (`menu_albumdetails_rating`) | done Pages.cpp:146 openMenu("Rating" (half-star menu) | missing |
+| DT-46 | Track info dialog (`dialog_extended_track_info`) | done Menus.cpp:362 else if (kind == "info") (file info sheet (itemAction fileInfo)) | missing |
+| DT-47 | Lyrics window (`win_lyrics`) | done Menus.cpp:358 if (kind == "lyrics") { (lyrics sheet (trackAction lyrics), with the LyricFind credit) | missing |
+| DT-48 | Load, loading, error and deleted states | done Views.cpp:1113 Loading artist... (statusText of the artist) | missing |
+| DT-49 | Photo header, name, native name | done Pages.cpp:285 nativeName (info panel head: name and native name) | missing |
 | DT-50 | "Improve this photo" / "Add a photo" / photo credit | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| DT-51 | Header buttons: play, heart, listen later, More | missing | missing |
+| DT-51 | Header buttons: play, heart, listen later, More | done Views.cpp:1604 k == 'o') {   // the artist' (P S R play, o menu, info panel toggles for heart and Listen Later) | missing |
 | DT-52 | Tabs | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| DT-53 | Biography | missing | missing |
-| DT-54 | Facts: born, died, also known as, around the web, relatives | missing | missing |
-| DT-55 | Genre and tag chips | missing | missing |
-| DT-56 | Overview: albums in my library | missing | missing |
-| DT-57 | Top tracks strip | missing | missing |
-| DT-58 | Top tracks "view all" page (`component_artist_toptracks`) | missing | missing |
+| DT-53 | Biography | done Pages.cpp:299 rows.push_back(pHead("Biogra (bio text per source; not driven: the snapshot has no bio) | missing |
+| DT-54 | Facts: born, died, also known as, around the web, relatives | done Pages.cpp:291 fact("Born" (born (aged), died, also known as, from, country, relatives, members, links) | missing |
+| DT-55 | Genre and tag chips | done Pages.cpp:321 addChips(rows, "Tag", jget(a (genre and tag rows) | missing |
+| DT-56 | Overview: albums in my library | done Views.cpp:1086 for (const char *field : {"l (library groups, then the discography groups, on the artist page) | missing |
+| DT-57 | Top tracks strip | done Views.cpp:1079 Top tracks in my library by (popular tracks, then the library's top tracks) | missing |
+| DT-58 | Top tracks "view all" page (`component_artist_toptracks`) | done Views.cpp:1079 Top tracks in my library by (the page lists every top track) | missing |
 | DT-59 | `menu_artist_view_all` | missing | missing |
-| DT-60 | Recommended / latest / appearances albums | missing | missing |
-| DT-61 | Featured collaboration and "Performing the music of" strips | missing | missing |
-| DT-62 | People strips | missing | missing |
-| DT-63 | "In their prime" (`component_view_all_in_their_prime`) | missing | missing |
-| DT-64 | Composer: top performers, conductors, ensembles | missing | missing |
-| DT-65 | Related artists (`component_view_all_related_artists`) | missing | missing |
+| DT-60 | Recommended / latest / appearances albums | done Pages.cpp:343 "Recommended", jget(ar, "rec (recommended, latest, new releases, appears on) | missing |
+| DT-61 | Featured collaboration and "Performing the music of" strips | done Pages.cpp:336 Featured collaboration (featured collaboration and "Performing the music of") | missing |
+| DT-62 | People strips | done Pages.cpp:326 addStrip(rows, "Members" (members, member of, relatives) | missing |
+| DT-63 | "In their prime" (`component_view_all_in_their_prime`) | done Pages.cpp:330 In their prime (heyday strip) | missing |
+| DT-64 | Composer: top performers, conductors, ensembles | done Pages.cpp:340 "Top conductors", jget(ar, " (top conductors and performers) | missing |
+| DT-65 | Related artists (`component_view_all_related_artists`) | done Pages.cpp:324 jget(ar, "related") (related artists rows with Roon's headings) | missing |
 | DT-66 | Concerts | missing | missing |
 | DT-67 | Shows tab (nugs releases) | missing | missing |
 | DT-68 | Discography tab: albums view | missing | missing |
@@ -404,10 +404,10 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | DT-72 | All album versions page (`component_all_albumversions`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-73 | Generic view-all page (`component_view_all_generic`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-74 | Other view-all pages | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| DT-75 | Essentials strip (Drops) | missing | missing |
-| DT-76 | Hide / show Essentials | missing | missing |
+| DT-75 | Essentials strip (Drops) | n/a (Essentials clips are audio cards: no audio stack in a terminal) | missing |
+| DT-76 | Hide / show Essentials | done Pages.cpp:319 Show Essentials for this art (essentialsHide {hidden}) | missing |
 | DT-77 | Essentials deck player (`essentials_hero`, `essentials_sheet`) | n/a (audio the client would play (Essentials deck clips): a terminal has no audio stack) | missing |
-| DT-78 | Card menu (`menu_essentials_card`) | missing | missing |
+| DT-78 | Card menu (`menu_essentials_card`) | n/a (Essentials clips are audio cards: no audio stack in a terminal) | missing |
 | DT-79 | Muted and retry overlays | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-80 | Drops info dialog (`dialog_drops_info`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-81 | Drops create dialog (`dialog_drops_create`) and strings | excluded | excluded |
@@ -418,46 +418,46 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | DT-86 | Artist picker popup (`popup_artist_picker`) | missing | missing |
 | DT-87 | Performer bio selector (`menu_performer_bio_selector`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-88 | Load, loading and error states | missing | missing |
-| DT-89 | Title, dates, composers, copy title | missing | missing |
-| DT-90 | Recording count link and facts line | missing | missing |
-| DT-91 | Header buttons: play, heart, More | missing | missing |
-| DT-92 | Tags on the composition | missing | missing |
-| DT-93 | Description, sources, parts | missing | missing |
-| DT-94 | Top performers, conductors, ensembles | missing | missing |
-| DT-95 | More of the same form | missing | missing |
+| DT-89 | Title, dates, composers, copy title | done Pages.cpp:371 rows.push_back(pHead(s(w, "t (title, composers, year) | missing |
+| DT-90 | Recording count link and facts line | done Pages.cpp:388 recordings") == 1 ? " record (recording count and facts line) | missing |
+| DT-91 | Header buttons: play, heart, More | done Pages.cpp:392 pItem("More..." (P N Q S play keys, Favorite, More; mock: openWork) | missing |
+| DT-92 | Tags on the composition | done Pages.cpp:402 pItem("Tag: " + s(t, "name") (tag rows) | missing |
+| DT-93 | Description, sources, parts | done Pages.cpp:396 About this composition (text sources, blurb, parts) | missing |
+| DT-94 | Top performers, conductors, ensembles | done Pages.cpp:405 "Top ensembles" (top performers, conductors, ensembles) | missing |
+| DT-95 | More of the same form | done Pages.cpp:408 "More " + s(more, "title") (moreForm strip) | missing |
 | DT-96 | Recordings / albums list header | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-97 | Recordings toolbar: view, sort, filters | missing | missing |
-| DT-98 | Recording row | missing | missing |
+| DT-98 | Recording row | done Pages.cpp:424 "playRecording" (Enter plays the recording, M its menu (itemMenu kind performance)) | missing |
 | DT-99 | Albums list rows | missing | missing |
 | DT-100 | Load and not-found state | missing | missing |
-| DT-101 | Header: mosaic, name, counts | missing | missing |
-| DT-102 | Header buttons: play and More | missing | missing |
+| DT-101 | Header: mosaic, name, counts | done Pages.cpp:504 countsText (tag info panel (i in the tag page)) | missing |
+| DT-102 | Header buttons: play and More | done Browse.cpp:526 k == 'o' && drill (V plays, o opens the item menu of the tag / playlist / genre) | missing |
 | DT-103 | Items by kind | missing | missing |
 | DT-104 | Filter | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| DT-105 | "View all" menu (`menu_view_all_tag`) | missing | missing |
-| DT-106 | Remove from tag, owner, empty states | missing | missing |
+| DT-105 | "View all" menu (`menu_view_all_tag`) | done Pages.cpp:509 in this tag ("View all ..." rows) | missing |
+| DT-106 | Remove from tag, owner, empty states | done Views.cpp:1692 hint["tagOid"] (M on a tag row passes tagOid, so Remove from tag is there) | missing |
 | DT-107 | Load, deleted and error states | missing | missing |
 | DT-108 | Cover (mosaic or custom image) | missing | missing |
-| DT-109 | Header: name, counts, length, service icon | missing | missing |
+| DT-109 | Header: name, counts, length, service icon | done Pages.cpp:529 rows.push_back(pHead(s(pi, " (playlist info panel: name, counts, length, type) | missing |
 | DT-110 | Folder link | missing | missing |
-| DT-111 | Header buttons: play, More | missing | missing |
+| DT-111 | Header buttons: play, More | done Browse.cpp:526 k == 'o' && drill (V play, o menu) | missing |
 | DT-112 | Smart playlist summary and "Edit Focus" | missing | missing |
-| DT-113 | Playlist improver (button and dialog `menu_playlist_improver`) | missing | missing |
+| DT-113 | Playlist improver (button and dialog `menu_playlist_improver`) | done Pages.cpp:544 Improve this playlist (loadPlaylistImprover) | missing |
 | DT-114 | Improver overlay and save | missing | missing |
 | DT-115 | Track list columns and column menu (`playlist_spreadsheet_menu`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-116 | Track row | missing | missing |
-| DT-117 | Play from here, row menu, remove from playlist | missing | missing |
+| DT-117 | Play from here, row menu, remove from playlist | done Views.cpp:1694 hint["playlistItem"] (Enter = playPlaylist {from}, M menu with playlistItem for Remove from playlist) | missing |
 | DT-118 | Reorder by drag | n/a (drag and drop) | missing |
 | DT-119 | Playlist filter | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-120 | Edit playlist dialog (`dialog_playlist_edit_playlist_tag`) | missing | missing |
 | DT-121 | Duplicate warning (`dialog_playlist_duplicate_warning`) | missing | missing |
 | DT-122 | Editorial playlist layout (`component_editorialplaylist_details`) | missing | missing |
 | DT-123 | Phone layout (`component_phone_playlist_details`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| DT-124 | Open a mix, loading and error | missing | missing |
-| DT-125 | Header: cover, name, description, counts | missing | missing |
-| DT-126 | Play buttons | missing | missing |
-| DT-127 | Save as playlist (`popup_save_mix`) | missing | missing |
-| DT-128 | Track list | missing | missing |
+| DT-124 | Open a mix, loading and error | done Pages.cpp:445 void App::openMix (i on a Home mix row: openMix {oid}) | missing |
+| DT-125 | Header: cover, name, description, counts | done Pages.cpp:461 rows.push_back(pHead(s(mx, " (title, counts, touchstones) | missing |
+| DT-126 | Play buttons | done Pages.cpp:465 for (const char *h : {"now", (playHome {kind mix, oid, how}) | missing |
+| DT-127 | Save as playlist (`popup_save_mix`) | done Pages.cpp:472 Save as playlist… (saveMix {oid, name}; saveError shown) | missing |
+| DT-128 | Track list | done Pages.cpp:480 list:mixItems (track rows; Enter plays, M menu) | missing |
 | DT-129 | Label page = album browser filtered by label | missing | missing |
 | DT-130 | Pinned title bar that scrolls to the top | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-131 | Focus value pickers used on detail pages (`dialog_minifocus`, `dialog_minifocus_list`, `menu_focus_dropdown`, `menu_focus_quality_dropdown`) | missing | missing |
