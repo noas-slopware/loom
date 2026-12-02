@@ -133,7 +133,7 @@ ColumnLayout {
             onClicked: { hqDialog.value1 = ""; hqDialog.open(); }
         }
     }
-    RoonOsDialog { id: roonOs }
+    SettingsRoonOsDialog { id: roonOs }
 
     SettingsFieldsDialog {
         id: hqDialog

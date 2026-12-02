@@ -312,7 +312,7 @@ FormCard.FormCardPage {
             spacing: 0
             function openDialog(which) { folders.openDialog(which); flow.openDialog(which); }
             StorageSection { id: folders; Layout.fillWidth: true }
-            ImportFlow { id: flow; autoDuplicates: false }
+            SettingsImportFlow { id: flow; autoDuplicates: false }
         }
     }
 

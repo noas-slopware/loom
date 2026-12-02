@@ -26,7 +26,7 @@ Popup {
     onHeightChanged: if (visible) placeSheet()
     property var items: []   // [{ text, icon, action, separator, keepOpen, header, checked, trailingIcon, enabled, toggle }]
     // Menus with any icon keep an icon column on every item, so the labels line up.
-    readonly property bool anyIcon: items.some(i => !!i.icon)
+    readonly property bool anyIcon: (items || []).some(i => !!i && !!i.icon)
     signal triggered(string action)
 
     padding: Ui.spacingXS

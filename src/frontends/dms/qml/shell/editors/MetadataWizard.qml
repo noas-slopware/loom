@@ -45,7 +45,7 @@ DDialog {
         StyledText { text: "Automatically detecting your album"; font.pixelSize: Ui.fontSizeXLarge }
         StyledText { visible: root.idf.status === "InProgress"; text: "Loading..."; color: Theme.onSurfaceVariant }
         StyledText { visible: root.idf.status === "Success"; text: "Please check if your album is below. If so, select it to continue."; color: Theme.onSurfaceVariant }
-        StyledText { visible: !!root.idf.error || (root.idf.status && root.idf.status !== "Success" && root.idf.status !== "InProgress"); text: "Error while trying to detect your album: " + (root.idf.error || root.idf.status || ""); color: Theme.error }
+        StyledText { visible: !!(root.idf.error || (root.idf.status && root.idf.status !== "Success" && root.idf.status !== "InProgress")); text: "Error while trying to detect your album: " + (root.idf.error || root.idf.status || ""); color: Theme.error }
         Column {
             width: parent.width
             spacing: 2

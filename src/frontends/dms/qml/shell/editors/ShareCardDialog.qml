@@ -119,7 +119,7 @@ DDialog {
                 StyledText { text: ps.title; font.weight: Ui.fontWeightMedium; anchors.verticalCenter: parent.verticalCenter }
                 DButton { variant: "text"; iconName: "add"; text: "Add"; buttonHeight: Ui.buttonHeightXS; onClicked: pickMenu.open()
                     DMenu { id: pickMenu; y: parent.height + 2
-                        items: ps.pool.map((x, i) => ({ text: x[ps.nameKey] + (x.role ? " (" + x.role + ")" : ""), action: String(i) }))
+                        items: (ps.pool || []).map((x, i) => ({ text: x[ps.nameKey] + (x.role ? " (" + x.role + ")" : ""), action: String(i) }))
                         onTriggered: a => ps.add(ps.pool[parseInt(a)]) } }
             }
             Flow {
@@ -132,7 +132,7 @@ DDialog {
             visible: root.kind !== "artist" && pool.length > 0
             title: "Share credits"
             items: root.credits
-            pool: (root.ctx.credited || []).flatMap(c => (c.roles || [c.role]).map(r => ({ oid: c.oid, name: c.name, role: r })))
+            pool: (Array.isArray(root.ctx.credited) ? root.ctx.credited : []).reduce((acc, c) => acc.concat((c.roles || [c.role]).map(r => ({ oid: c.oid, name: c.name, role: r }))), [])
             onAdd: x => root.credits = root.credits.concat([x])
             onRemove: x => root.credits = root.credits.filter(c => !(c.oid === x.oid && c.role === x.role))
         }
@@ -140,7 +140,7 @@ DDialog {
             visible: root.kind === "artist" && pool.length > 0
             title: "Share albums"; nameKey: "title"
             items: root.albums
-            pool: (root.ctx.discography || []).flatMap(s => s.albums || []).slice(0, 60)
+            pool: (Array.isArray(root.ctx.discography) ? root.ctx.discography : []).reduce((acc, s) => acc.concat(s.albums || []), []).slice(0, 60)
             onAdd: x => root.albums = root.albums.concat([x])
             onRemove: x => root.albums = root.albums.filter(c => c.oid !== x.oid)
         }

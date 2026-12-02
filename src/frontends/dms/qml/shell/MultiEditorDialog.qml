@@ -19,7 +19,7 @@ DDialog {
     readonly property bool isAlbum: kind === "album"
     readonly property string noun: isAlbum ? "albums" : "tracks"
     readonly property var fields: info.fields || ({})
-    heading: info.title || (isAlbum ? "Edit albums" : "Edit tracks")
+    heading: typeof info.title === "string" && info.title !== "" ? info.title : (isAlbum ? "Edit albums" : "Edit tracks")
     dialogWidth: 580
     // "metadata", "preferences" or "options".
     property string tab: "metadata"

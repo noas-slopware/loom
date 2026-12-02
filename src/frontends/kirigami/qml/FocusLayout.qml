@@ -40,7 +40,7 @@ QtObject {
             out.push(last);
         }
         for (const d of out) {
-            d.rows = d.parts.flatMap(p => (p.values || []).map(v => ({ column: p, value: v })));
+            d.rows = d.parts.reduce((acc, p) => acc.concat((p.values || []).map(v => ({ column: p, value: v }))), []);
             d.multi = d.parts.length === 1 && !!d.first.multi;
             // Roon's "View more" is on a column that has more values than the first six, or a dialog of its own.
             d.moreColumn = d.parts.find(p => !!p.more || (p.years && p.years.length > 0) || (p.days && p.days.length > 0)

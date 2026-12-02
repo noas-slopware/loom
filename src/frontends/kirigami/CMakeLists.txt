@@ -354,14 +354,14 @@ qt_target_qml_sources(loom-kirigami QML_FILES
     qml/settings/StorageSection.qml
     qml/settings/SettingsITunesRemoveDialog.qml
     qml/settings/SettingsFoldersDialog.qml
-    qml/settings/ImportFlow.qml
+    qml/settings/SettingsImportFlow.qml
 )
 # Slice C-S2: Settings tabs in their own files (Services, Setup, ARC, Library, Displays, Backups, About).
 qt_target_qml_sources(loom-kirigami QML_FILES
     qml/settings/ShortcutsTab.qml
     qml/settings/ClipHelper.qml
     qml/settings/ServiceAccountDialog.qml
-    qml/settings/RoonOsDialog.qml
+    qml/settings/SettingsRoonOsDialog.qml
     qml/settings/ImportPreferRow.qml
     qml/settings/ImportSettingsPage.qml
     qml/settings/UnmergePage.qml
