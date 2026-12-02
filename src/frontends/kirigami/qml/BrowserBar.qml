@@ -67,7 +67,7 @@ ColumnLayout {
     }
     Component.onDestruction: if (watching) { if (isAlbums) Roon.watchFocus(false); else Roon.watchFocusFor(page, false); }
 
-    spacing: Kirigami.Units.smallSpacing
+    spacing: 0   // the dialog Loaders above are visible with no height: a spacing would add up once for each of them
 
     function updateView(delta) {
         const v = Object.assign({}, view);
@@ -311,6 +311,7 @@ ColumnLayout {
     RowLayout {
         visible: !!bar.editSmart && !!bar.editSmart.oid
         Layout.fillWidth: true
+        Layout.bottomMargin: Kirigami.Units.smallSpacing
         Kirigami.Icon { source: "tools-wizard"; Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium; Layout.preferredHeight: Layout.preferredWidth }
         Controls.Label { Layout.fillWidth: true; text: "Editing the Focus of " + ((bar.editSmart && bar.editSmart.name) || "this Smart Playlist"); elide: Text.ElideRight; font.weight: Font.DemiBold }
         Controls.Button {
@@ -329,6 +330,7 @@ ColumnLayout {
 
         Flow {
             Layout.fillWidth: true
+            visible: bar.canPlay || bar.canFocus || bar.canSmart   // History and Genres have only the sort and filter: no empty row above them
             spacing: Kirigami.Units.smallSpacing
             PlaySplitButton {
                 visible: bar.canPlay

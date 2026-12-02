@@ -66,6 +66,7 @@ Kirigami.ScrollablePage {
         header: Item {
             width: grid.width
             height: headRow.implicitHeight + Kirigami.Units.largeSpacing
+            onHeightChanged: if (!grid.dragging && !grid.flicking && grid.contentY < grid.originY + Kirigami.Units.gridUnit * 3) Qt.callLater(grid.positionViewAtBeginning)   // a header that grows after the first frame must not leave the page scrolled
             RowLayout {
                 id: headRow
                 x: Kirigami.Units.smallSpacing

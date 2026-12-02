@@ -43,15 +43,23 @@ ColumnLayout {
     spacing: Kirigami.Units.smallSpacing
     AlbumFmt { id: fmt }
 
-    // Narrow: one wrapped line, "Length | Type | Format ...".
-    Controls.Label {
+    // Narrow: the facts flow as short items ("16 minutes", "FLAC 44.1kHz 16bit", "Added 14 November 2026"). A joined
+    // "A | B | C" string broke with a lone bar at the end of a line.
+    Flow {
         visible: root.folded
         Layout.fillWidth: true
-        wrapMode: Text.Wrap
-        color: Kirigami.Theme.disabledTextColor
-        font: Ui.smallFont
-        text: root.rows.map(r => r.label === "Length" || r.label === "Type" || r.label === "Format" || r.label === "Version" || r.label === "Released"
-                            ? r.value : r.label + " " + r.value).join("  |  ")
+        spacing: Kirigami.Units.smallSpacing   // between rows; the gap between items on a row is the labels' right padding
+        Repeater {
+            model: root.rows
+            delegate: Controls.Label {
+                required property var modelData
+                rightPadding: Kirigami.Units.gridUnit - Kirigami.Units.smallSpacing
+                color: Kirigami.Theme.disabledTextColor
+                font: Ui.smallFont
+                text: modelData.label === "Length" || modelData.label === "Type" || modelData.label === "Format" || modelData.label === "Version" || modelData.label === "Released"
+                      ? modelData.value : modelData.label + " " + modelData.value
+            }
+        }
     }
     GridLayout {
         visible: !root.folded

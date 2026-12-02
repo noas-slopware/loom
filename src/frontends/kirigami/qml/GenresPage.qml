@@ -79,6 +79,9 @@ Kirigami.ScrollablePage {
         header: Item {
             width: grid.width
             height: headRow.implicitHeight + Kirigami.Units.largeSpacing
+            // The bar below grows once its sort and filter are known; a grid keeps its contentY meanwhile, so the page
+            // opened scrolled by that growth, with "24 genres" under the title bar. At the top it stays at the top.
+            onHeightChanged: if (!grid.dragging && !grid.flicking && grid.contentY < grid.originY + Kirigami.Units.gridUnit * 3) Qt.callLater(grid.positionViewAtBeginning)
             ColumnLayout {
                 id: headRow
                 x: Kirigami.Units.smallSpacing
