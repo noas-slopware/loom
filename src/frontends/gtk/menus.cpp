@@ -4,6 +4,7 @@
 #include "app.h"
 #include "pages/browse.h"
 #include "pages/lists.h"
+#include "pages/detail_more.h"
 #include "queue.h"
 #include "selection.h"
 #include "widgets.h"
@@ -1141,7 +1142,28 @@ void openPlaylistPicker(const std::string &kind, const std::string &oid, const J
     auto pick = [d, kind, oid, args, target, many](const std::string &poid) {
         J a(args.obj());
         a.set("playlist", poid);
-        S().call("itemAction", pickerAction(kind, oid, many ? target.get() : nullptr, "playlist", a));
+        const J act = pickerAction(kind, oid, many ? target.get() : nullptr, "playlist", a);
+        // DT-121: Playlists::CheckDuplicate first (loomd's checkPlaylistDuplicates); Roon's warning when something is there already, the
+        // add as asked or with excludeDuplicates ("Add only new tracks" / "Skip duplicates")
+        std::vector<std::string> oids;
+        if (many) {
+            JsonArray *os = jarr(target->obj(), "oids");
+            for (guint i = 0; i < jlen(os); ++i)
+                oids.push_back(jstrAt(os, i));
+        } else if (!oid.empty()) {
+            oids.push_back(oid);
+        }
+        auto add = [act](bool excludeDuplicates) {
+            J x(act);
+            if (excludeDuplicates)
+                x.set("excludeDuplicates", true);
+            S().call("itemAction", x);
+        };
+        const std::string ckind = kind == "artist" ? "performers" : kind == "composer" ? "composers" : kind == "playlist" ? "playlists" : kind == "performance" ? "performances" : "media";
+        if (oids.empty() || kind == "tag" || kind == "genre")
+            add(false);
+        else
+            checkPlaylistDuplicateAdd(poid, ckind, oids, false, "", [add] { add(false); }, [add] { add(true); }, [] {});
         adw_dialog_close(d);
     };
     auto playlistRow = [pick](JsonObject *p) {

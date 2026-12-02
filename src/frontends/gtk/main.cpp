@@ -777,6 +777,11 @@ void shotNavigate(App &a)
         return;
     }
     if (p == "wizard") { openSetupWizard(k); return; }
+    if (p == "picker") {   // the "Add to playlist" picker: --key <kind>:<oid>
+        const size_t c = k.find(':');
+        openPlaylistPicker(c == std::string::npos ? "track" : k.substr(0, c), c == std::string::npos ? "1" : k.substr(c + 1), J(), true);
+        return;
+    }
     if (p == "zones") { a.player->popupZones(); return; }
     if (p == "volume") { a.player->popupVolume(); return; }
     if (p == "zonesettings") { openZoneSettings(); return; }
