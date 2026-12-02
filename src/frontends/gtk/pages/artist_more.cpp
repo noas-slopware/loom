@@ -544,33 +544,12 @@ GtkWidget *artistShows(JsonObject *ar)
 }
 
 // ============================================================================================
-// Essentials: the Drops info dialog and the deck
+// Essentials: the deck
 // ============================================================================================
-void openDropsInfo()
-{
-    AdwDialog *d = adw_alert_dialog_new("Share the part that hits.", nullptr);
-    GtkWidget *box = vbox(10);
-    for (const char *t : {"Drops is a music discovery app built around short song clips. Each Drop is a 10-30 second clip of a song with visuals and a caption from the "
-                          "person who shared it, so you can hear exactly what they heard in it.",
-                          "Make your own Drops, save finds to collections, and follow people whose taste you love."}) {
-        GtkWidget *l = label(t, {}, 0.5f);
-        gtk_label_set_wrap(GTK_LABEL(l), TRUE);
-        gtk_label_set_justify(GTK_LABEL(l), GTK_JUSTIFY_CENTER);
-        gtk_box_append(GTK_BOX(box), l);
-    }
-    adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), box);
-    adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "no", "Close");
-    app().present(d);
-}
-
 namespace {
 const bool kShotHooks = [] {
     pageShotHooks()["deck"] = [] {
         openEssentialsDeck(0);
-        return (GtkWidget *)nullptr;
-    };
-    pageShotHooks()["dropsinfo"] = [] {
-        openDropsInfo();
         return (GtkWidget *)nullptr;
     };
     return true;
@@ -824,11 +803,8 @@ void openEssentialsDeck(int index)
             gtk_box_append(GTK_BOX(card), linkLabel(ak.empty() ? esc(jstr(c, "trackTitle")) : "<a href=\"" + esc(href("album", ak)) + "\">" + esc(jstr(c, "trackTitle")) + "</a>", {"title-4"}, 0.5f));
             gtk_box_append(GTK_BOX(card), label(jstr(c, "subtitle"), {"dim-label"}, 0.5f));
             if (!jstr(c, "sharedBy").empty()) {
-                GtkWidget *sb = gtk_button_new_with_label(jstr(c, "sharedBy").c_str());
-                addClasses(sb, {"flat", "caption"});
-                gtk_widget_set_halign(sb, GTK_ALIGN_CENTER);
+                GtkWidget *sb = label(jstr(c, "sharedBy"), {"dim-label", "caption"}, 0.5f);   // plain text: the link opened Drops, a Roon service
                 gtk_widget_set_name(sb, "deck-shared-by");
-                onClick(sb, [] { openDropsInfo(); });
                 gtk_box_append(GTK_BOX(card), sb);
             }
             GtkWidget *row = hbox(8);
@@ -842,7 +818,7 @@ void openEssentialsDeck(int index)
                 onClick(ll, [idx] { S().call("essentialsListenLater", J{{"index", idx}}); });
                 gtk_box_append(GTK_BOX(row), ll);
             }
-            // menu_essentials_card: "Go to album" (when known), "Contribute Essentials"
+            // menu_essentials_card: "Go to album" (when known)
             GtkWidget *mb = gtk_menu_button_new();
             gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "view-more-symbolic");
             addClasses(mb, {"flat", "circular"});
@@ -859,13 +835,6 @@ void openEssentialsDeck(int index)
                 });
                 gtk_box_append(GTK_BOX(pb), go);
             }
-            GtkWidget *contrib = gtk_button_new_with_label("Contribute Essentials");
-            addClasses(contrib, {"flat"});
-            onClick(contrib, [pop] {
-                gtk_popover_popdown(GTK_POPOVER(pop));
-                openDropsInfo();
-            });
-            gtk_box_append(GTK_BOX(pb), contrib);
             gtk_popover_set_child(GTK_POPOVER(pop), pb);
             gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
             gtk_box_append(GTK_BOX(row), mb);

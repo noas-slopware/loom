@@ -390,12 +390,8 @@ void artistPageGroup(GtkWidget *page)
     adw_switch_row_set_active(ADW_SWITCH_ROW(row), stateBool("artist", "essentials", true));
     gtk_widget_set_name(row, "setting-essentials");
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
-    // Under it, while it is on: Roon's "Show Drops creation suggestions"
-    GtkWidget *drops = prefSwitch(g, "Show Drops creation suggestions", "dropsCreationSuggestions", true, "Points out tracks in your library that do not have Drops yet.");
-    gtk_widget_set_visible(drops, stateBool("artist", "essentials", true));
-    on(row, "notify::active", [row, drops] {
+    on(row, "notify::active", [row] {
         stateSetBool("artist", "essentials", adw_switch_row_get_active(ADW_SWITCH_ROW(row)));
-        gtk_widget_set_visible(drops, adw_switch_row_get_active(ADW_SWITCH_ROW(row)));
     });
 
     // The Core remembers which artists you hid Essentials for: say how many and bring them all back.

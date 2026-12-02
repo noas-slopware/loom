@@ -412,18 +412,6 @@ void deleteConfirm(const std::string &what, const std::string &name, std::functi
     confirm("Delete 1 " + what, "Are you sure you want to delete the " + what + " \"" + name + "\"?", "Yes", std::move(yes));
 }
 
-// dialog_drops_info, opened by the artist menu's "Contribute Essentials" (open {dialog: dropsInfo}).
-static void dropsInfoDialogC()
-{
-    AdwDialog *d = adw_alert_dialog_new("Share the part that hits.",
-                                        "Drops is a music discovery app built around short song clips. Each Drop is a 10-30 second clip of a song with visuals and a "
-                                        "caption from the person who shared it, so you can hear exactly what they heard in it.\n\nMake your own Drops, save finds to "
-                                        "collections, and follow people whose taste you love.");
-    adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "no", "Close");
-    adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "no");
-    app().present(d);
-}
-
 // An entry was chosen. e is a private copy (the menu prop may be replaced meanwhile).
 void entryChosen(Menu *m, const J &entry)
 {
@@ -542,10 +530,6 @@ void entryChosen(Menu *m, const J &entry)
     if (id == "deletePlaylist") { confirmDeletePlaylist(oid); return; }
     if (id == "saveLocal") { sendCall(); return; }   // clonePlaylistToLocal (only on Cores without playlist parameters)
     if (call) { sendCall(); return; }
-    if (open && jstr(open, "dialog") == "dropsInfo") {   // Contribute Essentials
-        dropsInfoDialogC();
-        return;
-    }
     if (open) {
         const std::string page = jstr(open, "page");
         if (page == "album") a.openAlbum(jstr(open, "key"));

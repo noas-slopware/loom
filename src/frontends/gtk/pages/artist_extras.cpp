@@ -231,98 +231,6 @@ DeckClipState deckClipState()
 }
 void deckClipListen(std::function<void()> fn) { g_clip.deckChanged = std::move(fn); }
 
-// The "For you" line under the band (Roon's strip_foryou_cta texts): how many of the artist's tracks nobody has shared yet.
-std::string forYouLine(JsonObject *fy)
-{
-    if (!fy)
-        return {};
-    gint64 n = jint(fy, "count", 0);
-    if (n <= 0)
-        n = gint64(jlen(jarr(fy, "tracks")));
-    if (n <= 0)
-        return {};
-    std::string label = jstr(fy, "clumpLabel");
-    if (label.empty())
-        label = jstr(fy, "headline");
-    const std::string s = n == 1 ? "1 track" : std::to_string(n) + " tracks";
-    const std::string verb = n == 1 ? "hasn\u2019t" : "haven\u2019t";
-    auto digits = [](const std::string &t, size_t len) {
-        return t.size() >= len && std::all_of(t.begin(), t.begin() + len, [](char c) { return c >= '0' && c <= '9'; });
-    };
-    if (label.size() == 4 && digits(label, 4) && std::atoi(label.c_str()) % 10 == 0)
-        return s + " from the " + label + "s " + verb + " been shared yet";
-    if (label.size() == 5 && digits(label, 4) && label[4] == 's')
-        return s + " from the " + label + " " + verb + " been shared yet";
-    if (lower(label).find("favorite") != std::string::npos)
-        return (n == 1 ? std::string("1 of your favorites hasn\u2019t") : std::to_string(n) + " of your favorites haven\u2019t") + " been shared yet";
-    if (!label.empty())
-        return s + " from \u201c" + label + "\u201d " + verb + " been shared yet";
-    return s + " " + verb + " been shared yet";
-}
-
-// DT-81 as far as a native client can: Roon's "Create your drop" dialog from the page's own state (dropsCreate.state) and strings.
-// The Core serves a web page for it; Loom has no web view, so the state is drawn here and "installed" goes back to loomd.
-void openDropsCreate()
-{
-    S().call("dropsCreateLoad", J{{"dark", adw_style_manager_get_dark(adw_style_manager_get_default()) != FALSE}, {"compact", windowCollapsed()}});
-    AdwDialog *d = adw_dialog_new();
-    adw_dialog_set_title(d, "Create your drop");
-    adw_dialog_set_content_width(d, 440);
-    GtkWidget *tv = adw_toolbar_view_new();
-    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
-    GtkWidget *box = vbox(12);
-    setMargins(box, 18);
-    gtk_widget_set_name(box, "drops-create");
-    GtkWidget *scroll = gtk_scrolled_window_new();
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroll), TRUE);
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), box);
-    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), scroll);
-    adw_dialog_set_child(d, tv);
-    auto fill = [box] {
-        clearChildren(box);
-        JsonObject *info = S().propObj("dropsCreate");
-        JsonObject *state = jobj(info, "state");
-        const bool installed = jbool(state, "installed");
-        gtk_box_append(GTK_BOX(box), label(jstr(state, "headline").empty() ? "Share your favorites" : jstr(state, "headline"), {"title-3"}));
-        gtk_box_append(GTK_BOX(box), label("Create your own Drops and help others experience the music you love.", {"dim-label"}));
-        JsonArray *tracks = jarr(state, "tracks");
-        if (!state || !tracks)
-            gtk_box_append(GTK_BOX(box), spinnerPage());
-        if (jlen(tracks)) {
-            GtkWidget *list = boxedList();
-            for (guint i = 0; i < jlen(tracks); ++i) {
-                JsonObject *t = jat(tracks, i);
-                GtkWidget *row = adw_action_row_new();
-                adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
-                adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), (jstr(t, "title").empty() ? std::string("this track") : jstr(t, "title")).c_str());
-                adw_action_row_set_subtitle(ADW_ACTION_ROW(row), ("on " + jstr(t, "albumTitle") + " by " + jstr(state, "artistName")).c_str());
-                const std::string img = !jstr(t, "imageKey").empty() ? jstr(t, "imageKey") : jstr(t, "image");
-                adw_action_row_add_prefix(ADW_ACTION_ROW(row), cover(img, 44, CoverShape::Square, "audio-x-generic-symbolic"));
-                gtk_list_box_append(GTK_LIST_BOX(list), row);
-            }
-            gtk_box_append(GTK_BOX(box), list);
-        }
-        gtk_box_append(GTK_BOX(box), label(installed ? "Open this track in Drops to start creating" : "Install Drops on your phone and start creating", {"heading"}));
-        if (!installed)
-            gtk_box_append(GTK_BOX(box), label("Scan the code to install Drops on your phone and start creating"));
-        GtkWidget *row = hbox(8);
-        GtkWidget *other = gtk_button_new_with_label(installed ? "What is Drops?" : "I've already installed Drops");
-        addClasses(other, {"flat"});
-        gtk_widget_set_name(other, "drops-installed");
-        onClick(other, [installed] {
-            if (installed)
-                openDropsInfo();
-            else
-                S().call("dropsCreateInstalled", J{{"installed", true}});
-        });
-        gtk_box_append(GTK_BOX(row), other);
-        gtk_box_append(GTK_BOX(box), row);
-    };
-    S().watch(box, "dropsCreate", fill);
-    app().present(d);
-}
-
 // The band under the photo (drops_strip_band): overlapping thumbnails (one opens the deck at that card), "Discover <artist>"
 // (the title opens the deck too), a shimmer while the clips load and a retry when they failed.
 GtkWidget *essentialsBand(JsonObject *es, const std::string &artistKey)
@@ -448,21 +356,6 @@ GtkWidget *artistEssentials(const std::string &artistKey)
             }
         };
         onDestroy(root, [] { g_clip.changed = nullptr; });
-    }
-    if (!hidden && !forYouLine(fy).empty()) {
-        // the "For you" call to action: Roon's strip_foryou_cta
-        GtkWidget *cta = hbox(12);
-        gtk_widget_set_name(cta, "essentials-foryou");
-        GtkWidget *line = label(forYouLine(fy), {"dim-label", "caption"});
-        gtk_label_set_wrap(GTK_LABEL(line), TRUE);
-        gtk_widget_set_hexpand(line, TRUE);
-        gtk_box_append(GTK_BOX(cta), line);
-        GtkWidget *share = gtk_button_new_with_label("Share your favorite parts \u2192");
-        addClasses(share, {"flat", "accent"});
-        gtk_widget_set_name(share, "essentials-share");
-        onClick(share, [] { openDropsCreate(); });
-        gtk_box_append(GTK_BOX(cta), share);
-        gtk_box_append(GTK_BOX(root), cta);
     }
     if (jlen(jarr(fy, "tracks"))) {
         Shelf s = shelf("Essentials to explore");
