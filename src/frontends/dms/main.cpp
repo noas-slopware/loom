@@ -253,9 +253,10 @@ int main(int argc, char **argv)
     p.addOption({QStringLiteral("touch-hook"), QStringLiteral("Screenshot hook: let a held mouse press act as a touch long-press.")});
     p.addOption({QStringLiteral("click"), QStringLiteral("Screenshot hook (needs --dry-run or --mock)."), QStringLiteral("spec")});
     p.addOption({QStringLiteral("key"), QStringLiteral("Screenshot hook (needs --dry-run or --mock): press <Key>@<ms>, e.g. Tab@3000, Return@3500, Space@4000, Backtab@4500."), QStringLiteral("spec")});
+    p.addOption({QStringLiteral("press"), QStringLiteral("Screenshot hook (needs --dry-run or --mock): press the visible button or menu entry labelled <text>@<ms>."), QStringLiteral("spec")});
     p.process(app);
 
-    if ((p.isSet(QStringLiteral("click")) || p.isSet(QStringLiteral("key"))) && !p.isSet(QStringLiteral("dry-run")) && !p.isSet(QStringLiteral("mock"))) {
+    if ((p.isSet(QStringLiteral("click")) || p.isSet(QStringLiteral("key")) || p.isSet(QStringLiteral("press"))) && !p.isSet(QStringLiteral("dry-run")) && !p.isSet(QStringLiteral("mock"))) {
         std::fprintf(stderr, "--click needs --dry-run or --mock: clicks must never reach the Core with a real action.\n");
         return 2;
     }
@@ -484,6 +485,14 @@ int main(int argc, char **argv)
                     });
                 }
             }
+        }
+        for (const QString &pr : p.values(QStringLiteral("press"))) {
+            const int cut = pr.lastIndexOf(QLatin1Char('@'));
+            QTimer::singleShot(pr.mid(cut + 1).toInt(), win, [win, text = pr.left(cut)] {
+                QVariant ok;
+                QMetaObject::invokeMethod(win, "pressText", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, text));
+                qWarning("loom: press \"%s\" -> %s", qPrintable(text), ok.toBool() ? "done" : "no such control");
+            });
         }
         for (const QString &k : p.values(QStringLiteral("key"))) {
             const QStringList at = k.split(QLatin1Char('@'));

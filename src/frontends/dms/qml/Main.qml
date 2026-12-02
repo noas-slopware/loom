@@ -196,6 +196,25 @@ ApplicationWindow {
 
     // Used by --screenshot.
     function openShareLink(url) { shellA.openShareLink(String(url)); }
+    // --press "<text>@<ms>" (test hook, --dry-run / --mock only): run the visible button or menu entry with that label
+    // through its own handler, for controls a synthetic click cannot reach.
+    function pressText(t) {
+        function walk(it) {
+            if (!it || !it.visible) return false;
+            if (typeof it.pick === "function" && it.modelData && it.modelData.text === t) { it.pick(); return true; }
+            if ((it.text === t || (it.text === undefined && it.tooltip === t)) && it.enabled !== false && typeof it.clicked === "function" && it.width > 0) { it.clicked(); return true; }
+            const kids = it.children || [];
+            for (let i = kids.length - 1; i >= 0; i--) if (walk(kids[i])) return true;   // topmost sibling first
+            return false;
+        }
+        // A popup's content is not among the overlay's QML children: the shell keeps the open DDialog / DMenu popups.
+        for (let i = popupStack.length - 1; i >= 0; i--) if (walk(popupStack[i].contentItem)) return true;
+        return walk(win.contentItem);
+    }
+    property var popupStack: []
+    function popupOpened(p) { popupStack = popupStack.filter(x => x !== p).concat([p]); }
+    function popupClosed(p) { popupStack = popupStack.filter(x => x !== p); }
+
     function showPage(name) {
         if (name.startsWith("a-")) { shellA.hook(name.slice(2)); return; }   // group A hooks (shell/ShellA.qml)
         // DUXROON_SHOT_SORTS="albums=added,albums=added": pick sorts through the real handler first.
@@ -475,6 +494,7 @@ ApplicationWindow {
             "queue-parts-menu": { page: "albums", queue: true, parts: true, partMenu: true },
             "queue-picker": { page: "albums", queue: true, picker: "playlist" },
             "queue-picker-tag": { page: "albums", queue: true, picker: "tag" },
+            "picker-dups": { page: "albums", picker: "dups" },
             "export-item": { page: "albums", dialog: "export" },
             "images": { page: "albums", dialog: "images" },
             "confirm-cover": { page: "albums", dialog: "cover" },
@@ -512,6 +532,7 @@ ApplicationWindow {
                 return;
             }
             if (sp.calls) { callsShot.step = 0; callsShot.start(); return; }
+            if (sp.picker === "dups") { playlistPicker.overlayHost = Overlay.overlay; playlistPicker.openFor("album", "14671", {}, true); playlistPicker.pick("5002"); return; }
             if (sp.picker) { queuePickerDlg.begin(sp.picker); return; }
             if (sp.parts) {
                 // The first queue row that offers parts (the mock marks one), opened as "View parts..." does.
