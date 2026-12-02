@@ -240,7 +240,7 @@ Kirigami.ScrollablePage {
                         icon.name: "overflow-menu"
                         text: "More"
                         display: Controls.AbstractButton.IconOnly
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                         onClicked: Router.window.openContextMenu("tag", page.tagOid, { context: "tagItem", header: true, title: page.info.name || "" })
@@ -407,7 +407,7 @@ Kirigami.ScrollablePage {
                                         icon.name: "overflow-menu"
                                         text: "More"
                                         display: Controls.AbstractButton.IconOnly
-                                        Controls.ToolTip.visible: hovered
+                                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                                         Controls.ToolTip.text: text
                                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                                         onClicked: Router.window.openContextMenu("track", rowEntry.modelData.oid, {

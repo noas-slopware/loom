@@ -74,7 +74,7 @@ RowLayout {
         text: "Favorite"
         Layout.preferredWidth: Math.max(implicitWidth, Kirigami.Units.gridUnit * 2.75)
         Layout.preferredHeight: Math.max(implicitHeight, Kirigami.Units.gridUnit * 2.75)
-        Controls.ToolTip.visible: hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
         Controls.ToolTip.text: text
         onClicked: root.heartClicked()
     }

@@ -38,7 +38,7 @@ Rectangle {
             Layout.alignment: Qt.AlignVCenter
             enabled: root.canExclude
             text: root.exclude ? "Include again" : "Leave out"
-            Controls.ToolTip.visible: hovered && root.canExclude
+            Controls.ToolTip.visible: ClientOptions.tooltips && (hovered && root.canExclude)
             Controls.ToolTip.text: text
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             hoverEnabled: true
@@ -62,7 +62,7 @@ Rectangle {
             Layout.alignment: Qt.AlignVCenter
             text: "Remove"
             hoverEnabled: true
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: text
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             onClicked: root.removed()

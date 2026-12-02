@@ -48,7 +48,7 @@ ColumnLayout {
                     source: "object-locked"
                     color: ep.dim
                     HoverHandler { id: privHover }
-                    Controls.ToolTip.visible: privHover.hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && privHover.hovered
                     Controls.ToolTip.text: "Private audio output"
                 }
                 Kirigami.Icon {
@@ -57,7 +57,7 @@ ColumnLayout {
                     Layout.preferredHeight: Kirigami.Units.iconSizes.small
                     source: "data-error"
                     HoverHandler { id: errHover }
-                    Controls.ToolTip.visible: errHover.hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && errHover.hovered
                     Controls.ToolTip.text: "Zone is not available"
                 }
             }

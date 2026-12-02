@@ -10,6 +10,9 @@ Shelf {
     id: shelf
     property var rows: []
     property int subtitleLines: 2
+    // custom: a tap emits personClicked instead of opening the artist (a composer's top performers open their recordings of him).
+    property bool custom: false
+    signal personClicked(var person)
     model: rows
     itemWidth: Kirigami.Units.gridUnit * 8
     readonly property bool hasSubtitle: (rows || []).some(r => !!r.subtitle)
@@ -25,6 +28,6 @@ Shelf {
         subtitleLines: shelf.subtitleLines
         menuKind: "artist"
         menuOid: modelData.oid || ""
-        onClicked: Router.go("artist", modelData.key)
+        onClicked: if (shelf.custom) shelf.personClicked(modelData); else Router.go("artist", modelData.key)
     }
 }

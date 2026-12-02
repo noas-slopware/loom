@@ -1,6 +1,7 @@
 // loom-kirigami: unified adaptive Kirigami frontend for KDE Plasma and Plasma Mobile.
 // Connects to loomd over IPC v1; uses Roon lyrics only (no DMS lyrics engine).
 // Respects the user's Plasma QStyle (Breeze, Materia, WhiteSur, Kvantum, etc.).
+#include "ClientPrefs.h"
 #include "IpcProtocol.h"
 #include "RemoteSource.h"
 #include "RoonController.h"
@@ -22,6 +23,8 @@
 #include <QMenu>
 #include <QSystemTrayIcon>
 #include <QKeyEvent>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QKeySequence>
 #include <QMouseEvent>
 #include <QNetworkAccessManager>
@@ -53,6 +56,7 @@
 #include <QThread>
 #include <QTimer>
 #include <memory>
+#include <unistd.h>
 
 using namespace loom;
 
@@ -285,7 +289,23 @@ int main(int argc, char **argv)
     p.addOption({QStringLiteral("perf"), QStringLiteral("Profile a page: <page>[,scrollTo]."), QStringLiteral("page")});
 #endif
     p.addOption({QStringLiteral("key"), QStringLiteral("Optional album/artist/work key for screenshot."), QStringLiteral("key"), QString()});
+    // The taskbar entries of codes.noa.LoomKirigami.desktop (Roon's hostlabel__taskbar_*): they talk to the running window.
+    p.addOption({QStringLiteral("toggle-fullscreen"), QStringLiteral("Toggle fullscreen mode of the running window, then exit.")});
+    p.addOption({QStringLiteral("quit"), QStringLiteral("Quit the running window, then exit.")});
     p.process(app);
+
+    // One local channel per loomd socket name (and user), so a test run on its own socket never reaches another instance.
+    const QString channelName = QStringLiteral("loom-kirigami-%1-%2").arg(QString::number(getuid()),
+                                    p.isSet(QStringLiteral("socket")) ? p.value(QStringLiteral("socket")) : QStringLiteral("default"));
+    if (p.isSet(QStringLiteral("quit")) || p.isSet(QStringLiteral("toggle-fullscreen"))) {
+        QLocalSocket ch;
+        ch.connectToServer(channelName);
+        if (ch.waitForConnected(1000)) {
+            ch.write(p.isSet(QStringLiteral("quit")) ? "quit\n" : "toggle-fullscreen\n");
+            ch.waitForBytesWritten(1000);
+        }
+        return 0;
+    }
 
     // Nothing leaves the sandbox: a screenshot, mock, dry or perf run never opens a URL or a file manager. Qt.openUrlExternally
     // goes through QDesktopServices, so one handler per scheme covers every call site; it only logs what would have opened.
@@ -297,6 +317,7 @@ int main(int argc, char **argv)
     ) {
         for (const char *scheme : {"http", "https", "file", "mailto", "ftp", "tel", "sms"})
             QDesktopServices::setUrlHandler(QString::fromLatin1(scheme), &urlGuard, "blocked");
+        loom::ClientPrefs::sandboxed = true;   // "Restart now" only quits
     }
 
     RoonController controller(nullptr);
@@ -358,6 +379,33 @@ int main(int argc, char **argv)
                 showWindow();
         });
         tray->show();
+    }
+    // The channel the taskbar entries use (a screenshot or perf run has no window to drive).
+    std::unique_ptr<QLocalServer> channel;
+    if (win && !p.isSet(QStringLiteral("screenshot"))
+#ifdef LOOM_PERF
+        && !p.isSet(QStringLiteral("perf"))
+#endif
+    ) {
+        channel = std::make_unique<QLocalServer>();
+        channel->setSocketOptions(QLocalServer::UserAccessOption);
+        QLocalServer::removeServer(channelName);
+        QLocalServer *server = channel.get();
+        QObject::connect(server, &QLocalServer::newConnection, &app, [server, &app, win] {
+            while (QLocalSocket *c = server->nextPendingConnection()) {
+                QObject::connect(c, &QLocalSocket::readyRead, c, [c, &app, win] {
+                    while (c->canReadLine()) {
+                        const QByteArray cmd = c->readLine().trimmed();
+                        if (cmd == "quit")
+                            app.quit();
+                        else if (cmd == "toggle-fullscreen")
+                            QMetaObject::invokeMethod(win, "toggleFullScreen");
+                    }
+                });
+                QObject::connect(c, &QLocalSocket::disconnected, c, &QObject::deleteLater);
+            }
+        });
+        server->listen(channelName);
     }
     if (remote && win) {
         QObject::connect(remote.get(), &RemoteSource::openRequested, &app, [win](const QVariantMap &req) {

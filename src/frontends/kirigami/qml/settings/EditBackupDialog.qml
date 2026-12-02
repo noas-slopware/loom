@@ -39,6 +39,8 @@ SheetDialog {
         hourField.text = String(hour);
         open();
     }
+    // Call-check hook: Delete, then "Yes" on Roon's confirm.
+    function shotRemove() { removeConfirm.open(); removeConfirm.customFooterActions[1].trigger(); }
     function save() {
         const args = { secondsAfterMidnightLocal: startSec, secondsBetween: days * 86400, kept: kept };
         if (editing) {

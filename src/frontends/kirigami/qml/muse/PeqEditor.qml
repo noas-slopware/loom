@@ -78,7 +78,7 @@ ColumnLayout {
                         Layout.preferredHeight: Layout.preferredWidth
                         source: "handle-sort"
                         color: Kirigami.Theme.disabledTextColor
-                        Controls.ToolTip.visible: opHandle.containsMouse && !opHandle.pressed
+                        Controls.ToolTip.visible: ClientOptions.tooltips && (opHandle.containsMouse && !opHandle.pressed)
                         Controls.ToolTip.text: "Drag to reorder"
                         MouseArea {
                             id: opHandle
@@ -121,7 +121,7 @@ ColumnLayout {
                     }
                     Controls.Switch {
                         checked: !!op.f.enabled
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: checked ? "Disable operation" : "Enable operation"
                         onToggled: Roon.muse("dspSet", { oid: op.f.oid, prop: "IsEnabled", value: checked })
                     }
@@ -336,7 +336,7 @@ ColumnLayout {
                                         icon.name: "overflow-menu"
                                         text: "Rule actions"
                                         display: Controls.AbstractButton.IconOnly
-                                        Controls.ToolTip.visible: hovered
+                                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                                         Controls.ToolTip.text: text
                                         onClicked: ruleMenu.popup(ruleMenuBtn, 0, ruleMenuBtn.height)
                                         SheetMenu {

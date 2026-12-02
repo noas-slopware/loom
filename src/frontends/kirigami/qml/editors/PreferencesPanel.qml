@@ -105,7 +105,7 @@ ColumnLayout {
                 display: Controls.AbstractButton.IconOnly
                 text: "Clear"
                 Controls.ToolTip.text: "Clear"
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: root.clearPref(pr.row.key)
             }

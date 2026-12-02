@@ -89,7 +89,7 @@ Controls.Popup {
             icon.name: "view-fullscreen"
             text: "Toggle fullscreen mode"
             display: Controls.AbstractButton.IconOnly
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: text
             onClicked: scr.window.toggleFullScreen()
         }

@@ -33,7 +33,7 @@ RowLayout {
             implicitHeight: Math.max(Kirigami.Units.gridUnit * 4, tileCol.implicitHeight + Kirigami.Units.largeSpacing * 2)
             icon.name: tile.tid === "library" ? (modelData.selected ? "bookmark-remove" : "bookmark-new")
                      : tile.tid === "playlist" ? "media-playlist-append" : tile.tid === "tag" ? "tag" : "clock"
-            Controls.ToolTip.visible: hovered && !touchTip
+            Controls.ToolTip.visible: ClientOptions.tooltips && (hovered && !touchTip)
             Controls.ToolTip.text: text
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             readonly property bool touchTip: Kirigami.Settings.isMobile

@@ -156,7 +156,7 @@ FormCard.FormCardPage {
                     icon.name: "dialog-ok-apply"
                     text: "Undo the changes in this group."
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     onClicked: page.resetGroup(grp.modelData)
                 }

@@ -41,7 +41,7 @@ ColumnLayout {
                         icon.name: "document-edit"
                         display: Controls.AbstractButton.IconOnly
                         text: "Edit profile"
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         onClicked: profileDialog.openEdit(profWrap.modelData)
                     }

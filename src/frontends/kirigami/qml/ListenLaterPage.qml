@@ -123,7 +123,7 @@ Kirigami.ScrollablePage {
                         const i = snap.items.findIndex(r => !!r.played);
                         if (i >= 0) list.positionViewAtIndex(i, ListView.Beginning);
                     }
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 }
@@ -139,7 +139,7 @@ Kirigami.ScrollablePage {
                     text: "Filter"
                     icon.name: "view-filter"
                     onClicked: pg.activateFilter()
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: "Filter (/)"
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 }
@@ -149,7 +149,7 @@ Kirigami.ScrollablePage {
                     text: "More"
                     display: Controls.AbstractButton.IconOnly
                     onClicked: llMenu.popup(llMore, llMore.width - llMenu.implicitWidth, llMore.height)
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     SheetMenu {
@@ -292,7 +292,7 @@ Kirigami.ScrollablePage {
                     Layout.preferredHeight: Layout.preferredWidth
                     onClicked: pg.pick(row.modelData)
                     Accessible.name: row.picked ? "Deselect" : "Select"
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: row.picked ? "Deselect" : "Select"
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     contentItem: Item {
@@ -361,7 +361,7 @@ Kirigami.ScrollablePage {
                     icon.name: "media-playback-start"
                     text: "Play now"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: pg.playRow(row.modelData)
@@ -370,7 +370,7 @@ Kirigami.ScrollablePage {
                     icon.name: "window-close"
                     text: "Remove from Listen Later"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: {
@@ -382,7 +382,7 @@ Kirigami.ScrollablePage {
                     icon.name: "overflow-menu"
                     text: "More"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: {

@@ -66,7 +66,7 @@ ColumnLayout {
             Controls.Switch {
                 visible: !!root.item && !!root.item.canToggle
                 checked: !!(root.item && root.item.enabled)
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: checked ? "Turn this filter off" : "Turn this filter on"
                 onToggled: Roon.muse("setDspItemEnabled", { oid: root.itemOid, on: checked })
             }

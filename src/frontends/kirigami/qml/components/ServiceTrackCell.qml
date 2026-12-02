@@ -106,7 +106,7 @@ Controls.ItemDelegate {
             text: "More"
             display: Controls.AbstractButton.IconOnly
             Layout.alignment: Qt.AlignVCenter
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: text
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             onClicked: if (root.oid && Router.window)

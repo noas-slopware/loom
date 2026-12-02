@@ -341,7 +341,7 @@ Kirigami.ScrollablePage {
                     text: "Select"
                     display: pg.compact ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
                     onClicked: selState.active = true
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: "Select " + pg.noun + " (or Ctrl+click)"
                 }
                 // History: the page-wide Filter link, as Roon's browsers have it ("/" opens it, Esc clears and closes it).
@@ -350,7 +350,7 @@ Kirigami.ScrollablePage {
                     text: (pg.bview.filter || "").trim() !== "" ? (pg.bview.filter || "").trim() : "Filter"
                     font.weight: (pg.bview.filter || "").trim() !== "" ? Font.Bold : Font.Normal
                     onClicked: pg.activateFilter()
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: "Filter (/)"
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 }
@@ -397,7 +397,7 @@ Kirigami.ScrollablePage {
                     icon.name: "configure"
                     text: "Choose columns"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: gearMenu.popup(gear, gear.width - gearMenu.implicitWidth, gear.height)
@@ -487,7 +487,7 @@ Kirigami.ScrollablePage {
                                     icon.color: head.filtered ? Kirigami.Theme.highlightColor : Kirigami.Theme.disabledTextColor
                                     text: "Filter " + head.modelData.title
                                     display: Controls.AbstractButton.IconOnly
-                                    Controls.ToolTip.visible: hovered
+                                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                                     Controls.ToolTip.text: text
                                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                                     onClicked: pg.openColumnFilter(head.modelData, head)
@@ -774,7 +774,7 @@ Kirigami.ScrollablePage {
                     text: "More"
                     display: Controls.AbstractButton.IconOnly
                     enabled: !!row.model.oid
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: pg.openMenu(pg.rows.get(row.index))

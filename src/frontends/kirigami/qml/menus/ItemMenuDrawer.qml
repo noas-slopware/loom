@@ -64,7 +64,7 @@ Components.BottomDrawer {
                             highlighted: !!ld.modelData.checked
                             icon.name: ld.modelData.checkable && ld.modelData.checked ? "checkmark" : (ld.modelData.icon || "")
                             icon.color: Kirigami.Theme.textColor
-                            Controls.ToolTip.visible: pressed && !!ld.modelData.description
+                            Controls.ToolTip.visible: ClientOptions.tooltips && (pressed && !!ld.modelData.description)
                             Controls.ToolTip.text: ld.modelData.description || ""
                             onClicked: { drawer.close(); drawer.entryTriggered(ld.modelData); }
                         }

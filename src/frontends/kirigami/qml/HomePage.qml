@@ -809,7 +809,7 @@ Kirigami.ScrollablePage {
                     text: "More"
                     display: Controls.AbstractButton.IconOnly
                     enabled: !!mix.modelData.oid
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: Router.window.openContextMenu("mix", mix.modelData.oid, { context: "home", title: mix.modelData.title || "", subtitle: mix.modelData.subtitle || "", image: mix.modelData.image || "" })
@@ -823,7 +823,7 @@ Kirigami.ScrollablePage {
                     text: "Play " + (mix.modelData.title || "")
                     display: Controls.AbstractButton.IconOnly
                     enabled: !!mix.modelData.oid
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: Roon.playHome("mix", mix.modelData.oid)
@@ -935,7 +935,7 @@ Kirigami.ScrollablePage {
                             Layout.fillWidth: true
                             implicitHeight: Kirigami.Units.gridUnit * 1.6
                             onClicked: page.openDetails(listeningCard.starts[w], listeningCard.starts[w + 1], "Genres")
-                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                             Controls.ToolTip.text: listeningCard.weekNames[Math.min(wk.index, 3)] + ": " + page.fmtHm(wk.week.minutes)
                             Accessible.name: Controls.ToolTip.text
@@ -1008,7 +1008,7 @@ Kirigami.ScrollablePage {
                                     implicitWidth: listeningCard.dot * 1.5
                                     implicitHeight: listeningCard.dot
                                     onClicked: page.openDetails(dayIndex, dayIndex + 1, "Genres")
-                                    Controls.ToolTip.visible: hovered
+                                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                                     Controls.ToolTip.text: Qt.formatDate(listeningCard.dayDate(dayIndex), "dddd, MMMM d") + ": " + page.fmtHm(modelData)
                                     Accessible.name: Controls.ToolTip.text

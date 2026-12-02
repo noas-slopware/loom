@@ -42,7 +42,7 @@ SheetDialog {
         { name: "ClosedXML", text: "Copyright © 2016 ClosedXML" },
         { name: "Open XML SDK", text: "Copyright © Microsoft Corporation" },
         { name: "Excel Number Format", text: "Copyright © 2017 andersnm" },
-        { name: "MusicBrainz", text: "Portions of content provided by MusicBrainz.org, licensed under CC0 1.0", link: "https://musicbrainz.org/" },
+        { name: "MusicBrainz", text: "Portions of content provided by MusicBrainz.org, licensed under CC0 1.0", link: "https://musicbrainz.org/", link2: "https://go.roonlabs.com/Roon/MBzCC0", link2Text: "CC0 1.0" },
         { name: "Soundiiz", text: "Soundiiz® is a registered trademark of Soundiiz, used under license agreement" },
         { name: "Markdig", text: "Copyright © 2018-2019 Alexandre Mutel" },
         { name: "SymSpell", text: "Copyright© 2018 Wolf Garbe" },
@@ -84,6 +84,13 @@ SheetDialog {
                         color: Kirigami.Theme.linkColor
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Qt.openUrlExternally(modelData.link) }
                     }
+                    Controls.Label {
+                        Layout.fillWidth: true
+                        visible: !!modelData.link2
+                        text: modelData.link2Text || ""
+                        color: Kirigami.Theme.linkColor
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Qt.openUrlExternally(modelData.link2) }
+                    }
                 }
             }
             Controls.Label {
@@ -92,6 +99,13 @@ SheetDialog {
                 color: Kirigami.Theme.linkColor
                 font.weight: Font.DemiBold
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Qt.openUrlExternally("http://go.roonlabs.com/Roon/oss") }
+            }
+            // copyright_info_open_source_components: the page the notices come from.
+            Controls.Label {
+                Layout.fillWidth: true
+                text: "http://roonlabs.com/open-source-components/"
+                color: Kirigami.Theme.linkColor
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Qt.openUrlExternally("http://roonlabs.com/open-source-components/") }
             }
         }
     }

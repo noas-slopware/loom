@@ -143,7 +143,7 @@ Kirigami.ScrollablePage {
                         icon.name: "overflow-menu"
                         text: "More"
                         display: Controls.AbstractButton.IconOnly
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                         onClicked: if (Router.window)
@@ -220,7 +220,7 @@ Kirigami.ScrollablePage {
                             icon.name: "media-playback-start"
                             text: "Play " + (sr.modelData.format || "stream")
                             display: Controls.AbstractButton.IconOnly
-                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                             Controls.ToolTip.text: text
                             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                             onClicked: Roon.muse("radioStreamPlay", { oid: sr.modelData.oid })

@@ -225,7 +225,7 @@ Kirigami.ScrollablePage {
                     text: "More"
                     display: Controls.AbstractButton.IconOnly
                     onClicked: Router.window.openContextMenu("station", row.modelData.oid || "", { context: "stationPage", key: row.modelData.key || "", title: row.modelData.title || "", subtitle: row.modelData.subtitle || "", image: row.modelData.image || "" })
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 }
@@ -235,7 +235,7 @@ Kirigami.ScrollablePage {
                     display: Controls.AbstractButton.IconOnly
                     icon.color: Kirigami.Theme.highlightColor
                     onClicked: Roon.activateRow(row.modelData)
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: "Play " + (row.modelData.title || "")
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 }

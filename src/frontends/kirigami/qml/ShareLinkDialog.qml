@@ -35,7 +35,8 @@ SheetDialog {
     function email() {
         if (!ready)
             return;
-        Qt.openUrlExternally("mailto:?subject=" + encodeURIComponent(hdr.title || headline) + "&body=" + encodeURIComponent(sl.url));
+        // Roon's own mail (socialshare.broo: `mailto:?subject=Listen to what I found in Roon&body=Check this out in Roon: ` + link).
+        Qt.openUrlExternally("mailto:?subject=" + encodeURIComponent("Listen to what I found in Loom") + "&body=" + encodeURIComponent("Check this out in Loom: " + sl.url));
         dlg.close();
     }
 
@@ -96,7 +97,7 @@ SheetDialog {
                 text: "Copy link"
                 icon.name: "edit-copy"
                 enabled: dlg.ready
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: "Copy link"
                 onClicked: dlg.copyLink()
             }
@@ -105,7 +106,7 @@ SheetDialog {
                 text: "Email"
                 icon.name: "mail-send"
                 enabled: dlg.ready
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: "Email"
                 onClicked: dlg.email()
             }

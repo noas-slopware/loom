@@ -123,6 +123,16 @@ Kirigami.ScrollablePage {
                 if (!seen[q.key]) { seen[q.key] = true; out.push(q); }
         return out;
     }
+    // A top performer / conductor / ensemble of this composer: their Discography's Recordings, filtered to this composer
+    // (DT-64; the recordings focus column "composers").
+    function openComposerPerson(p) {
+        if (!p || !p.key)
+            return;
+        const it = Router.window.openArtist(String(p.key));
+        if (it && it.selectTab)
+            it.selectTab("discography");
+        Roon.muse("artistRecordingsView", { view: { focus: [{ column: "composers", id: performerOid, text: ar.name || "", exclude: false }], complete: true } });
+    }
     function viewAll(kind, group) { Router.window.openArtistViewAll(kind, group === undefined ? "" : group, ar.key); }
 
     // Screenshot hooks ("artist@shotX@arg").
@@ -217,8 +227,19 @@ Kirigami.ScrollablePage {
         spacing: Kirigami.Units.largeSpacing * 1.5
         Flow {
             Layout.fillWidth: true
-            visible: (page.ar.genres || []).length > 0
+            visible: (page.ar.genres || []).length > 0 || (page.ar.tags || []).length > 0 || (page.ar.composerTags || []).length > 0
             spacing: Kirigami.Units.smallSpacing
+            // artist_detail.tag_genre_row: the performer's tags (light blue) and composer tags open the tag page, then the genres.
+            Repeater {
+                model: (page.ar.tags || []).concat(page.ar.composerTags || [])
+                delegate: Kirigami.Chip {
+                    required property var modelData
+                    text: modelData.name || ""
+                    closable: false
+                    icon.name: "tag"
+                    onClicked: Router.go("tag", modelData.key || modelData.oid)
+                }
+            }
             Repeater {
                 model: page.ar.genres || []
                 delegate: Kirigami.Chip {
@@ -271,6 +292,34 @@ Kirigami.ScrollablePage {
             text: [page.ar.from || "", page.ar.country || ""].filter((s, i, all) => s !== "" && !(i === 1 && all[0].indexOf(s) >= 0)).join(" · ")
             color: parent.fgDim
             elide: Text.ElideRight
+        }
+        // artist_detail.improve_photo / add_photo / photo_credit: all three open Roon's art director page for the artist
+        // (`roonPerformerId`); "Add a photo" shows on a phone when there is no photo.
+        RowLayout {
+            id: photoLinks
+            readonly property string url: page.ar.roonPerformerId ? "https://go.roonlabs.com/Roon/artdirector-artist/" + page.ar.roonPerformerId : ""
+            visible: url !== ""
+            spacing: Kirigami.Units.smallSpacing
+            Controls.Label {
+                text: page.narrow && !page.ar.image ? "Add a photo" : "Improve this photo"
+                color: photoHover.hovered ? Kirigami.Theme.linkColor : parent.parent.fgDim
+                font: Ui.smallFont
+                HoverHandler { id: photoHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: Qt.openUrlExternally(photoLinks.url) }
+                Accessible.role: Accessible.Link
+            }
+            Controls.ToolButton {
+                icon.name: "help-about"
+                icon.color: parent.parent.fgDim
+                text: "Photo credit"
+                display: Controls.AbstractButton.IconOnly
+                Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
+                Controls.ToolTip.text: text
+                Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                onClicked: Qt.openUrlExternally(photoLinks.url)
+            }
         }
     }
 
@@ -358,7 +407,7 @@ Kirigami.ScrollablePage {
                 icon.name: "chronometer"
                 text: "Listen Later"
                 display: Controls.AbstractButton.IconOnly
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: Roon.itemAction("artist", "", "listenLater")
@@ -367,7 +416,7 @@ Kirigami.ScrollablePage {
                 icon.name: "overflow-menu"
                 text: "More"
                 display: Controls.AbstractButton.IconOnly
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: Router.window.openContextMenu("artist", "", { context: "artistPage", header: true, title: page.ar.name || "", image: page.ar.image || "", round: true })
@@ -643,9 +692,9 @@ Kirigami.ScrollablePage {
                 }
             }
             PeopleCarousel { Layout.fillWidth: true; title: "Similar composers"; rows: page.ar.similarComposers || []; showMore: true; moreText: "View all"; onMore: page.viewAll("similarComposers") }
-            PeopleCarousel { Layout.fillWidth: true; title: "Top performers"; rows: page.ar.topPerformers || []; showMore: true; moreText: "View all"; onMore: page.viewAll("topPerformers") }
-            PeopleCarousel { Layout.fillWidth: true; title: "Top conductors of " + (page.ar.name || ""); rows: page.ar.topConductors || []; showMore: true; moreText: "View all"; onMore: page.viewAll("topConductors") }
-            PeopleCarousel { Layout.fillWidth: true; title: "Top ensembles of " + (page.ar.name || ""); rows: page.ar.topEnsembles || []; showMore: true; moreText: "View all"; onMore: page.viewAll("topEnsembles") }
+            PeopleCarousel { Layout.fillWidth: true; title: "Top performers"; rows: page.ar.topPerformers || []; showMore: true; moreText: "View all"; onMore: page.viewAll("topPerformers"); custom: page.performerOid !== ""; onPersonClicked: person => page.openComposerPerson(person) }
+            PeopleCarousel { Layout.fillWidth: true; title: "Top conductors of " + (page.ar.name || ""); rows: page.ar.topConductors || []; showMore: true; moreText: "View all"; onMore: page.viewAll("topConductors"); custom: page.performerOid !== ""; onPersonClicked: person => page.openComposerPerson(person) }
+            PeopleCarousel { Layout.fillWidth: true; title: "Top ensembles of " + (page.ar.name || ""); rows: page.ar.topEnsembles || []; showMore: true; moreText: "View all"; onMore: page.viewAll("topEnsembles"); custom: page.performerOid !== ""; onPersonClicked: person => page.openComposerPerson(person) }
             PeopleCarousel { Layout.fillWidth: true; title: "Key members"; rows: page.ar.members || []; subtitleLines: 1; showMore: true; moreText: "View all"; onMore: page.viewAll("members") }
             PeopleCarousel { Layout.fillWidth: true; title: (page.ar.alsoFrom || {}).title || ""; rows: (page.ar.alsoFrom || {}).people || []; subtitleLines: 1; showMore: true; moreText: "View all"; onMore: page.viewAll("alsoFrom") }
             PeopleCarousel { Layout.fillWidth: true; title: "Related artists"; rows: page.relatedPeople; subtitleLines: 1; showMore: true; moreText: "View all"; onMore: page.viewAll("related") }

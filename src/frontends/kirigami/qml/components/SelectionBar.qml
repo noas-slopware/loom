@@ -128,7 +128,7 @@ RowLayout {
         Layout.minimumHeight: root.touch
         Layout.minimumWidth: root.touch
         onClicked: root.sel.end()
-        Controls.ToolTip.visible: hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
         Controls.ToolTip.text: text
     }
     // "N selected", with Select all / Select none where the surface is a browser.
@@ -190,7 +190,7 @@ RowLayout {
             Layout.minimumHeight: root.touch
             Layout.minimumWidth: root.touch
             onClicked: root.play(root.mainPlay.how)
-            Controls.ToolTip.visible: hovered && root.narrow
+            Controls.ToolTip.visible: ClientOptions.tooltips && (hovered && root.narrow)
             Controls.ToolTip.text: root.mainPlay ? root.mainPlay.label : ""
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
         }
@@ -207,7 +207,7 @@ RowLayout {
             down: playMenu.visible
             Accessible.role: Accessible.ButtonMenu
             onClicked: playMenu.popup(playArrow, 0, playArrow.height)
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: text
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
         }
@@ -233,7 +233,7 @@ RowLayout {
         Layout.minimumHeight: root.touch
         Layout.minimumWidth: root.touch
         onClicked: root.openMenu(moreButton)
-        Controls.ToolTip.visible: hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
         Controls.ToolTip.text: text
         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
     }
@@ -246,7 +246,7 @@ RowLayout {
         Layout.minimumHeight: root.touch
         Layout.minimumWidth: root.touch
         onClicked: Router.window.openHistoryEditor(root.sel.args(), Number(root.bar.count) || root.sel.localCount, () => root.sel.end())
-        Controls.ToolTip.visible: hovered && root.narrow
+        Controls.ToolTip.visible: ClientOptions.tooltips && (hovered && root.narrow)
         Controls.ToolTip.text: text
     }
     Controls.ToolButton {
@@ -260,7 +260,7 @@ RowLayout {
             root.mergeAsked = true;
             Router.window.openMerge(root.bar.merge.kind || root.kind, root.sel.args());
         }
-        Controls.ToolTip.visible: hovered && root.narrow
+        Controls.ToolTip.visible: ClientOptions.tooltips && (hovered && root.narrow)
         Controls.ToolTip.text: text
     }
     Controls.ToolButton {
@@ -273,7 +273,7 @@ RowLayout {
         onClicked: {
             root.ask(root.bar.remove, { method: "playlistRemoveItems", args: { items: root.sel.sorted() } });
         }
-        Controls.ToolTip.visible: hovered && root.narrow
+        Controls.ToolTip.visible: ClientOptions.tooltips && (hovered && root.narrow)
         Controls.ToolTip.text: text
     }
     Controls.ToolButton {
@@ -285,7 +285,7 @@ RowLayout {
         Layout.minimumHeight: root.touch
         Layout.minimumWidth: root.touch
         onClicked: root.ask(root.bar["delete"], root.bar["delete"].call)
-        Controls.ToolTip.visible: hovered && root.narrow
+        Controls.ToolTip.visible: ClientOptions.tooltips && (hovered && root.narrow)
         Controls.ToolTip.text: text
     }
     Item { Layout.fillWidth: true }

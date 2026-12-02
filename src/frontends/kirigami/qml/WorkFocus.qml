@@ -72,7 +72,7 @@ ColumnLayout {
             display: Controls.AbstractButton.TextBesideIcon
             checkable: true
             checked: root.open
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: "Focus (Ctrl+G)"
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             onClicked: root.open = !root.open

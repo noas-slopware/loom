@@ -52,6 +52,10 @@ Item {
     }
     // Screenshot hooks: "ask", "dups", "empty".
     function shot(which) {
+        if (which === "folders") {
+            foldersDialog.open();
+            return;
+        }
         if (which === "empty") {
             noLocations.open();
             return;
@@ -101,7 +105,7 @@ Item {
                 wrapMode: Text.Wrap
                 textFormat: Text.StyledText
                 text: "If you would prefer to leave them where they are, you can <a href=\"addfolder\">Add A Folder</a>."
-                onLinkActivated: { ask.close(); flow.window.go("settings", { section: "storage" }); }
+                onLinkActivated: { ask.close(); foldersDialog.open(); }
             }
             Controls.Label {
                 Layout.fillWidth: true
@@ -144,7 +148,7 @@ Item {
                 Layout.bottomMargin: Kirigami.Units.largeSpacing
                 text: "Add location"
                 icon.name: "list-add"
-                onClicked: { ask.close(); flow.window.go("settings", { section: "storage" }); }
+                onClicked: { ask.close(); foldersDialog.open(); }
             }
         }
     }
@@ -155,7 +159,10 @@ Item {
         title: (flow.loc.empty && flow.loc.empty.title) || "Import error"
         subtitle: (flow.loc.empty && flow.loc.empty.text) || "No import locations are available. Please add or enable one before importing."
         standardButtons: Kirigami.Dialog.Ok
+        onAccepted: foldersDialog.open()   // Roon: OK opens dialog_settings_folders
     }
+    // "Add A Folder", "Add location" and the import error's OK open Roon's Folders dialog (the Storage list with "Add folder").
+    SettingsFoldersDialog { id: foldersDialog }
 
     // The existing track's file info (Roon: dialog_extended_track_info), shown by the item menu's track sheet.
     function trackInfo(t) {
@@ -246,7 +253,7 @@ Item {
                                 icon.name: "documentinfo"
                                 text: "Track info"
                                 display: Controls.AbstractButton.IconOnly
-                                Controls.ToolTip.visible: hovered
+                                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                                 Controls.ToolTip.text: text
                                 onClicked: flow.trackInfo(dr.ex)
                             }

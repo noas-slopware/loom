@@ -89,7 +89,7 @@ ColumnLayout {
             icon.name: root.expanded ? "arrow-up" : "arrow-down"
             text: root.compact ? (root.expanded ? "Show less" : "Read more") : (root.expanded ? "Show less" : "Show more")
             display: root.compact ? Controls.AbstractButton.TextBesideIcon : Controls.AbstractButton.IconOnly
-            Controls.ToolTip.visible: hovered && display === Controls.AbstractButton.IconOnly
+            Controls.ToolTip.visible: ClientOptions.tooltips && (hovered && display === Controls.AbstractButton.IconOnly)
             Controls.ToolTip.text: text
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             onClicked: root.expanded = !root.expanded

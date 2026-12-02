@@ -7,7 +7,10 @@ import LoomKirigami
 // dialog_playlist_duplicate_warning (DT-121): before tracks are added to a playlist, Playlists::CheckDuplicate is
 // asked (checkPlaylistDuplicates). With duplicates the dialog says so in Roon's words ("Duplicate track found" /
 // "Duplicate tracks found", "This track is already in your "X" playlist.", "including 1 duplicate"), and the
-// caller's add goes ahead only on "Add anyway". Without duplicates the add goes ahead at once.
+// caller's add goes ahead only on the dialog's add buttons. loomd words the buttons per Roon's case logic
+// (`playlistDuplicates.buttons`: "Add anyway" / "Skip duplicates", "Don't add" / "Add anyway", "Add all tracks" /
+// "Add only new tracks"); "Skip duplicates" and "Add only new tracks" call proceed(true) (itemAction excludeDuplicates),
+// the others proceed(false). Without duplicates the add goes ahead at once.
 //   check(playlistOid, kind, oids, proceed)   kind: media | performers | composers | performances | playlists
 SheetDialog {
     id: root
@@ -23,14 +26,14 @@ SheetDialog {
         waiting = true;
         Roon.muse("checkPlaylistDuplicates", { playlist: playlistOid, kind: kind || "media", oids: oids || [] });
     }
-    function finish(go) {
+    function finish(go, exclude) {
         const f = proceed;
         waiting = false;
         proceed = null;
         Roon.muse("clearPlaylistDuplicates", {});
         close();
         if (go && f)
-            f();
+            f(!!exclude);
     }
     onDupChanged: {
         if (!waiting || dup.playlist !== playlistOid || playlistOid === "")
@@ -48,10 +51,7 @@ SheetDialog {
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
     onClosed: if (waiting) { waiting = false; proceed = null; Roon.muse("clearPlaylistDuplicates", {}); }
-    customFooterActions: [
-        Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.finish(false) },
-        Kirigami.Action { text: "Add anyway"; icon.name: "list-add"; onTriggered: root.finish(true) }
-    ]
+    readonly property var buttons: (dup.buttons && dup.buttons.length > 0) ? dup.buttons : [{ label: "Cancel", action: "cancel" }, { label: "Add anyway", action: "add" }]
     ColumnLayout {
         spacing: Kirigami.Units.smallSpacing
         Controls.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: root.dup.text || "" }
@@ -61,6 +61,21 @@ SheetDialog {
             text: root.dup.detail || ""
             color: Kirigami.Theme.disabledTextColor
             font: Ui.smallFont
+        }
+        Flow {
+            Layout.fillWidth: true
+            Layout.topMargin: Kirigami.Units.smallSpacing
+            layoutDirection: Qt.RightToLeft
+            spacing: Kirigami.Units.smallSpacing
+            Repeater {
+                model: root.buttons
+                delegate: Controls.Button {
+                    required property var modelData
+                    text: modelData.label || ""
+                    highlighted: modelData.action === "add" || modelData.action === "addNew"
+                    onClicked: root.finish(modelData.action !== "cancel", modelData.action === "addNew")
+                }
+            }
         }
     }
 }

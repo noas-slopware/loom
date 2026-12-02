@@ -32,7 +32,7 @@ ColumnLayout {
         text: "Previous image"
         display: Controls.AbstractButton.IconOnly
         onClicked: root.picked(root.current <= 0 ? root.images.length - 1 : root.current - 1)
-        Controls.ToolTip.visible: hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
         Controls.ToolTip.text: text
     }
     Repeater {
@@ -68,7 +68,7 @@ ColumnLayout {
         text: "Next image"
         display: Controls.AbstractButton.IconOnly
         onClicked: root.picked(root.current + 1 >= root.images.length ? 0 : root.current + 1)
-        Controls.ToolTip.visible: hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
         Controls.ToolTip.text: text
     }
     Controls.Button {

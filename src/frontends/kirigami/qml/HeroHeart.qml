@@ -15,7 +15,7 @@ Controls.ToolButton {
     text: on ? "Remove from favorites" : "Add to favorites"
     display: Controls.AbstractButton.IconOnly
     checked: on
-    Controls.ToolTip.visible: hovered
+    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
     Controls.ToolTip.text: text
     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
 }

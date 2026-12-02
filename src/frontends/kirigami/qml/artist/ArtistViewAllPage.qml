@@ -245,7 +245,7 @@ Kirigami.ScrollablePage {
                 icon.name: "edit-select-all"
                 text: "Select"
                 display: pg.phone ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: "Select (Ctrl+A selects all)"
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: sel.active = true

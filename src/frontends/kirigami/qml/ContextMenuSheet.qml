@@ -161,6 +161,9 @@ Item {
             if (what === "scope") queueScope.openFor("playlist");
             else if (what === "export") { exportLoader.active = true; exportLoader.item.open(); }
             else if (what === "stationremove") host.confirmStationRemove("o1");
+            // The playlist picker for one track, then a pick of the first playlist: the duplicate check, its dialog and the add.
+            else if (what === "picker-dup") { picker.openFor("track", "7000", {}, true); const p = picker.targets[0]; if (p) picker.pick(p.oid); }
+            else if (what === "picker-folder") { picker.openFor("track", "7000", {}, true); picker.shotCreate("f1", "New mix"); }
             else if (what === "multi-options") multiEditor.tab = 1;
             else if (what === "multi-calls") multiEditor.runCalls();
             else if (what === "multi-leave") { multiEditor.setEdit("version", "Live"); multiEditor.cancel(); }
@@ -647,6 +650,7 @@ Item {
     // "ctx@shotShareCard@album~13863" (screenshot hooks cannot carry two arguments).
     function shotShareCard(spec) { const p = String(spec || "album~13863").split("~"); shareCard.openFor(p[0], p[1] || ""); }
     function shotShareLink(spec) { const p = String(spec || "album~13863").split("~"); openShare(p[0], p[1] || ""); }
+    function shotExportCalls() { exportLoader.active = true; exportLoader.item.shotExportCalls(); }
     function shotExport(spec) { const p = String(spec || "album~13863").split("~"); Roon.muse("itemExport", { kind: p[0], oid: p[1] || "" }); exportLoader.active = true; exportLoader.item.open(); }
     function openIdentify(albumOid) { identifyWizard.openFor(albumOid); }
     function openAlbumizer(args) { albumizerWindow.openFor(args); }       // {albums: [oid...]} or {tracks: [oid...]}

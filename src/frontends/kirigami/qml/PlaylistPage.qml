@@ -83,12 +83,17 @@ Kirigami.ScrollablePage {
     // The playlist as My Playlists knows it (cover, owner...); re-read when the lists change.
     readonly property var meta: { Roon.playlistCount; Roon.playlists.count; return Roon.playlistRow(info.oid || "") || ({}); }
     // Loading and deleted (DT-107): the spinner until the Core's playlist arrives; the deleted message when the Core
-    // reports this playlist deleted (playlistDeleted). loomd has no load-failed status for openPlaylist.
-    readonly property bool stale: !!navArgs && !!navArgs.oid && info.oid !== String(navArgs.oid)
-    property bool gone: false
+    // reports this playlist deleted (playlistDeleted), and playlistInfo's `status` (Error / Deleted) with Roon's own `statusText`
+    // ("There was an error loading your playlist (<status>).", "This playlist has been deleted. Please select another.").
+    readonly property bool stale: !!navArgs && !!navArgs.oid && info.oid !== String(navArgs.oid) && !(info.status === "Error" || info.status === "Deleted")
+    readonly property bool loadFailed: info.status === "Error"
+    property bool deletedSignal: false
+    readonly property bool gone: deletedSignal || info.status === "Deleted"
+    readonly property bool problem: gone || loadFailed
+    readonly property string problemText: info.statusText || (gone ? "This playlist has been deleted." : "There was an error loading your playlist.")
     Connections {
         target: Roon
-        function onPlaylistDeleted(oid) { if (page.navArgs && String(page.navArgs.oid) === String(oid)) page.gone = true; }
+        function onPlaylistDeleted(oid) { if (page.navArgs && String(page.navArgs.oid) === String(oid)) page.deletedSignal = true; }
     }
     property bool descOpen: false
     readonly property string serviceName: extras.type === 12 ? "Qobuz" : extras.type === 1 ? "iTunes" : ""
@@ -246,7 +251,7 @@ Kirigami.ScrollablePage {
     function shotFocus() { editFocus(); }
     function shotInfo() { tab = "info"; }
     function shotDup() { Router.window.checkPlaylistDuplicates(page.oid, "media", ["1"], function () { console.log("ADD GOES AHEAD"); }); }
-    function shotGone() { gone = true; }
+    function shotGone() { deletedSignal = true; }
     function startImprover(type) { improveDialog.close(); overlay.openFor(page.oid, type); }
 
     Settings {
@@ -352,22 +357,22 @@ Kirigami.ScrollablePage {
             Controls.BusyIndicator {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.topMargin: Kirigami.Units.gridUnit * 2
-                visible: page.stale && !page.gone
+                visible: page.stale && !page.problem
                 running: visible
             }
             EmptyState {
                 Layout.fillWidth: true
                 Layout.topMargin: Kirigami.Units.gridUnit * 2
-                visible: page.gone
+                visible: page.problem
                 iconName: "dialog-warning"
-                text: "This playlist has been deleted."
+                text: page.problemText
             }
 
             RowLayout {
                 Layout.fillWidth: true
                 Layout.margins: Kirigami.Units.largeSpacing
                 spacing: Kirigami.Units.largeSpacing * 1.5
-                visible: !page.stale && !page.gone
+                visible: !page.stale && !page.problem
 
                 // Cover tile (DT-108): the custom image, else a 2 x 2 mosaic of the first four album covers, else the generic cover.
                 Item {
@@ -426,7 +431,7 @@ Kirigami.ScrollablePage {
                         text: coverBox.custom ? "Change image" : "Add image"
                         display: Controls.AbstractButton.IconOnly
                         highlighted: true
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                         onClicked: root.openEditPlaylist(page.oid)
@@ -575,7 +580,7 @@ Kirigami.ScrollablePage {
                             icon.name: "view-filter"
                             display: page.compact ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
                             Accessible.name: "Edit Focus"
-                            Controls.ToolTip.visible: hovered && page.compact
+                            Controls.ToolTip.visible: ClientOptions.tooltips && (hovered && page.compact)
                             Controls.ToolTip.text: "Edit Focus"
                             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                             onClicked: page.editFocus()
@@ -590,7 +595,7 @@ Kirigami.ScrollablePage {
                             display: page.compact ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
                             highlighted: improveDialog.visible
                             Accessible.name: label
-                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                             Controls.ToolTip.text: "Click to view improvements"
                             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                             onClicked: page.openImprover()
@@ -627,7 +632,7 @@ Kirigami.ScrollablePage {
                             icon.name: "edit-select-all"
                             text: "Select"
                             display: Controls.AbstractButton.IconOnly
-                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                             Controls.ToolTip.text: "Select tracks (or Ctrl+click)"
                             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                             onClicked: selState.active = true
@@ -636,7 +641,7 @@ Kirigami.ScrollablePage {
                             icon.name: "overflow-menu"
                             text: "More"
                             display: Controls.AbstractButton.IconOnly
-                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                             Controls.ToolTip.text: text
                             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                             onClicked: page.openMenu()
@@ -731,7 +736,7 @@ Kirigami.ScrollablePage {
                         text: "Columns"
                         display: Controls.AbstractButton.IconOnly
                         checked: chooser.visible
-                        Controls.ToolTip.visible: hovered && !chooser.visible
+                        Controls.ToolTip.visible: ClientOptions.tooltips && (hovered && !chooser.visible)
                         Controls.ToolTip.text: "Choose columns"
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                         onClicked: chooser.visible ? chooser.close() : chooser.open()
@@ -777,7 +782,7 @@ Kirigami.ScrollablePage {
             EmptyState {
                 Layout.fillWidth: true
                 Layout.topMargin: Kirigami.Units.gridUnit * 2
-                visible: !page.stale && page.rows.count === 0 && !page.rows.loading && !(page.editorial && page.tab === "info")
+                visible: !page.stale && !page.problem && page.rows.count === 0 && !page.rows.loading && !(page.editorial && page.tab === "info")
                 iconName: "view-media-playlist"
                 text: "This playlist is empty."
             }
@@ -953,7 +958,7 @@ Kirigami.ScrollablePage {
                     icon.name: "overflow-menu"
                     text: "More"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: Router.window.openContextMenu("track", row.model.oid || "", {

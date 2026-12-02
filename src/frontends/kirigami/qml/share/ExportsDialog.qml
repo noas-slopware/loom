@@ -6,8 +6,8 @@ import LoomKirigami
 
 // Roon's dialog_exports: the export queue. Roon.exportRun is one group ({running, status, title, dest, trackCount,
 // completedTrackCount, failedTrackCount, current, items:[{outputPath, status}]}), so the list has one row at most.
-// "Clean up" clears a finished group, "Pause all" is exportCancel, "Resume all" runs the same export again (the
-// journal makes it skip what is already copied).
+// "Clean up" is exportCleanUp (only a finished group goes), "Pause all" exportPauseAll, "Resume all" exportResumeAll
+// (the last paused or failed group runs again; the destination's journal skips what is already copied).
 SheetDialog {
     id: dlg
     readonly property var er: Roon.exportRun || ({})
@@ -37,13 +37,13 @@ SheetDialog {
         return n === 1 ? "1 track failed" : n + " tracks failed";
     }
     function cleanUpList() {
-        Roon.muse("exportRunClear");
+        Roon.muse("exportCleanUp");
         Roon.clearExportInfo();
     }
-    function resumeAll() {
-        if (er.dest)
-            Roon.muse("exportRun", { dest: er.dest, cleanUp: cleanUp });
-    }
+    function pauseAll() { Roon.muse("exportPauseAll"); }
+    function resumeAll() { Roon.muse("exportResumeAll"); }
+    // Call-check hook: every link of the dialog once.
+    function shotAll() { cleanUpList(); pauseAll(); resumeAll(); }
 
     title: "Exports"
     preferredWidth: Kirigami.Units.gridUnit * 30
@@ -51,8 +51,8 @@ SheetDialog {
     standardButtons: Kirigami.Dialog.NoButton
     customFooterActions: [
         Kirigami.Action { text: "Clean up"; icon.name: "edit-clear-all"; enabled: dlg.has && !dlg.er.running; onTriggered: dlg.cleanUpList() },
-        Kirigami.Action { text: "Pause all"; icon.name: "media-playback-pause"; enabled: !!dlg.er.running; onTriggered: Roon.muse("exportCancel") },
-        Kirigami.Action { text: "Resume all"; icon.name: "media-playback-start"; enabled: dlg.paused && !dlg.er.running; onTriggered: dlg.resumeAll() }
+        Kirigami.Action { text: "Pause all"; icon.name: "media-playback-pause"; enabled: !!dlg.er.running; onTriggered: dlg.pauseAll() },
+        Kirigami.Action { text: "Resume all"; icon.name: "media-playback-start"; enabled: dlg.has && !dlg.er.running && dlg.er.status !== "Success"; onTriggered: dlg.resumeAll() }
     ]
 
     ColumnLayout {

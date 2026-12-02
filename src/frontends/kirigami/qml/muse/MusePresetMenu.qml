@@ -30,7 +30,7 @@ SheetMenu {
                     icon.name: "overflow-menu"
                     text: "Edit"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: "Rename or delete"
                     onClicked: { root.dismiss(); root.edit(row.modelData); }
                 }

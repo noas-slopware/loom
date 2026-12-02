@@ -47,7 +47,7 @@ Controls.ToolButton {
     text: "Sort by: " + sortLabel
     display: (Router.window && Router.window.compact) ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
     onClicked: menu.popup(root, 0, root.height)
-    Controls.ToolTip.visible: hovered
+    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
     Controls.ToolTip.text: "Sort by"
     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
 

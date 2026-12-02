@@ -55,7 +55,7 @@ SheetDialog {
         Controls.Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: dlg.countText + " will be exported"
+            text: info.itemsText ? String(info.itemsText) : dlg.countText + " will be exported"
         }
         Controls.Label {
             Layout.fillWidth: true
