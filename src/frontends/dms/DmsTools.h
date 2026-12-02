@@ -21,6 +21,12 @@ public:
     Q_INVOKABLE bool clearImageCache();
     // Starts a new instance with the same arguments and quits (test runs only log it).
     Q_INVOKABLE void restart();
+    // A page the shell's Loader just dropped: its context is already cleared, but the object lives until its deferred
+    // delete, and its views may still hold asynchronous delegate incubations (item views create their cache-buffer
+    // delegates asynchronously). Those would then fail on the cleared context ("Object or context destroyed during
+    // incubation" / "Cannot create delegate"). Emptying every view's model, innermost first, cancels them cleanly.
+    // Returns how many views and models it emptied.
+    Q_INVOKABLE int releaseViews(QObject *page);
     bool pointerHidden() const { return m_pointerHidden; }
     void setPointerHidden(bool on);
 signals:

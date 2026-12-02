@@ -1444,7 +1444,11 @@ ApplicationWindow {
             sourceComponent: win.pageComponent()
             opacity: status === Loader.Ready ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultEffects } }
+            // The page it showed before: dropped with its context cleared, deleted later (DmsTools.releaseViews).
+            property Item shown: null
             onItemChanged: {
+                if (shown && shown !== item) Tools.releaseViews(shown);
+                shown = item;
                 scrollTopAnim.stop();
                 pane.activeFlickable = win.findFlickable(item);
             }
