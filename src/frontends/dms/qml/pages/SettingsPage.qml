@@ -178,6 +178,8 @@ Flickable {
         function size(b) { if (!(b > 0)) return ""; const u = ["bytes", "KB", "MB", "GB"]; let i = 0, v = b; while (v >= 1024 && i < 3) { v /= 1024; i++; } return (i ? v.toFixed(1) : v) + " " + u[i]; }
         function day(ms) { return ms > 0 ? new Date(ms).toLocaleDateString(Qt.locale(), Locale.ShortFormat) : ""; }
         function sortBy(k) { if (sortKey === k) asc = !asc; else { sortKey = k; asc = true; } }
+        // A row's ⋮ "Filter from same directory".
+        function filterDir(row) { const p = String(row.path || ""); const d = p.substring(0, Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"))); skipFilter.text = d; skippedDlg.filter = d; }
         readonly property var rows: {
             const f = filter.toLowerCase();
             // Roon's sorts (SkippedFiles.cs): Path by fullPath; the rest by their value, then by path.
@@ -227,8 +229,12 @@ Flickable {
                 DMenu { id: skipMenu; y: parent.height + 2; x: parent.width - width; items: [{ text: "Refresh list", icon: "refresh", action: "refresh" }, { text: "Export to Excel", icon: "table_view", action: "export" }]; onTriggered: a => { if (a === "export") { skippedDlg.exporting = true; Roon.muse("skippedFilesExport", { indexes: skippedDlg.rows.map(r => r.idx) }); } else Roon.muse("skippedFilesLoad"); } }
             }
         }
+        // Desktop: Roon's table with its sortable column heads. Phone (compact): five columns don't fit a phone's width,
+        // so the sort is a "Sort by" button over the same five columns and each file is an M3 list row: the path as its
+        // headline, the reason under it, then size, created and modified.
         Row {
             id: skipHead
+            visible: !Ui.compact
             width: parent.width
             readonly property var cols: [{ key: "reason", text: "Reason", w: 0.18 }, { key: "size", text: "Size", w: 0.1 }, { key: "created", text: "Created", w: 0.12 }, { key: "modified", text: "Modified", w: 0.12 }, { key: "path", text: "Path", w: 0.48 }]
             Repeater {
@@ -242,9 +248,78 @@ Flickable {
                 }
             }
         }
+        Row {
+            visible: Ui.compact
+            spacing: Ui.spacingS
+            StyledText { anchors.verticalCenter: parent.verticalCenter; text: "Sort by"; color: Theme.onSurfaceVariant }
+            DButton {
+                variant: "tonal"
+                text: { const c = skipHead.cols.find(c => c.key === skippedDlg.sortKey); return c ? c.text : ""; }
+                iconName: "arrow_drop_down"
+                iconTrailing: true
+                buttonHeight: Ui.buttonHeightXS
+                onClicked: skipSortMenu.open()
+                DMenu {
+                    id: skipSortMenu
+                    y: parent.height + 2
+                    items: [{ header: true, text: "SORT BY" }].concat(skipHead.cols.map(c => ({ text: c.text, action: c.key, checked: c.key === skippedDlg.sortKey,
+                                                                                       trailingIcon: c.key === skippedDlg.sortKey ? (skippedDlg.asc ? "arrow_upward" : "arrow_downward") : "" })))
+                    onTriggered: a => skippedDlg.sortBy(a)
+                }
+            }
+        }
         EmptyState { compact: true; visible: skippedDlg.rows.length === 0; width: parent.width; icon: "task_alt"; text: (root.maint.skipped || []).length === 0 ? "No skipped files." : "No matches." }
+        Column {
+            visible: Ui.compact
+            width: parent.width
+            spacing: 2
+            Repeater {
+                model: Ui.compact ? skippedDlg.rows : []
+                delegate: ListRow {
+                    id: skr
+                    required property var modelData
+                    required property int index
+                    width: parent.width
+                    height: skrText.implicitHeight + Ui.spacingM * 2
+                    first: index === 0
+                    last: index === skippedDlg.rows.length - 1
+                    onClicked: { skipPath.row = skr.modelData; skipPath.open(); }
+                    Column {
+                        id: skrText
+                        anchors.left: parent.left
+                        anchors.right: skrMore.left
+                        anchors.rightMargin: Ui.spacingS
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Ui.spacingXXS
+                        StyledText { width: parent.width; text: skr.modelData.fullPath || skr.modelData.path || ""; wrapMode: Text.Wrap; elide: Text.ElideNone }
+                        StyledText { width: parent.width; text: skr.modelData.reason || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                        StyledText {
+                            readonly property string created: skippedDlg.day(skr.modelData.createdMs)
+                            readonly property string modified: skippedDlg.day(skr.modelData.modifiedMs)
+                            width: parent.width
+                            visible: text !== ""
+                            text: [skr.modelData.sizeText || skippedDlg.size(skr.modelData.size), created ? "Created " + created : "", modified ? "Modified " + modified : ""].filter(x => x).join(" · ")
+                            color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                        }
+                    }
+                    DIconButton {
+                        id: skrMore
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: "more_vert"; tooltip: "More"; buttonSize: 32
+                        onClicked: skrMenu.open()
+                        DMenu {
+                            id: skrMenu
+                            y: parent.height + 2; x: parent.width - width
+                            items: [{ text: "Filter from same directory", icon: "filter_list", action: "dir" }]
+                            onTriggered: a => skippedDlg.filterDir(skr.modelData)
+                        }
+                    }
+                }
+            }
+        }
         Repeater {
-            model: skippedDlg.rows
+            model: Ui.compact ? [] : skippedDlg.rows
             delegate: Row {
                 id: sk
                 required property var modelData
@@ -266,7 +341,7 @@ Flickable {
                         id: skipRowMenu
                         y: parent.height + 2; x: parent.width - width
                         items: [{ text: "Filter from same directory", icon: "filter_list", action: "dir" }]
-                        onTriggered: a => { const p = String(sk.modelData.path || ""); const d = p.substring(0, Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"))); skipFilter.text = d; skippedDlg.filter = d; }
+                        onTriggered: a => skippedDlg.filterDir(sk.modelData)
                     }
                 }
             }
