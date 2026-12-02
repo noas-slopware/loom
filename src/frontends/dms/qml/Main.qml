@@ -422,7 +422,7 @@ ApplicationWindow {
         // displays-menu / displays-rename (volume popup dialog), settings-displays, browser filters (tracks-filter, genres-filter, history-filter, ...).
         case "alerts": case "alerts-open": case "share": case "export": case "queue-tags": case "stats-more-artists": case "stats-more-albums": case "stats-more-genres":
         case "displays-menu": case "displays-rename": case "tracks-filter": case "tracks-columns": case "artists-filter": case "composers-filter": case "compositions-filter": case "history-filter":
-        case "listenlater-menu": case "queue-menu-all": case "menu-mix": case "menu-queueall-scope":
+        case "listenlater-menu": case "queue-menu-all": case "menu-mix": case "menu-queueall-scope": case "wizard-folders": case "wizard-audio": case "add-music":
             shot2c.what = name;
             if (name.startsWith("stats-more")) navigate("home", {});
             else if (name === "tracks-filter" || name === "tracks-columns") navigate("tracks", {});
@@ -733,6 +733,7 @@ ApplicationWindow {
             stop();
             if (action === "sortmenu") { const b = win.findSortButton(item); if (b) b.openMenu(); }
             else if (action === "smart") item.shotSmart();
+            else if (action === "mini") item.shotMini();
             else if (action.startsWith("header-")) item.shotHeader(action.slice(7));
             else if (action.startsWith("more-")) item.shotMore(action.slice(5));
             else if (action.startsWith("scroll-")) item.shotScroll(action.slice(7));
@@ -1082,6 +1083,9 @@ ApplicationWindow {
             const page = pageLoader.item;
             switch (what) {
             case "alerts": alertsDlg.open(); break;
+            case "wizard-folders": shellA.openWizard("folders"); break;
+            case "wizard-audio": shellA.openWizard("audio"); break;
+            case "add-music": shellA.openAddMusic(); break;
             case "alerts-open": alertsDlg.open(); alertsDlg.shotExpand(); break;
             case "share": shareDlg.openFor("album", "14671", "Order the songs"); break;
             case "export": exportDlg.openFor("upcoming"); break;
@@ -1499,7 +1503,7 @@ ApplicationWindow {
             onOpenAlbum: key => win.openAlbum(key)
             onOpenArtist: key => win.openArtist(key)
             onOpenWork: key => win.openWork(key)
-            onAddMusic: win.navigate("settings", { tab: "storage" })
+            onAddMusic: shellA.openAddMusic()
             onOpenGenre: name => win.navigate("genre", { name: name })
             onOpenViewAll: (header, title, albums) => win.navigate("exploregenre", { header: header, title: title, albums: albums })
         }
@@ -1665,7 +1669,7 @@ ApplicationWindow {
             selectRole: "oid"; selSurface: "works"; selKind: "work"; selPage: "works"; selContext: "grid"
             // [N5b]: Composition ascending by default. filterKey: Roon's per-column search (view.columns).
             columns: [
-                { role: "title", title: "Composition", sort: "title", flex: 3, art: true, filterKey: "title" },
+                { role: "title", title: "Composition", sort: "title", flex: 3, art: true, heart: true, filterKey: "title" },
                 { role: "subtitle", title: "Composer", sort: "composer", flex: 2, filterKey: "composer" },
                 { role: "date", title: "Date", sort: "date", width: 104, tnum: true },
                 { role: "period", title: "Period", sort: "period", flex: 1, filterKey: "period" },
@@ -1674,6 +1678,7 @@ ApplicationWindow {
                 { role: "trailing", title: "Recordings", sort: "recordings", width: 120, tnum: true }
             ]
             onActivated: row => win.openWork(row.key)
+            onHeartClicked: row => Roon.itemAction("work", String(row.oid || ""), row.favorite ? "unfavorite" : "favorite")
             showMore: true
             onMoreRequested: (row, anchor) => Ui.itemMenu("work", row.oid || "", anchor, { context: "grid", title: row.title || "", subtitle: row.subtitle || "", image: row.image || "" })
         }
@@ -2073,7 +2078,9 @@ ApplicationWindow {
             seen[t.id] = true;
             if (!win.toastsPrimed) continue;
             // Roon's own words for it (loomd resolves them); Roon's toasts have no title.
-            if (t.text) snackbar.show(t.text, "", null, !!t.sticky);
+            // HQPlayer authorization and signature errors carry Roon's "Learn More" (HQP_Auth).
+            if (t.text && /^(auth|sig)_error_hqplayer$/.test(t.textKey || "")) snackbar.show(t.text, "Learn More", () => Ui.openExternal("https://go.roonlabs.com/Roon/HQP_Auth"), true);
+            else if (t.text) snackbar.show(t.text, "", null, !!t.sticky);
         }
         win.seenToasts = seen;
         if (Roon.alerts && Roon.alerts.items !== undefined) win.toastsPrimed = true;   // the first alerts the Core sends are history
@@ -2125,9 +2132,14 @@ ApplicationWindow {
         contentItem: Column {
             spacing: Ui.spacingL
             StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Need help finding your Roon Server?"; font.pixelSize: Ui.fontSizeXXLarge }
-            StyledText {
-                width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant
-                text: "To connect to a Roon Server on another device, please check that:\n\n• This Loom is connected to your network.\n• The other device is powered on and connected to your network.\n• Roon Server is running on the other device.\n• Roon Server on the other device is configured to accept Remote connections.\n\nIf you're sure everything else is working properly, you can also suggest an IP address or hostname for us to scan."
+            Text {
+                width: parent.width; wrapMode: Text.WordWrap; color: Theme.onSurfaceVariant; textFormat: Text.RichText
+                font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeMedium
+                text: "To connect to a Roon Server on another device, please check that:<br><br>&bull; This Loom is connected to your network.<br>&bull; The other device is powered on and connected to your network.<br>&bull; Roon Server is running on the other device.<br>&bull; Roon Server on the other device is configured to accept "
+                      + '<a href="http://go.roonlabs.com/Roon/configureserver" style="color:' + Theme.primary + '; text-decoration:none;">Remote connections</a>.'
+                      + "<br><br>If you're sure everything else is working properly, you can also suggest an IP address or hostname for us to scan. If that doesn't help, "
+                      + '<a href="http://go.roonlabs.com/Roon/supportforums" style="color:' + Theme.primary + '; text-decoration:none;">let us know</a>.'
+                onLinkActivated: link => Ui.openExternal(link)
             }
             Rectangle {
                 width: parent.width; height: 48; radius: Theme.radius("xs"); color: Theme.surfaceContainerHighest

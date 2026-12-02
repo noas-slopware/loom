@@ -619,12 +619,14 @@ Item {
             Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
             StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Need help finding your Roon Server?"; font.pixelSize: Ui.fontSizeXXLarge }
-            StyledText {
-                width: parent.width
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
-                color: Theme.onSurfaceVariant
-                text: "To connect to a Roon Server on another device, please check that:\n\n• This Loom is connected to your network.\n• The other device is powered on and connected to your network.\n• Roon Server is running on the other device.\n• Roon Server on the other device is configured to accept Remote connections.\n\nIf you're sure everything else is working properly, you can also suggest an IP address or hostname for us to scan."
+            Text {
+                width: parent.width; wrapMode: Text.WordWrap; color: Theme.onSurfaceVariant; textFormat: Text.RichText
+                font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeMedium
+                text: "To connect to a Roon Server on another device, please check that:<br><br>&bull; This Loom is connected to your network.<br>&bull; The other device is powered on and connected to your network.<br>&bull; Roon Server is running on the other device.<br>&bull; Roon Server on the other device is configured to accept "
+                      + '<a href="http://go.roonlabs.com/Roon/configureserver" style="color:' + Theme.primary + '; text-decoration:none;">Remote connections</a>.'
+                      + "<br><br>If you're sure everything else is working properly, you can also suggest an IP address or hostname for us to scan. If that doesn't help, "
+                      + '<a href="http://go.roonlabs.com/Roon/supportforums" style="color:' + Theme.primary + '; text-decoration:none;">let us know</a>.'
+                onLinkActivated: link => Ui.openExternal(link)
             }
             Column {
                 width: parent.width; spacing: Ui.spacingXS

@@ -118,7 +118,8 @@ Column {
                 text: "Focus"
                 iconName: root.focusOpen ? "expand_more" : "chevron_right"
                 buttonHeight: Ui.buttonHeightXS
-                onClicked: root.focusOpen = !root.focusOpen
+                // Roon's small screens: Focus opens the page's mini-focus dialog.
+                onClicked: root.narrow ? miniFocus.open() : root.focusOpen = !root.focusOpen
             }
             DButton {
                 visible: root.hasHeart
@@ -276,6 +277,23 @@ Column {
         applied: root.applied
         onValueClicked: (column, value) => root.toggleValue(column, value)
         onRangeChosen: (columnId, id, text, extra) => root.applyRange(columnId, id, text, extra)
+        onCleared: columnId => root.change({ focus: root.applied.filter(x => x.column !== columnId) })
+    }
+    FocusMiniDialog {
+        id: miniFocus
+        parent: Overlay.overlay
+        page: root.page
+        sortable: root.tools !== null
+        canSmart: root.hasSmart
+        columns: Roon.focusPage === root.page ? Roon.focusColumns : []
+        applied: root.applied
+        modes: root.view.modes || ({})
+        onAboutToShow: Roon.watchFocusFor(root.page, true)
+        onClosed: if (!root.focusOpen) Roon.watchFocusFor(root.page, false)
+        onValueClicked: (column, value) => root.toggleValue(column, value)
+        onMoreClicked: column => { moreDialog.column = column; moreDialog.open(); }
+        onModeChosen: (column, mode) => { const m = Object.assign({}, root.view.modes || {}); m[column] = mode; root.change({ modes: m }); }
+        onSmartRequested: smartDialog.open()
     }
     SmartPlaylistDialog {
         id: smartDialog
@@ -283,9 +301,11 @@ Column {
         applied: root.applied
         page: root.page
         noun: root.noun
+        onEditFocus: { if (root.narrow) miniFocus.open(); else root.focusOpen = true; }
     }
     // Screenshot hooks (Main.showPage).
     function shotFocus() { root.focusOpen = true; }
+    function shotMini() { miniFocus.open(); }
     function shotApply(columnId, valueId) {
         const c = Roon.focusColumns.find(x => x.id === columnId);
         const v = c ? (c.all || c.values).find(x => x.id === valueId) || c.values[0] : null;

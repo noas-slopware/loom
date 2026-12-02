@@ -169,7 +169,8 @@ Item {
                         text: "Focus"
                         iconName: root.focusOpen ? "expand_more" : "chevron_right"
                         buttonHeight: Ui.buttonHeightXS
-                        onClicked: root.focusOpen = !root.focusOpen
+                        // Roon's small screens: Focus opens the mini-focus dialog (every column in one dialog).
+                        onClicked: toolbar.narrow ? miniFocus.open() : root.focusOpen = !root.focusOpen
                     }
                     DButton {
                         variant: root.view.favorites ? "filled" : "tonal"
@@ -332,21 +333,39 @@ Item {
         }
     }
     SelectionBar { sel: albumSel; visible: albumSel.active }
+    FocusMiniDialog {
+        id: miniFocus
+        parent: Overlay.overlay
+        page: "albums"
+        canSmart: true
+        columns: Roon.focusPage === "albums" ? Roon.focusColumns : []
+        applied: root.applied
+        modes: root.view.modes || ({})
+        onAboutToShow: Roon.watchFocus(true)
+        onClosed: if (!root.focusOpen) Roon.watchFocus(false)
+        onValueClicked: (column, value) => root.toggleValue(column, value)
+        onMoreClicked: column => { moreDialog.column = column; moreDialog.open(); }
+        onModeChosen: (column, mode) => { const m = Object.assign({}, root.view.modes || {}); m[column] = mode; root.change({ modes: m }); }
+        onSmartRequested: smartDialog.open()
+    }
     FocusMoreDialog {
         id: moreDialog
         parent: Overlay.overlay
         applied: root.applied
         onValueClicked: (column, value) => root.toggleValue(column, value)
         onRangeChosen: (columnId, id, text, extra) => root.applyRange(columnId, id, text, extra)
+        onCleared: columnId => root.change({ focus: root.applied.filter(x => x.column !== columnId) })
     }
     SmartPlaylistDialog {
         id: smartDialog
         parent: Overlay.overlay
         applied: root.applied
+        onEditFocus: { if (toolbar.narrow) miniFocus.open(); else root.focusOpen = true; }
     }
 
     // Screenshot hooks (Main.showPage): open the panel, apply a value, open a menu or dialog.
     function shotFocus() { root.focusOpen = true; }
+    function shotMini() { miniFocus.open(); }
     function shotApply(columnId, valueId) {
         const c = Roon.focusColumns.find(x => x.id === columnId);
         const v = c ? (c.all || c.values).find(x => x.id === valueId) || c.values[0] : null;

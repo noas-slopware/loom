@@ -226,6 +226,7 @@ int main(int argc, char **argv)
     p.addOption({QStringLiteral("search"), QStringLiteral("Open search for this query."), QStringLiteral("query")});
     p.addOption({QStringLiteral("daemon"), QStringLiteral("Start the headless loomd backend daemon and exit.")});
     p.addOption({QStringLiteral("quit"), QStringLiteral("Stop the running Loom frontend and loomd daemon.")});
+    p.addOption({QStringLiteral("toggle-fullscreen"), QStringLiteral("Toggle fullscreen mode of the running window (Roon's taskbar action), then exit.")});
     p.addOption({QStringLiteral("socket"), QStringLiteral("Connect to a custom loomd socket name."), QStringLiteral("name")});
     p.addOption({QStringLiteral("then"), QStringLiteral("Screenshot hook: switch to <page> 90 ms before the grab."), QStringLiteral("page")});
     p.addOption({QStringLiteral("album"), QStringLiteral("Open album key."), QStringLiteral("key")});
@@ -283,6 +284,8 @@ int main(int argc, char **argv)
     QJsonObject launchRequest{{QStringLiteral("raise"), !quitMode}, {QStringLiteral("zone"), p.value(QStringLiteral("zone"))}};
     if (quitMode)
         launchRequest = QJsonObject{{QStringLiteral("cmd"), QStringLiteral("quit")}};
+    if (p.isSet(QStringLiteral("toggle-fullscreen")))
+        launchRequest = QJsonObject{{QStringLiteral("cmd"), QStringLiteral("toggle-fullscreen")}};
     if (p.isSet(QStringLiteral("page")))
         launchRequest.insert(QStringLiteral("page"), p.value(QStringLiteral("page")));
     if (p.isSet(QStringLiteral("search")))
@@ -318,6 +321,8 @@ int main(int argc, char **argv)
             probe.waitForBytesWritten(300);
             return 0;
         }
+        if (p.isSet(QStringLiteral("toggle-fullscreen")))
+            return 0;   // nothing running to toggle
     }
 
     loadFonts();
@@ -374,6 +379,12 @@ int main(int argc, char **argv)
     auto handleOpen = [win, roon, &app](const QVariantMap &req) {
         if (req.value(QStringLiteral("cmd")).toString() == QLatin1String("quit")) {
             app.quit();
+            return;
+        }
+        if (req.value(QStringLiteral("cmd")).toString() == QLatin1String("toggle-fullscreen")) {
+            QMetaObject::invokeMethod(win, "toggleFullScreen");
+            win->show();
+            win->raise();
             return;
         }
         const QString zone = req.value(QStringLiteral("zone")).toString();

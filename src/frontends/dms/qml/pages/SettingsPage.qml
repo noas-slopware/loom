@@ -985,6 +985,7 @@ Flickable {
                 title: "Prefer edited versions (\"Clean\")"; detail: "This does not block access to explicit content."
                 checked: !!Roon.corePrefs.preferEdited; onToggled: on => Roon.setCorePref("preferEdited", on)
             }
+            LinkText { text: "More info"; font.pixelSize: Ui.fontSizeSmall; onActivated: Ui.openWebLink("https://go.roonlabs.com/Roon/streaming-content-preferences") }
             Note { topPadding: Ui.spacingM; text: "How would you like Roon to treat MQA encoded content?" }
             Repeater {
                 id: mqa

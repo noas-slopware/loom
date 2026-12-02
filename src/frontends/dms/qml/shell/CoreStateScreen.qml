@@ -130,11 +130,13 @@ Rectangle {
                          upgrade: root.vm.notCompatible ? "This device does not support Roon 2.0" : "Install a new version of Roon to continue." })[root.vm.screen] || ""
             }
             DButton {
-                visible: root.mismatch && root.vm.screen === "incompatibleVersions"
+                visible: root.mismatch && ["incompatibleVersions", "legacy", "upgrade"].indexOf(root.vm.screen) >= 0
                 anchors.horizontalCenter: parent.horizontalCenter
                 variant: "text"
                 text: "More info"
-                onClicked: Ui.openExternal("https://go.roonlabs.com/Roon/incompatible_versions")
+                onClicked: Ui.openExternal(root.vm.screen === "legacy" ? "https://go.roonlabs.com/Roon/roon2_legacy_versions"
+                                         : root.vm.screen === "upgrade" ? "https://go.roonlabs.com/Roon/roon2_incompatible"
+                                         : "https://go.roonlabs.com/Roon/incompatible_versions")
             }
             // The two sides, as Roon's device cards: this device (Loom) and the Core.
             Flow {

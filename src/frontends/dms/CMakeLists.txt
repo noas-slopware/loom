@@ -150,6 +150,9 @@ qt_add_qml_module(loom-dms
         qml/shell/DeleteDialog.qml
         qml/shell/EditorDialog.qml
         qml/shell/ShellA.qml
+        qml/shell/TrayIcon.qml
+        qml/shell/OnboardingWizard.qml
+        qml/shell/AddMusicDialog.qml
         qml/shell/NotificationsPopup.qml
         qml/shell/MessageHero.qml
         qml/shell/ConnectionBanner.qml
@@ -191,6 +194,7 @@ qt_add_qml_module(loom-dms
         qml/pages/DiscoverPage.qml
         qml/pages/StatsMoreDialog.qml
         qml/pages/FocusMoreDialog.qml
+        qml/pages/FocusMiniDialog.qml
         qml/pages/SmartPlaylistDialog.qml
         qml/pages/TablePage.qml
         qml/pages/ArtistsPage.qml

@@ -10,6 +10,10 @@ Popup {
     property var applied: []
     property string page: "albums"
     property string noun: "albums"
+    // "Edit Focus" (popup_create_playlist_smart): back to the browser with the focus.
+    signal editFocus
+    readonly property var sortNow: { const o = Roon.sortOptions(root.page); const c = Roon.sorts[root.page] || ({}); return o.find(x => x.key === c.key) || o[0] || ({}); }
+    readonly property string sortedBy: sortNow.button ? "Sorted by " + String(sortNow.button).replace(/^By /, "").toLowerCase() : ""
     modal: true
     anchors.centerIn: Overlay.overlay
     width: Math.min(480, parent ? parent.width - 48 : 480)
@@ -42,11 +46,29 @@ Popup {
         Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         spacing: Ui.spacingL
         StyledText { text: "Create Smart Playlist"; font.pixelSize: Ui.fontSizeXXLarge }
-        StyledText {
+        // The summary card: ALBUM FOCUS / TRACK FOCUS, the focus as chips ("Not " before the left-out ones), the sort, "Edit Focus".
+        Rectangle {
             width: parent.width
-            wrapMode: Text.Wrap
-            color: Theme.onSurfaceVariant
-            text: root.noun.charAt(0).toUpperCase() + root.noun.slice(1) + " matching " + root.applied.map(f => (f.exclude ? "not " : "") + f.text).join(", ") + "."
+            height: summary.height + Ui.spacingL * 2
+            radius: Theme.radius("m")
+            color: Theme.surfaceContainerLow
+            Column {
+                id: summary
+                x: Ui.spacingL; y: Ui.spacingL
+                width: parent.width - Ui.spacingL * 2
+                spacing: Ui.spacingS
+                StyledText { text: root.page === "tracks" ? "TRACK FOCUS" : "ALBUM FOCUS"; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightBold; font.letterSpacing: 0.8; color: Theme.onSurfaceVariant }
+                Flow {
+                    width: parent.width
+                    spacing: Ui.spacingS
+                    Repeater {
+                        model: root.applied
+                        delegate: DChip { required property var modelData; selected: true; text: (modelData.exclude ? "Not " : "") + modelData.text }
+                    }
+                }
+                StyledText { visible: root.sortedBy !== ""; text: root.sortedBy; color: Theme.onSurfaceVariant }
+                LinkText { text: "Edit Focus"; color: Theme.primary; onActivated: { root.close(); root.editFocus(); } }
+            }
         }
         Rectangle {
             width: parent.width; height: 48
