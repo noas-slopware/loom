@@ -87,7 +87,7 @@ Rectangle {
                     }
                     // Match all / Match any, as Roon's overlap icon.
                     DIcon {
-                        visible: col.modelData.multi
+                        visible: !!col.modelData.multi
                         name: root.modeOf(col.modelData.id) === "any" ? "join_full" : "join_inner"
                         size: Ui.iconSizeSmall
                         color: Theme.onSurfaceVariant

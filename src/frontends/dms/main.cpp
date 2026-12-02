@@ -240,6 +240,11 @@ void isolateTestConfig(int argc, char **argv)
             if (g_testConfigDir.rfind("/tmp/loom-test-config-", 0) == 0)
                 std::filesystem::remove_all(g_testConfigDir, ec);
         });
+    } else {
+        // No temp folder (disk full, quota): a test run still must not touch the user's settings, so point the config
+        // folder at a place that cannot be written. QML Settings then reports "Failed to initialize QSettings" (with a
+        // misleading organizationName line): that is this fallback, not an application bug.
+        ::setenv("XDG_CONFIG_HOME", "/nonexistent/loom-test-config", 1);
     }
 }
 } // namespace
@@ -249,9 +254,6 @@ int main(int argc, char **argv)
     isolateTestConfig(argc, argv);
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(QStringLiteral("Loom"));
-    // The organization name equals the domain, so QSettings keeps using the same noa.codes/Loom.conf file, and QML
-    // Settings objects (which want a name) never find the application identifiers empty.
-    QGuiApplication::setOrganizationName(QStringLiteral("noa.codes"));
     QGuiApplication::setOrganizationDomain(QStringLiteral("noa.codes"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("Loom"));
     QGuiApplication::setDesktopFileName(QStringLiteral("codes.noa.Loom"));
@@ -416,9 +418,6 @@ int main(int argc, char **argv)
     if (engine.rootObjects().isEmpty())
         return 1;
     auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    // Quitting: stop the page loader first, so nothing is incubated or re-created while the engine tears the window down
-    // (a page's Settings objects would otherwise be built after the application object is gone).
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, win, [win] { QMetaObject::invokeMethod(win, "shutDown"); });
 
     auto handleOpen = [win, roon, &app](const QVariantMap &req) {
         if (req.value(QStringLiteral("cmd")).toString() == QLatin1String("quit")) {
