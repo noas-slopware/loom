@@ -171,7 +171,7 @@ picture, .cover { background-color: #ffff00; }
 picture { opacity: 0; }
 .cover image { background-color: #ffff00; color: transparent; opacity: 1; }   /* a cover still showing its placeholder icon is a cover: one flat box (a theme dims the icon, which mixed it with the cover's colour) */
 avatar:not(#loom-skin) { background-color: #ffff00; background-image: none; }   /* a round photo is a cover too: its circle's box is read like a cover's (above avatar.colorN) */
-avatar:not(#loom-skin) label, avatar:not(#loom-skin) image { background-color: transparent; color: transparent; }   /* its initials fill the whole circle's box */
+avatar:not(#loom-skin) label, avatar:not(#loom-skin) image { background-color: transparent; color: transparent; opacity: 0; }   /* its initials and photo fill the whole circle's box */
 button, menubutton { background-color: #00ff00; background-image: none; }
 .page-body button, .page-body menubutton, gridview button, flowbox button, listview button { background-color: #00c8a0; }   /* buttons of a page differ from the player bar's, so a page's tile that meets the bar is not taken for it */
 entry, spinbutton, dropdown, switch, scale, levelbar, progressbar { background-color: #ff8000; background-image: none; }
@@ -182,7 +182,8 @@ switch { background-clip: border-box; }   /* a theme that draws a widget inside 
 drawingarea, .np-wave { background-color: #ffc0ff; }   /* a drawn widget (the waveform) has its box measured, not the ink it happens to draw */
 columnview row { background-color: #d8ffd8; }
 headerbar { background-color: #c8c8ff; background-image: none; box-shadow: none; }
-button.scroll-top { opacity: 0; }   /* "Back to top" floats over the page once it scrolls: no block of the layout */
+button.scroll-top { opacity: 0; }
+scrolledwindow > undershoot { background: none; box-shadow: none; }   /* a list's scroll fade at its edges: no block of the layout */   /* "Back to top" floats over the page once it scrolls: no block of the layout */
 .page-body > * { outline: 1px solid #ff0000; outline-offset: 3px; }
 .page-body > * > * { outline: 1px solid #a000ff; outline-offset: 0; }
 )css";
@@ -216,7 +217,7 @@ bottom-sheet > sheet > stack > button { padding: 0; border: none; margin: 0; }
 listview.narrow-table > row { margin: 0 $s; padding: 0; }
 /* the queue: a row is its box (6 px in from the column, its highlight reaching to the column), headings and the skipped group on the same
    6 px edge as the queue's header line and the Roon Radio card (a theme's list row padding pushed rows 9 px further in) */
-listview.queue-list > row { padding: 0; }
+listview.queue-list > row { padding: 0; margin: 0; }
 .queue-row { padding: 0 $s; }
 /* the lyrics sit on the Now Playing backdrop (a theme's own list background drew a white box behind them) */
 list.lyrics, list.lyrics > row:not(:hover) { background: none; }

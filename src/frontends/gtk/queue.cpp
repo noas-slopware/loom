@@ -1020,6 +1020,7 @@ GtkWidget *queuePage()
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), q->playedPill);
     q->hint = label("Scroll up to see previously queued items", {"dim-label", "caption"}, 0.5f);
     gtk_widget_set_name(q->hint, "queue-hint");
+    setMargins(q->hint, 0, sp::s, 0, sp::s);   // the queue's 6 px edge, as its header line and rows
     gtk_widget_set_visible(q->hint, FALSE);
     gtk_box_append(GTK_BOX(q->root), q->hint);   // above the list, under the header (moved there below)
     {

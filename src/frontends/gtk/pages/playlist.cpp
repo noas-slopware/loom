@@ -190,7 +190,7 @@ std::vector<TableColumn> playlistColumns(Pp *s)
         gtk_widget_add_controller(img, GTK_EVENT_CONTROLLER(drop));
         return c;
     }});
-    cols.push_back({"play", "", 52, false, false, [s] {
+    cols.push_back({"play", "", 56, false, false, [s] {   // the play button and a theme's cell padding (52 left stock libadwaita a pixel short: "needs at least 40")
         auto *c = new TableCell;
         // the check box of selection mode leads the first visible column (hidden until it is on)
         GtkWidget *lead = hbox(0);
@@ -772,7 +772,7 @@ AdwNavigationPage *pagePlaylist(const NavArgs &args)
                 hint.set("title", jstr(r, "title")).set("subtitle", artistOf(r)).set("image", jstr(r, "image")).set("albumKey", jstr(r, "albumKey"));
             return hint;
         };
-        sel.modeChanged = [s](bool on) { tableSetWidth(s->table, "play", on ? 86 : 52); };
+        sel.modeChanged = [s](bool on) { tableSetWidth(s->table, "play", on ? 90 : 56); };
         attachSelection(p, sel, "Select tracks");
     }
 

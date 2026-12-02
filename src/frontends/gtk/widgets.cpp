@@ -443,7 +443,8 @@ void gutterMargins(GtkWidget *w, int top, int bottom)
 {
     auto apply = [w, top, bottom] {
         const int side = windowCollapsed() ? sp::gutterNarrow : sp::gutter;
-        setMargins(w, top, side, bottom, side);
+        // a block at the page's top asks for the gutter there too: on a phone that is the phone's gutter (12), as at the sides
+        setMargins(w, top == sp::gutter ? side : top, side, bottom == sp::gutter ? side : bottom, side);
     };
     apply();
     onCollapsedChanged(w, apply);

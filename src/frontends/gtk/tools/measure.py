@@ -173,6 +173,8 @@ def measure(path, top=48):
     H, W, _ = a.shape
     name = path.split('/')[-1]
     dialog = any(k in name for k in ('-dlg-', '-set-', '-nowplaying', '-queue', '-lyrics', '-credits', '-popover'))   # sheets and dialogs: no sidebar, libadwaita's own rows
+    if W < 700 and any(name.endswith(k) for k in ('-signalpath.png', '-volume.png', '-zones.png')):
+        dialog = True   # on a phone these open as a bottom sheet over the page and the player bar
     if not dialog:   # the header bar is painted HEADER in the skin: the page starts under it (its lowest painted row across the page's
         # width: one column at the window's edge can end a few rows higher, under a theme that rounds or insets the bar there)
         rows_h = is_col(a[:200, W // 2:W - 2], HEADER).any(axis=1)
@@ -239,14 +241,18 @@ def measure(path, top=48):
     for (s0, e0, x0, x1) in bands:
         if e0 - s0 < 4 or s0 <= top + 1 or e0 >= B - 1:
             continue
+        if abs((x0 + x1) / 2 - (L + Rr) / 2) <= 2 and x0 > (LG if LG else L) + 4:   # a centred line (a phone's album title, lyrics) has no edge to share
+            continue
         lefts.setdefault(x0, []).append(s0)
         # a right edge is compared only for a band as wide as half the column (a block, a row of cells): left-aligned text ends where its
         # words do, and two lines of different text ending a few pixels apart is no misalignment
-        if (x1 - x0) * 2 >= (Rr - L):
+        if (x1 - x0) * 2 >= (Rr - L) and "-lyrics" not in name:   # lyrics are lines of text, ragged on the right by design
             rights.setdefault(x1, []).append(s0)
     for tag, d, want in (('left', lefts, None if dialog else LG), ('right', rights, None if dialog else RG)):
         xs = sorted(d)
         for k in range(len(xs) - 1):
+            if tag == 'right' and want is not None and (abs(xs[k] - want) > 8 or abs(xs[k + 1] - want) > 8):
+                continue   # on a page, right ends that matter are the ones at the column's edge (cards, shelves, banners); text ends where it ends
             if 3 <= xs[k + 1] - xs[k] <= 6:   # a 1 px difference is the anti-aliasing of a rounded corner
                 flag('edge', f"{tag} edges x={xs[k]} ({len(d[xs[k]])} bands, first y={d[xs[k]][0]}) and x={xs[k + 1]} ({len(d[xs[k + 1]])}, first y={d[xs[k + 1]][0]}) are {xs[k + 1] - xs[k]} px apart")
         if want is not None:
@@ -310,7 +316,7 @@ def measure(path, top=48):
                 lines.append(f"    {x0:5d} {y0:4d} {x1:5d} {y1:4d} | {x1 - x0:5d} {y1 - y0:4d}   {tag if f is g[0] else ''}")
                 if G and name == 'block' and x1 - x0 > 100 and x0 != LG:
                     flag('edge', f"{name} at y={y0} starts x={x0}, page column {LG}")
-                if G and name == 'block' and x1 - x0 > 100 and x1 != RG and not is_col(a[(y0 + y1) // 2:(y0 + y1) // 2 + 1, x0 + 40:x0 + 41], (255, 128, 0), 24).any():   # a text field of its own width (a filter) is no block of the column
+                if G and name == 'block' and x1 - x0 > 100 and x1 != RG and not is_col(a[(y0 + y1) // 2:(y0 + y1) // 2 + 1, x0:x1], (255, 128, 0), 24).any():   # a text field of its own width (a filter) is no block of the column
                     flag('edge', f"{name} at y={y0} ends x={x1}, page column {RG}")
             if G and prev is None and name == 'block' and abs(gap - G) > 1 and gap < 100:
                 flag('gap', f"top margin {gap}, gutter {G}")
@@ -340,8 +346,13 @@ def measure(path, top=48):
     covers = sorted(comps, key=lambda c: (c[1] // 20, c[0]))
     rhythm = {}
     shelf_rows = {}
+    per_row = {}
+    for c in covers:
+        per_row[c[1]] = per_row.get(c[1], 0) + 1
     for (x0, y0, x1, y1) in covers:
         shelf_rows.setdefault(y0, []).append((x0, x1))
+        if per_row[y0] < 2:   # a lone cover (a page's hero) is no cell: the text under it is the hero's, not a cell's rhythm
+            continue
         rs = runs_down(a, x0 + 2, y1 + 1, min(B, y1 + 140), bg)
         seq = []
         for k, s, e in rs:

@@ -1551,6 +1551,10 @@ GtkWidget *browserBar(const Page &p, const BarSpec &spec)
             gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(focusBtn), TRUE);
     }
 
+    // a page with no play / Focus / heart (Genres, History) has an empty left group: it takes no line (and no 12 px gap) on a phone
+    gtk_widget_set_visible(left, gtk_widget_get_first_child(left) != nullptr);
+    if (!gtk_widget_get_visible(left))
+        gtk_widget_set_hexpand(right, TRUE);   // the right group takes the row and keeps to its end
     p.onLayout(tools, [tools, right](bool narrow) {
         gtk_orientable_set_orientation(GTK_ORIENTABLE(tools), narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
         gtk_widget_set_halign(right, narrow ? GTK_ALIGN_START : GTK_ALIGN_END);
