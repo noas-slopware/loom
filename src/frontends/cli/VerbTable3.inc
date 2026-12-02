@@ -73,7 +73,7 @@
     {"muse", "enable-filter", "oid:s on:b", "setDspItemEnabled", nullptr, nullptr, nullptr, "MU-23", nullptr, "Turn a filter on or off."},
     {"muse", "select-endpoint", "oid:s", "dspSelectEndpoint", nullptr, nullptr, nullptr, "MU-04", nullptr, "Edit the MUSE settings of another endpoint of a grouped zone."},
     {"muse", "rename-endpoint", "oid:s name:r", "dspRenameEndpoint", nullptr, nullptr, nullptr, "MU-05", nullptr, "Rename an endpoint."},
-    {"muse", "convolution-load", "oid:s path:s", "dspConvolutionUpload", nullptr, nullptr, nullptr, "MU-46 MU-47", nullptr, "Load a convolution filter from a file on this computer."},
+    {"muse", "convolution-load", "oid:s path:f", R"J([["dspConvolutionUpload",{"oid":"$oid","path":"$path"}],["@result",{"prop":"dspUploadResult","ok":"ok","list":"errors","item":"{file}, line {line}: {text}","say":"Loaded the convolution filter.","ms":20000}]])J", nullptr, nullptr, nullptr, "MU-46 MU-47", nullptr, "Load a convolution filter from a file on this computer."},
     {"muse", "convolution-clear", "oid:s", "dspConvolutionClear", nullptr, nullptr, nullptr, "MU-48", nullptr, "Clear the convolution filter."},
     {"muse", "headphone-browse", "oid:s ?vendor:s", "dspHeadphoneBrowse", nullptr, nullptr, nullptr, "MU-74", nullptr, "Browse the headphone database (vendors, then products)."},
     {"muse", "headphone-set", "oid:s preset:s", "dspHeadphoneSetPreset", nullptr, nullptr, nullptr, "MU-76", nullptr, "Select a headphone preset."},

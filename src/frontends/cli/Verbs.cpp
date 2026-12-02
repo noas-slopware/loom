@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <deque>
+#include <filesystem>
 #include <memory>
 
 namespace loom::cli {
@@ -310,6 +311,17 @@ Built buildArgs(App &a, const std::vector<Arg> &spec, const std::vector<std::str
                 return b;
             }
             b.values[s.name] = jstr(*o, s.type == 'e' ? "endpointOid" : "id");
+            ++p;
+            break;
+        }
+        case 'f': {   // a file on this machine (loomd reads it, so the path goes out absolute)
+            std::error_code ec;
+            const std::string full = std::filesystem::absolute(t, ec).lexically_normal().string();
+            if (!std::filesystem::is_regular_file(full, ec)) {
+                bad("no such file: " + full);
+                return b;
+            }
+            b.values[s.name] = full;
             ++p;
             break;
         }
@@ -668,7 +680,24 @@ void runSteps(App &a, std::shared_ptr<std::vector<CallSpec>> calls, size_t i)
                 const bool good = okPath.empty() || !okv.is_boolean() || okv.get<bool>();
                 const std::string textPath = jstr(args, "text");
                 const Json &tv = jpath(root, textPath);
-                finishWith(a, good, tv.is_string() ? tv.get<std::string>() : std::string());
+                std::string text = tv.is_string() ? tv.get<std::string>() : std::string();
+                if (const std::string listPath = jstr(args, "list"); !listPath.empty()) {   // one line per row, {key} filled from the row
+                    std::string lines;
+                    for (const auto &row : jpath(root, listPath)) {
+                        std::string l = jstr(args, "item");
+                        for (auto it = row.begin(); it != row.end(); ++it) {
+                            const std::string tok = "{" + it.key() + "}";
+                            for (size_t at; (at = l.find(tok)) != std::string::npos;)
+                                l.replace(at, tok.size(), scalarText(it.value()));
+                        }
+                        lines += (lines.empty() ? "" : "\n") + l;
+                    }
+                    if (!lines.empty())
+                        text = lines;
+                }
+                if (good && text.empty())
+                    text = jstr(args, "say");
+                finishWith(a, good, text);
             });
             return;
         }

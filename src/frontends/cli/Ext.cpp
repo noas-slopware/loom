@@ -11,6 +11,7 @@ const std::vector<ExtVerb> &extVerbs()
         extEdit(v);
         extEdit2(v);
         extView(v);
+        extMuse(v);
         return v;
     }();
     return all;
