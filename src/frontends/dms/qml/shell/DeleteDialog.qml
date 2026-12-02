@@ -87,7 +87,7 @@ DDialog {
     }
 
     heading: step === "summary" ? (streamingOnly ? "Remove from library" : "Delete")
-           : step === "items" ? (selectedCount === 1 ? "1 item selected" : selectedCount + " items selected")
+           : step === "items" ? "View items"
            : step === "confirm" ? "Are you sure you want to delete these tracks?"
            : "Some tracks were not deleted"
     dialogWidth: step === "items" ? 560 : 480
@@ -150,15 +150,16 @@ DDialog {
         DButton { id: allBtn; variant: "text"; text: "Select all"; buttonHeight: Ui.buttonHeightXS; anchors.verticalCenter: parent.verticalCenter; onClicked: root.setSelection(root.selectable.map(i => i.index)) }
         DButton { id: noneBtn; variant: "text"; text: "Deselect all"; buttonHeight: Ui.buttonHeightXS; anchors.verticalCenter: parent.verticalCenter; onClicked: root.setSelection([]) }
     }
-    // win_delete_view_items columns: Title, Artist, Source.
-    Row {
+    // win_delete_view_items columns: Title, Artist, Source. The header uses the rows' column geometry
+    // (check box 40, text columns, file button 40, source 70 + 8 margin), so the labels sit over their values.
+    Item {
         visible: root.step === "items"
         width: parent.width
-        leftPadding: 40
-        spacing: Ui.spacingS
-        StyledText { width: (parent.width - 40 - 90 - Ui.spacingS * 2) * 0.55; text: "Title"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
-        StyledText { width: (parent.width - 40 - 90 - Ui.spacingS * 2) * 0.45; text: "Artist"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
-        StyledText { width: 90; text: "Source"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+        height: hdrTitle.implicitHeight
+        readonly property real cw: width - Ui.spacingL * 2 - 40 - 40 - Ui.spacingS - 70
+        StyledText { id: hdrTitle; x: Ui.spacingL + 40; width: (parent.cw - Ui.spacingS) * 0.55; text: "Title"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+        StyledText { x: Ui.spacingL + 40 + (parent.cw - Ui.spacingS) * 0.55 + Ui.spacingS; width: (parent.cw - Ui.spacingS) * 0.45; text: "Artist"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+        StyledText { x: parent.width - Ui.spacingL - Ui.spacingS - 70; width: 70; text: "Source"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
     }
     Column {
         visible: root.step === "items"
