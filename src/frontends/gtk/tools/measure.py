@@ -189,6 +189,9 @@ def measure(path, top=48):
         flags.append((kind, text))
         lines.append(f"  FLAG {kind}: {text}")
 
+    if not dialog and barTop >= H:   # every page has the player bar under it: not finding it means the page's end is a guess
+        flag('meter', "no player bar found: the page's bottom edge is unknown")
+
     # The page's own column: the red frames' extent (a page may be clamped narrower than the window), else the gutters.
     LG, RG = (L + G, R) if G else (None, None)
     reds = [f for f in frames(a, RED, 3) if f[1] >= top and f[3] <= B + 1] if G else []

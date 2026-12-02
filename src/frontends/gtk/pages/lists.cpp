@@ -455,8 +455,8 @@ GtkWidget *cellsFlow()
     gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 20);
     gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(fb), 2);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::m);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::cell);   // the cell gap of every grid
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::cell);   // the cell gap of every grid
     gtk_flow_box_set_activate_on_single_click(GTK_FLOW_BOX(fb), FALSE);
     return fb;
 }

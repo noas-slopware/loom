@@ -595,8 +595,16 @@ AdwNavigationPage *pageRadioAll(const NavArgs &args)
     };
     if (sec != "recent")
         adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), sortDropdown(sortId, sortId == "local", render));
-    gtk_box_append(GTK_BOX(p.body), flow);
-    S().watchModel(flow, model, [render](const ModelChange &) { render(); });
+    // a spinner while the list loads (the page was bare); Roon has no words of its own for a list that came back empty, so that shows the
+    // empty list as before
+    GtkWidget *states = stateStack(flow, vbox(0));
+    gtk_box_append(GTK_BOX(p.body), states);
+    auto state = [states, model] {
+        Model *m = S().model(model);
+        stateSet(states, m->count() > 0 || (m->known && !m->loading) ? "content" : "loading");
+    };
+    S().watchModel(flow, model, [render, state](const ModelChange &) { render(); state(); });
+    state();
     render();
     S().fetchRows(model, 0, 200);
     (void)category;

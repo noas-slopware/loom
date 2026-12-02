@@ -141,6 +141,7 @@ private:
     GtkWidget *m_root, *m_cover, *m_title, *m_sub, *m_detail, *m_stars, *m_play, *m_badges, *m_check = nullptr;
     GtkWidget *m_text, *m_ghostTitle, *m_ghostSub, *m_ghostDetail, *m_ghostStars;   // the text and the lines it keeps room for (see the constructor)
     JsonObject *m_row = nullptr;
+    bool m_linkFired = false;   // the title's link took this click
 };
 // A one-off cell for shelves and flow boxes.
 GtkWidget *albumCell(JsonObject *row, const CellOptions &opts = {});

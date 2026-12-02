@@ -488,8 +488,16 @@ void renderHero(Pp *s)
     s->p.setTitle(title);
     clearChildren(s->hero);
     GtkWidget *top = hbox(narrow ? sp::m : sp::xl);
-    gtk_box_append(GTK_BOX(top), cover(image, narrow ? 96 : 160, CoverShape::Square, jbool(info, "smart") ? "loom-playlist-smart-symbolic" : "loom-playlist-symbolic",
-                                       narrow ? "small" : "large"));
+    GtkWidget *art = cover(image, narrow ? 96 : 160, CoverShape::Square, jbool(info, "smart") ? "loom-playlist-smart-symbolic" : "loom-playlist-symbolic",
+                           narrow ? "small" : "large");
+    gtk_box_append(GTK_BOX(top), art);
+    // the playlist image Roon shows (playlistExtras.cover: the custom image, else the mosaic) once it is known, so an image added, changed or
+    // removed with "Playlist image" shows here at once (the row's image comes from the playlist list)
+    S().watch(art, "playlistExtras", [art, oid = s->oid] {
+        JsonObject *ex = S().propObj("playlistExtras");
+        if (jstr(ex, "oid") == oid && !jstr(ex, "cover").empty())
+            coverSetKey(art, jstr(ex, "cover"));
+    });
     GtkWidget *info_ = vbox(sp::s);
     gtk_widget_set_valign(info_, GTK_ALIGN_END);
     gtk_widget_set_hexpand(info_, TRUE);

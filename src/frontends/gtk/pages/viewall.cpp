@@ -343,6 +343,7 @@ std::vector<TableColumn> mixColumns(const std::shared_ptr<bool> &narrow, std::fu
             if (c->row)
                 menu(b, c->row);
         });
+        c->bind = [b](JsonObject *r, guint) { gtk_widget_set_visible(b, r && !jstr(r, "oid").empty()); };   // a row without an object has no menu
         return c;
     }});
     return cols;
@@ -358,7 +359,10 @@ AdwNavigationPage *pageMix(const NavArgs &args)
     // DT-128: the tracks under Roon's column labels "Title", "Artist", "Album", "Length", in columns that line up with them (a phone's
     // rows are two lines, title over artist and album, without the labels).
     auto narrow = std::make_shared<bool>(false);
-    auto menu = [](GtkWidget *anchor, JsonObject *r) { trackMenuFor(anchor, r, "mix"); };
+    auto menu = [](GtkWidget *anchor, JsonObject *r) {
+        if (r && !jstr(r, "oid").empty())   // as the list had it: a row without an object has no menu
+            trackMenuFor(anchor, r, "mix");
+    };
     Table table = tableNew("list:mixItems", mixColumns(narrow, menu), [oid](JsonObject *r, guint) {
         // a tap plays the mix from this row (PlayMix from_index), as Roon's `from_mix=` / `from_mixitem=`
         if (jhas(r, "index"))

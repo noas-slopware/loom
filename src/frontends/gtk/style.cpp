@@ -175,6 +175,8 @@ avatar:not(#loom-skin) label, avatar:not(#loom-skin) image { background-color: t
 button, menubutton { background-color: #00ff00; background-image: none; }
 .page-body button, .page-body menubutton, gridview button, flowbox button, listview button { background-color: #00c8a0; }   /* buttons of a page differ from the player bar's, so a page's tile that meets the bar is not taken for it */
 entry, spinbutton, dropdown, switch, scale, levelbar, progressbar { background-color: #ff8000; background-image: none; }
+/* the player bar's progress line is its top edge, which the meter finds the bar by: one flat colour, trough and progress included */
+progressbar, progressbar > trough, progressbar > trough > progress { background-color: #ff8000; background-image: none; opacity: 1; box-shadow: none; border-color: #ff8000; }
 separator { background-color: #0000ff; }
 switch { background-clip: border-box; }   /* a theme that draws a widget inside a transparent border (Orchis' switch: 5 px) still shows its whole box */
 drawingarea, .np-wave { background-color: #ffc0ff; }   /* a drawn widget (the waveform) has its box measured, not the ink it happens to draw */

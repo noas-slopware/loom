@@ -300,9 +300,9 @@ Form formDialog(const char *title, const char *okLabel, int height)
     AdwDialog *d = adw_dialog_new();
     adw_dialog_set_title(d, title);
     adw_dialog_set_content_width(d, 440);
-    (void)height;   // the form is as tall as its content (up to the window): a fixed height left an empty strip under a short one
-    adw_dialog_set_content_height(d, -1);
-    adw_dialog_set_follows_content_size(d, FALSE);
+    // The form's own height: an AdwPreferencesPage scrolls inside and asks for no height of its own, so a dialog that followed its content
+    // (pass 4 tried content height -1) cut the form off under its first rows (the birthdate picker, the RAATflector address).
+    adw_dialog_set_content_height(d, height);
     GtkWidget *tv = adw_toolbar_view_new();
     GtkWidget *hdr = adw_header_bar_new();
     adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(hdr), FALSE);

@@ -129,7 +129,7 @@ struct Rail {
 GtkWidget *railArea(bool first, bool last)
 {
     GtkWidget *a = gtk_drawing_area_new();
-    gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(a), 26);
+    gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(a), 18);   // as wide as the source stage's ring: the ring starts on the popover's text edge
     gtk_widget_set_vexpand(a, TRUE);
     gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(a), +[](GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer ud) {
         const auto *r = static_cast<Rail *>(ud);

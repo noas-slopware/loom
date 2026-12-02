@@ -999,6 +999,14 @@ AlbumCell::AlbumCell(const CellOptions &opts)
     if (opts.titleOpen)
         g_signal_connect(m_title, "activate-link", cb(+[](GtkLabel *, const char *, gpointer ud) -> gboolean {
             auto *self = static_cast<AlbumCell *>(ud);
+            // the same release may reach the cell's own click after the label: the link has answered it (an idle forgets that again,
+            // whether or not the cell saw the release)
+            self->m_linkFired = true;
+            g_idle_add_full(G_PRIORITY_DEFAULT, +[](gpointer p) -> gboolean {   // the cell lives as long as its widget, held here
+                if (AlbumCell *c = AlbumCell::from(GTK_WIDGET(p)))
+                    c->m_linkFired = false;
+                return G_SOURCE_REMOVE;
+            }, g_object_ref(self->m_root), g_object_unref);
             if (self->m_row)
                 self->m_opts.titleOpen(self->m_row);
             return TRUE;
@@ -1032,7 +1040,7 @@ AlbumCell::AlbumCell(const CellOptions &opts)
     gtk_stack_set_hhomogeneous(GTK_STACK(m_text), FALSE);
     gtk_stack_set_interpolate_size(GTK_STACK(m_text), FALSE);
     auto ghostLabel = [&](std::initializer_list<const char *> classes, int top) {
-        GtkWidget *g = GTK_WIDGET(g_object_new(GTK_TYPE_LABEL, "accessible-role", GTK_ACCESSIBLE_ROLE_PRESENTATION, "label", "M", nullptr));
+        GtkWidget *g = GTK_WIDGET(g_object_new(GTK_TYPE_LABEL, "accessible-role", GTK_ACCESSIBLE_ROLE_PRESENTATION, "label", "M国", nullptr));
         for (const char *c : classes)
             gtk_widget_add_css_class(g, c);
         gtk_label_set_max_width_chars(GTK_LABEL(g), 1);
@@ -1042,7 +1050,7 @@ AlbumCell::AlbumCell(const CellOptions &opts)
     };
     GtkWidget *ghost = vbox(0);
     m_ghostTitle = ghostLabel({"cell-title"}, sp::s);
-    gtk_label_set_text(GTK_LABEL(m_ghostTitle), "M");
+    gtk_label_set_text(GTK_LABEL(m_ghostTitle), "M国");   // a Latin and a CJK glyph: a line as tall as the tallest a title can have
     m_ghostSub = ghostLabel({"dim-label"}, sp::text);
     m_ghostDetail = ghostLabel({"dim-label", "caption"}, sp::text);
     m_ghostStars = starRating(0, {}, 12);
@@ -1056,7 +1064,7 @@ AlbumCell::AlbumCell(const CellOptions &opts)
     gtk_box_append(GTK_BOX(m_root), m_text);
 
     onActivate(m_root, [this] {
-        if (!m_row)
+        if (!m_row || m_linkFired)
             return;
         if (m_check) {
             const std::string id = jstr(m_row, m_opts.selectRole.empty() ? "oid" : m_opts.selectRole.c_str());
@@ -1132,7 +1140,7 @@ void AlbumCell::setTitleTop(int px)
 
 void AlbumCell::keepTitleRoom(bool on)
 {
-    gtk_label_set_text(GTK_LABEL(m_ghostTitle), on ? "M\nM" : "M");
+    gtk_label_set_text(GTK_LABEL(m_ghostTitle), on ? "M国\nM国" : "M国");
 }
 
 void Shelf::add(GtkWidget *item) const
