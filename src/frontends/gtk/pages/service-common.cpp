@@ -615,7 +615,11 @@ void fill(ShelfCtx *c)
     gtk_widget_set_visible(c->items, !c->built.empty() || (c->tracks && has));
     if (c->scroller)
         gtk_widget_set_visible(c->scroller, !c->built.empty());
-    gtk_widget_set_visible(c->spin, !has && loading);
+    // SV-11: while the whole tab is still loading its one big spinner stands for the shelves' own
+    bool tabSpin = false;
+    for (GtkWidget *w = gtk_widget_get_parent(c->root); w && !tabSpin; w = gtk_widget_get_parent(w))
+        tabSpin = g_object_get_data(G_OBJECT(w), "tab-spin-on") != nullptr;
+    gtk_widget_set_visible(c->spin, !has && loading && !tabSpin);
     // Roon's lines: the shelf's own load failure (modelStatus: "Error loading content", "Failed to load aritists"), the empty
     // sentence, or what it says while it loads
     JsonObject *failure = jobj(S().propObj("modelStatus"), c->id.c_str());

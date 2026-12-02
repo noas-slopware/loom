@@ -316,6 +316,27 @@ AdwNavigationPage *pageService(const NavArgs &args)
                     gtk_box_append(GTK_BOX(box), svc::shelfFor(spec, sec));
                     ids->push_back(spec.modelId());
                 }
+        // SV-11: a spinner over the whole tab while its shelves load (until the first one has something to show)
+        GtkWidget *tabSpin = adw_spinner_new();
+        gtk_widget_set_size_request(tabSpin, 48, 48);
+        gtk_widget_set_halign(tabSpin, GTK_ALIGN_CENTER);
+        gtk_widget_set_margin_top(tabSpin, 96);
+        gtk_widget_set_name(tabSpin, "svc-tab-spinner");
+        gtk_box_prepend(GTK_BOX(box), tabSpin);
+        auto syncSpin = [tabSpin, ids, box] {
+            bool loading = false, any = false;
+            for (const std::string &id : *ids) {
+                Model *m = S().model(id);
+                loading = loading || !m->known || m->loading;
+                any = any || m->count() > 0;
+            }
+            const bool on = loading && !any;
+            gtk_widget_set_visible(tabSpin, on);
+            g_object_set_data(G_OBJECT(box), "tab-spin-on", on ? GINT_TO_POINTER(1) : nullptr);
+        };
+        syncSpin();
+        for (const std::string &id : *ids)
+            S().watchModel(tabSpin, id, [syncSpin](const ModelChange &) { syncSpin(); });
         GtkWidget *none = label("No results", {"title-3", "dim-label"}, 0.5f);
         gtk_widget_set_name(none, "svc-no-results");
         gtk_widget_set_margin_top(none, 48);

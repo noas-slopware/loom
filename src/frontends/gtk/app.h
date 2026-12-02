@@ -29,6 +29,9 @@ struct NavArgs {
     static NavArgs fromJson(const std::string &text);
 };
 
+struct _GtkScrolledWindow;
+GtkScrolledWindow *pageScroller(GtkWidget *w);   // the page's scrolled window holding its content (page memory, LB-124)
+
 struct ShotOptions {
     std::string page, key, out;
     int delayMs = 2500;

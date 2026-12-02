@@ -106,6 +106,23 @@ bool App::isServicePage(const std::string &page) const
     return hasPrefix(page, "service:") || page == "servicemore" || page == "servicegenre";
 }
 
+// LB-124 page memory: the scrolled window of a page that holds the longest content (its scroll position travels with the
+// history entry, so Forward puts it back where Back left it; filter, Focus and selection live in the page and in loomd's views).
+GtkScrolledWindow *pageScroller(GtkWidget *w)
+{
+    if (!w)
+        return nullptr;
+    if (GTK_IS_SCROLLED_WINDOW(w)) {
+        GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(w));
+        if (gtk_adjustment_get_upper(adj) > gtk_adjustment_get_page_size(adj) + 1)
+            return GTK_SCROLLED_WINDOW(w);
+    }
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c))
+        if (GtkScrolledWindow *s = pageScroller(c))
+            return s;
+    return nullptr;
+}
+
 void App::navigate(const NavArgs &args)
 {
     if (args.page == "settings") {   // Settings is a dialog, not a page
@@ -131,6 +148,36 @@ void App::navigate(const NavArgs &args)
         adw_overlay_split_view_set_show_sidebar(split, FALSE);
     if (onNavigated)
         onNavigated();
+    // Forward: the page was scrolled to `scroll` when Back left it; wait (a few tries, 250 ms apart) for its content to be tall enough
+    if (navigatingForward && !args.get("scroll").empty()) {
+        struct Restore {
+            GtkWidget *page;
+            double y;
+            int tries;
+        };
+        auto *r = new Restore{GTK_WIDGET(p), std::atof(args.get("scroll").c_str()), 12};
+        g_object_add_weak_pointer(G_OBJECT(p), reinterpret_cast<gpointer *>(&r->page));
+        g_timeout_add(250, +[](gpointer d) -> gboolean {
+            auto *r = static_cast<Restore *>(d);
+            bool done = r->page == nullptr || --r->tries <= 0;
+            if (r->page) {
+                if (GtkScrolledWindow *sw = pageScroller(r->page)) {
+                    GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(sw);
+                    if (gtk_adjustment_get_upper(adj) - gtk_adjustment_get_page_size(adj) >= r->y - 1) {
+                        gtk_adjustment_set_value(adj, r->y);
+                        done = true;
+                    }
+                }
+            }
+            if (done) {
+                if (r->page)
+                    g_object_remove_weak_pointer(G_OBJECT(r->page), reinterpret_cast<gpointer *>(&r->page));
+                delete r;
+                return G_SOURCE_REMOVE;
+            }
+            return G_SOURCE_CONTINUE;
+        }, r);
+    }
 }
 
 void App::back()
