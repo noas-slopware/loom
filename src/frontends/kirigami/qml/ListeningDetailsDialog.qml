@@ -91,7 +91,7 @@ SheetDialog {
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 2
+                        spacing: Ui.textGap
                         RowLayout {
                             Layout.fillWidth: true
                             Controls.Label {

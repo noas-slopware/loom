@@ -57,7 +57,7 @@ ColumnLayout {
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 2
+                    spacing: Ui.textGap
                     Controls.Label { Layout.fillWidth: true; text: rec.modelData.title || ""; elide: Text.ElideRight; font.weight: Font.DemiBold }
                     LinkLine {
                         Layout.fillWidth: true

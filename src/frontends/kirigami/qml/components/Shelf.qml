@@ -77,11 +77,38 @@ ColumnLayout {
     visible: keepWhenEmpty || root.count > 0
     spacing: Kirigami.Units.smallSpacing
 
-    RowLayout {
+    // The tallest implicit height among the cells built so far (0 until there is one).
+    property real cellsHeight: 0
+    function refit() {
+        let h = 0;
+        const kids = list.contentItem ? list.contentItem.children : [];
+        for (let i = 0; i < kids.length; i++) {
+            const c = kids[i];
+            if (c && c.visible && c.implicitHeight > h)
+                h = c.implicitHeight;
+        }
+        if (h > 0 && Math.abs(h - cellsHeight) >= 0.5)
+            cellsHeight = h;
+    }
+    Timer { id: refitTimer; interval: 0; onTriggered: root.refit() }
+
+    // Heading, then its tabs / sort, the arrows and More. Where the heading would not fit beside them ("New releases f..."
+    // on a phone) the tabs and the sort go on a second line under it.
+    GridLayout {
+        id: head
         Layout.fillWidth: true
         visible: root.title !== "" || root.showMore
-        spacing: Kirigami.Units.smallSpacing
+        rows: 2
+        columnSpacing: Kirigami.Units.smallSpacing
+        rowSpacing: Kirigami.Units.smallSpacing
+        readonly property int nArrows: root.showArrows && list.contentWidth > list.width + 1 ? 2 : 0
+        readonly property bool stacked: extraRow.visibleChildren.length > 0
+            && heading.implicitWidth + extraRow.implicitWidth + moreButton.implicitWidth * (root.showMore ? 1 : 0)
+               + nArrows * prevButton.implicitWidth + columnSpacing * (3 + nArrows) > root.width
         Kirigami.Heading {
+            id: heading
+            Layout.row: 0
+            Layout.column: 0
             Layout.fillWidth: true
             level: 2
             text: root.title
@@ -89,9 +116,15 @@ ColumnLayout {
         }
         RowLayout {
             id: extraRow
+            Layout.row: head.stacked ? 1 : 0
+            Layout.column: head.stacked ? 0 : 1
+            Layout.columnSpan: head.stacked ? 4 : 1
             spacing: Kirigami.Units.smallSpacing
         }
         Controls.ToolButton {
+            id: prevButton
+            Layout.row: 0
+            Layout.column: head.stacked ? 1 : 2
             visible: root.showArrows && list.contentWidth > list.width + 1
             enabled: !list.atXBeginning
             icon.name: "go-previous"
@@ -100,6 +133,8 @@ ColumnLayout {
             onClicked: list.page(-1)
         }
         Controls.ToolButton {
+            Layout.row: 0
+            Layout.column: head.stacked ? 2 : 3
             visible: root.showArrows && list.contentWidth > list.width + 1
             enabled: !list.atXEnd
             icon.name: "go-next"
@@ -108,6 +143,9 @@ ColumnLayout {
             onClicked: list.page(1)
         }
         Controls.ToolButton {
+            id: moreButton
+            Layout.row: 0
+            Layout.column: head.stacked ? 3 : 4
             visible: root.showMore
             text: root.moreText
             onClicked: root.more()
@@ -117,13 +155,17 @@ ColumnLayout {
     ListView {
         id: list
         Layout.fillWidth: true
-        Layout.preferredHeight: root.itemHeight
+        // As tall as its tallest cell: itemHeight is only the guess for the rows before any cell exists, so a shelf
+        // never leaves a blank band under its captions (the visible gap between two sections is then the section gap).
+        Layout.preferredHeight: root.cellsHeight > 0 ? root.cellsHeight : root.itemHeight
         orientation: ListView.Horizontal
         model: root.near ? root.model : null
         spacing: Kirigami.Units.largeSpacing
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         cacheBuffer: width
+        onCountChanged: refitTimer.restart()
+        onContentWidthChanged: refitTimer.restart()
         function page(dir) {
             anim.stop();
             anim.from = contentX;

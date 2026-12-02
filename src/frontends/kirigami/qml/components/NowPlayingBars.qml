@@ -12,7 +12,7 @@ Item {
     implicitHeight: Kirigami.Units.iconSizes.small
     Row {
         anchors.centerIn: parent
-        spacing: 2
+        spacing: Ui.textGap
         Repeater {
             model: 3
             delegate: Rectangle {

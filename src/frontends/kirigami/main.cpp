@@ -470,6 +470,8 @@ int main(int argc, char **argv)
         const QStringList wh = p.value(QStringLiteral("size")).split(QLatin1Char('x'));
         if (!stay)
             win->resize(wh.value(0).toInt(), wh.value(1).toInt());
+        else if (qEnvironmentVariableIntValue("LOOM_TEST_MAXIMIZED") == 1)
+            win->showMaximized();   // a real-shell shot of a maximized window (1920x1080 desktops)
         const int delayMs = p.value(QStringLiteral("delay")).toInt();
         const int scrollPx = p.value(QStringLiteral("scroll")).toInt();
         const QString itemKey = p.value(QStringLiteral("key"));

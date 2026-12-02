@@ -183,7 +183,7 @@ Kirigami.ScrollablePage {
     CreditsMenu { id: chooser; parent: Controls.Overlay.overlay; sections: [{ title: "", people: page.a.artists || [] }] }
 
     ColumnLayout {
-        spacing: Kirigami.Units.largeSpacing * 1.5
+        spacing: Ui.blockGap
 
         // ------------------------------------------------------------ load, error and deleted states
         ColumnLayout {
