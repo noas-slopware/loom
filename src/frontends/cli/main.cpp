@@ -19,7 +19,7 @@ namespace {
 const std::set<std::string> kValueOpts = {"socket", "zone", "timeout", "color", "kind", "filter", "limit", "mode",
                                           "album", "artist", "search", "wait-prop", "send", "page"};
 const std::set<std::string> kFlagOpts = {"json", "no-spawn", "help", "version", "follow", "all", "names",
-                                         "now", "next", "queue", "shuffle", "radio"};
+                                         "now", "next", "queue", "shuffle", "radio", "yes"};
 
 bool looksNumeric(const std::string &s)
 {

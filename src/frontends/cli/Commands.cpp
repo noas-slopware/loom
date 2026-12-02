@@ -3,6 +3,7 @@
 // as soon as the answer is there.
 #include "App.h"
 #include "Help.h"
+#include "Verbs.h"
 
 #include "base/Strings.h"
 
@@ -1566,6 +1567,106 @@ int cmdRaw(App &a)
     });
 }
 
+// --- setting ---------------------------------------------------------------------------------------
+
+const char *const kSettingKeys[] = {
+    "lyricsFromDms", "lyricsRoonFallback", "playlistsInRail", "railStartsExpanded", "nowPlayingLyrics", "nowPlayingFormat",
+    "showTrackNumbers", "showPlaylistLinks", "showTagLinks", "listenLaterOnHome", "composersClassicalOnly", "autoApproveExtensions",
+    "composerCredits", "homeStatsPeriod", "manualCoreHost", "nowPlayingPages", "nameLanguages", "editorialList", "subgenreOrder",
+    "folderView", "playlistsSort", "railPlaylistsSort", "playActions", "radioPopups", "prefs"};
+
+std::string compactValue(const Json &v)
+{
+    if (v.is_string())
+        return sanitize(v.get<std::string>());
+    if (v.is_boolean())
+        return v.get<bool>() ? "true" : "false";
+    return base::dumpJson(v, -1);
+}
+
+bool knownSetting(App &a, const std::string &key, std::string *top)
+{
+    if (key.starts_with("prefs.")) {
+        *top = "prefs";
+        return a.store.prop("prefs").is_object() && a.store.prop("prefs").contains(key.substr(6));
+    }
+    *top = key;
+    for (const char *k : kSettingKeys)
+        if (key == k)
+            return true;
+    return false;
+}
+
+int cmdSetting(App &a)
+{
+    const std::string first = a.o.arg(0);
+    if (a.o.args.size() > 2)
+        return Usage;
+    return a.run("full", [&a, first] {
+        if (first.empty() || first == "list") {
+            Json all = Json::object();
+            for (const char *k : kSettingKeys) {
+                if (std::string(k) == "prefs") {
+                    for (auto it = a.store.prop("prefs").begin(); it != a.store.prop("prefs").end(); ++it)
+                        all["prefs." + it.key()] = it.value();
+                } else if (!a.store.prop(k).is_null()) {
+                    all[k] = a.store.prop(k);
+                }
+            }
+            if (a.o.json) {
+                a.printJson(all);
+            } else {
+                for (auto it = all.begin(); it != all.end(); ++it)
+                    a.out(fitCols(it.key(), 30) + " " + fitCols(compactValue(it.value()), 60));
+            }
+            a.done(Ok);
+            return;
+        }
+        std::string top;
+        if (!knownSetting(a, first, &top)) {
+            a.fail(Usage, "unknown setting '" + first + "' (loom setting lists them)");
+            return;
+        }
+        const Json current = first.starts_with("prefs.") ? a.store.prop("prefs")[first.substr(6)] : a.store.prop(first);
+        if (a.o.args.size() == 1) {
+            if (a.o.json)
+                a.printJson(current);
+            else
+                a.out(compactValue(current));
+            a.done(Ok);
+            return;
+        }
+        bool ok = false;
+        Json value = base::parseJson(a.o.args[1], &ok);
+        if (!ok)
+            value = a.o.args[1];
+        if (current.is_boolean() && !value.is_boolean()) {
+            a.fail(Usage, first + " takes true or false");
+            return;
+        }
+        if (current.is_string() && !value.is_string())
+            value = a.o.args[1];
+        auto finished = std::make_shared<bool>(false);
+        auto report = [&a, first, finished](const std::string &note) {
+            if (*finished)
+                return;
+            *finished = true;
+            const Json now = first.starts_with("prefs.") ? a.store.prop("prefs")[first.substr(6)] : a.store.prop(first);
+            if (a.o.json)
+                a.printJson(Json{{"key", first}, {"value", now}});
+            else
+                a.out(first + " = " + compactValue(now) + note);
+            a.done(Ok);
+        };
+        a.store.propChanged.connect([top, report](const std::string &n) {
+            if (n == top)
+                report("");
+        });
+        a.awaitMessage(1500, [report](const std::string &) { report("  (sent; loomd has not confirmed yet)"); });
+        a.ipc.call("setSetting", Json{{"key", first}, {"value", value}});
+    });
+}
+
 } // namespace
 
 int runCommand(App &a)
@@ -1576,8 +1677,12 @@ int runCommand(App &a)
         {"volume", cmdVolume}, {"zone", cmdZone}, {"queue", cmdQueue}, {"radio", cmdRadio},
         {"search", cmdSearch}, {"library", cmdLibrary}, {"favorite", cmdFavorite}, {"lyrics", cmdLyrics},
         {"muse", cmdMuse}, {"signal-path", cmdSignalPath}, {"history", cmdHistory}, {"listen-later", cmdListenLater},
-        {"open", cmdOpen}, {"watch", cmdWatch}, {"core", cmdCore}, {"raw", cmdRaw},
+        {"open", cmdOpen}, {"watch", cmdWatch}, {"core", cmdCore}, {"raw", cmdRaw}, {"setting", cmdSetting},
     };
+    bool handled = false;
+    const int vr = runVerb(a, &handled);
+    if (handled)
+        return vr;
     auto it = table.find(a.o.command);
     if (it == table.end())
         return Usage;
