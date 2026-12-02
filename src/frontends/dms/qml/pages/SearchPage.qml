@@ -222,6 +222,12 @@ Item {
         }
     }
     function sourceLabel(s) { return s === "tidal" ? "Tidal" : s === "qobuz" ? "Qobuz" : s === "kkbox" ? "KKBox" : s === "nugs" ? "nugs" : ""; }
+    // A service's badge is hidden when the album badge setting for it (show_album_qobuz / tidal / kkbox, here prefs.albumQobuz /
+    // albumTidal / albumKkbox, Settings > Albums) says hide; "library" and nugs always show (SV-92).
+    function showSource(s) {
+        const p = Roon.prefs;
+        return s === "tidal" ? p.albumTidal !== false : s === "qobuz" ? p.albumQobuz !== false : s === "kkbox" ? p.albumKkbox !== false : true;
+    }
 
     Component.onCompleted: {
         input.text = root.terms;
@@ -259,7 +265,7 @@ Item {
         property var sources: []
         spacing: Ui.spacingXS
         Repeater {
-            model: parent.sources
+            model: parent.sources.filter(x => root.showSource(x))
             delegate: Item {
                 required property string modelData
                 width: modelData === "library" ? Ui.iconSizeSmall : badge.width
