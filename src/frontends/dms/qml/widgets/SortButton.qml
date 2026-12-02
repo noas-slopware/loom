@@ -16,15 +16,21 @@ Row {
     // Roon's once-only tip when My Albums first sorts by Random (popup_random_sort_albums_tip, registry
     // random_sort_launch_tooltip_albums): "New random sort" / "Your collection, reshuffled every time!".
     Settings { id: tips; category: "tips"; property bool randomSortAlbums: false }
-    readonly property bool randomTip: page === "albums" && selected.key === "random" && !tips.randomSortAlbums
-    onRandomTipChanged: if (randomTip) tipPop.open()
+    // Settings reads the stored value when the component completes; before that randomSortAlbums is its default (false), so
+    // the tip waits for completion or it would open on every visit.
+    property bool settingsLoaded: false
+    Component.onCompleted: settingsLoaded = true
+    readonly property bool randomTip: settingsLoaded && page === "albums" && selected.key === "random" && !tips.randomSortAlbums
+    // Seen as soon as it shows (Roon's key is set when the tip opens): leaving the page while it is open, which closes
+    // it without onClosed, must not bring it back on the next visit.
+    onRandomTipChanged: if (randomTip) { tipPop.open(); tips.randomSortAlbums = true; }
     Popup {
         id: tipPop
         y: -height - Ui.spacingS
         width: 260
         padding: Ui.spacingM
         closePolicy: Popup.CloseOnPressOutside | Popup.CloseOnEscape
-        onClosed: tips.randomSortAlbums = true
+        Timer { interval: 9000; running: tipPop.opened; onTriggered: tipPop.close() }
         background: Rectangle { color: Theme.primary; radius: Theme.radius("m") }
         contentItem: Column {
             spacing: 2
