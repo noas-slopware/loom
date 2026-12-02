@@ -46,6 +46,8 @@ Kirigami.ScrollablePage {
     TextEdit { id: clip; visible: false }
     StationEditDialog { id: editor }
 
+    // Screenshot / call-check hook ("station@shotOpen@<key>"): open that station, as a row's click does.
+    function shotOpen(k) { navArgs = { key: k }; }
     // Screenshot hook ("station@shotEdit"): the editor open on this station.
     function shotEdit() { editor.openFor(String(st.key || "")); }
 

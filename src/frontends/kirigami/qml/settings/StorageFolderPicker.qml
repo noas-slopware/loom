@@ -48,6 +48,8 @@ SheetDialog {
     Connections { target: Roon; function onStorageBrowseChanged() { root.loading = false; } }
 
     function openEntry(entry) { loading = true; Roon.muse("storageEntries", { drive: root.br.drive, entry: entry }); }
+    // Roon's breadcrumb: a click on an ancestor goes up that many folders (storageEntries {up: n}, Drive.CdUp).
+    function goUp(levels) { loading = true; Roon.muse("storageEntries", { drive: root.br.drive, entry: root.br.entry, up: levels }); }
     function pickDrive(i) {
         const d = root.drives[i];
         if (d) { loading = true; Roon.muse("storageEntries", { drive: d.oid, entry: d.root }); }
@@ -55,15 +57,15 @@ SheetDialog {
     function refresh() { if (root.br.entry) openEntry(root.br.entry); }
     function driveName(d) { return d ? (String(d.title).trim() || "/") : "Drive"; }
     function addShare() { root.addShareRequested(); share.open(); }
-    // The path as breadcrumb parts: the root and the parent are clickable.
+    // The path as breadcrumb parts: every ancestor is clickable (`up` = how many folders to go up).
     readonly property var crumbs: {
         const p = root.shownPath;
         if (p === "")
             return [];
         const parts = p.split("/").filter(x => x !== "");
-        const out = [{ text: "/", go: root.currentDrive ? root.currentDrive.root : "" }];
+        const out = [{ text: "/", up: parts.length }];
         for (let i = 0; i < parts.length; ++i)
-            out.push({ text: parts[i], go: i === parts.length - 2 && root.br.parent ? root.br.parent : "" });
+            out.push({ text: parts[i], up: parts.length - 1 - i });
         return out;
     }
 
@@ -172,13 +174,23 @@ SheetDialog {
                         Controls.ToolButton {
                             text: modelData.text
                             flat: true
-                            enabled: modelData.go !== ""
+                            enabled: modelData.up > 0 && !!root.br.entry
                             font.weight: index === root.crumbs.length - 1 ? Font.DemiBold : Font.Normal
-                            onClicked: root.openEntry(modelData.go)
+                            onClicked: root.goUp(modelData.up)
                         }
                     }
                 }
                 Controls.Label { visible: root.crumbs.length === 0; text: "…"; leftPadding: Kirigami.Units.largeSpacing }
+            }
+            // storageBrowse.restricted: Roon's warning for a folder it advises against.
+            Controls.Label {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing
+                Layout.rightMargin: Kirigami.Units.largeSpacing
+                visible: !!root.br.restricted
+                wrapMode: Text.Wrap
+                color: Kirigami.Theme.neutralTextColor
+                text: "Using this directory is not recommended in Roon. Using paths in this directory will most likely cause usability and potentially data loss problems now, and in the future."
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -243,7 +255,7 @@ SheetDialog {
                 Layout.margins: Kirigami.Units.largeSpacing
                 text: "New folder"
                 icon.name: "folder-new"
-                enabled: !!root.br.entry && !root.loading
+                enabled: !!root.br.entry && !root.loading && !root.br.readOnly
                 onClicked: { newFolderField.text = ""; newFolder.open(); }
             }
         }

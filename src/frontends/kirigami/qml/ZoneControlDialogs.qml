@@ -131,6 +131,8 @@ Item {
     function openSignalPath(anchor) { signalPopup.openAt(anchor || null); }
     function openDisplays() { displaysDialog.open(); }
     function openNpCustomize() { npCustomize.open(); }
+    // Call-check hook ("zd-shotNpBg~Album"): the Background row's choice, as its combo box sends it.
+    function shotNpBg(v) { npCustomize.open(); npCustomize.set(0, "bg", v === "Artist" ? "Artist" : "Album"); }
 
     ZonePicker { id: zonePicker; compact: host.compact; barsHeight: host.barsHeight; dialogs: host; parent: Controls.Overlay.overlay }
     ZoneGroupDialog { id: groupDialog; dialogs: host; parent: Controls.Overlay.overlay }

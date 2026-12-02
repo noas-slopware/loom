@@ -34,6 +34,8 @@ Kirigami.ScrollablePage {
         if (oid !== "")
             Roon.muse("openPlaylist", { oid: oid, onlyDuplicates: on });
     }
+    // Call-check hook ("playlist@shotOnlyDups"): the column menu's "Only show duplicates" switch pressed once.
+    function shotOnlyDups() { setOnlyDuplicates(!onlyDuplicates); }
     // Roon's pinned title bar line (DT-130, editorial_playlist_detail.scroll_to_top): a click glides to the top of the list.
     titleDelegate: Component { PinnedTitle { flickable: list; title: page.info.title || "" } }
     onOidChanged: askExtras()
