@@ -16,6 +16,7 @@ SheetDialog {
     title: "Roon OS Devices"
     preferredWidth: Kirigami.Units.gridUnit * 26
     padding: 0
+    formContent: true
     standardButtons: Kirigami.Dialog.NoButton
     customFooterActions: [
         Kirigami.Action { text: "Done"; icon.name: "dialog-ok"; onTriggered: root.close() }

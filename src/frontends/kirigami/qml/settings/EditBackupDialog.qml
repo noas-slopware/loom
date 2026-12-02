@@ -57,6 +57,7 @@ SheetDialog {
     title: editing ? "Edit scheduled backup" : "Add scheduled backup"
     preferredWidth: Kirigami.Units.gridUnit * 28
     padding: 0
+    formContent: true
     standardButtons: Kirigami.Dialog.NoButton
     customFooterActions: [
         Kirigami.Action { visible: root.editing; text: "Delete"; icon.name: "edit-delete"; onTriggered: removeConfirm.open() },

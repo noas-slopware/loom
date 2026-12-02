@@ -35,6 +35,7 @@ SheetDialog {
     title: svc.name || "Account"
     preferredWidth: Kirigami.Units.gridUnit * 26
     padding: 0
+    formContent: true
     standardButtons: Kirigami.Dialog.Close
 
     ColumnLayout {

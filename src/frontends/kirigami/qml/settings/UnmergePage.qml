@@ -82,9 +82,11 @@ Kirigami.ScrollablePage {
                     Controls.Label { Layout.fillWidth: true; text: page.nameOf(row.modelData.source); wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
                 }
                 Kirigami.Icon {
+                    // One column (a phone): the down arrow sits centred under the source's picture.
+                    Layout.leftMargin: page.width > Kirigami.Units.gridUnit * 38 ? 0 : (Kirigami.Units.gridUnit * 2.5 - Kirigami.Units.iconSizes.smallMedium) / 2
                     Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
                     Layout.preferredHeight: Layout.preferredWidth
-                    source: list.width > Kirigami.Units.gridUnit * 38 ? "go-next" : "go-down"
+                    source: page.width > Kirigami.Units.gridUnit * 38 ? "go-next" : "go-down"
                     color: Kirigami.Theme.disabledTextColor
                 }
                 RowLayout {

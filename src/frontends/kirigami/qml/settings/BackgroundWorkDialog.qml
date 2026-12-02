@@ -49,6 +49,7 @@ SheetDialog {
     title: "Background Work"
     preferredWidth: Kirigami.Units.gridUnit * 26
     padding: 0
+    formContent: true
     standardButtons: Kirigami.Dialog.NoButton
     customFooterActions: [
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() },

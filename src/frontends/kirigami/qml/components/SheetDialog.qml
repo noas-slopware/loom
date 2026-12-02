@@ -9,6 +9,12 @@ Kirigami.Dialog {
     id: root
     readonly property Item overlay: Controls.Overlay.overlay
     readonly property bool sheet: overlay !== null && overlay.width < 600
+    // Content made of FormCard delegates (the dialog's padding 0) starts its text at FormCard's horizontal padding
+    // (largeSpacing + smallSpacing): the header's title and close button move to that edge, as in Kirigami Addons'
+    // FormCardDialog, so the title lines up with the rows under it.
+    property bool formContent: false
+    Binding { target: root.header; property: "leftPadding"; value: Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing; when: root.formContent && root.header !== null; restoreMode: Binding.RestoreBindingOrValue }
+    Binding { target: root.header; property: "rightPadding"; value: Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing; when: root.formContent && root.header !== null; restoreMode: Binding.RestoreBindingOrValue }
 
     Binding { target: root; property: "maximumHeight"; value: root.overlay ? root.overlay.height * 0.85 : 600; when: root.sheet; restoreMode: Binding.RestoreBinding }
     // A wide window: the content scrolls inside the window; without a cap a long dialog's footer ran past the bottom edge.

@@ -46,6 +46,7 @@ SheetDialog {
     title: editing ? "Edit storage location" : "Add storage location"
     preferredWidth: Kirigami.Units.gridUnit * 28
     padding: 0
+    formContent: true
     standardButtons: Kirigami.Dialog.NoButton
 
     function openAdd() {

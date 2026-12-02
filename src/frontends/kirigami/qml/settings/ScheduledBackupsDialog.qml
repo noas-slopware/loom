@@ -32,6 +32,7 @@ SheetDialog {
     title: "Scheduled backups"
     preferredWidth: Kirigami.Units.gridUnit * 30
     padding: 0
+    formContent: true
     standardButtons: Kirigami.Dialog.NoButton
     customFooterActions: [
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() },

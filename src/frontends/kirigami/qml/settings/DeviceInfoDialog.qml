@@ -18,26 +18,13 @@ SheetDialog {
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.Close
 
-    // Static rows (up to ten, Roon's longest list has nine): rows made by a Repeater left the sheet at its empty height.
-    component InfoRow: Controls.Label {
-        property int n: 0
-        readonly property var entry: n < root.shown.length ? root.shown[n] : null
+    // One label with a line per row, on the dialog's left edge (a FormLayout without labels centred the rows with a wide
+    // indent). It is never empty-high, unlike rows hidden until `entries` arrive: content that starts 0 px high leaves
+    // Kirigami.Dialog's scroll area at that height (rows made by a Repeater or shown later never appeared).
+    Controls.Label {
         Layout.fillWidth: true
-        Layout.maximumWidth: Kirigami.Units.gridUnit * 24
-        visible: !!entry
         wrapMode: Text.Wrap
-        text: entry ? entry.label + "  -  " + entry.value : ""
-    }
-    Kirigami.FormLayout {
-        InfoRow { n: 0 }
-        InfoRow { n: 1 }
-        InfoRow { n: 2 }
-        InfoRow { n: 3 }
-        InfoRow { n: 4 }
-        InfoRow { n: 5 }
-        InfoRow { n: 6 }
-        InfoRow { n: 7 }
-        InfoRow { n: 8 }
-        InfoRow { n: 9 }
+        lineHeight: 1.2
+        text: root.shown.map(e => e.label + "  -  " + e.value).join("\n")
     }
 }
