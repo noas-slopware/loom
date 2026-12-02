@@ -22,9 +22,14 @@ SheetDialog {
     // indent). It is never empty-high, unlike rows hidden until `entries` arrive: content that starts 0 px high leaves
     // Kirigami.Dialog's scroll area at that height (rows made by a Repeater or shown later never appeared).
     Controls.Label {
+        id: lbl
         Layout.fillWidth: true
         wrapMode: Text.Wrap
-        lineHeight: 1.2
+        // Whole-pixel lines, a smallSpacing apart like separate rows (a proportional 1.2 left the content a fraction of a
+        // pixel taller than the dialog, which then showed a scroll bar).
+        lineHeightMode: Text.FixedHeight
+        lineHeight: Math.ceil(fm.height) + Kirigami.Units.smallSpacing
+        FontMetrics { id: fm; font: lbl.font }
         text: root.shown.map(e => e.label + "  -  " + e.value).join("\n")
     }
 }

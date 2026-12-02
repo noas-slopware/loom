@@ -65,6 +65,12 @@ Kirigami.ScrollablePage {
             width: ListView.view.width
             hoverEnabled: false
             down: false
+            required property int index
+            // One column (a phone): a rule between two merges, so a row's Unmerge doesn't read as the start of the next one.
+            Kirigami.Separator {
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: row.leftPadding; rightMargin: row.rightPadding }
+                visible: page.width <= Kirigami.Units.gridUnit * 38 && row.index < list.count - 1
+            }
             contentItem: GridLayout {
                 columns: page.width > Kirigami.Units.gridUnit * 38 ? 4 : 1
                 columnSpacing: Kirigami.Units.largeSpacing
