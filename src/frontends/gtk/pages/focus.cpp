@@ -137,13 +137,299 @@ GtkWidget *bottomBar(std::initializer_list<GtkWidget *> buttons)
     return box;
 }
 
+
+// --- LB-16: the Year dialog (menu_focus_year): a histogram of the years with a min and a max handle ----------------------------
+struct YearState {
+    std::vector<std::pair<int, int>> bars;   // year, albums
+    int minY = 0, maxY = 0, lo = 0, hi = 0, maxCount = 1;
+};
+
+struct YearClick {
+    std::shared_ptr<YearState> st;
+    GtkWidget *area, *mn, *mx;
+};
+
+GdkRGBA accentRgba()
+{
+    GdkRGBA *rgba = adw_style_manager_get_accent_color_rgba(adw_style_manager_get_default());
+    GdkRGBA c = rgba ? *rgba : GdkRGBA{0.21f, 0.52f, 0.89f, 1.0f};
+    if (rgba)
+        gdk_rgba_free(rgba);
+    return c;
+}
+
+void yearDialog(JsonObject *column)
+{
+    auto ys = std::make_shared<YearState>();
+    JsonArray *arr = jarr(column, "years");
+    for (guint i = 0; i < jlen(arr); ++i)
+        ys->bars.emplace_back(int(jint(jat(arr, i), "year", 0)), int(jint(jat(arr, i), "count", 0)));
+    if (ys->bars.empty())
+        return;
+    ys->minY = ys->bars.front().first;
+    ys->maxY = ys->bars.back().first;
+    for (const auto &b : ys->bars)
+        ys->maxCount = std::max(ys->maxCount, b.second);
+    ys->lo = ys->minY;
+    ys->hi = ys->maxY;
+    for (const J &x : applied())
+        if (jstr(x.obj(), "column") == "decade" && jint(x.obj(), "max", 0) > 0) {
+            ys->lo = std::clamp(int(jint(x.obj(), "min", ys->minY)), ys->minY, ys->maxY);
+            ys->hi = std::clamp(int(jint(x.obj(), "max", ys->maxY)), ys->lo, ys->maxY);
+        }
+    const std::string page = g_page;
+    GtkWidget *box = vbox(12);
+    setMargins(box, 18, 18, 6, 18);
+    GtkWidget *summary = label("", {"title-4", "accent"}, 0.5f);
+    gtk_widget_set_name(summary, "focus-year-summary");
+    gtk_box_append(GTK_BOX(box), summary);
+    GtkWidget *area = gtk_drawing_area_new();
+    gtk_widget_set_name(area, "focus-year-histogram");
+    gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(area), 120);
+    gtk_widget_set_hexpand(area, TRUE);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(area), GTK_ACCESSIBLE_PROPERTY_LABEL, "Albums per release year", -1);
+    gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(area), +[](GtkDrawingArea *a, cairo_t *cr, int w, int h, gpointer ud) {
+        auto *st = static_cast<std::shared_ptr<YearState> *>(ud)->get();
+        GdkRGBA fg;
+        gtk_widget_get_color(GTK_WIDGET(a), &fg);
+        const GdkRGBA ac = accentRgba();
+        const double bw = double(w) / double(st->bars.size());
+        for (size_t i = 0; i < st->bars.size(); ++i) {
+            const int year = st->bars[i].first;
+            const double bh = std::max(2.0, (h - 4) * double(st->bars[i].second) / double(st->maxCount));
+            const bool in = year >= st->lo && year <= st->hi;
+            gdk_cairo_set_source_rgba(cr, in ? &ac : &fg);
+            if (!in)
+                cairo_set_source_rgba(cr, fg.red, fg.green, fg.blue, 0.22);
+            cairo_rectangle(cr, double(i) * bw + std::min(1.0, bw / 4), h - bh, std::max(1.0, bw - 2 * std::min(1.0, bw / 4)), bh);
+            cairo_fill(cr);
+        }
+    }, new std::shared_ptr<YearState>(ys), +[](gpointer d) { delete static_cast<std::shared_ptr<YearState> *>(d); });
+    gtk_box_append(GTK_BOX(box), area);
+    GtkWidget *minScale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, ys->minY, ys->maxY, 1);
+    GtkWidget *maxScale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, ys->minY, ys->maxY, 1);
+    gtk_widget_set_name(minScale, "focus-year-min");
+    gtk_widget_set_name(maxScale, "focus-year-max");
+    for (GtkWidget *sc : {minScale, maxScale}) {
+        gtk_scale_set_digits(GTK_SCALE(sc), 0);
+        gtk_scale_set_draw_value(GTK_SCALE(sc), TRUE);
+        gtk_scale_set_value_pos(GTK_SCALE(sc), GTK_POS_TOP);
+        gtk_widget_set_hexpand(sc, TRUE);
+    }
+    gtk_range_set_value(GTK_RANGE(minScale), ys->lo);
+    gtk_range_set_value(GTK_RANGE(maxScale), ys->hi);
+    // Roon's arrows step a handle by one year
+    auto handleRow = [&](const char *title, GtkWidget *scale) {
+        GtkWidget *row = hbox(6);
+        GtkWidget *t = label(title, {"dim-label", "caption"});
+        gtk_widget_set_size_request(t, 64, -1);
+        gtk_box_append(GTK_BOX(row), t);
+        GtkWidget *dec = iconButton("go-previous-symbolic", "One year earlier", {"flat", "circular"});
+        GtkWidget *inc = iconButton("go-next-symbolic", "One year later", {"flat", "circular"});
+        onClick(dec, [scale] { gtk_range_set_value(GTK_RANGE(scale), gtk_range_get_value(GTK_RANGE(scale)) - 1); });
+        onClick(inc, [scale] { gtk_range_set_value(GTK_RANGE(scale), gtk_range_get_value(GTK_RANGE(scale)) + 1); });
+        gtk_box_append(GTK_BOX(row), dec);
+        gtk_box_append(GTK_BOX(row), scale);
+        gtk_box_append(GTK_BOX(row), inc);
+        gtk_box_append(GTK_BOX(box), row);
+    };
+    handleRow("From", minScale);
+    handleRow("To", maxScale);
+    auto sync = [ys, summary, area] {
+        gtk_label_set_text(GTK_LABEL(summary), (std::to_string(ys->lo) + " – " + std::to_string(ys->hi)).c_str());
+        gtk_widget_queue_draw(area);
+    };
+    on(minScale, "value-changed", [=] {
+        ys->lo = int(gtk_range_get_value(GTK_RANGE(minScale)));
+        if (ys->hi < ys->lo)
+            gtk_range_set_value(GTK_RANGE(maxScale), ys->lo);
+        sync();
+    });
+    on(maxScale, "value-changed", [=] {
+        ys->hi = int(gtk_range_get_value(GTK_RANGE(maxScale)));
+        if (ys->lo > ys->hi)
+            gtk_range_set_value(GTK_RANGE(minScale), ys->hi);
+        sync();
+    });
+    // a click on the histogram moves the nearer handle there
+    GtkGesture *click = gtk_gesture_click_new();
+    auto *pr = new YearClick{ys, area, minScale, maxScale};
+    g_signal_connect_data(click, "pressed", cb(+[](GtkGestureClick *, int, double x, double, gpointer ud) {
+        auto *c = static_cast<YearClick *>(ud);
+        const int w = std::max(1, gtk_widget_get_width(c->area));
+        const int idx = std::clamp(int(x / w * double(c->st->bars.size())), 0, int(c->st->bars.size()) - 1);
+        const int year = c->st->bars[size_t(idx)].first;
+        gtk_range_set_value(GTK_RANGE(std::abs(year - c->st->lo) <= std::abs(year - c->st->hi) ? c->mn : c->mx), year);
+    }), pr, +[](gpointer d, GClosure *) { delete static_cast<YearClick *>(d); }, GConnectFlags(0));
+    gtk_widget_add_controller(area, GTK_EVENT_CONTROLLER(click));
+    sync();
+    GtkWidget *done = gtk_button_new_with_label("Done");
+    addClasses(done, {"suggested-action", "pill"});
+    gtk_widget_set_name(done, "focus-year-done");
+    AdwDialog *d = newDialog("Year", 460, 0, box, bottomBar({done}));
+    onClick(done, [d, ys, page] {
+        PageScope sc(page);
+        if (ys->lo == ys->minY && ys->hi == ys->maxY) {   // everything: no narrowing
+            auto f = applied();
+            f.erase(std::remove_if(f.begin(), f.end(), [](const J &x) { return jstr(x.obj(), "column") == "decade"; }), f.end());
+            setApplied(f);
+        } else {
+            applyRange("decade", std::to_string(ys->lo), "Year: " + std::to_string(ys->lo) + "–" + std::to_string(ys->hi), ys->lo, ys->hi);
+        }
+        adw_dialog_close(d);
+    });
+    app().present(d);
+}
+
+// --- LB-22: the heat map of the import dates (menu_focus_added) --------------------------------------------------------------
+struct HeatState {
+    std::map<std::string, int> counts;   // YYYY-MM-DD -> albums
+    std::vector<int> years;
+    int maxCount = 1;
+};
+
+bool heatCell(int year, int week, int weekday, int *month, int *day)
+{
+    // week 0 holds January 1st at the weekday it falls on (Monday first)
+    GDateTime *jan1 = g_date_time_new_local(year, 1, 1, 0, 0, 0);
+    if (!jan1)
+        return false;
+    const int off = g_date_time_get_day_of_week(jan1) - 1;
+    g_date_time_unref(jan1);
+    const int doy = week * 7 + weekday - off;
+    if (doy < 0)
+        return false;
+    GDateTime *d = g_date_time_new_local(year, 1, 1, 0, 0, 0);
+    GDateTime *t = g_date_time_add_days(d, doy);
+    g_date_time_unref(d);
+    if (!t)
+        return false;
+    const bool same = g_date_time_get_year(t) == year;
+    *month = g_date_time_get_month(t);
+    *day = g_date_time_get_day_of_month(t);
+    g_date_time_unref(t);
+    return same;
+}
+
+char heatKey[16];
+std::string heatDate(int year, int month, int day)
+{
+    g_snprintf(heatKey, sizeof heatKey, "%04d-%02d-%02d", year, month, day);
+    return heatKey;
+}
+
+GtkWidget *heatMap(JsonObject *column, GtkWidget *fromEntry, GtkWidget *toEntry)
+{
+    auto hs = std::make_shared<HeatState>();
+    JsonArray *days = jarr(column, "days");
+    for (guint i = 0; i < jlen(days); ++i) {
+        const std::string date = jstr(jat(days, i), "date");
+        const int n = int(jint(jat(days, i), "count", 0));
+        if (date.size() != 10 || n <= 0)
+            continue;
+        hs->counts[date] = n;
+        hs->maxCount = std::max(hs->maxCount, n);
+        const int y = std::atoi(date.c_str());
+        if (std::find(hs->years.begin(), hs->years.end(), y) == hs->years.end())
+            hs->years.push_back(y);
+    }
+    if (hs->years.empty())
+        return nullptr;
+    std::sort(hs->years.begin(), hs->years.end());
+    const int cell = 6, gap = 2, labelW = 40, headH = 14;
+    GtkWidget *box = vbox(6);
+    GtkWidget *area = gtk_drawing_area_new();
+    gtk_widget_set_name(area, "focus-added-heatmap");
+    gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(area), labelW + 53 * (cell + gap));
+    gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(area), headH + int(hs->years.size()) * (7 * (cell + gap) + 6));
+    gtk_widget_set_halign(area, GTK_ALIGN_CENTER);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(area), GTK_ACCESSIBLE_PROPERTY_LABEL, "Albums imported per day", -1);
+    gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(area), +[](GtkDrawingArea *a, cairo_t *cr, int, int, gpointer ud) {
+        auto *st = static_cast<std::shared_ptr<HeatState> *>(ud)->get();
+        GdkRGBA fg;
+        gtk_widget_get_color(GTK_WIDGET(a), &fg);
+        PangoLayout *pl = gtk_widget_create_pango_layout(GTK_WIDGET(a), nullptr);
+        PangoFontDescription *fd = pango_font_description_from_string("Sans 7");
+        pango_layout_set_font_description(pl, fd);
+        pango_font_description_free(fd);
+        cairo_set_source_rgba(cr, fg.red, fg.green, fg.blue, 0.7);
+        static const char *months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+        for (int m = 0; m < 12; ++m) {
+            cairo_move_to(cr, labelW + (m * 53.0 / 12.0) * (cell + gap), 0);
+            pango_layout_set_text(pl, months[m], -1);
+            pango_cairo_show_layout(cr, pl);
+        }
+        int row = 0;
+        for (int y : st->years) {
+            const int top = headH + row * (7 * (cell + gap) + 6);
+            cairo_set_source_rgba(cr, fg.red, fg.green, fg.blue, 0.7);
+            cairo_move_to(cr, 0, top + 20);
+            pango_layout_set_text(pl, std::to_string(y).c_str(), -1);
+            pango_cairo_show_layout(cr, pl);
+            for (int wk = 0; wk < 54; ++wk)
+                for (int wd = 0; wd < 7; ++wd) {
+                    int mo, dy;
+                    if (!heatCell(y, wk, wd, &mo, &dy))
+                        continue;
+                    const auto it = st->counts.find(heatDate(y, mo, dy));
+                    if (it == st->counts.end()) {
+                        cairo_set_source_rgba(cr, fg.red, fg.green, fg.blue, 0.08);
+                    } else {   // #AAC0FE to #5456D2
+                        const double t = std::log(1.0 + it->second) / std::log(1.0 + st->maxCount);
+                        cairo_set_source_rgb(cr, (0xAA + (0x54 - 0xAA) * t) / 255.0, (0xC0 + (0x56 - 0xC0) * t) / 255.0, (0xFE + (0xD2 - 0xFE) * t) / 255.0);
+                    }
+                    cairo_rectangle(cr, labelW + wk * (cell + gap), top + wd * (cell + gap), cell, cell);
+                    cairo_fill(cr);
+                }
+            ++row;
+        }
+        g_object_unref(pl);
+    }, new std::shared_ptr<HeatState>(hs), +[](gpointer d) { delete static_cast<std::shared_ptr<HeatState> *>(d); });
+    // hover: the date and its count
+    gtk_widget_set_has_tooltip(area, TRUE);
+    g_signal_connect_data(area, "query-tooltip", cb(+[](GtkWidget *, int x, int y, gboolean, GtkTooltip *tip, gpointer ud) -> gboolean {
+        auto *st = static_cast<std::shared_ptr<HeatState> *>(ud)->get();
+        const int wk = (x - labelW) / (cell + gap), wd = ((y - headH) % (7 * (cell + gap) + 6)) / (cell + gap), row = (y - headH) / (7 * (cell + gap) + 6);
+        if (x < labelW || y < headH || row < 0 || row >= int(st->years.size()) || wd > 6)
+            return FALSE;
+        int mo, dy;
+        if (!heatCell(st->years[size_t(row)], wk, wd, &mo, &dy))
+            return FALSE;
+        const std::string date = heatDate(st->years[size_t(row)], mo, dy);
+        const auto it = st->counts.find(date);
+        gtk_tooltip_set_text(tip, (date + ": " + std::to_string(it == st->counts.end() ? 0 : it->second) + " added").c_str());
+        return TRUE;
+    }), new std::shared_ptr<HeatState>(hs), +[](gpointer d, GClosure *) { delete static_cast<std::shared_ptr<HeatState> *>(d); }, GConnectFlags(0));
+    GtkWidget *sw = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(sw), 220);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), area);
+    gtk_box_append(GTK_BOX(box), sw);
+    // one button per year: the whole year
+    GtkWidget *yb = adw_wrap_box_new();
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(yb), 6);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(yb), 6);
+    for (int y : hs->years) {
+        GtkWidget *b = gtk_button_new_with_label(std::to_string(y).c_str());
+        addClasses(b, {"pill"});
+        onClick(b, [y, fromEntry, toEntry] {
+            gtk_editable_set_text(GTK_EDITABLE(fromEntry), (std::to_string(y) + "-01-01").c_str());
+            gtk_editable_set_text(GTK_EDITABLE(toEntry), (std::to_string(y) + "-12-31").c_str());
+        });
+        adw_wrap_box_append(ADW_WRAP_BOX(yb), b);
+    }
+    gtk_box_append(GTK_BOX(box), yb);
+    return box;
+}
+
 void dateRangeDialog(JsonObject *column)
 {
     const std::string minDate = jstr(column, "minDate"), maxDate = jstr(column, "maxDate");
     GtkWidget *box = vbox(12);
     setMargins(box, 18, 18, 6, 18);
     const std::string page = g_page;
-    GtkWidget *note = label(std::string(thingOf() == std::string("albums") ? "Albums" : "Tracks") + " imported between two dates (YYYY-MM-DD).", {"dim-label"});
+    GtkWidget *note = label(std::string(thingOf() == std::string("albums") ? "Albums" : "Tracks") + " imported between two dates (YYYY-MM-DD).", {"dim-label"});   // Roon: "Import date"
     gtk_label_set_wrap(GTK_LABEL(note), TRUE);
     gtk_box_append(GTK_BOX(box), note);
     GtkWidget *group = adw_preferences_group_new();
@@ -153,6 +439,8 @@ void dateRangeDialog(JsonObject *column)
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(group), from);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(group), to);
     gtk_box_append(GTK_BOX(box), group);
+    if (GtkWidget *heat = heatMap(column, from, to))
+        gtk_box_prepend(GTK_BOX(box), heat);
     std::string curFrom = minDate.empty() ? isoDate(365) : minDate, curTo = maxDate.empty() ? isoDate(0) : maxDate;
     for (const J &x : applied()) {
         const std::string id = jstr(x.obj(), "id");
@@ -195,7 +483,7 @@ void dateRangeDialog(JsonObject *column)
     }
     gtk_box_append(GTK_BOX(box), presets);
 
-    GtkWidget *apply = gtk_button_new_with_label("Apply");
+    GtkWidget *apply = gtk_button_new_with_label("Done");
     addClasses(apply, {"suggested-action", "pill"});
     GtkWidget *cancel = gtk_button_new_with_label("Cancel");
     addClasses(cancel, {"pill"});
@@ -212,7 +500,7 @@ void dateRangeDialog(JsonObject *column)
     on(from, "changed", check);
     on(to, "changed", check);
     check();
-    AdwDialog *d = newDialog(jstr(column, "title"), 460, 0, box, bottomBar({cancel, apply}));
+    AdwDialog *d = newDialog(jstr(column, "dialogTitle").empty() ? jstr(column, "title") : jstr(column, "dialogTitle"), 520, 0, box, bottomBar({cancel, apply}));
     onClick(cancel, [d] { adw_dialog_close(d); });
     onClick(apply, [d, from, to, page] {
         PageScope sc(page);
@@ -242,34 +530,39 @@ void intRangeDialog(JsonObject *column, JsonObject *value)
     setMargins(box, 18, 18, 6, 18);
     GtkWidget *summary = label("", {"title-4", "accent"});
     gtk_box_append(GTK_BOX(box), summary);
-    GtkWidget *minScale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, lo, hi, 1);
-    GtkWidget *maxScale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, lo, hi, 1);
-    for (GtkWidget *s : {minScale, maxScale}) {
-        gtk_scale_set_digits(GTK_SCALE(s), 0);
-        gtk_scale_set_draw_value(GTK_SCALE(s), FALSE);
-        gtk_widget_set_hexpand(s, TRUE);
-    }
-    gtk_range_set_value(GTK_RANGE(minScale), curMin);
-    gtk_range_set_value(GTK_RANGE(maxScale), curMax);
-    GtkWidget *minLabel = label("", {"dim-label", "caption"}), *maxLabel = label("", {"dim-label", "caption"});
-    gtk_box_append(GTK_BOX(box), minLabel);
-    gtk_box_append(GTK_BOX(box), minScale);
-    gtk_box_append(GTK_BOX(box), maxLabel);
-    gtk_box_append(GTK_BOX(box), maxScale);
+    // Roon's popup: a min input, "-", a max input and a clear link on each; the values clamp to the stat range (LB-28)
+    GtkWidget *minScale = gtk_spin_button_new_with_range(lo, hi, 1);
+    GtkWidget *maxScale = gtk_spin_button_new_with_range(lo, hi, 1);
+    gtk_widget_set_name(minScale, "focus-number-min");
+    gtk_widget_set_name(maxScale, "focus-number-max");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(minScale), GTK_ACCESSIBLE_PROPERTY_LABEL, "Minimum", -1);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(maxScale), GTK_ACCESSIBLE_PROPERTY_LABEL, "Maximum", -1);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(minScale), curMin);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(maxScale), curMax);
+    GtkWidget *inputs = hbox(8);
+    gtk_widget_set_halign(inputs, GTK_ALIGN_CENTER);
+    GtkWidget *clearMin = iconButton("edit-clear-symbolic", "Clear the minimum", {"flat", "circular"});
+    GtkWidget *clearMax = iconButton("edit-clear-symbolic", "Clear the maximum", {"flat", "circular"});
+    onClick(clearMin, [minScale, lo] { gtk_spin_button_set_value(GTK_SPIN_BUTTON(minScale), lo); });
+    onClick(clearMax, [maxScale, hi] { gtk_spin_button_set_value(GTK_SPIN_BUTTON(maxScale), hi); });
+    for (GtkWidget *w : {minScale, clearMin})
+        gtk_box_append(GTK_BOX(inputs), w);
+    gtk_box_append(GTK_BOX(inputs), label("-", {"title-4"}));
+    for (GtkWidget *w : {maxScale, clearMax})
+        gtk_box_append(GTK_BOX(inputs), w);
+    gtk_box_append(GTK_BOX(box), inputs);
     auto sync = [=] {
-        const int a = int(gtk_range_get_value(GTK_RANGE(minScale))), b = int(gtk_range_get_value(GTK_RANGE(maxScale)));
+        const int a = int(gtk_spin_button_get_value(GTK_SPIN_BUTTON(minScale))), b = int(gtk_spin_button_get_value(GTK_SPIN_BUTTON(maxScale)));
         gtk_label_set_text(GTK_LABEL(summary), (std::to_string(a) + " – " + std::to_string(b) + " " + unit).c_str());
-        gtk_label_set_text(GTK_LABEL(minLabel), ("Minimum: " + std::to_string(a)).c_str());
-        gtk_label_set_text(GTK_LABEL(maxLabel), ("Maximum: " + std::to_string(b)).c_str());
     };
     on(minScale, "value-changed", [=] {
-        if (gtk_range_get_value(GTK_RANGE(maxScale)) < gtk_range_get_value(GTK_RANGE(minScale)))
-            gtk_range_set_value(GTK_RANGE(maxScale), gtk_range_get_value(GTK_RANGE(minScale)));
+        if (gtk_spin_button_get_value(GTK_SPIN_BUTTON(maxScale)) < gtk_spin_button_get_value(GTK_SPIN_BUTTON(minScale)))
+            gtk_spin_button_set_value(GTK_SPIN_BUTTON(maxScale), gtk_spin_button_get_value(GTK_SPIN_BUTTON(minScale)));
         sync();
     });
     on(maxScale, "value-changed", [=] {
-        if (gtk_range_get_value(GTK_RANGE(minScale)) > gtk_range_get_value(GTK_RANGE(maxScale)))
-            gtk_range_set_value(GTK_RANGE(minScale), gtk_range_get_value(GTK_RANGE(maxScale)));
+        if (gtk_spin_button_get_value(GTK_SPIN_BUTTON(minScale)) > gtk_spin_button_get_value(GTK_SPIN_BUTTON(maxScale)))
+            gtk_spin_button_set_value(GTK_SPIN_BUTTON(minScale), gtk_spin_button_get_value(GTK_SPIN_BUTTON(maxScale)));
         sync();
     });
     sync();
@@ -281,7 +574,7 @@ void intRangeDialog(JsonObject *column, JsonObject *value)
     onClick(cancel, [d] { adw_dialog_close(d); });
     onClick(apply, [=] {
         PageScope sc(page);
-        const int a = int(gtk_range_get_value(GTK_RANGE(minScale))), b = int(gtk_range_get_value(GTK_RANGE(maxScale)));
+        const int a = int(gtk_spin_button_get_value(GTK_SPIN_BUTTON(minScale))), b = int(gtk_spin_button_get_value(GTK_SPIN_BUTTON(maxScale)));
         applyRange(id, std::to_string(a) + "-" + std::to_string(b), unitTitle + ": " + std::to_string(a) + "–" + std::to_string(b), a, b);
         adw_dialog_close(d);
     });
@@ -377,6 +670,7 @@ void listDialog(JsonObject *column)
             if (range)
                 adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("go-next-symbolic"));
             gtk_widget_set_sensitive(row, !jbool(v, "disabled"));
+            gtk_widget_set_name(row, ("focus-row-" + jstr(v, "id")).c_str());
             gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
             J colCopy(col), valCopy(v);
             setRowActivate(row, [colCopy, valCopy, page] { toggleValue(colCopy.obj(), valCopy.obj(), page); });
@@ -390,7 +684,44 @@ void listDialog(JsonObject *column)
     GtkWidget *done = gtk_button_new_with_label("Done");
     addClasses(done, {"suggested-action", "pill"});
     GtkWidget *header = nullptr;
-    AdwDialog *d = newDialog(jstr(column, "title"), 540, 640, box, bottomBar({done}), &header);
+    // LB-25: the Sample rate dialog's "Restrict lossy files to bitrate", a min and a max input with a clear link each
+    if (JsonObject *br = jobj(column, "bitrate"); br && jint(br, "max", 0) > 0) {
+        const int lo = int(jint(br, "min", 0)), hi = int(jint(br, "max", 0));
+        int curMin = lo, curMax = hi;
+        if (JsonObject *ap = jobj(br, "applied")) {
+            curMin = int(jint(ap, "min", lo));
+            curMax = int(jint(ap, "max", hi));
+        }
+        GtkWidget *grp = adw_preferences_group_new();
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(grp), "Restrict lossy files to bitrate");
+        GtkWidget *rmin = adw_spin_row_new_with_range(0, std::max(hi, 1), 1), *rmax = adw_spin_row_new_with_range(0, std::max(hi, 1), 1);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(rmin), "Minimum (kbps)");
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(rmax), "Maximum (kbps)");
+        gtk_widget_set_name(rmin, "focus-bitrate-min");
+        gtk_widget_set_name(rmax, "focus-bitrate-max");
+        adw_spin_row_set_value(ADW_SPIN_ROW(rmin), curMin);
+        adw_spin_row_set_value(ADW_SPIN_ROW(rmax), curMax);
+        for (GtkWidget *r : {rmin, rmax}) {
+            GtkWidget *clr = iconButton("edit-clear-symbolic", r == rmin ? "Clear the minimum" : "Clear the maximum", {"flat", "circular"});
+            onClick(clr, [r, lo, hi, rmin] { adw_spin_row_set_value(ADW_SPIN_ROW(r), r == rmin ? lo : hi); });
+            adw_action_row_add_suffix(ADW_ACTION_ROW(r), clr);
+            adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), r);
+        }
+        auto applyBitrate = [rmin, rmax, lo, hi, page] {
+            PageScope sc(page);
+            const int a = int(adw_spin_row_get_value(ADW_SPIN_ROW(rmin))), b = int(adw_spin_row_get_value(ADW_SPIN_ROW(rmax)));
+            auto f = applied();
+            f.erase(std::remove_if(f.begin(), f.end(), [](const J &x) { return jstr(x.obj(), "column") == "bitrate"; }), f.end());
+            if (a > lo || b < hi)   // the whole range is no limit
+                f.push_back(J{{"column", "bitrate"}, {"id", std::to_string(a) + "-" + std::to_string(b)}, {"text", "Lossy " + std::to_string(a) + "–" + std::to_string(b) + " kbps"},
+                              {"exclude", false}, {"min", a}, {"max", std::max(b, 1)}});
+            setApplied(f);
+        };
+        on(rmin, "notify::value", applyBitrate);
+        on(rmax, "notify::value", applyBitrate);
+        gtk_box_prepend(GTK_BOX(box), grp);
+    }
+    AdwDialog *d = newDialog(jstr(column, "dialogTitle").empty() ? jstr(column, "title") : jstr(column, "dialogTitle"), 540, 640, box, bottomBar({done}), &header);
     onClick(done, [d] { adw_dialog_close(d); });
     if (cid == "genres") {
         GtkWidget *mb = gtk_menu_button_new();
@@ -538,7 +869,8 @@ GtkWidget *columnWidget(JsonObject *c, Panel *panel)
     }
     if (!jlen(vals) && !jstr(c, "empty").empty())
         gtk_box_append(GTK_BOX(col), label(jstr(c, "empty"), {"dim-label", "caption"}));
-    if (!jstr(c, "more").empty()) {
+    const bool hasYears = cid == "decade" && jlen(jarr(c, "years")) > 1, hasBitrate = jobj(c, "bitrate") && jint(jobj(c, "bitrate"), "max", 0) > 0;
+    if (!jstr(c, "more").empty() || hasYears || hasBitrate) {
         GtkWidget *more = gtk_button_new_with_label("View more");
         addClasses(more, {"flat", "focus-value"});
         gtk_widget_set_halign(more, GTK_ALIGN_START);
@@ -740,7 +1072,9 @@ void openMore(JsonObject *column, const std::string &page)
 {
     PageScope sc(page);
     const std::string more = jstr(column, "more");
-    if (more == "daterange")
+    if (jstr(column, "id") == "decade" && jlen(jarr(column, "years")))
+        yearDialog(column);
+    else if (more == "daterange")
         dateRangeDialog(column);
     else if (more == "range")
         intRangeDialog(column, column);

@@ -218,8 +218,20 @@ void fillStations(GtkWidget *flow, const std::vector<JsonObject *> &rows, size_t
 }
 
 // The browser's state: the languages picked (they filter Local stations; the language list is the Core's).
+// SV-56: the pick is one for the whole station browser: the page, its sections and the category pages all send it
+// (loomd's liveradio, localradio, radiocategories and radiocategory* take `languages`).
+std::set<std::string> &radioLanguages()
+{
+    static std::set<std::string> s;
+    return s;
+}
+Jv languagesArg()
+{
+    return Jv::strings(std::vector<std::string>(radioLanguages().begin(), radioLanguages().end()));
+}
+
 struct Browser {
-    std::set<std::string> languages;
+    std::set<std::string> &languages = radioLanguages();
     int radius = 100;
     std::string filter;
 };
@@ -286,8 +298,16 @@ std::vector<JsonObject *> filtered(const std::vector<JsonObject *> &rows, const 
 
 void loadLocal(const Browser &b)
 {
-    S().call("loadList", J{{"name", "localradio"}, {"radius", b.radius}, {"languages", Jv::strings(std::vector<std::string>(b.languages.begin(), b.languages.end()))}});
+    S().call("loadList", J{{"name", "localradio"}, {"radius", b.radius}, {"languages", languagesArg()}});
     S().fetchRows("list:localradio", 0, 100);
+}
+
+void loadPopularAndCategories()
+{
+    S().call("loadList", J{{"name", "liveradio"}, {"ordering", "popular"}, {"languages", languagesArg()}});
+    S().call("loadList", J{{"name", "radiocategories"}, {"languages", languagesArg()}});
+    for (const char *id : {"list:liveradio", "list:radiocategories"})
+        S().fetchRows(id, 0, 100);
 }
 
 // The world button and its popup: "Languages", "Reset", one entry per language.
@@ -474,6 +494,7 @@ AdwNavigationPage *pageLiveRadioBrowser(const NavArgs &args)
     auto renderAll = std::make_shared<std::function<void()>>();
     gtk_box_append(GTK_BOX(top), languagePicker(b, [b, renderAll] {
         loadLocal(*b);
+        loadPopularAndCategories();
         (*renderAll)();
     }));
     gtk_box_append(GTK_BOX(top), spacer());
@@ -559,13 +580,11 @@ AdwNavigationPage *pageLiveRadioBrowser(const NavArgs &args)
         };
     }
     p.onShowing([b] {
-        S().call("loadList", J{{"name", "liveradio"}, {"ordering", "popular"}});
         S().call("loadList", J{{"name", "recentradio"}});
-        S().call("loadList", J{{"name", "radiocategories"}});
+        S().fetchRows("list:recentradio", 0, 100);
         S().call("liveRadioLanguages", J{{"radius", b->radius}});
         loadLocal(*b);
-        for (const char *id : {"list:liveradio", "list:recentradio", "list:radiocategories"})
-            S().fetchRows(id, 0, 100);
+        loadPopularAndCategories();
     });
     g_object_set_data_full(G_OBJECT(p.page), "radio-browser", new std::shared_ptr<Browser>(b), +[](gpointer d) { delete static_cast<std::shared_ptr<Browser> *>(d); });
     return p.page;
@@ -651,13 +670,25 @@ AdwNavigationPage *pageRadioCategory(const NavArgs &args)
     for (const char *id : {"list:radiocategorylocal", "list:radiocategorystations", "list:radiocategorychildren"})
         S().watchModel(p.body, id, [renderAll](const ModelChange &) { (*renderAll)(); });
     S().watch(p.body, "radioCategory", [renderAll] { (*renderAll)(); });
-    p.onShowing([key] {
-        S().call("radioCategoryOpen", J{{"key", key}});
-        S().call("loadList", J{{"name", "radiocategorylocal"}, {"category", key}, {"ordering", "location"}});
-        S().call("loadList", J{{"name", "radiocategorychildren"}, {"category", key}});
-        S().call("loadList", J{{"name", "radiocategorystations"}, {"category", key}});
+    auto loadCategory = [key] {
+        S().call("loadList", J{{"name", "radiocategorylocal"}, {"category", key}, {"ordering", "location"}, {"languages", languagesArg()}});
+        S().call("loadList", J{{"name", "radiocategorychildren"}, {"category", key}, {"languages", languagesArg()}});
+        S().call("loadList", J{{"name", "radiocategorystations"}, {"category", key}, {"languages", languagesArg()}});
         for (const char *id : {"list:radiocategorylocal", "list:radiocategorystations", "list:radiocategorychildren"})
             S().fetchRows(id, 0, 100);
+    };
+    // the same world button sits on the category page (popup_radio_language_region_picker)
+    {
+        auto b = std::make_shared<Browser>();
+        GtkWidget *pick = languagePicker(b, loadCategory);
+        gtk_widget_set_halign(pick, GTK_ALIGN_START);
+        gtk_box_prepend(GTK_BOX(p.body), pick);
+        g_object_set_data_full(G_OBJECT(pick), "browser", new std::shared_ptr<Browser>(b), +[](gpointer d) { delete static_cast<std::shared_ptr<Browser> *>(d); });
+    }
+    p.onShowing([key, loadCategory] {
+        S().call("radioCategoryOpen", J{{"key", key}});
+        S().call("liveRadioLanguages", J{{"radius", 100}});
+        loadCategory();
     });
     onDestroy(p.widget(), [] { S().call("radioCategoryClose"); });
     return p.page;
