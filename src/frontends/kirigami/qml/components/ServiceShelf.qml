@@ -60,6 +60,21 @@ ColumnLayout {
     visible: failed || !(isEmpty && (hideEmpty || emptyText === ""))
     spacing: Kirigami.Units.smallSpacing
 
+    readonly property bool fitCells: kind === "albums" || kind === "artists" || kind === "mixes"
+    property real cellsHeight: 0
+    function refit() {
+        let h = 0;
+        const kids = list.contentItem ? list.contentItem.children : [];
+        for (let i = 0; i < kids.length; i++) {
+            const c = kids[i];
+            if (c && c.visible && c.implicitHeight > h)
+                h = c.implicitHeight;
+        }
+        if (h > 0 && Math.abs(h - cellsHeight) >= 0.5)
+            cellsHeight = h;
+    }
+    Timer { id: refitTimer; interval: 0; onTriggered: root.refit() }
+
     // nugs artist cards say "N Shows" ("1 Show"); the count rides in the row (not a model role).
     function showsText(row) {
         if (root.service !== "nugs" || !row || row.shows === undefined)
@@ -154,7 +169,11 @@ ColumnLayout {
         id: list
         visible: root.carousel && root.model !== null && root.model.count > 0 && !root.failed
         Layout.fillWidth: true
-        Layout.preferredHeight: visible ? root.itemHeight : 0
+        // Album, artist and mix carousels are as tall as their tallest cell (itemHeight is the guess before any cell exists),
+        // so a shelf never leaves a blank band under its captions: the visible gap between two shelves is the page's own.
+        Layout.preferredHeight: !visible ? 0 : (root.fitCells && root.cellsHeight > 0) ? root.cellsHeight : root.itemHeight
+        onCountChanged: refitTimer.restart()
+        onContentWidthChanged: refitTimer.restart()
         orientation: ListView.Horizontal
         spacing: root.gap
         clip: true
@@ -180,7 +199,9 @@ ColumnLayout {
             required property var model
             width: root.itemWidth
             height: list.height
+            implicitHeight: ac.implicitHeight
             AlbumCell {
+                id: ac
                 width: parent.width
                 imageKey: cell.model.image
                 overline: cell.model.date || ""
@@ -209,7 +230,9 @@ ColumnLayout {
             readonly property var row: { cell.model.title; return root.model.get(cell.index); }
             width: root.itemWidth
             height: list.height
+            implicitHeight: ac.implicitHeight
             AlbumCell {
+                id: ac
                 width: parent.width
                 imageKey: cell.model.image
                 title: cell.model.title
