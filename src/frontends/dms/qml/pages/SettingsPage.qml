@@ -335,10 +335,10 @@ Flickable {
     ScrollBar.vertical: ScrollBar {}
     SmoothWheel {}
 
+    // Section titles and their notes start on the cards' left edge, as every page's section titles do on the gutter.
     component Section: StyledText {
         topPadding: Ui.spacingL
         bottomPadding: Ui.spacingS
-        leftPadding: Ui.spacingS
         font.pixelSize: Ui.fontSizeLarge
         font.weight: Ui.fontWeightMedium
         color: Theme.primary
@@ -434,7 +434,6 @@ Flickable {
     }
     component Note: StyledText {
         width: parent ? parent.width : 0
-        leftPadding: Ui.spacingS
         rightPadding: Ui.spacingS
         bottomPadding: Ui.spacingS
         color: Theme.onSurfaceVariant
