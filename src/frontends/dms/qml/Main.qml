@@ -1072,7 +1072,8 @@ ApplicationWindow {
             else if (what === "creditfilter") { page.creditFilter = { key: "10186590", name: "Various Artists" }; page.tab = "tracks"; }
             else if (what === "edit-file") { win.openEditor("album", Roon.album.oid); editScroll.start(); }
             else if (what === "edit-file-fire") { win.openEditor("album", Roon.album.oid); editFire.start(); }
-            else if (what === "edit-album" || what === "edit-genre" || what === "edit-revert") { win.openEditor("album", Roon.album.oid); if (what === "edit-revert") libShot2.start(); }
+            else if (what === "edit-genre") { menuGenreEditor.genre = "Pop"; menuGenreEditor.open(); }
+            else if (what === "edit-album" || what === "edit-revert") { win.openEditor("album", Roon.album.oid); if (what === "edit-revert") libShot2.start(); }
             else if (what === "edit-track") win.openEditor("track", tr.oid);
             else if (what === "menu-album-lib") win.openItemMenu("album", Roon.album.oid, shotAnchor, { title: Roon.album.title, subtitle: Roon.album.artist, image: Roon.album.image, albumKey: Roon.album.key, hidden: !!Roon.album.hidden });
             else if (what === "menu-track-lib") win.openTrackMenu(tr.oid, shotAnchor, { context: "albumTrack" });
@@ -1156,7 +1157,9 @@ ApplicationWindow {
             case "menutrack": if (tr) win.openTrackMenu(tr.oid, shotAnchor, { context: "albumTrack" }); break;
             case "menutrackbar": if (tr) win.openTrackMenu(tr.oid, topBar); break;
             case "menufileinfo": if (tr) Roon.itemAction("track", tr.oid, "fileInfo", {}); break;
-            case "menutags": if (tr) { win.openTrackMenu(tr.oid, shotAnchor, { context: "albumTrack" }); trackMenu.trigger({ entry: { id: "addTag" } }); } break;
+            // The menu opens first and settles; "Add to tag" is picked a round later, so the picker lands where the menu is (as a click would).
+            case "menutags": if (tr) { win.openTrackMenu(tr.oid, shotAnchor, { context: "albumTrack" }); what = "menutags-pick"; start(); } break;
+            case "menutags-pick": trackMenu.trigger({ entry: { id: "addTag" } }); break;
             case "menupicker": if (tr) playlistPicker.openFor("track", tr.oid, {}, true); break;
             // Call check: "New playlist" named in the picker (the duplicate check, then Create).
             case "menupicker-new": if (tr) { playlistPicker.openFor("track", tr.oid, {}, true); playlistPicker.shotCreate(win.hookArg("--terms") || "Road trip"); } break;

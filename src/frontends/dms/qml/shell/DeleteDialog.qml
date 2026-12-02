@@ -87,7 +87,7 @@ DDialog {
     }
 
     heading: step === "summary" ? (streamingOnly ? "Remove from library" : "Delete")
-           : step === "items" ? "View items"
+           : step === "items" ? (selectedCount === 1 ? "1 item selected" : selectedCount + " items selected")
            : step === "confirm" ? "Are you sure you want to delete these tracks?"
            : "Some tracks were not deleted"
     dialogWidth: step === "items" ? 560 : 480
@@ -141,12 +141,8 @@ DDialog {
         visible: root.step === "items"
         width: parent.width
         spacing: Ui.spacingS
-        StyledText {
-            width: parent.width - allBtn.width - noneBtn.width - Ui.spacingS * 2
-            anchors.verticalCenter: parent.verticalCenter
-            text: root.selectedCount === 1 ? "1 item selected" : root.selectedCount + " items selected"
-            font.weight: Ui.fontWeightMedium
-        }
+        // The count is the dialog title (Roon: "N items selected"); this row only carries the two selection buttons.
+        Item { width: parent.width - allBtn.width - noneBtn.width - Ui.spacingS * 2; height: 1 }
         DButton { id: allBtn; variant: "text"; text: "Select all"; buttonHeight: Ui.buttonHeightXS; anchors.verticalCenter: parent.verticalCenter; onClicked: root.setSelection(root.selectable.map(i => i.index)) }
         DButton { id: noneBtn; variant: "text"; text: "Deselect all"; buttonHeight: Ui.buttonHeightXS; anchors.verticalCenter: parent.verticalCenter; onClicked: root.setSelection([]) }
     }
