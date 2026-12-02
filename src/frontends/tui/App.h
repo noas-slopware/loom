@@ -15,6 +15,7 @@
 #include "base/Loop.h"
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -122,6 +123,13 @@ private:
     void runMenuEntry(const Json &tm, const Json &entry);
     void openTagPicker(const std::string &kind, const std::string &oid);
     void openPlaylistPicker(const std::string &kind, const std::string &oid);
+    void playlistDuplicatesAnswered();
+    void openDropsInfo();
+    struct DupWait {
+        std::string playlist, newName;
+        bool isNew = false, pending = false;
+        std::function<void()> addAll, addNew;
+    } m_dup;
     void openTextSheet();
     void openDeleteFlow();
     void openExportPanel();
@@ -159,7 +167,7 @@ private:
     void openDeviceSetupFor(const std::string &endpoint);
     void openZoneSetup(const std::string &kind, const std::string &endpoint);
     void openZoneSetupOpen();
-    void openProductPicker(const std::string &filter);
+    void openProductPicker(const std::string &filter, const std::string &deviceOid = {}, bool enable = false, const std::string &deviceName = {});
     void openAudioDevices();
     void enableDevice(const Json &d);
     void openDeviceMenu(const Json &d);
@@ -184,6 +192,47 @@ private:
     void openPlaylistEditor(const std::string &oid);
     void openTagEditor(const std::string &oid);
     void openHistoryEditor(const std::vector<std::string> &plays);
+    // Detail.cpp: browser toolbars and Focus of the detail pages, the artist's tabs
+    struct DetailSort {
+        std::string text, value;
+        bool asc = false;
+    };
+    struct DetailBar {
+        std::string sortKey = "ordering", completeLabel;
+        std::vector<DetailSort> sorts;
+        bool completeDefault = true, libraryFavorites = true;
+        Json focusCols = Json::array();
+        std::function<Json()> viewNow, colsNow;
+        std::function<const Json &()> countsNow;
+        std::function<void(const Json &)> send;
+    };
+    void detailBar(std::vector<PRow> &rows, const Json &view, const DetailBar &bar);
+    void openDetailFocus(const DetailBar &bar);
+    void openArtistTabs();
+    void openArtistDiscography(bool recordings);
+    void openAllAlbums(const Json &group);
+    void openArtistWorks();
+    void openArtistShows();
+    void openArtistConcerts();
+    void openLabelBrowser(const std::string &name);
+    void openNugsYear(const std::string &year);
+    void openAlbumDiscs();
+    void openDiscVersions(int disc, const std::string &memberKey);
+    void openTrackCreditsMenu();
+    void openCreditListing(const Json &credit);
+    // Albumizer.cpp, Identify.cpp, EditorsMore.cpp
+    void openAlbumizer(const Json &start);
+    void openAlbumizerFind();
+    void openAlbumizerAddTracks(const std::set<std::string> &tracks);
+    void openIdentify(const std::string &albumOid);
+    void openDiscIdentify(const std::string &albumOid, int media, int count);
+    void openDiscList(const std::string &oid);
+    void openDiscEditor(const std::string &oid, const Json &disc, int count);
+    void openParentGenrePicker(const std::string &self, std::function<void(const std::string &, const std::string &)> fn);
+    void openGenreEditor(const std::string &oid, const std::string &name);
+    void openArtistPicker(const std::string &title, std::function<void(const Json &)> chosen);
+    void openRolePicker(std::function<void(const std::string &)> chosen);
+    void openManyEditor(const std::string &kind, const std::vector<std::string> &oids);
     // Focus.cpp
     Json focusView(const std::string &page) const;
     void focusApply(const std::string &page, Json focus);
@@ -193,6 +242,7 @@ private:
     std::string statusLine() const;
     void alertsChanged();
     void openShellMenu();
+    void openExports();
     void openNewPlaylistMenu();
     void openProfileMenu();
     void openCores();
@@ -256,6 +306,19 @@ private:
     void openBackupList(const std::string &location);
     void openSettingsExtensions();
     void openSettingsAbout();
+    // SettingsMore.cpp
+    void openImportSettings();
+    void openGenreMappings();
+    void openGenreMappingHelp();
+    void openGenreMappingEditor(const Json &row);
+    void openSkippedFiles();
+    void openSkippedPathLocation(const Json &f);
+    void openAnalysisMode();
+    void openBackupScheduleEditor(const Json &existing);
+    void openAuthorizations();
+    void openExtensionSettings(const std::string &oid);
+    void openImportDuplicates();
+    bool m_importDupsOpen = false;
     void addStrip(std::vector<PRow> &rows, const std::string &title, const Json &items, const std::string &kindDefault, const std::string &context);
     void addChips(std::vector<PRow> &rows, const std::string &label, const Json &items, const std::function<void(const Json &)> &open);
     void copyText(const std::string &text);
@@ -263,8 +326,6 @@ private:
     void drawRows(const Rect &r, ListState &st, int count, const std::function<const Json &(int)> &rowAt, const std::function<void(const Json &)> &activate);
     void drawAlbum(const Rect &r);
     void drawArtist(const Rect &r);
-    void drawZonePicker();
-    Rect zonePickerBand() const;
     void drawHelp();
     void drawCover(const Rect &r, const std::string &key, int size);
     // A selectable row: highlight + click target (click selects, a second click activates).
@@ -307,6 +368,16 @@ private:
     bool selKey(const InputEvent &e);
     void drawSelectionBar(const Rect &r);
     void openMerge(const std::string &kind, std::vector<std::string> oids);
+    // The selection bar inside a panel page (folder browser, a composer's compositions, Listen Later): `v` marks rows.
+    struct PSel {
+        std::string surface, kind, context;
+        bool selectAll = false;   // Ctrl+A / Ctrl+D on the page (Roon's view-all pages)
+        std::set<std::string> marked;
+        std::map<int, std::string> oids;   // row index of the panel -> oid, filled by the page's build
+    };
+    void panelSelRow(std::vector<PRow> &rows, const std::shared_ptr<PSel> &ps, PRow row, const std::string &oid);
+    void panelSelBar(std::vector<PRow> &rows, const std::shared_ptr<PSel> &ps);
+    bool panelSelKey(const InputEvent &e, Panel &p, const std::shared_ptr<PSel> &ps);
     bool handleBrowse(const InputEvent &e);
     bool handleMenu(const InputEvent &e);
     bool handleText(const InputEvent &e, std::string &text, std::function<void()> submit, std::function<void()> cancel);
@@ -385,7 +456,8 @@ private:
     int m_menuSel = 0;
     ListState m_queue, m_albums, m_artists, m_tracks, m_composers, m_works, m_search, m_album, m_artist, m_muse, m_zones, m_lyrics;
     int m_gridCols = 1;
-    bool m_help = false, m_zonePicker = false;
+    bool m_help = false;
+    int m_helpTop = 0;
     bool m_searchEditing = false, m_filterEditing = false;
     std::string m_searchText, m_filterText;
     std::string m_albumKey, m_artistKey;
@@ -410,6 +482,11 @@ private:
     bool m_folderWait = false;
     std::string m_exportKind, m_exportOid;
     int m_menuToken = 0;
+    struct SmartEdit {
+        std::string oid, name, page;
+    } m_smartEdit;   // a smart playlist whose Focus is being edited in the browser
+    std::set<std::string> m_deviceShowAll;   // the audio device groups whose uncommon devices are shown
+    size_t m_identifyDepth = 0;   // panels deep when the identify wizard opened (0: closed)
     std::string m_menuReq;
     Json m_menuHint = Json::object();
     bool m_sheetOpen = false, m_deleteOpen = false, m_resultOpen = false;

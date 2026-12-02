@@ -27,6 +27,11 @@ add_executable(loom-tui
     NowPlaying.cpp
     Pages.cpp
     Editors.cpp
+    Albumizer.cpp
+    Identify.cpp
+    EditorsMore.cpp
+    Detail.cpp
+    SettingsMore.cpp
 )
 set_target_properties(loom-tui PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 target_compile_definitions(loom-tui PRIVATE LOOM_VERSION="${PROJECT_VERSION}")

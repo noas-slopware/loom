@@ -279,7 +279,7 @@ void App::runMenuEntry(const Json &tm, const Json &e)
             }
         openMenu(copy ? "Copy playlist to" : "Move playlist to", std::move(items));
     } else if (id == "contributeEssentials") {
-        showMessage("Drops: share the part that hits. Make Drops in the Roon app (go.roonlabs.com/Roon/gotdrops).", 9000);
+        openDropsInfo();
     } else if (id == "goFolder") {
         sendCall();
         m_folderWait = true;
@@ -340,35 +340,189 @@ void App::openTagPicker(const std::string &kind, const std::string &oid)
 
 void App::openPlaylistPicker(const std::string &kind, const std::string &oid)
 {
-    auto action = [this, kind, oid](const std::string &act, Json args) {
-        Json a = Json{{"kind", kind}, {"action", act}, {"args", args}};
+    // What is added: one item, the marked ones, or the queue (no ids to check for duplicates).
+    std::vector<std::string> oids;
+    if (!oid.empty())
+        oids.push_back(oid);
+    else if (kind != "queueAll")
+        oids.assign(m_marked.begin(), m_marked.end());
+    auto act = [this, kind, oid, oids](const std::string &what, Json args, bool skipDuplicates) {
+        if (skipDuplicates)
+            args["excludeDuplicates"] = true;
+        Json a = Json{{"kind", kind}, {"action", what}, {"args", args}};
         if (!oid.empty())
             a["oid"] = oid;
         else if (kind == "queueAll")
             a["scope"] = m_queueScope;
-        else if (!m_marked.empty()) {
-            std::vector<std::string> v(m_marked.begin(), m_marked.end());
-            a["oids"] = oidArray(v);
-        }
+        else if (!oids.empty())
+            a["oids"] = oidArray(oids);
         m_ipc.call("itemAction", a);
+    };
+    // Roon checks for duplicates first (checkPlaylistDuplicates); with none the add goes straight out.
+    const std::string dupKind = kind == "artist" ? "performers" : kind == "composer" ? "composers" : kind == "playlist" ? "playlists" : kind == "performance" ? "performances" : "media";
+    auto checked = [this, act, oids, kind, dupKind](const std::string &playlist, const std::string &newName, Json args, bool isNew) {
+        const std::string what = isNew ? "newPlaylist" : "playlist";
+        if (oids.empty() || kind == "tag" || kind == "genre" || kind == "queueAll") {
+            act(what, args, false);
+            popPanel();
+            return;
+        }
+        m_dup = DupWait{playlist, newName, isNew, true, [act, what, args] { act(what, args, false); }, [act, what, args] { act(what, args, true); }};
+        Json c = isNew ? Json{{"newPlaylist", true}, {"name", newName}} : Json{{"playlist", playlist}};
+        c["kind"] = dupKind;
+        c["oids"] = oidArray(oids);
+        m_ipc.call("checkPlaylistDuplicates", c);
         popPanel();
     };
-    pushPanel("Add to playlist", [this, action, kind](std::vector<PRow> &rows) {
-        if (kind != "artist" && kind != "playlist")
-            rows.push_back(pItem("New playlist…", "", [this, action] {
-                openPrompt("New playlist", "", [action](const std::string &n) {
-                    if (!base::trimmed(n).empty())
-                        action("newPlaylist", Json{{"name", base::trimmed(n)}});
+    struct St {
+        int tab = 0;               // 0 Recent, 1 All
+        std::string folder, filter;
+    };
+    auto st = std::make_shared<St>();
+    pushPanel("Add to playlist", [this, checked, st, kind](std::vector<PRow> &rows) {
+        // Tabs: "Recent", "All" and the search ("Filter").
+        rows.push_back(pItem(std::string(st->tab == 0 ? "[Recent]  All" : "Recent  [All]") + "   (Tab switches)", "", [st] { st->tab = 1 - st->tab; }));
+        rows.push_back(pField("Filter", st->filter, [this, st] { openPrompt("Filter", st->filter, [st](const std::string &t) { st->filter = base::trimmed(t); }); }));
+        if (kind != "artist" && kind != "playlist") {
+            rows.push_back(pItem(st->tab == 1 && !st->folder.empty() ? "New playlist in this folder…" : "New playlist…", st->filter.empty() ? "" : "\"" + sanitize(st->filter) + "\"", [this, checked, st] {
+                openPrompt("New playlist", st->filter, [checked, st](const std::string &n) {
+                    if (base::trimmed(n).empty())
+                        return;
+                    Json a = Json{{"name", base::trimmed(n)}};
+                    if (st->tab == 1 && !st->folder.empty())
+                        a["folder"] = st->folder;
+                    checked("", base::trimmed(n), a, true);
                 });
             }));
-        const Json &pl = m_store.prop("playlistRows");
-        for (const auto &p : pl) {
-            if (!jbool(p, "editable") && jstr(p, "service").size())
-                continue;
-            const std::string poid = jstr(p, "oid");
-            rows.push_back(pItem(s(p, "title"), s(p, "subtitle"), [action, poid] { action("playlist", Json{{"playlist", poid}}); }));
         }
-    }, "Enter: add here   Esc: cancel");
+        const Json &pl = m_store.prop("playlistRows");
+        const std::string q = base::toLowerAscii(st->filter);
+        auto addable = [](const Json &p) { return (!p.contains("editable") || jbool(p, "editable")) && !jbool(p, "smart") && !(jstr(p, "service").size() && !jbool(p, "editable")); };
+        auto row = [&](const Json &p) {
+            const std::string poid = jstr(p, "oid");
+            rows.push_back(pItem(s(p, "title"), s(p, "subtitle"), [checked, poid] { checked(poid, "", Json{{"playlist", poid}}, false); }));
+        };
+        if (!q.empty()) {   // the search looks through every playlist
+            rows.push_back(pHead("Search"));
+            for (const auto &p : pl)
+                if (addable(p) && base::toLowerAscii(jstr(p, "title")).find(q) != std::string::npos)
+                    row(p);
+        } else if (st->tab == 0) {
+            std::vector<const Json *> v;
+            for (const auto &p : pl)
+                if (addable(p))
+                    v.push_back(&p);
+            std::stable_sort(v.begin(), v.end(), [](const Json *x, const Json *y) { return jget(*x, "modified").get<int64_t>() > jget(*y, "modified").get<int64_t>(); });
+            for (const Json *p : v)
+                row(*p);
+        } else {   // All: folders, then playlists by name, one folder at a time
+            const Json &folders = m_store.prop("playlistFolders");
+            if (!st->folder.empty()) {
+                std::string parent;
+                for (const auto &f : folders)
+                    if (jstr(f, "id") == st->folder)
+                        parent = jstr(f, "parentId");
+                rows.push_back(pItem("Up", "", [st, parent] { st->folder = parent; }));
+            }
+            std::vector<const Json *> fs;
+            for (const auto &f : folders)
+                if (jstr(f, "parentId") == st->folder && !jbool(f, "tidal") && jint(f, "folderType") != 6 && jint(f, "folderType") != 5)
+                    fs.push_back(&f);
+            std::sort(fs.begin(), fs.end(), [](const Json *x, const Json *y) { return base::toLowerAscii(jstr(*x, "name")) < base::toLowerAscii(jstr(*y, "name")); });
+            for (const Json *f : fs) {
+                const std::string id = jstr(*f, "id");
+                rows.push_back(pItem(s(*f, "name") + "/", jint(*f, "subPlaylists") ? std::to_string(jint(*f, "subPlaylists")) + " playlists" : "", [st, id] { st->folder = id; }));
+            }
+            std::vector<const Json *> ps;
+            for (const auto &p : pl)
+                if (addable(p) && jstr(p, "folderId") == st->folder)
+                    ps.push_back(&p);
+            std::sort(ps.begin(), ps.end(), [](const Json *x, const Json *y) { return jstr(*x, "sortKey") < jstr(*y, "sortKey"); });
+            for (const Json *p : ps)
+                row(*p);
+        }
+    }, "Enter: add here   Tab: Recent / All   Esc: cancel", nullptr, [st](const InputEvent &e, Panel &) {
+        if (e.key == '\t' || e.key == KeyTab) {
+            st->tab = 1 - st->tab;
+            return true;
+        }
+        return false;
+    });
+}
+
+// The answer to checkPlaylistDuplicates: no duplicates adds straight away, else Roon's warning
+// (`dialog_playlist_duplicate_warning`): its title, text and buttons come from loomd.
+void App::playlistDuplicatesAnswered()
+{
+    const Json &pd = m_store.prop("playlistDuplicates");
+    if (!m_dup.pending || !pd.is_object() || jstr(pd, "playlist") != m_dup.playlist || (m_dup.isNew && jstr(pd, "name") != m_dup.newName))
+        return;
+    m_dup.pending = false;
+    if (jint(pd, "duplicates") <= 0) {
+        m_ipc.call("clearPlaylistDuplicates");
+        if (m_dup.addAll)
+            m_dup.addAll();
+        return;
+    }
+    const std::string name = m_dup.isNew ? m_dup.newName : jstr(pd, "name");
+    const int dups = jint(pd, "duplicates"), total = jint(pd, "total");
+    const bool all = dups == total, singular = dups == 1 && all;
+    const bool fromSelection = jstr(pd, "source") == "Selection" || jstr(pd, "source") == "Both" || jint(pd, "source") >= 2;
+    std::string title = jstr(pd, "title"), text = jstr(pd, "text");
+    if (title.empty())
+        title = singular ? "Duplicate track found" : "Duplicate tracks found";
+    if (text.empty())
+        text = m_dup.isNew ? "Your selection includes tracks that would create duplicates in your \"" + name + "\" playlist."
+               : fromSelection ? "Your selection includes tracks that would create duplicates in your \"" + name + "\" playlist."
+               : singular ? "This track is already in your \"" + name + "\" playlist."
+               : all ? "These tracks are already in your \"" + name + "\" playlist."
+                     : "Some of these tracks are already in your \"" + name + "\" playlist.";
+    auto addAll = m_dup.addAll, addNew = m_dup.addNew;
+    std::vector<MenuItem> items;
+    for (const std::string &l : wrap(text, m_screen.cols() - 12))
+        items.push_back({l, 0, nullptr, true, true});
+    if (!jstr(pd, "detail").empty())
+        items.push_back({sanitize(jstr(pd, "detail")), 0, nullptr, true, true});
+    auto clear = [this] { m_ipc.call("clearPlaylistDuplicates"); };
+    if (jget(pd, "buttons").is_array() && !jget(pd, "buttons").empty()) {
+        int n = 0;
+        for (const auto &b : jget(pd, "buttons")) {
+            const std::string a = jstr(b, "action");
+            items.push_back({s(b, "label"), n++ == 0 ? 'a' : 0, [clear, a, addAll, addNew] {
+                clear();
+                if (a == "add" && addAll)
+                    addAll();
+                else if (a == "addNew" && addNew)
+                    addNew();
+            }});
+        }
+    } else {
+        const bool two = m_dup.isNew || fromSelection;
+        items.push_back({two ? "Add anyway" : singular || all ? "Don't add" : "Add all tracks", 'a', [clear, two, singular, all, addAll] {
+            clear();
+            if (two || !(singular || all))
+                addAll();
+        }});
+        items.push_back({two ? "Skip duplicates" : singular || all ? "Add anyway" : "Add only new tracks", 'n', [clear, two, singular, all, addAll, addNew] {
+            clear();
+            if (!two && (singular || all))
+                addAll();
+            else
+                addNew();
+        }});
+    }
+    openMenu(sanitize(title), std::move(items));
+}
+
+// The Drops info dialog (Roon's texts, no store link).
+void App::openDropsInfo()
+{
+    pushPanel("Drops", [this](std::vector<PRow> &rows) {
+        addWrapped(rows, "Drops is a music discovery app built around short song clips. Each Drop is a 10-30 second clip of a song with visuals and a caption from the person who shared it, so you can hear exactly what they heard in it.");
+        addWrapped(rows, "Make your own Drops, save finds to collections, and follow people whose taste you love.", true);
+        rows.push_back(pHead("Share the part that hits."));
+        rows.push_back(pItem("Close", "", [this] { popPanel(); }));
+    }, "Enter: choose   Esc: close");
 }
 
 // --- sheets: file info, lyrics, credits ----------------------------------------------------------------------

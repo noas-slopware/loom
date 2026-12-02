@@ -60,6 +60,16 @@ void App::drawQueue(const Rect &r)
     if (remaining)
         head += " (" + formatTime(jdouble(qi, "lengthSecondsRemaining")) + ")";
     m_screen.text(1, r.y, head, Style{}.with(AttrBold));
+    {   // NP-64: Roon's hint above the list when earlier items are queued, and the jump back to the current row
+        const client2::Model *qm = m_store.findModel("queue");
+        int played = 0;
+        for (int i = 0; qm && i < qm->count(); ++i)
+            if (qm->hasRow(i) && jstr(qm->row(i), "kind") == "played")
+                ++played;
+        const std::string hint = r.w >= 130 ? "▲ Scroll up to see previously queued items   H: now playing" : "▲ earlier items  H: now";
+        if (played && m_queue.top > 0 && r.w > displayWidth(head) + displayWidth(hint) + 40)
+            m_screen.text(displayWidth(head) + 4, r.y, hint, dim);
+    }
     const std::string clear = jstr(qi, "clearLabel");
     int rightX = r.w - 1;
     if (!clear.empty()) {
@@ -154,7 +164,14 @@ void App::drawQueue(const Rect &r)
             m_screen.text(0, rr.y, "✓", base.withFg(m_theme.accent).with(AttrBold));
         x += m_screen.text(x, rr.y, num + (now ? " ▶ " : jbool(row, "fromRadio") ? " ◌ " : "   "), now ? st : base.withFg(m_theme.dim));
         const std::string len = formatTime(jdouble(row, "length"));
-        const int lenX = r.w - displayWidth(len) - 2;
+        // NP-64: the groups, as Roon's list names them: previously queued (dimmed), Now playing, Upcoming.
+        std::string group;
+        if (!q.skipped && (di == 0 || jstr(m->row(disp[size_t(di - 1)].idx), "kind") != kind) && (kind == "played" || kind == "now" || kind == "upcoming"))
+            group = kind == "played" ? "Previously queued" : kind == "now" ? "Now playing" : "Upcoming";
+        const int groupW = group.empty() ? 0 : displayWidth(group) + 2;
+        if (groupW)
+            m_screen.text(r.w - displayWidth(len) - 2 - groupW, rr.y, group, base.withFg(m_theme.accent));
+        const int lenX = r.w - displayWidth(len) - 2 - groupW;
         const int avail = lenX - x - 2;
         std::string title = s(row, "title");
         if (jbool(row, "favorite"))
@@ -171,7 +188,7 @@ void App::drawQueue(const Rect &r)
         const int used = m_screen.text(x, rr.y, client2::truncateCols(title, titleW), st);
         if (avail - used > 4)
             m_screen.text(x + used + 2, rr.y, client2::truncateCols(s(row, "artist"), avail - used - 2), base.withFg(m_theme.dim));
-        m_screen.text(lenX, rr.y, len, base.withFg(m_theme.dim));
+        m_screen.text(r.w - displayWidth(len) - 2, rr.y, len, base.withFg(m_theme.dim));
     }
     if (detail && m_queue.sel < count) {
         const QRow &q = disp[size_t(m_queue.sel)];
@@ -392,7 +409,15 @@ bool App::handleQueue(const InputEvent &e)
         m_queue.sel = 0;
     else if (k == 'G' || k == KeyEnd)
         m_queue.sel = std::max(0, count - 1);
-    else if (k == 'c')
+    else if (k == 'H') {   // the button that scrolls back to the current row
+        const client2::Model *qm = m_store.findModel("queue");
+        for (int i = 0; i < int(disp.size()); ++i)
+            if (qm && qm->hasRow(disp[size_t(i)].idx) && (jstr(qm->row(disp[size_t(i)].idx), "kind") == "now" || jbool(qm->row(disp[size_t(i)].idx), "current"))) {
+                m_queue.sel = i;
+                m_queue.top = std::max(0, i - 2);
+                break;
+            }
+    } else if (k == 'c')
         m_ipc.call("clearQueueAuto");
     else if (k == 'o')
         openItemMenu("queueAll", "", Json{{"context", "queue"}});

@@ -223,6 +223,10 @@ void App::drawRows(const Rect &r, ListState &st, int count, const std::function<
         std::string trail = str(row, "when");
         if (trail.empty())
             trail = str(row, "trailing");
+        if (m_browseTab == 1 && m_drillModel.empty() && !str(row, "playedText").empty())   // HM-71: "x% / m:ss" played of the length
+            trail += (trail.empty() ? "" : "  ") + str(row, "playedText");
+        if (trail.empty() && m_drillKind == "tag" && !str(row, "kind").empty())   // DT-103: a tag holds items of every kind
+            trail = str(row, "kind") == "work" ? "composition" : str(row, "kind");
         if (!str(row, "section").empty() && jstr(row, "kind") == "track" && jstr(row, "playedAt") != "")
             trail = str(row, "section") + " " + trail;
         const int tw = displayWidth(trail);
@@ -234,7 +238,24 @@ void App::drawRows(const Rect &r, ListState &st, int count, const std::function<
         if (played)
             x += m_screen.text(x, y, "✓ ", base.withFg(m_theme.dim));
         const Style ts = played ? base.withFg(m_theme.dim) : sel ? base.with(AttrBold) : base;
-        const int used = m_screen.text(x, y, client2::truncateCols(title, std::max(1, titleW - (x - 2))), ts);
+        // Roon's track row marks: unavailable / corrupt, Live, favorite, ban, Listen Later.
+        std::string tmarks;
+        if (jget(row, "available").is_boolean() && !jbool(row, "available"))
+            tmarks += " Unavailable";
+        if (jbool(row, "corrupt"))
+            tmarks += " Corrupt";
+        if (jbool(row, "isLive") && title.find("Live") == std::string::npos)
+            tmarks += " Live";
+        if (jbool(row, "favorite"))
+            tmarks += " ♥";
+        if (jbool(row, "banned"))
+            tmarks += " ⊘";
+        if (jbool(row, "listenLater"))
+            tmarks += " ⏲";
+        const int used0 = m_screen.text(x, y, client2::truncateCols(title, std::max(1, titleW - (x - 2))), ts);
+        int used = used0;
+        if (!tmarks.empty() && used0 + displayWidth(tmarks) < titleW - (x - 2))
+            used += m_screen.text(x + used0, y, tmarks, base.withFg(m_theme.accent));
         if (!sub.empty() && avail - used - (x - 2) > 4)
             m_screen.text(x + used + 2, y, client2::truncateCols(sub, avail - used - (x - 2) - 2), base.withFg(m_theme.dim));
         if (tw)
@@ -286,7 +307,7 @@ int App::browseCount()
         for (auto &r : wait)
             m_browseFlat.push_back(r);
         if (!done.empty()) {
-            m_browseFlat.push_back(Json{{"_header", "Played"}});
+            m_browseFlat.push_back(Json{{"_header", std::to_string(done.size()) + (done.size() == 1 ? " played item" : " played items")}});
             for (auto &r : done)
                 m_browseFlat.push_back(r);
         }
@@ -415,7 +436,7 @@ void App::drawBrowse(const Rect &r)
     const int count = browseCount();
     std::string line;
     if (drill) {
-        line = "‹ " + m_drillTitle + (count ? "  " + std::to_string(count) + (count == 1 ? " item" : " items") : std::string()) + "   V play  Esc back";
+        line = "‹ " + m_drillTitle + (count ? "  " + std::to_string(count) + (count == 1 ? " item" : " items") : std::string()) + "   V play  i info" + (m_drillKind == "playlist" ? "  J/K move" : "") + "  Esc back";
     } else if (m_browseTab == 0) {
         line = "";
     } else {
@@ -429,11 +450,11 @@ void App::drawBrowse(const Rect &r)
                 if (!rw.contains("_header") && !jbool(rw, "played"))
                     ++waiting;
             line = waiting == 0 && total == 0 ? "No items" : std::to_string(waiting) + (waiting == 1 ? " item" : " items");
-            line += "   u mark all as unplayed  x clear all played";
+            line += "   p played  b back to my list  u mark all as unplayed  x clear all played";
             break;
         }
         case 3: line = std::to_string(total) + (total == 1 ? " genre" : " genres"); break;
-        case 4: line = std::to_string(total) + (total == 1 ? " tag" : " tags"); break;
+        case 4: line = std::to_string(total) + (total == 1 ? " tag" : " tags") + "   / filter  O owner and sort  c new tag  v select"; break;
         default: line = std::to_string(total) + (total == 1 ? " playlist" : " playlists"); break;
         }
         const Json &sort = jget(m_store.prop("sorts"), t.page);
@@ -457,6 +478,23 @@ void App::drawBrowse(const Rect &r)
                                   openSortMenu(kTabs[m_browseTab].page);
                           }});
     const Rect body{0, r.y + 3, r.w, r.h - 3};
+    if (drill && m_drillKind == "tag") {   // DT-100: Roon's load, not-found and error states of a tag
+        const Json &ti = m_store.prop("tagInfo");
+        const std::string state = jstr(ti, "id") == m_drillKey ? jstr(ti, "state") : std::string();
+        if (state == "notfound" || state == "error" || jbool(ti, "smart")) {
+            m_screen.text(2, body.y, state == "notfound" ? "This tag was not found in your library." : state == "error" ? "Roon couldn\u2019t open this tag (" + sanitize(jstr(ti, "status")) + ")." : "Roon fills this smart tag from its rules. Play it to hear what it holds right now.",
+                          state == "ready" || state.empty() ? dim : Style{}.withFg(m_theme.red), r.w - 4);
+            return;
+        }
+    }
+    if (drill && m_drillKind == "playlist") {   // DT-107: a deleted playlist or one that failed to load
+        const Json &pi = m_store.prop("playlistInfo");
+        const std::string st = jstr(pi, "oid") == m_drillKey ? jstr(pi, "status") : std::string();
+        if (st == "Deleted" || st == "Error") {
+            m_screen.text(2, body.y, !jstr(pi, "statusText").empty() ? sanitize(jstr(pi, "statusText")) : st == "Deleted" ? "This playlist has been deleted." : "The playlist could not be loaded.", Style{}.withFg(m_theme.red), r.w - 4);
+            return;
+        }
+    }
     const client2::Model *m = m_store.findModel(drill ? m_drillModel : std::string(t.model));
     if (m_browseTab != 0 && (!m || !m->known || (!count && m->loading))) {
         m_screen.text(2, body.y, "Loading…", dim);
@@ -512,6 +550,26 @@ bool App::handleBrowse(const InputEvent &e)
         m_browseFilter = jstr(jget(m_store.prop("browserViews"), kTabs[m_browseTab].page), "filter");
         return true;
     }
+    if (!drill && m_browseTab == 4 && (k == '/' || k == 'O')) {   // LB-89 filter, LB-90 owner and shared tags, sort
+        const Json tv = m_store.prop("tagsView").is_object() ? m_store.prop("tagsView") : Json::object();
+        if (k == '/') {
+            openPrompt("Filter tags", jstr(tv, "filter"), [this](const std::string &t) { m_ipc.setProp("tagsView", Json{{"filter", base::trimmed(t)}}); });
+            return true;
+        }
+        std::vector<MenuItem> items;
+        items.push_back({"Tags of", 0, nullptr, true, true});
+        items.push_back({"  My Tags", 0, [this] { m_ipc.setProp("tagsView", Json{{"profile", ""}}); }});
+        for (const auto &p : m_store.prop("profiles"))
+            if (jstr(p, "id") != m_store.propStr("profileId"))
+                items.push_back({"  " + sanitize(jstr(p, "name")), 0, [this, id = jstr(p, "id")] { m_ipc.setProp("tagsView", Json{{"profile", id}}); }});
+        const bool shared = !tv.contains("shared") || jbool(tv, "shared");
+        items.push_back({std::string(shared ? "[x] " : "[ ] ") + "Shared Tags", 's', [this, shared] { m_ipc.setProp("tagsView", Json{{"shared", !shared}}); }});
+        items.push_back({"Sort by", 0, nullptr, true, true});
+        for (const auto &[label, key] : std::vector<std::pair<const char *, const char *>>{{"Name", "name"}, {"Date created", "created"}, {"Date modified", "modified"}})
+            items.push_back({std::string("  ") + label, 0, [this, key = std::string(key)] { m_ipc.setProp("tagsView", Json{{"sort", key}}); }});
+        openMenu("Tags", std::move(items));
+        return true;
+    }
     if (k == 'o' && !drill && *kTabs[m_browseTab].page && m_browseTab != 1) {
         openSortMenu(kTabs[m_browseTab].page);
         return true;
@@ -549,12 +607,37 @@ bool App::handleBrowse(const InputEvent &e)
         openItemMenu(m_drillKind, "", Json{{"context", m_drillKind == "tag" ? "tagItem" : "grid"}, {"title", m_drillTitle}});
         return true;
     }
+    if (!drill && m_browseTab == 2 && (k == 'p' || k == 'b')) {   // HM-64: "Jump to played items" / "Back to my list"
+        int header = -1;
+        for (int i = 0; i < int(m_browseFlat.size()); ++i)
+            if (m_browseFlat[size_t(i)].contains("_header"))
+                header = i;
+        if (k == 'p' && header >= 0 && m_browse.sel < header)
+            m_browse.sel = std::min(count - 1, header + 1);
+        else if (k == 'b' && header >= 0 && m_browse.sel > header)
+            m_browse.sel = 0;
+        else
+            showMessage(header < 0 ? "No played items." : k == 'p' ? "You are already in the played items." : "You are already at the top of your list.", 2500);
+        return true;
+    }
     if (k == 'u' && !drill && m_browseTab == 2) {
         m_ipc.call("listenLaterMarkAllUnplayed");
         return true;
     }
     if (k == 'x' && !drill && m_browseTab == 2) {
         m_ipc.call("listenLaterClearPlayed");
+        return true;
+    }
+    // DT-116: J / K move a playlist's row down / up (the drag handle), when the playlist can be edited by hand.
+    if ((k == 'J' || k == 'K') && drill && m_drillKind == "playlist" && jbool(m_store.prop("playlistInfo"), "editable") && !jbool(m_store.prop("playlistInfo"), "smart")) {
+        const int to = m_browse.sel + (k == 'J' ? 1 : -1);
+        if (to >= 0 && to < count && m_browse.sel < count) {
+            const std::string from = jstr(browseRow(m_browse.sel), "key"), on = jstr(browseRow(to), "key");
+            if (!from.empty() && !on.empty()) {
+                m_ipc.call("movePlaylistItem", Json{{"item", from}, {"on", on}});
+                m_browse.sel = to;
+            }
+        }
         return true;
     }
     // Movement.

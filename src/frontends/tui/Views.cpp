@@ -80,8 +80,6 @@ void App::render()
     }
     if (m_help)
         m_images->addOccluder({0, 0, W, H});
-    if (m_zonePicker)
-        m_images->addOccluder(zonePickerBand());
     drawTabs();
     const Rect content{0, 1, W, H - 4};
     if (!m_ipc.ready() || !m_store.hasSnapshot()) {
@@ -107,8 +105,6 @@ void App::render()
         drawQueueBar(content);
     }
     drawPlayer();
-    if (m_zonePicker)
-        drawZonePicker();
     if (!m_menu.empty())
         drawMenu();
     if (m_prompt.active)
@@ -378,7 +374,7 @@ void App::drawNowPlaying(const Rect &r)
     const Json &z = zone();
     const Json &np = jget(z, "nowPlaying");
     if (z.is_null()) {
-        const std::string s = jget(m_store.props(), "zones").empty() ? "No zones yet (is loomd connected to a Roon Core?)" : "No zone selected: press z";
+        const std::string s = jget(m_store.props(), "zones").empty() ? "No audio devices found. z: Audio" : "No zone selected: press z";
         m_screen.text(std::max(0, (r.w - displayWidth(s)) / 2), r.y + r.h / 2, s, dim);
         return;
     }
@@ -693,7 +689,35 @@ void App::drawTracks(const Rect &r)
         }
         if (isMarked(jstr(row, "oid")))
             m_screen.text(0, r.y + i, "✓", base.withFg(m_theme.accent).with(AttrBold));
-        m_screen.field(2, r.y + i, str(row, "title"), sel ? base.with(AttrBold) : base, titleW);
+        // LB-58: Roon's row tags: Unavailable / Corrupt / Live in red, lyrics, Listen Later, the heart (favorite or ban).
+        std::string tags;
+        if (jget(row, "available").is_boolean() && !jbool(row, "available"))
+            tags += " Unavailable";
+        if (jbool(row, "corrupt"))
+            tags += " Corrupt";
+        if (jbool(row, "isLive"))
+            tags += " Live";
+        std::string icons;
+        if (jbool(row, "hasLrc"))
+            icons += " LRC";
+        else if (jbool(row, "hasLyrics"))
+            icons += " ♪";
+        if (jbool(row, "listenLater"))
+            icons += " ⏲";
+        if (jbool(row, "favorite"))
+            icons += " ♥";
+        if (jbool(row, "banned"))
+            icons += " ⊘";
+        const std::string tt = str(row, "title");
+        m_screen.field(2, r.y + i, tt, sel ? base.with(AttrBold) : base, titleW);
+        const int used = std::min(displayWidth(tt), titleW);
+        if (used < titleW - 2 && !(tags + icons).empty()) {
+            int x = 2 + std::min(displayWidth(tt), titleW);
+            if (!tags.empty())
+                x += m_screen.text(x, r.y + i, tags, base.withFg(m_theme.red), 2 + titleW - x);
+            if (!icons.empty() && 2 + titleW - x > 1)
+                m_screen.text(x, r.y + i, icons, base.withFg(m_theme.accent), 2 + titleW - x);
+        }
         m_screen.field(2 + titleW + 1, r.y + i, str(row, "subtitle"), base.withFg(m_theme.dim), artistW);
         m_screen.field(2 + titleW + artistW + 2, r.y + i, str(row, "albumTitle"), base.withFg(m_theme.dim), albumW);
         m_screen.field(r.w - lenW - 1, r.y + i, formatTime(jdouble(row, "length")), base.withFg(m_theme.dim), lenW, true);
@@ -937,7 +961,7 @@ void App::drawAlbum(const Rect &r)
         meta += "  ♥";
     m_screen.text(tx, y++, meta, dim, tw);
     ++y;
-    m_screen.text(tx, y++, "Enter play  P S R N Q  i info  c credits  o menu", dim, tw);
+    m_screen.text(tx, y++, "Enter play  P S R N Q  i info  c credits  C track credits  D discs  o menu", dim, tw);
     const Json &tracks = jget(a, "tracks");
     const int count = tracks.is_array() ? int(tracks.size()) : 0;
     const int listY = cover ? r.y + coverRows + 1 : y + 1;
@@ -971,6 +995,8 @@ void App::drawAlbum(const Rect &r)
         if (!jstr(t, "disc").empty() && jstr(t, "disc") != "0")
             num = jstr(t, "disc") + "-" + num;
         m_screen.field(2, list.y + i, num, base.withFg(m_theme.dim), 5, true);
+        if (isMarked(jstr(t, "oid")))
+            m_screen.text(0, list.y + i, "✓", base.withFg(m_theme.accent).with(AttrBold));
         const std::string len = formatTime(jdouble(t, "length"));
         const int lenX = r.w - 8;
         int used = m_screen.text(9, list.y + i, str(t, "title"), sel ? base.with(AttrBold) : base, lenX - 12);
@@ -1064,7 +1090,7 @@ void App::drawArtist(const Rect &r)
             meta += (meta.empty() ? "" : " · ") + str(ar, k);
     if (!meta.empty())
         m_screen.text(tx, r.y + 1, meta, dim, r.w - tx - 2);
-    m_screen.text(tx, r.y + 3, "P S R play  i info  o menu  Enter open", dim, r.w - tx - 2);
+    m_screen.text(tx, r.y + 3, "P S R play  i info  t pages  o menu  Enter open", dim, r.w - tx - 2);
     const std::vector<Json> rows = artistRows();
     const int listY = cover ? r.y + coverRows + 1 : r.y + 5;
     const Rect list{0, listY, r.w, r.y + r.h - listY};
@@ -1101,76 +1127,6 @@ void App::drawArtist(const Rect &r)
 
 // --- overlays --------------------------------------------------------------------------------------------
 
-Rect App::zonePickerBand() const
-{
-    const int W = m_screen.cols(), H = m_screen.rows();
-    const Json &zones = m_store.prop("zones");
-    const int n = zones.is_array() ? int(zones.size()) : 0;
-    const int h = std::min(H - 2, std::max(5, n + 4));
-    return {0, (H - h) / 2 - 1, W, h + 2};
-}
-
-void App::drawZonePicker()
-{
-    const int W = m_screen.cols(), H = m_screen.rows();
-    const Json &zones = m_store.prop("zones");
-    const int n = zones.is_array() ? int(zones.size()) : 0;
-    const int w = std::min(W - 4, 72), h = std::min(H - 2, std::max(5, n + 4));
-    const Rect box{(W - w) / 2, (H - h) / 2, w, h};
-    // Blank the whole band of rows under the box: no half lines of the view beside it.
-    m_screen.fill(zonePickerBand(), Style{});
-    m_screen.box(box, Style{}.withFg(m_theme.rule));
-    m_screen.text(box.x + 2, box.y, " Zones ", Style{}.with(AttrBold));
-    m_screen.text(box.x + 2, box.y + h - 1, " Enter select · Space play/pause · Esc close ", Style{}.withFg(m_theme.dim), w - 4);
-    m_hits.push_back({{0, 0, W, H}, [this](const InputEvent &e) {
-                          if (e.button == 0)
-                              m_zonePicker = false;
-                      }});
-    m_hits.push_back({box, [](const InputEvent &) {}});
-    if (!n) {
-        m_screen.text(box.x + 2, box.y + 2, "No zones.", Style{}.withFg(m_theme.dim));
-        return;
-    }
-    const int listH = h - 4;
-    m_zones.clamp(n, listH);
-    const std::string cur = m_store.propStr("currentZoneId");
-    for (int i = 0; i < listH && m_zones.top + i < n; ++i) {
-        const int idx = m_zones.top + i;
-        const Json &z = zones[size_t(idx)];
-        const int y = box.y + 2 + i;
-        const bool sel = idx == m_zones.sel;
-        const std::string id = jstr(z, "id");
-        const Rect row{box.x + 1, y, w - 2, 1};
-        if (sel)
-            m_screen.fill(row, Style{}.withBg(m_theme.selBg));
-        m_hits.push_back({row, [this, idx, id](const InputEvent &e) {
-                              if (e.button != 0)
-                                  return;
-                              if (m_zones.sel == idx) {
-                                  m_ipc.setProp("currentZoneId", id);
-                                  m_zonePicker = false;
-                              }
-                              m_zones.sel = idx;
-                          }});
-        const Style base = sel ? Style{}.withBg(m_theme.selBg) : Style{};
-        const std::string state = jstr(z, "state");
-        m_screen.text(box.x + 2, y, id == cur ? "●" : " ", base.withFg(m_theme.accent));
-        m_screen.field(box.x + 4, y, str(z, "name"), id == cur ? base.with(AttrBold) : base, 24);
-        // Per-zone play/pause.
-        const std::string glyph = state == "playing" ? "❚❚" : "▶";
-        m_screen.text(box.x + 29, y, glyph, base);
-        m_hits.push_back({{box.x + 28, y, 4, 1}, [this, id](const InputEvent &e) {
-                              if (e.button == 0)
-                                  m_ipc.call("playpause", Json{{"zone", id}});
-                          }});
-        const Json &np = jget(z, "nowPlaying");
-        std::string what = str(np, "title");
-        if (!jstr(np, "artist").empty())
-            what += " — " + str(np, "artist");
-        m_screen.text(box.x + 33, y, what, base.withFg(m_theme.dim), w - 35);
-    }
-}
-
 void App::drawHelp()
 {
     const int W = m_screen.cols(), H = m_screen.rows();
@@ -1190,22 +1146,35 @@ void App::drawHelp()
         {"Esc  Backspace", "Back from an album or artist page"},
         {"/", "Filter the library / edit the search"},
         {"a i t C w", "Library: Albums, Artists, Tracks, Composers, Compositions"},
-        {"o  *  V", "Library: sort menu, favorites only, play everything in view"},
+        {"o  *  V  W", "Library: sort menu, favorites only, play everything in view, a track's location"},
         {"7  h l", "Browse: Home, History, Listen Later, Genres, Tags, Playlists"},
         {"d  J  K  c  r", "Queue: remove, move down / up, clear, Roon Radio"},
         {"b  e", "MUSE: bypass / restore, on / off"},
         {"Mouse", "Click to select, again to open; wheel scrolls; bar seeks"},
+        {"v  ^A", "Select rows (library, album, playlist, folders, Listen Later, view-all pages); M the menu of the selection"},
+        {"=", "Play with the first entry of your Play actions list"},
+        {"t", "Artist page: Discography, Recordings, Compositions, Shows, Concerts, View all"},
+        {"D  C  c  i", "Album page: discs, credits of the track, credits, info"},
+        {"i", "Playlist / tag / genre page: info, Edit Focus; J K move a playlist row"},
+        {"p  b", "Listen Later: jump to the played items, back to my list"},
+        {"/  O", "Tags: filter; owner, Shared Tags and sort"},
+        {"H", "Queue: back to the current row"},
+        {"F9  F10", "Live Radio (/ filters, M the station menu), the menu (Exports, Bookmarks ...)"},
         {"q  Ctrl+C", "Quit"},
     };
     const int n = int(sizeof lines / sizeof lines[0]);
     const int w = std::min(W - 2, 78), h = std::min(H, n + 2);
     const Rect box{(W - w) / 2, (H - h) / 2, w, h};
+    const int vis = h - 2;
+    m_helpTop = std::clamp(m_helpTop, 0, std::max(0, n - vis));
     m_screen.fill({0, box.y, W, box.h}, Style{});
     m_screen.box(box, Style{}.withFg(m_theme.rule));
     m_screen.text(box.x + 2, box.y, " Keys ", Style{}.with(AttrBold));
-    for (int i = 0; i < n && i < h - 2; ++i) {
-        m_screen.field(box.x + 2, box.y + 1 + i, lines[i][0], Style{}.withFg(m_theme.accent), 16);
-        m_screen.text(box.x + 19, box.y + 1 + i, lines[i][1], Style{}, w - 21);
+    if (n > vis)
+        m_screen.text(box.x + w - 22, box.y, " j/k scroll  Esc close ", Style{}.withFg(m_theme.dim));
+    for (int i = 0; i < vis && m_helpTop + i < n; ++i) {
+        m_screen.field(box.x + 2, box.y + 1 + i, lines[m_helpTop + i][0], Style{}.withFg(m_theme.accent), 16);
+        m_screen.text(box.x + 19, box.y + 1 + i, lines[m_helpTop + i][1], Style{}, w - 21);
     }
     m_hits.push_back({{0, 0, W, H}, [this](const InputEvent &) { m_help = false; }});
 }
@@ -1241,6 +1210,18 @@ bool App::handleView(const InputEvent &e)
         case 'Q': return "queue";
         case 'S': return "shuffle";
         case 'R': return "radio";
+        case '=': {   // ST-123: the first entry of the saved Play actions list of this kind of page
+            const std::string cat = m_view == View::Album ? "albums"
+                                    : m_view == View::Artist ? "composers_artists"
+                                    : m_view == View::Library ? (m_libTab == 0 ? "albums" : m_libTab == 2 ? "tracks_and_performances" : m_libTab == 4 ? "compositions" : "composers_artists")
+                                    : m_view == View::Browse ? (m_drillKind == "tag" ? "tags" : "playlists") : "albums";
+            for (const auto &c : jget(m_store.prop("playActions"), "categories"))
+                if (jstr(c, "id") == cat && jget(c, "items").is_array() && !jget(c, "items").empty()) {
+                    const std::string first = jstr(jget(c, "items")[0]);
+                    return first == "nowFromHere" ? "now" : first == "nextFromHere" ? "next" : first == "queueFromHere" ? "queue" : first;
+                }
+            return "now";
+        }
         default: return {};
         }
     };
@@ -1309,6 +1290,24 @@ bool App::handleView(const InputEvent &e)
         }
         if (k == 'o') {
             openSortMenu(libPage(m_libTab));
+            return true;
+        }
+        if (k == 'W' && m_libTab == 2) {   // LB-58: the location link of a track row
+            const client2::Model *mm = m_store.findModel("library:tracks");
+            if (mm && mm->hasRow(m_tracks.sel)) {
+                const Json &row = mm->row(m_tracks.sel);
+                const std::string path = !jstr(row, "path").empty() ? jstr(row, "path") : !jstr(row, "relativePath").empty() ? jstr(row, "relativePath") : jstr(row, "location");
+                pushPanel("Location", [this, row, path](std::vector<PRow> &rows) {
+                    rows.push_back(pField("Storage location", sanitize(jstr(row, "storage").empty() ? (jstr(row, "service").empty() ? std::string("Local") : "Streaming from " + jstr(row, "service")) : jstr(row, "storage")), nullptr));
+                    rows.push_back(pHead("Path to file"));
+                    addWrapped(rows, path.empty() ? "No file path for this track." : path);
+                    if (!path.empty())
+                        rows.push_back(pItem("Copy the path", "", [this, path] {
+                            copyText(path);
+                            showMessage("Path copied.", 2500);
+                        }));
+                }, "Esc: back");
+            }
             return true;
         }
         if (k == '*') {
@@ -1513,6 +1512,14 @@ bool App::handleView(const InputEvent &e)
             openAlbumCredits();
             return true;
         }
+        if (k == 'D') {   // the disc headers
+            openAlbumDiscs();
+            return true;
+        }
+        if (k == 'C') {   // the credits of this track
+            openTrackCreditsMenu();
+            return true;
+        }
         if (k == 'o') {   // the album's header menu
             openItemMenu("album", "", Json{{"context", "albumPage"}, {"title", jstr(a, "title")}, {"subtitle", jstr(a, "artist")}, {"image", jstr(a, "image")}, {"hidden", jbool(a, "hidden")}});
             return true;
@@ -1545,6 +1552,10 @@ bool App::handleView(const InputEvent &e)
             return false;
         if (k == 'i') {
             openArtistInfo();
+            return true;
+        }
+        if (k == 't') {   // Discography, Recordings, Compositions, Shows, Concerts, View all
+            openArtistTabs();
             return true;
         }
         if (k == 'o') {   // the artist's header menu

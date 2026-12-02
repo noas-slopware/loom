@@ -71,10 +71,50 @@ void App::openShellMenu()
         rows.push_back(pItem("Roon Server", sanitize(m_store.propStr("coreName")), [this] { openCores(); }));
         rows.push_back(pItem("Alerts and background work", jint(al, "count") ? std::to_string(jint(al, "count")) : std::string(), [this] { openAlerts(); }));
         rows.push_back(pItem("Messages", jbool(cm, "unread") ? "unread" : "", [this] { openMessages(); }));
+        {
+            const Json &ex = m_store.prop("exports");
+            const size_t n = (jget(ex, "active").is_array() ? jget(ex, "active").size() : 0) + (jget(ex, "failed").is_array() ? jget(ex, "failed").size() : 0);
+            rows.push_back(pItem("Exports", n ? std::to_string(n) + " running or failed" : std::string(), [this] { openExports(); }));
+        }
         rows.push_back(pItem("New playlist...", "", [this] { openNewPlaylistMenu(); }));
         rows.push_back(pItem("Settings", ":", [this] { openSettings(); }));
         rows.push_back(pItem("Keyboard shortcuts", "?", [this] { openHelp(); }));
     }, "Enter: open   Esc: close");
+}
+
+// ED-140: Roon's Exports list (`dialog_exports`): failed, then active, then completed groups of the client's export queue.
+void App::openExports()
+{
+    pushPanel("Exports", [this](std::vector<PRow> &rows) {
+        const Json &ex = m_store.prop("exports");
+        const Json &failed = jget(ex, "failed"), &active = jget(ex, "active"), &completed = jget(ex, "completed");
+        const bool any = (failed.is_array() && !failed.empty()) || (active.is_array() && !active.empty()) || (completed.is_array() && !completed.empty());
+        if (completed.is_array() && !completed.empty())
+            rows.push_back(pItem("Clean up", "", [this] { m_ipc.call("exportCleanUp"); }));
+        if (jbool(ex, "isActive"))
+            rows.push_back(pItem("Pause all", "", [this] { m_ipc.call("exportPauseAll"); }));
+        bool paused = false;
+        for (const auto &r : active)
+            paused = paused || jstr(r, "statusText") == "Paused";
+        if ((failed.is_array() && !failed.empty()) || paused)
+            rows.push_back(pItem("Resume all", "", [this] { m_ipc.call("exportResumeAll"); }));
+        if (!any) {
+            rows.push_back(pText("No current exports.", true));
+            return;
+        }
+        auto list = [&](const Json &rs) {
+            for (const auto &r : rs) {
+                std::string right = s(r, "progressText");
+                if (!s(r, "failedText").empty())
+                    right += "  " + s(r, "failedText");
+                rows.push_back(pItem((s(r, "statusText").empty() ? std::string("Done") : s(r, "statusText")) + "  " + s(r, "location"), right, nullptr));
+                rows.back().err = jstr(r, "status") == "Failed";
+            }
+        };
+        list(failed);
+        list(active);
+        list(completed);
+    }, "Enter: choose   Esc: close");
 }
 
 void App::bookmarkOpened()

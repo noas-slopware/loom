@@ -50,8 +50,7 @@ void App::openEditor(const std::string &kind, const std::string &oid)
     } else if (kind == "tag") {
         openTagEditor(oid);
     } else if (kind == "genre") {
-        m_ipc.call("loadGenreEdit", Json{{"oid", oid}});
-        showMessage("The genre editor opens in the GUI frontends.", 4000);
+        openGenreEditor(oid, "");
     } else if (kind == "station") {
         openStationEditor(jstr(m_menuHint, "stationKey"));
     } else {
@@ -65,7 +64,10 @@ void App::openMultiEditor(const std::string &kind, const std::vector<std::string
     for (const auto &o : oids)
         os.push_back(o);
     m_ipc.call("editLoad", Json{{"kind", kind}, {"oids", os}});
-    openEditorPanel(kind, oids, true);
+    if (oids.size() >= 1000)   // Roon's "many" mode: only the preferences and Options
+        openManyEditor(kind, oids);
+    else
+        openEditorPanel(kind, oids, true);
 }
 
 void App::openEditorPanel(const std::string &kind, const std::vector<std::string> &oids, bool multi)
@@ -129,6 +131,10 @@ void App::openEditorPanel(const std::string &kind, const std::vector<std::string
                     continue;
                 addEditorField(rows, key, u, pending);
             }
+        }
+        if (!multi && kind == "album" && jget(ei, "discs").is_array() && !jget(ei, "discs").empty()) {
+            rows.push_back(pField("Disc metadata", s(ei, "discStatus"), nullptr));
+            rows.push_back(pItem("Edit discs", s(ei, "discText"), [this, oids] { openDiscList(oids[0]); }));
         }
         // Revert, Options.
         rows.push_back(pHead("More"));
@@ -215,24 +221,31 @@ void App::addEditorField(std::vector<PRow> &rows, const std::string &key, const 
             }));
         }
         rows.push_back(pItem("    Add " + (kind == "strings" ? std::string("a value") : kind == "credits" ? std::string("a credit") : std::string("an artist")) + "…", "", [this, key, kind, pending, values] {
-            openPrompt(kind == "strings" ? "Value" : "Artist name", "", [this, key, kind, pending, values](const std::string &t) {
-                const std::string x = base::trimmed(t);
-                if (x.empty())
-                    return;
-                Json next = values;
-                if (kind == "strings") {
+            if (kind == "strings") {
+                openPrompt("Value", "", [key, pending, values](const std::string &t) {
+                    const std::string x = base::trimmed(t);
+                    if (x.empty())
+                        return;
+                    Json next = values;
                     next.push_back(x);
                     (*pending)[key] = Json{{"values", next}};
-                } else if (kind == "performers") {
-                    next.push_back(Json{{"name", x}});
+                });
+                return;
+            }
+            // Roon's artist picker (Filter, matches, Create artist), then for a credit the role picker.
+            openArtistPicker("Choose artist", [this, key, kind, pending, values](const Json &perf) {
+                const Json performer = sanitize(jstr(perf, "id")).empty() ? Json{{"name", jstr(perf, "name")}} : Json{{"id", jstr(perf, "id")}, {"name", jstr(perf, "name")}};
+                if (kind == "performers") {
+                    Json next = values;
+                    next.push_back(performer);
                     (*pending)[key] = Json{{"values", next}};
-                } else {
-                    openPrompt("Role (Composer, Vocals, Producer ...)", "Composer", [pending, key, next, x](const std::string &role) {
-                        Json n2 = next;
-                        n2.push_back(Json{{"performer", Json{{"name", x}}}, {"role", base::trimmed(role)}});
-                        (*pending)[key] = Json{{"values", n2}};
-                    });
+                    return;
                 }
+                openRolePicker([key, pending, values, performer](const std::string &role) {
+                    Json next = values;
+                    next.push_back(Json{{"performer", performer}, {"role", role}});
+                    (*pending)[key] = Json{{"values", next}};
+                });
             });
         }));
     } else if (kind == "image") {
@@ -308,6 +321,27 @@ void App::openEditorOptions(const std::string &kind, const std::vector<std::stri
         rows.push_back(pItem(std::string("Re-analyze ") + one + "s", "", [this, kind, os] { m_ipc.call("libReAnalyze", Json{{"kind", kind}, {"oids", os}}); }));
         if (album && oids.size() > 1)
             rows.push_back(pItem("Group alternate versions", "", [this, os] { m_ipc.call("versionsGroup", Json{{"oids", os}}); }));
+        if (album && oids.size() == 1) {
+            rows.push_back(pHead("Identify album"));
+            addWrapped(rows, "Search Roon's database to find a better match for This album.", true);
+            rows.push_back(pItem("Identify album", "", [this, oids] { openIdentify(oids[0]); }));
+            rows.push_back(pHead("Missing or extra tracks"));
+            addWrapped(rows, "It's possible that some tracks were separated from This album during identification. Don't worry, you can easily find those tracks and group them all together.", true);
+            rows.push_back(pItem("Group tracks", "", [this, os] { openAlbumizer(Json{{"albums", os}}); }));
+        } else if (album) {
+            rows.push_back(pHead("Merge albums"));
+            addWrapped(rows, "Merges the selected albums into one new album.", true);
+            rows.push_back(pItem("Merge albums", "", [this, os, oids] {
+                if (oids.size() > 150)
+                    showMessage("Warning: Please try this action with 150 or fewer albums at a time.", 6000);
+                else
+                    openAlbumizer(Json{{"albums", os}});
+            }));
+        } else {
+            rows.push_back(pHead(oids.size() == 1 ? "Group track" : "Group tracks"));
+            addWrapped(rows, "Opens the track grouping editor, where you can confirm the track list and create a new album.", true);
+            rows.push_back(pItem(oids.size() == 1 ? "Group track" : "Group tracks", "", [this, os] { openAlbumizer(Json{{"tracks", os}}); }));
+        }
         rows.push_back(pHead("Delete"));
         rows.push_back(pItem(std::string("Delete ") + one + "s", "", [this, kind, os, oids] {
             if (oids.size() == 1)
