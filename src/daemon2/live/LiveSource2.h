@@ -438,6 +438,8 @@ private:
     Timer m_coreSettingsTimer;
     Json m_maintenance = Json::object();
     Json m_backupItems = Json::array();
+    // dialog_backups_restore_items' state: "" (nothing asked), loading, error, ready; m_backupItemsText its line.
+    std::string m_backupItemsState, m_backupItemsText;
     uint64_t m_backupItemsFor = 0;
     uint64_t m_setupOid = 0;
     uint64_t m_setupEndpoint = 0;

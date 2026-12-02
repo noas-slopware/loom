@@ -309,7 +309,8 @@ void LiveSource2::publishBackups()
         restore = Json::object({{"state", rs->str("ProgressState")}, {"result", rs->str("ResultStatus")},
                                 {"percent", nullableInt(rs, "ProgressPercent")}});
     Json out = Json::object({{"schedules", schedules}, {"immediate", immediate}, {"restore", restore},
-                             {"items", m_backupItems}, {"itemsFor", std::to_string(m_backupItemsFor)}});
+                             {"items", m_backupItems}, {"itemsFor", std::to_string(m_backupItemsFor)},
+                             {"itemsState", m_backupItemsState}, {"itemsText", m_backupItemsText}});
     decorateBackups(out);   // LiveSettingsMore2.cpp
     m_roon.setBackups(out);
 }
@@ -321,6 +322,10 @@ void LiveSource2::loadBackupItems(uint64_t location)
         return;
     m_backupItemsFor = location;
     m_backupItems = Json::array();
+    // dialog_backups_restore_items: "Loading" until the listing answers.
+    m_backupItemsState = "loading";
+    m_backupItemsText = "Loading";
+    publishBackups();
     const Call c = calls::backupsGetRestoreItems(location);
     const uint64_t backups = m_session->graph().object(m_session->serviceOid("Broker"))->ref("Backups");
     const auto alive = m_life.guard();
@@ -335,8 +340,18 @@ void LiveSource2::loadBackupItems(uint64_t location)
                                              {"backupName", mapValue(m, "BackupName").toJson()}, {"dateMs", ticksToMs(mapValue(m, "DateUtc"))},
                                              {"description", mapValue(m, "Description").toJson()}}));
             }
-        else
-            m_roon.notify(std::format("Roon couldn't list the backups ({}).", r.status));
+        // Roon's lines: an error "There was an error retrieving the backup listing (<status>). Please check the backup
+        // folder and try again.", none "No backups found. Please check the backup folder and try again." (BackupNotFound:
+        // "... Please check your backup location."), else "Backups found".
+        if (!r.success) {
+            m_backupItemsState = "error";
+            m_backupItemsText = r.status == "BackupNotFound"
+                                    ? std::string("No backups found. Please check your backup location.")
+                                    : std::format("There was an error retrieving the backup listing ({}). Please check the backup folder and try again.", r.status);
+        } else {
+            m_backupItemsState = "ready";
+            m_backupItemsText = rows.empty() ? std::string("No backups found. Please check the backup folder and try again.") : std::string("Backups found");
+        }
         m_backupItems = rows;
         publishBackups();
     }, 30000);
@@ -669,6 +684,8 @@ void LiveSource2::resetGapState()
     m_waveCount = -1;
     m_extrasKey.clear();
     m_backupItems = Json::array();
+    m_backupItemsState.clear();
+    m_backupItemsText.clear();
     m_backupItemsFor = 0;
     m_maintenance = Json::object();
     m_stationHeld.clear();

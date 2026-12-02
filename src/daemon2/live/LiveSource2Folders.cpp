@@ -1220,7 +1220,13 @@ void LiveSource2::itemAction(const std::string &kind, uint64_t oid, const std::s
     }
     if (action == "newPlaylist") {
         const std::string name = loom::base::trimmed(jstr(args, "name"));
-        const std::vector<uint64_t> ids = trackIdsOf(k, target, args);
+        std::vector<uint64_t> ids = trackIdsOf(k, target, args);
+        // "Skip duplicates" on a new playlist (dialog_playlist_duplicate_warning, is_new_playlist): the duplicates are the
+        // selection's own repeats, so each track goes in once, at its first place.
+        if (jbool(args, "excludeDuplicates")) {
+            std::set<uint64_t> seen;
+            std::erase_if(ids, [&](uint64_t id) { return !seen.insert(id).second; });
+        }
         if (name.empty() || ids.empty())
             return;
         // `folder` (a playlistFolders id): the picker's "New playlist" in the open folder: CreatePlaylistFromParameters

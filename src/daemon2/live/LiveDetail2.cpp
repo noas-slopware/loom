@@ -976,9 +976,11 @@ bool LiveSource2::handleDetailCommand(const std::string &command, const Json &ar
                     break;
                 }
         }
-        if (!p || !svc || items.empty())
+        // A new playlist (`newPlaylist` with its `name`, no `playlist` yet): the selection is checked against itself.
+        const bool forNew = jbool(args, "newPlaylist") && !p;
+        if ((!p && !forNew) || !svc || items.empty())
             return true;
-        const std::string name = p->str("Name");
+        const std::string name = p ? p->str("Name") : loom::base::trimmed(jstr(args, "name"));
         const Call c = calls::checkDuplicate(m_session->remoting(), pl, kind, items);
         m_session->call(svc->oid, c.service, c.method, c.types, c.args, [this, life, seq, pl, name, newPlaylist = jbool(args, "newPlaylist")](const CallResult &r) {
             if (!life || seq != detail().duplicateSeq)
@@ -989,7 +991,7 @@ bool LiveSource2::handleDetailCommand(const std::string &command, const Json &ar
             const int total = field("TotalTrackCount").toInt();
             const int dups = field("DuplicateTrackCount").toInt();
             const int source = field("DuplicateSource").toInt();   // None Playlist Selection Both
-            Json out = Json::object({{"playlist", std::to_string(pl)}, {"name", name}, {"status", r.success ? "ok" : r.status},
+            Json out = Json::object({{"playlist", pl ? std::to_string(pl) : std::string()}, {"name", name}, {"status", r.success ? "ok" : r.status},
                                      {"total", total}, {"duplicates", dups}, {"source", source}});
             if (r.success && dups > 0) {
                 // dialog_playlist_duplicate_warning (addmenu.broo:3816-3819): all = duplicate_count == total_tracks, single =

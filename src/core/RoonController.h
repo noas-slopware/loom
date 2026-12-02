@@ -539,6 +539,10 @@ public:
     Q_PROPERTY(QVariantMap exportRun READ exportRun NOTIFY exportRunChanged)
     QVariantMap exportRun() const { return m_exportRun; }
     void setExportRun(const QVariantMap &m) { if (m != m_exportRun) { m_exportRun = m; emit exportRunChanged(); } }
+    // Roon's export queue (dialog_exports): {active, completed, failed, isActive}; loomd2 only.
+    Q_PROPERTY(QVariantMap exports READ exports NOTIFY exportsChanged)
+    QVariantMap exports() const { return m_exports; }
+    void setExports(const QVariantMap &m) { if (m != m_exports) { m_exports = m; emit exportsChanged(); } }
     // The outcome of the last call whose dialog shows Roon's error banner: {call, seq, ok, status, text}.
     Q_PROPERTY(QVariantMap callResult READ callResult NOTIFY callResultChanged)
     QVariantMap callResult() const { return m_callResult; }
@@ -1236,6 +1240,7 @@ signals:
     void roonBridgesChanged();
     void importStatusChanged();
     void exportRunChanged();
+    void exportsChanged();
     void callResultChanged();
     void bookmarkOpenChanged();
     void queuePartsChanged();
@@ -1382,6 +1387,7 @@ private:
     QVariantMap m_roonBridges;
     QVariantMap m_importStatus;
     QVariantMap m_exportRun;
+    QVariantMap m_exports;
     QVariantMap m_callResult;
     QVariantMap m_bookmarkOpen;
     QVariantMap m_queueParts;

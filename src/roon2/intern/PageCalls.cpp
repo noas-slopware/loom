@@ -171,8 +171,12 @@ Call checkDuplicate(Remoting &rem, uint64_t playlist, const std::string &kind, c
     // kind: media (TrackId / media ids, IList<long>), performers, composers, performances, playlists (IList<ByRef>).
     const std::string member = kind == "media" ? "MediaIds" : kind == "performers" ? "Performers" : kind == "composers" ? "Composers"
                              : kind == "performances" ? "Performances" : "Playlists";
-    const Bytes params = buildStruct(rem, kApi + "PlaylistDuplicateCheckParameters",
-                                     {{"Playlist", Value(playlist)}, {member, Value(listMember(items, kind == "media"))}});
+    // No playlist (Roon's "New playlist": G_check_playlist_duplicates with a null target_playlist): Playlist stays null,
+    // so the Core checks the selection against itself.
+    Fields f{{member, Value(listMember(items, kind == "media"))}};
+    if (playlist)
+        f.insert(f.begin(), {"Playlist", Value(playlist)});
+    const Bytes params = buildStruct(rem, kApi + "PlaylistDuplicateCheckParameters", f);
     return {"Playlists", "CheckDuplicate", {"PlaylistDuplicateCheckParameters", "ResultCallback<PlaylistDuplicateCheckResult>"}, params};
 }
 
