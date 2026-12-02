@@ -101,13 +101,13 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SH-89 | App menu entries "About" and "Help" (init.broo:338-348) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-90 | Album documents picker (`popup_document_picker`, albumdetails.broo:1481-1510, opened at 4194) | missing | done src/frontends/cli/VerbTable3.inc:4 `loom album documents 782895` (mock log: {"method":"openAlbum","args":{"key":"782895"}}) |
 | SH-91 | Matter menu shells (`profile_menu`, `matter_dropdown_menu`, `sidebar_context_menu`, `sidebar_new_playlist_menu`, matter.broo:4137, 4370) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| SH-92 | Connection and startup help links | n/a (loomd: n/a) | excluded |
-| SH-93 | Sidebar and support links | n/a (loomd: n/a) | excluded |
+| SH-92 | Connection and startup help links | n/a (loomd: n/a) | excluded (Roon identity: marketing / legal) |
+| SH-93 | Sidebar and support links | n/a (loomd: n/a) | excluded (Roon identity: marketing / legal) |
 | SH-94 | Alerts and messages | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| SH-95 | Storage and library help | n/a (loomd: n/a) | excluded |
-| SH-96 | Audio, DSP and zone help | n/a (loomd: n/a) | excluded |
-| SH-97 | Settings: mobile, about, legal, changelog | n/a (loomd: n/a) | excluded |
-| SH-98 | Metadata and art help | n/a (loomd: n/a) | excluded |
+| SH-95 | Storage and library help | n/a (loomd: n/a) | excluded (Roon identity: marketing / legal) |
+| SH-96 | Audio, DSP and zone help | n/a (loomd: n/a) | excluded (Roon identity: marketing / legal) |
+| SH-97 | Settings: mobile, about, legal, changelog | n/a (loomd: n/a) | excluded (Roon identity: marketing / legal) |
+| SH-98 | Metadata and art help | n/a (loomd: n/a) | excluded (Roon identity: marketing / legal) |
 | SH-99 | Account, trial and billing links | excluded | excluded |
 | SH-100 | Roon account login, sign-up, nucleus activation, terms, license, membership | excluded | excluded |
 | SH-101 | Streaming and scrobbling service sign-in | excluded | excluded |
@@ -1036,10 +1036,10 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-202 | Update mode popup (`popup_device_update`) | missing | done src/frontends/cli/VerbTable2.inc:6 `loom core update-mode` (mock log: {"method":"coreSetUpdateMode","args":{"mode":"AskAlways"}}) |
 | ST-203 | Device info popup (`popup_version_device_info`) | missing | done src/frontends/cli/VerbTable2.inc:2 `loom core settings` (mock log: {"method":"coreLoad","args":{}}) |
 | ST-204 | Roon Bridge cards | missing | done src/frontends/cli/VerbTable4.inc:29 `loom core bridges` (mock log: {"method":"roonBridgesRefresh","args":{}}) |
-| ST-205 | Link tiles to Roon's sites | missing | excluded |
-| ST-206 | Privacy policy and Terms and conditions | missing | excluded |
-| ST-207 | Copyright info (`dialog_copyright_info`) | missing | excluded |
-| ST-208 | The Team (`dialog_team`) | missing | excluded |
+| ST-205 | Link tiles to Roon's sites | missing | excluded (Roon identity: marketing / legal) |
+| ST-206 | Privacy policy and Terms and conditions | missing | excluded (Roon identity: marketing / legal) |
+| ST-207 | Copyright info (`dialog_copyright_info`) | missing | excluded (Roon identity: marketing / legal) |
+| ST-208 | The Team (`dialog_team`) | missing | excluded (Roon identity: marketing / legal) |
 | ST-209 | Software serial and developer unlock | missing | n/a (the client's own software serial and a hidden developer unlock; client-only, nothing to command) |
 | ST-210 | Keyboard shortcuts list | done Views.cpp:1172 drawHelp (key ?) | n/a (needs an interactive surface: selection, scrolling, keys, hover or drag; a one-shot command has none) |
 | ST-220 | Settings help (`dialog_settings_help`, settings.broo:4422) | missing | n/a (a dialog, menu or picker: loom takes the choice as command arguments, the action itself is covered by its own rows) |
