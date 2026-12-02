@@ -714,7 +714,7 @@ GtkWidget *shelfFor(const Spec &specIn, const Section &sec)
             on(adj, "changed", [c] { updateMore(c); });
         }
     }
-    c->empty = label("", {"dim-label", "heading"}, 0.5f);
+    c->empty = label("", {"dim-label", "heading", "shelf-empty"}, 0.5f);   // a shelf with nothing in it: a quiet tonal card, not a bare line
     gtk_widget_set_margin_top(c->empty, 12);
     gtk_widget_set_margin_bottom(c->empty, 12);
     gtk_widget_set_visible(c->empty, FALSE);

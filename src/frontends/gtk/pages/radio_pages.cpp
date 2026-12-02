@@ -154,8 +154,10 @@ GtkWidget *categoryCard(JsonObject *c)
     GtkWidget *ov = gtk_overlay_new();
     gtk_widget_add_css_class(ov, "mix-card");
     gtk_widget_set_overflow(ov, GTK_OVERFLOW_HIDDEN);
-    GtkWidget *bg = cover(jstr(c, "image"), 200, CoverShape::Square, "loom-radio-symbolic");
+    GtkWidget *bg = cover(jstr(c, "image"), 400, CoverShape::Square, "loom-radio-symbolic");
     gtk_widget_set_size_request(bg, 200, 112);
+    gtk_widget_set_halign(bg, GTK_ALIGN_FILL);   // the tile is as wide as its column (a phone gets one column): the picture fills it
+    gtk_widget_set_valign(bg, GTK_ALIGN_FILL);
     gtk_overlay_set_child(GTK_OVERLAY(ov), bg);
     GtkWidget *scrim = vbox(0);
     gtk_widget_add_css_class(scrim, "mix-scrim");

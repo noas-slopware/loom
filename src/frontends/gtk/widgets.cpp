@@ -884,6 +884,7 @@ AlbumCell::AlbumCell(const CellOptions &opts)
     gtk_label_set_lines(GTK_LABEL(m_title), 2);
     gtk_label_set_ellipsize(GTK_LABEL(m_title), PANGO_ELLIPSIZE_END);
     gtk_label_set_max_width_chars(GTK_LABEL(m_title), 1);
+    gtk_label_set_width_chars(GTK_LABEL(m_title), 2);   // a title of one or two letters would measure narrower than the ellipsis it reserves ("min width 13 / natural 11")
     gtk_label_set_justify(GTK_LABEL(m_title), opts.round ? GTK_JUSTIFY_CENTER : GTK_JUSTIFY_LEFT);
     gtk_widget_set_margin_top(m_title, 6);
     m_sub = label("", {"dim-label"}, xa);
