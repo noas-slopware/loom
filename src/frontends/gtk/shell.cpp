@@ -480,6 +480,10 @@ void installShortcuts(App &a)
             editPlaylist(cur.get("oid"));
         else if (cur.page == "genre")
             openGenreEditor(cur.get("name"));
+        else if (cur.page == "artist")   // dialog_edit_performers: the open artist or composer
+            openMetadataEditor(jbool(S().propObj("artist"), "classicalComposerOnly") ? "composer" : "artist", jstr(S().propObj("artist"), "oid"));
+        else if (cur.page == "work")     // dialog_edit_works
+            openMetadataEditor("work", jstr(S().propObj("work"), "oid"));
     });
     shortcut(sc, "Escape", [] {
         if (Selection *sel = Selection::active()) {   // selecting: Escape stops it first
