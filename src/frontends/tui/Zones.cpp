@@ -48,7 +48,7 @@ void App::openZoneList()
             const Json &np = jget(z, "nowPlaying");
             std::string what = s(np, "title");
             if (!jstr(np, "artist").empty())
-                what += " — " + s(np, "artist");
+                what += " - " + s(np, "artist");
             const std::string state = jstr(z, "state");
             rows.push_back(pItem((id == cur ? "● " : "  ") + s(z, "name"), (state == "playing" ? "▶ " : state == "paused" ? "❚❚ " : "") + what, [this, id] {
                 m_ipc.setProp("currentZoneId", id);

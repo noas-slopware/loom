@@ -87,10 +87,9 @@ void App::drawQueue(const Rect &r)
             radio += std::string(" · library only: ") + (jbool(ri, "libraryOnly") ? "yes" : "no") + " (b)";
         radio += "   r: End";
     } else {
-        radio = std::string("Roon Radio · ") + (jbool(ri, "paused") ? "Paused when loop is on" : "Automatically pick music based on your queue: ") + (jbool(ri, "paused") ? "" : jbool(ri, "auto") ? "Yes" : "No")
-              + "   r: " + (jbool(ri, "auto") ? "No" : "Yes");
+        radio = std::string("Roon Radio · ") + (jbool(ri, "paused") ? "Paused when loop is on" : "Automatically pick music based on your queue: ") + (jbool(ri, "paused") ? "" : jbool(ri, "auto") ? "Yes" : "No");
     }
-    radio += "   ; menu";
+    radio += "  (r ;)";
     m_screen.text(1, r.y + 1, radio, dim, r.w - 2);
     m_hits.push_back({{1, r.y + 1, std::min(r.w - 2, displayWidth(radio)), 1}, [this](const InputEvent &e) {
                           if (e.button != 0)
@@ -105,7 +104,7 @@ void App::drawQueue(const Rect &r)
     const Json &rr = m_store.prop("radioRecommendation");
     const Json &item = jget(rr, "item");
     if (jbool(ri, "running") && item.is_object() && !jbool(rr, "loading")) {
-        const std::string line = "Next pick: " + s(item, "title") + " — " + s(item, "artist") + "   a: add to queue   A: pick another   B: be the DJ";
+        const std::string line = "Next pick: " + s(item, "title") + " - " + s(item, "artist") + "   a add  A other  B DJ";
         m_screen.text(1, r.y + 2, line, Style{}.withFg(m_theme.accent), r.w - 2);
     } else if (!m_radioAdded.empty()) {
         m_screen.text(1, r.y + 2, "ADDED TO QUEUE: " + m_radioAdded, Style{}.withFg(m_theme.accent), r.w - 2);
@@ -324,7 +323,7 @@ void App::openBeTheDj()
         for (int i = 0; i < 2; ++i) {
             const Json it = items[size_t(i)];
             const std::string id = jstr(it, "id");
-            rows.push_back(pItem(s(it, "title") + (s(it, "artist").empty() ? "" : " — " + s(it, "artist")), formatTime(jdouble(it, "length")), [this, id, t = jstr(it, "title")] {
+            rows.push_back(pItem(s(it, "title") + (s(it, "artist").empty() ? "" : " - " + s(it, "artist")), formatTime(jdouble(it, "length")), [this, id, t = jstr(it, "title")] {
                 m_ipc.call("radioAddToQueue", Json{{"id", id}});
                 m_radioAdded = sanitize(t);
                 popPanel();
@@ -476,7 +475,7 @@ void App::drawQueueBar(const Rect &r)
 {
     if (m_qMarked.empty() || m_view != View::Queue)
         return;
-    const std::string line = " " + std::to_string(m_qMarked.size()) + " selected   N move to next   E move to end   d remove from queue   V select menu   M menu   Esc clear";
+    const std::string line = " " + std::to_string(m_qMarked.size()) + " selected  N next  E end  d remove  V select  M menu  Esc";
     const Rect b{0, r.y + r.h - 1, r.w, 1};
     m_screen.fill(b, Style{}.withBg(m_theme.accent));
     m_screen.text(0, b.y, line, Style{}.withBg(m_theme.accent).withFg(0xFFFFFF).with(AttrBold), r.w);

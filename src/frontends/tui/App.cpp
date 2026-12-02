@@ -280,21 +280,30 @@ int App::run()
         if (name == "bookmarkOpen")
             bookmarkOpened();
         if (name == "trackMenu" && m_menuWait) {
-            m_menuWait = false;
-            showItemMenu();
+            const std::string req = jstr(m_store.prop("trackMenu"), "req");
+            if (req.empty() || req == m_menuReq) {   // only the answer to our own request
+                m_menuWait = false;
+                showItemMenu();
+            }
         }
-        if (name == "trackSheet" && !jstr(m_store.prop("trackSheet"), "kind").empty())
+        if (name == "trackSheet" && !jstr(m_store.prop("trackSheet"), "kind").empty() && !m_sheetOpen) {
+            m_sheetOpen = true;
             openTextSheet();
-        if (name == "deletePreview" && jbool(m_store.prop("deletePreview"), "open"))
+        }
+        if (name == "deletePreview" && jbool(m_store.prop("deletePreview"), "open") && !m_deleteOpen) {
+            m_deleteOpen = true;
             openDeleteFlow();
-        if (name == "deleteResult" && jget(m_store.prop("deleteResult"), "failed").is_array() && !jget(m_store.prop("deleteResult"), "failed").empty())
+        }
+        if (name == "deleteResult" && jget(m_store.prop("deleteResult"), "failed").is_array() && !jget(m_store.prop("deleteResult"), "failed").empty() && !m_resultOpen) {
+            m_resultOpen = true;
             pushPanel("Some tracks were not deleted", [this](std::vector<PRow> &rows) {
                 const Json &d = m_store.prop("deleteResult");
                 addWrapped(rows, jstr(d, "text"), true);
                 for (const auto &f : jget(d, "failed"))
                     rows.push_back(pItem(sanitize(jstr(f, "title")), sanitize(jstr(f, "reason")), nullptr));
                 rows.push_back(pItem("OK", "", [this] { popPanel(); }));
-            });
+            }, {}, [this] { m_resultOpen = false; });
+        }
         if (name == "searchView")
             m_search.sel = std::min(m_search.sel, std::max(0, int(searchRows().size()) - 1));
         if (name == "artist" && !m_pendingArtistPlay.empty() && jstr(m_store.prop("artist"), "key") == m_artistKey
@@ -769,7 +778,7 @@ bool App::handleGlobal(const InputEvent &e)
         return false;
     case '?':
     case KeyF1:
-        m_help = true;
+        openHelp();
         return true;
     case '1': go(View::NowPlaying); return true;
     case '2': go(View::Queue); return true;

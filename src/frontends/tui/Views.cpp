@@ -155,10 +155,13 @@ void App::listRow(const Rect &row, bool selected, ListState &st, int index, std:
                           }
                           if (e.button != 0)
                               return;
-                          if (st.sel == index && m_lastClickList == &st && activate)
-                              activate();
+                          const bool second = st.sel == index && m_lastClickList == &st && activate;
                           st.sel = index;
                           m_lastClickList = &st;
+                          if (second) {   // last: it may pop the panel that owns `st`
+                              auto fn = activate;
+                              fn();
+                          }
                       }});
 }
 
@@ -895,7 +898,7 @@ void App::drawAlbum(const Rect &r)
         meta += "  ♥";
     m_screen.text(tx, y++, meta, dim, tw);
     ++y;
-    m_screen.text(tx, y++, "Enter: play from track   P play   S shuffle   R radio   N next   Q queue", dim, tw);
+    m_screen.text(tx, y++, "Enter play  P S R N Q  i info  c credits  o menu", dim, tw);
     const Json &tracks = jget(a, "tracks");
     const int count = tracks.is_array() ? int(tracks.size()) : 0;
     const int listY = cover ? r.y + coverRows + 1 : y + 1;
@@ -1022,7 +1025,7 @@ void App::drawArtist(const Rect &r)
             meta += (meta.empty() ? "" : " · ") + str(ar, k);
     if (!meta.empty())
         m_screen.text(tx, r.y + 1, meta, dim, r.w - tx - 2);
-    m_screen.text(tx, r.y + 3, "P play   S shuffle   R radio   Enter: open album / play track", dim, r.w - tx - 2);
+    m_screen.text(tx, r.y + 3, "P S R play  i info  o menu  Enter open", dim, r.w - tx - 2);
     const std::vector<Json> rows = artistRows();
     const int listY = cover ? r.y + coverRows + 1 : r.y + 5;
     const Rect list{0, listY, r.w, r.y + r.h - listY};

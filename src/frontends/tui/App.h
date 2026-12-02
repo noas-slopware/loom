@@ -99,6 +99,7 @@ private:
         std::function<void(std::vector<PRow> &)> build;   // rebuilt every frame from the live props
         ListState st;
         std::vector<PRow> rows;
+        bool scrollOnly = false;
         std::function<void()> onClose;
         std::function<bool(const InputEvent &, Panel &)> onKey;
     };
@@ -218,7 +219,8 @@ private:
     void openEditorialSources();
     void openSettingsStorage();
     void openStorageMenu(const Json &loc);
-    void openStorageBrowse(const Json &start);
+    void openStorageBrowse(std::function<void(const std::string &)> picked);
+    void openHelp();
     void openStorageOptions(const Json &loc, const std::string &entry);
     void openAddShare();
     void openSettingsServices();
@@ -381,6 +383,11 @@ private:
     bool m_libOnly = false;
     int m_suggestSel = -1;
     std::set<std::string> m_toastsSeen;
+    int m_menuToken = 0;
+    std::string m_menuReq;
+    Json m_menuHint = Json::object();
+    bool m_sheetOpen = false, m_deleteOpen = false, m_resultOpen = false;
+    std::function<void(const std::string &)> m_folderPicked;   // the folder browser's callback (storage, backups)
     std::string m_confirmText;
     std::function<void()> m_confirmYes;
     std::vector<client2::LyricLine> m_lines;

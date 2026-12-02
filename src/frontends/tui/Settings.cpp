@@ -64,7 +64,7 @@ void App::openSettings(const std::string &tab)
         else if (tab == "backups") openSettingsBackups();
         else if (tab == "extensions") openSettingsExtensions();
         else if (tab == "about") openSettingsAbout();
-        else if (tab == "keys") m_help = true;
+        else if (tab == "keys") openHelp();
         return;
     }
     pushPanel("Settings", [this](std::vector<PRow> &rows) {
@@ -241,8 +241,8 @@ void App::openSettingsStorage()
     pushPanel("Settings: Storage", [this](std::vector<PRow> &rows) {
         const Json &st = m_store.prop("storage");
         rows.push_back(pHead("Folders"));
-        addWrapped(rows, "Roon watches these folders for music and imports new files as they appear.", true);
-        rows.push_back(pItem("Add folder", "", [this] { openStorageBrowse(Json::object()); }));
+        addWrapped(rows, "Roon will monitor folders for new music. Your files are left in the folder and won't be copied or modified in any way, unless you explicitly choose to add or delete them from your library.", true);
+        rows.push_back(pItem("Add folder", "", [this] { openStorageBrowse([this](const std::string &entry) { openStorageOptions(Json::object(), entry); }); }));
         rows.push_back(pItem("Add network share", "", [this] { openAddShare(); }));
         for (const auto &l : jget(st, "locations")) {
             const Json loc = l;
@@ -293,7 +293,8 @@ void App::openStorageMenu(const Json &loc)
         items.push_back({"Edit", 0, [this, loc] { openStorageOptions(loc, ""); }});
     if (jbool(loc, "canRemove"))
         items.push_back({"Remove", 0, [this, oid, n = jstr(loc, "name")] {
-                             confirm("Remove the folder " + n + " from Roon? Its tracks leave your library; the files stay. (y/n)", [this, oid] { m_ipc.call("storageRemove", Json{{"oid", oid}}); });
+                             confirm("Remove folder? Roon will stop watching this folder and its tracks leave your library. Your files are not deleted. (y/n)", [this, oid] { m_ipc.call("storageRemove", Json{{"oid", oid}}); });
+                             (void)n;
                          }});
     if (items.empty())
         showMessage("Nothing to do with this folder.");
@@ -301,11 +302,10 @@ void App::openStorageMenu(const Json &loc)
         openMenu(s(loc, "name"), std::move(items));
 }
 
-void App::openStorageBrowse(const Json &start)
+void App::openStorageBrowse(std::function<void(const std::string &)> picked)
 {
-    (void)start;
     m_ipc.call("storageDrives");
-    pushPanel("Choose a folder", [this](std::vector<PRow> &rows) {
+    pushPanel("Choose a folder", [this, picked](std::vector<PRow> &rows) {
         const Json &b = m_store.prop("storageBrowse");
         if (jget(b, "entries").is_array() || jstr(b, "drive").size()) {
             const std::string drive = jstr(b, "drive"), entry = jstr(b, "entry");
@@ -314,7 +314,7 @@ void App::openStorageBrowse(const Json &start)
                 rows.push_back(pText("Using this directory is not recommended in Roon. Using paths in this directory will most likely cause usability and potentially data loss problems now, and in the future."));
                 rows.back().err = true;
             }
-            rows.push_back(pItem("Select this folder", "", [this, drive, entry] { openStorageOptions(Json::object(), entry); }));
+            rows.push_back(pItem("Select this folder", "", [picked, entry] { picked(entry); }));
             if (!jbool(b, "isRoot"))
                 rows.push_back(pItem("..  up", "", [this, drive, entry] { m_ipc.call("storageEntries", Json{{"drive", drive}, {"entry", entry}, {"up", 1}}); }));
             rows.push_back(pItem("New folder", "", [this, drive, entry] {
@@ -644,7 +644,8 @@ void App::openSettingsBackups()
         const Json &b = m_store.prop("backups");
         const Json &im = jget(b, "immediate");
         if (jget(b, "schedules").empty())
-            rows.push_back(pText("You don't have any scheduled backups. Back up your database so you can restore it if something goes wrong.", false));
+            rows.push_back(pText("You do not have any scheduled backups configured."));
+            rows.back().err = true;
         if (!s(im, "state").empty())
             rows.push_back(pText("Backup status: " + s(im, "state") + (jget(im, "percent").is_null() ? "" : " " + std::to_string(jint(im, "percent")) + "%"), true));
         if (!s(im, "lastFailedError").empty()) {
@@ -667,20 +668,23 @@ void App::openSettingsBackups()
             }));
         }
         rows.push_back(pItem("Add a schedule…", "", [this] {
-            openPrompt("Folder to back up to (on the server)", "", [this](const std::string &loc) {
-                m_ipc.call("backupScheduleAdd", Json{{"secondsAfterMidnightLocal", 2 * 3600}, {"secondsBetweenBackups", 86400}, {"kept", 10}, {"location", base::trimmed(loc)}});
+            openStorageBrowse([this](const std::string &entry) {
+                m_ipc.call("backupScheduleAdd", Json{{"secondsAfterMidnightLocal", 2 * 3600}, {"secondsBetweenBackups", 86400}, {"kept", 10}, {"location", entry}});
+                popPanel();
             });
         }));
         rows.push_back(pItem("Backup now (manual)…", "", [this] {
-            openPrompt("Folder to back up to (on the server)", "", [this](const std::string &loc) {
-                confirm("Confirm backup: back up the database now? (y/n)", [this, loc] { m_ipc.call("backupNowManual", Json{{"entry", base::trimmed(loc)}}); });
+            openStorageBrowse([this](const std::string &entry) {
+                popPanel();
+                confirm("Confirm backup: back up the database now? (y/n)", [this, entry] { m_ipc.call("backupNowManual", Json{{"entry", entry}}); });
             });
         }));
         if (jbool(b, "restoreSupported")) {
             rows.push_back(pItem("Find backups…", "", [this] {
-                openPrompt("Folder with backups", "", [this](const std::string &loc) {
-                    m_ipc.call("backupsFind", Json{{"location", base::trimmed(loc)}});
-                    openBackupList(base::trimmed(loc));
+                openStorageBrowse([this](const std::string &entry) {
+                    popPanel();
+                    m_ipc.call("backupsFind", Json{{"location", entry}});
+                    openBackupList(entry);
                 });
             }));
             const Json &rs = jget(b, "restore");

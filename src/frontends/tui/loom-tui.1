@@ -11,8 +11,10 @@ is Loom's full-screen terminal client of
 Loom's Roon backend daemon (started when it isn't running). It shows what plays with its cover
 art, the signal path quality dot in Roon's colours and synced lyrics, and has the queue with
 Roon Radio, the library (album grid with covers, artists, tracks), search, album and artist
-pages, MUSE, a zone picker and a Browse view (Home, History, Listen Later, Genres, Tags,
-Playlists). It follows the terminal's light or dark background.
+pages, MUSE with every filter editor, zones with grouping, transfer and device setup, Settings,
+streaming services, Live Radio, Roon's item menus and selection bar, and a Browse view (Home,
+History, Listen Later, Genres, Tags, Playlists). It follows the terminal's light or dark
+background. Everything it shows or changes comes from loomd's IPC.
 .PP
 Cover art uses the Kitty graphics protocol (Kitty, Ghostty, WezTerm, Konsole), iTerm2 inline
 images (iTerm2, WezTerm, mintty, VS Code), Sixel (foot, xterm, WezTerm, mlterm, Konsole, Windows
@@ -71,7 +73,7 @@ Heart the playing track.
 Move in lists; h l \(<- \(-> in the album grid.
 .TP
 .B Enter
-Open an album or artist, play a track, play the queue from an item, toggle a MUSE item.
+Open an album or artist, play a track, play the queue from an item, open a MUSE filter (Space turns it on or off).
 .TP
 .B P N Q S R
 Play the selected item now, add it next, queue it, shuffle it, start Roon Radio from it.
@@ -108,8 +110,64 @@ Queue: remove, move down / up, clear (Roon's Clear link), Roon Radio on / off / 
 .B b e
 MUSE: Bypass all / Restore, on / off.
 .TP
+.B M
+The item menu of the row (Roon's right click and three dots), also on a right click: the quick tiles (library,
+playlist, Listen Later), then Roon's entries (Add to tag, Share, Export, Go to ..., Edit, Delete ...). On the album and
+artist pages
+.B o
+is the menu of the page itself.
+.TP
+.B v ", " Ctrl+A ", " Esc
+Mark a row, mark the whole query, clear the marks. With marks, M opens the menu of the selection and P N Q S R play it;
+g merges artists, composers or compositions and D deletes tags or playlists when loomd's selection bar offers them.
+.TP
+.B i
+Album and artist pages: info (facts, review or biography, genres, tags, strips, rating, pick, Listen Later) and
+.B c
+the credits. Browse: info of the open tag, playlist or genre, and a Daily Mix on Home.
+.TP
+.BR F ", " J
+Library: Focus (the filter panel of Roon's browsers, with Create Smart Playlist), jump to a name, date or number.
+.TP
+.B s ", " L ", " X
+Stop, loop (off, all, one) and shuffle.
+.TP
+.B u
+Undo the last play while the toast offers it.
+.TP
+.B F2
+The volume panel: the level of each endpoint (arrow keys step), mute, standby, rename, Mute all, Sleep timer, Display
+zone, MUSE, Transfer zone, Device setup, Zone settings.
+.TP
+.BR F3 ", " F4
+Signal path (Enter on a stage explains it), Sleep timer.
+.TP
+.BR F5 ", " F6 ", " F7
+Bookmarks, alerts and background work, messages from the Core.
+.TP
+.BR F8 ", " F9 ", " F10
+Browse (Home, Genres, TIDAL, Qobuz, KKBOX, nugs, Live Radio, Listen Later, Tags, History, My Library), Live Radio, and the
+menu (profile, Roon Server, new playlist, settings, keys).
+.TP
+.B :
+Settings: General, Storage, Services, Setup, Roon ARC, Profiles, Play actions, Library, Audio, Displays, Backups,
+Extensions, About.
+.TP
+.B z
+Zones: Enter selects, Space plays or pauses that zone, M a zone's menu (Transfer, Zone settings, Device setup, MUSE,
+Group, Zone info), Pause all, Group.
+.TP
+.B w ", " o ", " ; " " B
+Queue: the row menu (play this now, play from here, remove, view parts), the queue menu (add to a playlist or tag,
+export), the Roon Radio menu, Be the DJ. a / A take or skip Roon Radio's next pick, N / E move the marked rows to
+next / end, V opens the select menu.
+.TP
+.BR F ", " O
+Search: filter the results, limit them to the library. While typing, suggestions and recent searches show under the
+field.
+.TP
 .B ?
-Help.
+All keys, as a list.
 .TP
 .BR q ", " Ctrl+C
 Quit.

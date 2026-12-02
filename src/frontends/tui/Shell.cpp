@@ -73,10 +73,7 @@ void App::openShellMenu()
         rows.push_back(pItem("Messages", jbool(cm, "unread") ? "unread" : "", [this] { openMessages(); }));
         rows.push_back(pItem("New playlist...", "", [this] { openNewPlaylistMenu(); }));
         rows.push_back(pItem("Settings", ":", [this] { openSettings(); }));
-        rows.push_back(pItem("Keyboard shortcuts", "?", [this] {
-            closePanels();
-            m_help = true;
-        }));
+        rows.push_back(pItem("Keyboard shortcuts", "?", [this] { openHelp(); }));
     }, "Enter: open   Esc: close");
 }
 
@@ -112,6 +109,75 @@ void App::bookmarkOpened()
         go(View::Browse);
         browseLoad();
     }
+}
+
+// The key list: a scrollable panel, grouped as the pages are.
+void App::openHelp()
+{
+    static const std::vector<std::pair<const char *, const char *>> keys = {
+        {"", "Everywhere"},
+        {"1-7  Tab", "Now Playing, Queue, Library, Search, Lyrics, MUSE, Browse"},
+        {"Space  n  p", "Play / pause, next, previous (also > < . ,)"},
+        {"[ ]  Left Right", "Seek 10 s (Now Playing, Lyrics)"},
+        {"+ - m  F2", "Volume, mute; F2 the volume panel (endpoints, Sleep timer, Zone settings ...)"},
+        {"s  L  X", "Stop, loop (off, all, one), shuffle"},
+        {"u", "Undo the last play, while the toast shows it"},
+        {"z", "Zones: Enter select, Space play / pause, M zone menu, Group..."},
+        {"f", "Heart the playing track"},
+        {"F3  F4", "Signal path, Sleep timer"},
+        {"F5  F6  F7", "Bookmarks, Alerts and background work, Messages"},
+        {"F8  F9  F10", "Browse (services, Live Radio ...), Live Radio, the menu (profile, server, new playlist)"},
+        {":", "Settings"},
+        {"?  q  Ctrl+C", "This list, quit"},
+        {"", "Lists"},
+        {"j k  g G  PgUp PgDn", "Move; first / last; page"},
+        {"Enter", "Open an album or artist, play a track, play from here"},
+        {"P N Q S R", "Play now, add next, queue, shuffle, start radio"},
+        {"M  right click", "The item menu of the row (Roon's three dots): tiles, entries, Share, Export, Edit, Delete"},
+        {"v  Ctrl+A  Esc", "Mark a row, mark the whole query, clear; with marks M, P N Q S R and g (merge) D (delete) act on them"},
+        {"Esc  Backspace", "Back"},
+        {"", "Library"},
+        {"a i t C w", "Albums, Artists, Tracks, Composers, Compositions"},
+        {"/  F  J", "Filter by text, the Focus panel, jump to a name or date"},
+        {"o  *  V", "Sort menu, favorites only, play everything in view"},
+        {"", "Album and artist pages"},
+        {"i  c  o  A", "Info, Credits, the page's menu, go to the artist"},
+        {"", "Browse"},
+        {"h l  Left Right", "Home, History, Listen Later, Genres, Tags, Playlists"},
+        {"i  o  V", "Info of a tag, playlist or genre (and a mix on Home), its menu, play it"},
+        {"u  x", "Listen Later: Mark all as unplayed, Clear all played"},
+        {"", "Queue"},
+        {"Enter  w  M", "Play from here, the row menu (play now, remove, parts), the track menu"},
+        {"v  V  N E  d", "Mark, select menu, move to next / end, remove"},
+        {"o  c  r  ;  b", "Queue menu, clear, Roon Radio on / off, Radio menu, library only"},
+        {"a  A  B  l  J K", "Radio pick: add, another; Be the DJ; lyrics; move down / up"},
+        {"", "Search"},
+        {"/  Enter", "Type (suggestions and recents show), search; Up / Down pick a suggestion"},
+        {"F  O", "Filter the results, library only"},
+        {"", "MUSE (6)"},
+        {"Enter  Space  M", "Open a filter, turn it on / off, its menu (move, remove)"},
+        {"b  e", "Bypass all / restore, on / off"},
+        {"", "Panels and forms"},
+        {"Enter  Space", "Choose, tick"},
+        {"M", "The row's own menu"},
+        {"Esc  Left", "Back"},
+        {"", "Mouse"},
+        {"Click", "Select, again to open; right click the item menu; wheel scrolls; the bar seeks; the dot opens the signal path; volume opens the volume panel"},
+    };
+    pushPanel("Keys", [this](std::vector<PRow> &rows) {
+        for (const auto &[k, d] : keys) {
+            if (!k[0]) {
+                rows.push_back(pHead(d));
+                continue;
+            }
+            const std::vector<std::string> lines = wrap(d, m_screen.cols() - 28);
+            for (size_t i = 0; i < lines.size(); ++i) {
+                std::string key = i == 0 ? k : "";
+                key.resize(std::max<size_t>(key.size(), 0));
+                rows.push_back(pText((i == 0 ? std::string(k) + std::string(size_t(std::max(1, 22 - client2::displayWidth(k))), ' ') : std::string(22, ' ')) + lines[i]));
+            }
+        }
+    }, "j/k scroll   Esc: close");
 }
 
 void App::openNewPlaylistMenu()

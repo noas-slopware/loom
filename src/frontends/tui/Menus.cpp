@@ -35,6 +35,8 @@ Json oidArray(const std::vector<std::string> &v)
 void App::openItemMenu(const std::string &kind, const std::string &oid, Json hint)
 {
     hint["smallscreen"] = false;
+    hint["req"] = m_menuReq = std::to_string(++m_menuToken);   // loomd echoes it in trackMenu.req, so the prop always changes
+    m_menuHint = hint;
     m_menuWait = true;
     m_menuOid = oid;
     m_ipc.call("itemMenu", Json{{"kind", kind}, {"oid", oid}, {"hint", hint}});
@@ -72,6 +74,8 @@ void App::openItemMenuFor(const std::string &kind, std::vector<std::string> oids
         openItemMenu(kind, oids[0], std::move(hint));
         return;
     }
+    hint["req"] = m_menuReq = std::to_string(++m_menuToken);
+    m_menuHint = hint;
     m_menuWait = true;
     m_menuOid = oids[0];
     m_ipc.call("itemMenu", Json{{"kind", kind}, {"oids", oidArray(oids)}, {"hint", hint}});
@@ -79,7 +83,8 @@ void App::openItemMenuFor(const std::string &kind, std::vector<std::string> oids
 
 void App::showItemMenu()
 {
-    const Json tm = m_store.prop("trackMenu");   // a private copy: the prop may change under the menu
+    Json tm = m_store.prop("trackMenu");   // a private copy: the prop may change under the menu
+    tm["hint"] = m_menuHint;              // the hint we sent: Remove from tag, Remove from playlist, Go to ... read it
     const Json &menu = jget(tm, "menu");
     if (!menu.is_object())
         return;
@@ -255,7 +260,7 @@ void App::runMenuEntry(const Json &tm, const Json &e)
                 const std::string fid = jstr(f, "id");
                 items.push_back({s(f, "name"), 0, [this, oid, copy, fid, tm] {
                                      if (copy)
-                                         m_ipc.call("itemAction", Json{{"kind", "playlist"}, {"oid", oid}, {"action", "newPlaylist"}, {"folder", fid}, {"args", Json{{"name", jstr(tm, "title") + " (copy)"}}}});
+                                         m_ipc.call("copyPlaylistToFolder", Json{{"oid", oid}, {"name", jstr(tm, "title") + " (copy)"}, {"folder", fid}});
                                      else
                                          m_ipc.call("movePlaylist", Json{{"oid", oid}, {"folderId", fid}});
                                  }});
@@ -390,7 +395,10 @@ void App::openTextSheet()
                 }));
             }
         }
-    }, "j/k scroll   Esc: close", [this] { m_ipc.call("clearTrackSheet"); });
+    }, "j/k scroll   Esc: close", [this] {
+        m_sheetOpen = false;
+        m_ipc.call("clearTrackSheet");
+    });
 }
 
 // --- share link ------------------------------------------------------------------------------------------------
@@ -523,7 +531,10 @@ void App::openDeleteFlow()
         del.enabled = any;
         rows.push_back(del);
         rows.push_back(pItem("Cancel", "", [this] { popPanel(); }));
-    }, "Enter: choose   Esc: cancel", [this] { m_ipc.call("clearDeletePreview"); });
+    }, "Enter: choose   Esc: cancel", [this] {
+        m_deleteOpen = false;
+        m_ipc.call("clearDeletePreview");
+    });
 }
 
 } // namespace loom::tui

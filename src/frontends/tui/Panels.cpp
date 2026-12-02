@@ -133,8 +133,14 @@ void App::drawPanel(const Rect &r)
     const Rect list{0, r.y + 1, W, r.h - 2};
     const int n = int(p.rows.size());
     ListState &st = p.st;
+    bool anySel = false;
+    for (const auto &rw : p.rows)
+        anySel = anySel || selectable(rw);
+    p.scrollOnly = !anySel;
+    if (!anySel && n)
+        st.sel = std::clamp(st.top, 0, n - 1);   // a page of text: the keys move the top line
     // Keep the selection on a selectable row.
-    if (n) {
+    if (n && anySel) {
         st.sel = std::clamp(st.sel, 0, n - 1);
         if (!selectable(p.rows[size_t(st.sel)])) {
             int i = st.sel;
@@ -168,12 +174,12 @@ void App::drawPanel(const Rect &r)
             m_screen.text(3, y, row.text, row.err ? Style{}.withFg(m_theme.red) : row.dim ? dim : Style{}, W - 5);
             continue;
         }
-        listRow({0, y, W, 1}, sel, st, idx, [&row, this] {
-            if (row.act)
-                row.act();
-        }, [&row] {
-            if (row.alt)
-                row.alt();
+        listRow({0, y, W, 1}, sel, st, idx, [act = row.act] {
+            if (act)
+                act();
+        }, [alt = row.alt] {
+            if (alt)
+                alt();
         });
         int x = 3;
         const Style tone = !row.enabled ? base.withFg(m_theme.dim) : row.err ? base.withFg(m_theme.red) : sel ? base.with(AttrBold) : base;
@@ -183,6 +189,7 @@ void App::drawPanel(const Rect &r)
         }
         if (row.kind == PRow::Field) {
             const int lw = std::min(W / 2, displayWidth(row.text) + 2);
+
             m_screen.text(x, y, row.text, tone, lw);
             m_screen.text(x + lw, y, row.right, base.withFg(m_theme.accent), W - x - lw - 2);
             continue;
@@ -220,16 +227,17 @@ bool App::handlePanel(const InputEvent &e)
         p.st.sel = i;
     };
     const int page = std::max(1, m_screen.rows() - 10);
+    auto scroll = [&](int d) { p.st.top = std::max(0, p.st.top + d); };
     if (k == KeyEscape || k == KeyBackspace || k == 'q' || k == KeyLeft || k == 'h') {
         popPanel();
     } else if (k == KeyDown || k == 'j') {
-        move(1, 1);
+        p.scrollOnly ? scroll(1) : move(1, 1);
     } else if (k == KeyUp || k == 'k') {
-        move(-1, 1);
+        p.scrollOnly ? scroll(-1) : move(-1, 1);
     } else if (k == KeyPageDown || (ctrl && k == 'd')) {
-        move(1, page);
+        p.scrollOnly ? scroll(page) : move(1, page);
     } else if (k == KeyPageUp || (ctrl && k == 'u')) {
-        move(-1, page);
+        p.scrollOnly ? scroll(-page) : move(-1, page);
     } else if (k == 'g' || k == KeyHome) {
         p.st.sel = 0;
         move(1, 0);

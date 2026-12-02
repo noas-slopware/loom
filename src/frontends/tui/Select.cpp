@@ -204,19 +204,19 @@ void App::drawSelectionBar(const Rect &r)
     }
     const Json &bar = m_store.prop("selectionBar");
     std::string line = " " + (jstr(bar, "countText").empty() || jint(bar, "count") != selCount() ? std::to_string(selCount()) + " selected" : sanitize(jstr(bar, "countText")));
-    line += "   M menu";
+    line += "  M menu";
     if (jget(bar, "play").is_array() && !jget(bar, "play").empty()) {
-        line += "   play:";
+        line += "  play ";
         for (const auto &p : jget(bar, "play")) {
             const std::string how = jstr(p, "how");
-            line += std::string(" ") + (how == "now" ? "P" : how == "next" ? "N" : how == "queue" ? "Q" : how == "shuffle" ? "S" : how == "radio" ? "R" : "?") + " " + sanitize(jstr(p, "label"));
+            line += how == "now" ? "P" : how == "next" ? "N" : how == "queue" ? "Q" : how == "shuffle" ? "S" : how == "radio" ? "R" : "?";
         }
     }
     if (jget(bar, "merge").is_object())
-        line += "   g " + sanitize(jstr(jget(bar, "merge"), "label"));
+        line += "  g merge";
     if (jget(bar, "delete").is_object())
-        line += "   D " + sanitize(jstr(jget(bar, "delete"), "label"));
-    line += "   ^A all  Esc clear";
+        line += "  D delete";
+    line += "  ^A all  Esc";
     const Rect b{0, r.y + r.h - 1, r.w, 1};
     m_screen.fill(b, Style{}.withBg(m_theme.accent));
     m_screen.text(0, b.y, line, Style{}.withBg(m_theme.accent).withFg(0xFFFFFF).with(AttrBold), r.w);
