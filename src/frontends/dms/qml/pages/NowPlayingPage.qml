@@ -612,6 +612,7 @@ Item {
         PageSlot {
             type: "Disc"
             CoverArt {
+                anchors.centerIn: parent
                 width: Math.min(parent.width, parent.height)
                 height: width
                 imageKey: root.npFile.discImage || ""

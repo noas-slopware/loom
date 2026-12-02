@@ -102,7 +102,7 @@ LibraryListPage {
                 variant: "tonal"; iconName: "drive_file_move"
                 text: root.editCount === 1 ? "Move 1 play" : "Move " + root.editCount + " plays"
                 enabled: root.editCount > 0 && root.otherProfiles.length > 0
-                onClicked: moveDlg.open()
+                onClicked: { editDlg.close(); moveDlg.open(); }
             }
             StyledText {
                 width: parent.width
@@ -151,7 +151,7 @@ LibraryListPage {
                 StyledText { anchors.left: pav.right; anchors.leftMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; text: modelData.name || ""; font.pixelSize: Ui.fontSizeLarge }
             }
         }
-        buttons: [ DButton { variant: "text"; text: "Cancel"; onClicked: moveDlg.close() } ]
+        buttons: [ DButton { variant: "text"; text: "Cancel"; onClicked: { moveDlg.close(); editDlg.open(); } } ]
     }
     ConfirmDialog {
         id: deleteDlg
