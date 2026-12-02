@@ -389,7 +389,7 @@ Rectangle {
         onGroupRequested: z => groupDlg.begin(z)
         onTransferRequested: z => transferDlg.begin(z)
         id: zonePicker
-        margins: Ui.spacingS
+        margins: sheet ? 0 : Ui.spacingS   // the phone sheet is full width
         onAboutToShow: {
             const p = zoneButton.mapToItem(root, zoneButton.width, 0);
             x = p.x - width;
@@ -398,7 +398,7 @@ Rectangle {
     }
     VolumePopup {
         id: volumePopup
-        margins: Ui.spacingS
+        margins: sheet ? 0 : Ui.spacingS   // the phone sheet is full width
         onAboutToShow: {
             const p = volumeButton.mapToItem(root, volumeButton.width, 0);
             x = p.x - width;

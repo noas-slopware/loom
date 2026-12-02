@@ -38,7 +38,9 @@ Popup {
         const w = root.contentItem ? root.contentItem.Window.window : null; if (w && w.popupOpened) w.popupOpened(root);
     }
     onClosed: { const w = root.contentItem ? root.contentItem.Window.window : null; if (w && w.popupClosed) w.popupClosed(root); }
-    margins: Ui.spacingS   // stay inside the window
+    // Stay inside the window; the phone sheet is the window's full width, so it has none (with them Qt pushed the
+    // full-width sheet 8 px right, past the window's edge).
+    margins: sheet ? 0 : Ui.spacingS
     implicitWidth: Math.max(200, column.implicitWidth + padding * 2)
     width: sheet ? Overlay.overlay.width : implicitWidth
     background: Rectangle {

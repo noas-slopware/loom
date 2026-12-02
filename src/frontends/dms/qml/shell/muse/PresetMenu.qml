@@ -30,7 +30,7 @@ Popup {
     onAboutToShow: Qt.callLater(placeSheet)
     onHeightChanged: if (visible) placeSheet()
     padding: Ui.spacingXS
-    margins: Ui.spacingS
+    margins: sheet ? 0 : Ui.spacingS   // the phone sheet is full width: window margins pushed it past the edge
     focus: true
     width: sheet ? Overlay.overlay.width : 300
     background: Rectangle {
