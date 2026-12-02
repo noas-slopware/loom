@@ -174,7 +174,7 @@ Rectangle {
                 }
             }
             // Each button follows the zone's flags (canPrevious, canPlay, canPause, canNext, canSkip).
-            DIconButton { icon: "skip_previous"; iconFilled: true; variant: "tonal"; tooltip: "Previous (Ctrl+J)"; enabled: root.zone.canPrevious !== false; anchors.verticalCenter: parent.verticalCenter; onClicked: Roon.previous() }
+            DIconButton { icon: "skip_previous"; iconFilled: true; variant: "tonal"; tooltip: "Previous	Ctrl+J"; enabled: root.zone.canPrevious !== false; anchors.verticalCenter: parent.verticalCenter; onClicked: Roon.previous() }
             // M3E: the key action is bigger and wider, and squares off while playing. A long press on
             // Pause stops the zone (Roon's footer).
             Rectangle {
@@ -200,7 +200,7 @@ Rectangle {
                     onPressAndHold: if (root.playing) { held = true; Roon.stop(); }
                     onClicked: if (!held) Roon.playPause()
                 }
-                Loader { active: playMouse.containsMouse && !playMouse.pressed; sourceComponent: Item { DTooltip { target: play; text: (root.playing ? "Pause" : "Play") + " (Space)" } } }
+                Loader { active: playMouse.containsMouse && !playMouse.pressed; sourceComponent: Item { DTooltip { target: play; text: (root.playing ? "Pause" : "Play") + "	Spacebar" } } }
                 Accessible.role: Accessible.Button
                 Accessible.name: root.playing ? "Pause" : "Play"
             }
@@ -215,7 +215,7 @@ Rectangle {
             DIconButton {
                 readonly property bool skipOnly: root.zone.canNext === false && !!root.zone.canSkip
                 icon: skipOnly ? "fast_forward" : "skip_next"; iconFilled: true; variant: "tonal"
-                tooltip: skipOnly ? "Skip" : "Next (Ctrl+K)"
+                tooltip: skipOnly ? "Skip" : "Next	Ctrl+K"
                 enabled: root.zone.canNext !== false || !!root.zone.canSkip
                 anchors.verticalCenter: parent.verticalCenter
                 onClicked: skipOnly ? Roon.muse("skip", { zone: Roon.currentZoneId }) : Roon.next()
@@ -387,7 +387,7 @@ Rectangle {
             icon: "queue_music"
             variant: root.queueOpen ? "filled" : "standard"
             iconFilled: root.queueOpen
-            tooltip: "Queue (Ctrl+E)"
+            tooltip: "Queue	Ctrl+E"
             anchors.verticalCenter: parent.verticalCenter
             onClicked: root.toggleQueue()
         }
