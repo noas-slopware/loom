@@ -76,7 +76,9 @@ void navigateTarget(JsonObject *t)
     else if (page == "album")
         a.openAlbum(jstr(t, "key"));
     else if (page == "artist")
-        a.openArtistByOid(jstr(t, "oid"));
+        jstr(t, "key").empty() ? a.openArtistByOid(jstr(t, "oid")) : a.openArtist(jstr(t, "key"));
+    else if (page == "work")   // SH-07: a composition bookmark opens the work page by its key (bookmarkOpen.key)
+        jstr(t, "key").empty() ? a.toast("Error loading saved page") : a.openWork(jstr(t, "key"));
     else if (page == "playlist" || page == "mix")
         a.openPlaylist(jstr(t, "oid"));
     else if (page == "tag")

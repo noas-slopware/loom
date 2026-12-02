@@ -872,6 +872,20 @@ void buildShell(App &a)
     // events
     S().watchMany(a.win, {"internalLink", "manualCoreHost"}, [] { updateFallback(); });
     S().onEvent(a.win, "message", [](JsonObject *m) { app().toast(jstr(m, "text")); });
+    // ED-67: "Group alternate versions" opens the grouped album when it worked (callResult versionsGroup {ok, albumKey}), else says so
+    {
+        auto lastSeq = std::make_shared<gint64>(jint(S().propObj("callResult"), "seq", 0));
+        S().watch(a.win, "callResult", [lastSeq] {
+            JsonObject *r = S().propObj("callResult");
+            if (!r || jstr(r, "call") != "versionsGroup" || jint(r, "seq", 0) <= *lastSeq)
+                return;
+            *lastSeq = jint(r, "seq", 0);
+            if (jbool(r, "ok") && !jstr(r, "albumKey").empty())
+                app().openAlbum(jstr(r, "albumKey"));
+            else if (!jbool(r, "ok"))
+                app().toast(jstr(r, "text").empty() ? "Couldn't group these albums." : jstr(r, "text"));
+        }, false);
+    }
     S().onEvent(a.win, "folderResolved", [](JsonObject *m) { app().openFolder(jstr(m, "location"), jstr(m, "path")); });
     S().onEvent(a.win, "playlistDeleted", [](JsonObject *m) {
         const NavArgs cur = app().current();
@@ -882,7 +896,13 @@ void buildShell(App &a)
         App &a = app();
         gtk_window_present(GTK_WINDOW(a.win));
         JsonObject *req = jobj(m, "req");
-        if (!jstr(req, "album").empty()) a.openAlbum(jstr(req, "album"));
+        if (!jstr(req, "album").empty()) {
+            // SH-05: a shared track link opens its album with that track highlighted (win_main: highlight_track_id)
+            if (!jstr(req, "highlightTrack").empty())
+                a.go("album", {{"key", jstr(req, "album")}, {"highlight", jstr(req, "highlightTrack")}});
+            else
+                a.openAlbum(jstr(req, "album"));
+        }
         else if (!jstr(req, "artist").empty()) a.openArtist(jstr(req, "artist"));
         else if (!jstr(req, "work").empty()) a.openWork(jstr(req, "work"));
         else if (!jstr(req, "playlist").empty()) a.openPlaylist(jstr(req, "playlist"));

@@ -54,9 +54,20 @@ void render(const std::shared_ptr<Gallery> &g)
     if (!sz.empty())
         line += line.empty() ? sz : " · " + sz;
     gtk_label_set_text(GTK_LABEL(g->info), line.c_str());
-    gtk_label_set_text(GTK_LABEL(g->count), (std::to_string(g->selected + 1) + " of " + std::to_string(n) + (n == 1 ? " image" : " images")).c_str());
+    std::string cnt = std::to_string(g->selected + 1) + " of " + std::to_string(n) + (n == 1 ? " image" : " images");
+    // DT-35 / DT-37: the file's format, depth and size, and Roon's notice for an image over 16 MB
+    const gint64 fileSize = jint(im, "fileSize", -1);
+    for (const std::string &part : {jstr(im, "format"), jint(im, "bpp", 0) > 0 ? std::to_string(jint(im, "bpp", 0)) + " bpp" : std::string(),
+                                    fileSize >= 0 ? fmtThousands(fileSize / 1024) + " KB" : std::string()})
+        if (!part.empty())
+            cnt += " · " + part;
+    const bool tooLarge = jbool(im, "tooLarge");
+    if (tooLarge)
+        cnt += "\nThis image is too large to use as a cover.";
+    gtk_label_set_text(GTK_LABEL(g->count), cnt.c_str());
     const bool canSet = jbool(x, "supportsSetMain");
     gtk_widget_set_visible(g->set, canSet);
+    gtk_widget_set_sensitive(g->set, !tooLarge);
     // thumbnails: rebuilt when the images or the selection change
     const std::string sig = jstr(x, "oid") + "|" + std::to_string(n) + "|" + std::to_string(g->selected) + "|" + url;
     if (sig != g->sig) {

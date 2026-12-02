@@ -274,7 +274,11 @@ void itemsRebuild()
         std::string src = act.find("tidal") != std::string::npos || act.find("Tidal") != std::string::npos ? "TIDAL"
                         : act.find("qobuz") != std::string::npos || act.find("Qobuz") != std::string::npos ? "Qobuz"
                         : act.find("kkbox") != std::string::npos || act.find("KKBox") != std::string::npos ? "KKBOX" : "Local";
-        std::string sub = (jstr(it, "kind") == "album" ? "(Album) " : "(Track) ") + jstr(it, "album");
+        // loomd's own columns: kindLabel ("(Track)" / "(Album)"), artist and source
+        if (!jstr(it, "source").empty())
+            src = jstr(it, "source");
+        const std::string kindLabel = !jstr(it, "kindLabel").empty() ? jstr(it, "kindLabel") : jstr(it, "kind") == "album" ? "(Album)" : "(Track)";
+        std::string sub = kindLabel + " " + (jstr(it, "artist").empty() ? jstr(it, "album") : jstr(it, "artist") + " \u00b7 " + jstr(it, "album"));
         sub += " \u00b7 " + src;
         if (!selectable && !jstr(it, "reason").empty())
             sub += (sub.empty() ? "" : " · ") + jstr(it, "reason");
@@ -285,6 +289,14 @@ void itemsRebuild()
         gtk_widget_set_valign(ck, GTK_ALIGN_CENTER);
         adw_action_row_add_prefix(ADW_ACTION_ROW(row), ck);
         adw_action_row_set_activatable_widget(ADW_ACTION_ROW(row), ck);
+        if (!jstr(it, "trackOid").empty()) {   // ED-057: Roon's file-info link (extended track info of that track)
+            GtkWidget *fi = iconButton("dialog-information-symbolic", "File info", {"flat", "circular"});
+            gtk_widget_set_valign(fi, GTK_ALIGN_CENTER);
+            gtk_widget_set_name(fi, ("delete-item-file-info-" + std::to_string(jint(it, "index", int(i)))).c_str());
+            const std::string toid = jstr(it, "trackOid");
+            onClick(fi, [toid] { S().call("itemAction", J{{"kind", "track"}, {"oid", toid}, {"oids", Jv::strings({toid})}, {"action", "fileInfo"}, {"args", J()}}); });
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row), fi);
+        }
         gtk_widget_set_name(ck, ("delete-item-" + std::to_string(jint(it, "index", int(i)))).c_str());
         if (!selectable) {
             gtk_widget_set_sensitive(row, FALSE);   // greyed, with its reason

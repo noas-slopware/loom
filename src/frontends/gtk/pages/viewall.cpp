@@ -321,7 +321,13 @@ AdwNavigationPage *pageMix(const NavArgs &args)
         gtk_box_append(GTK_BOX(cols), label("Length", {"dim-label", "caption-heading"}));
         gtk_box_append(GTK_BOX(holder), cols);
         RowListOptions ro;
-        ro.activate = [](JsonObject *r) { S().call("trackAction", J{{"oid", jstr(r, "oid")}, {"action", "now"}}); };
+        // DT-128: a tap plays the mix from this row (PlayMix from_index), as Roon's `from_mix=` / `from_mixitem=`
+        ro.activate = [oid](JsonObject *r) {
+            if (jhas(r, "index"))
+                S().call("playHome", J{{"kind", "mix"}, {"oid", oid}, {"how", "now"}, {"from", jint(r, "index", 0)}});
+            else
+                S().call("trackAction", J{{"oid", jstr(r, "oid")}, {"action", "now"}});
+        };
         ro.more = [](GtkWidget *anchor, JsonObject *r) { trackMenuFor(anchor, r, "mix"); };
         GtkWidget *list = rowListView("list:mixItems", ro);
         gtk_widget_set_name(list, "mix-items");

@@ -5,6 +5,7 @@
 #include "../menus.h"
 #include "../nowplaying.h"
 #include "browse.h"
+#include "focus.h"
 
 #include <adwaita.h>
 
@@ -36,6 +37,40 @@ void copyOnHold(GtkWidget *w, const std::string &text)
         app().toast("Copied to clipboard");
     });
     gtk_widget_set_tooltip_text(w, "Long press or right-click to copy");
+}
+
+GtkWidget *tagChips(JsonArray *tags, const std::string &kind, const std::string &targetOid, const std::string &prefix)
+{
+    if (!jlen(tags))
+        return nullptr;
+    GtkWidget *chips = adw_wrap_box_new();
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), 6);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(chips), 6);
+    for (guint i = 0; i < jlen(tags); ++i) {
+        JsonObject *t = jat(tags, i);
+        GtkWidget *b = gtk_button_new_with_label(jstr(t, "name").c_str());
+        addClasses(b, {"chip-tag"});
+        const std::string key = jstr(t, "key"), toid = jstr(t, "oid");
+        gtk_widget_set_name(b, (prefix + "-tag-" + key).c_str());
+        onClick(b, [key, toid] { app().openTag(key.empty() ? toid : key); });
+        // a right-click or long press: "Remove tag" (popup_remove_tag); the item becomes the tag target, then the tag goes off
+        onContextMenu(b, [b, toid, kind, targetOid](double, double) {
+            GtkWidget *pop = gtk_popover_new();
+            GtkWidget *rm = gtk_button_new_with_label("Remove tag");
+            addClasses(rm, {"flat"});
+            onClick(rm, [pop, toid, kind, targetOid] {
+                gtk_popover_popdown(GTK_POPOVER(pop));
+                S().call("loadTagsFor", J{{"kind", kind}, {"oid", targetOid}});
+                S().call("tagItem", J{{"tag", toid}, {"on", false}});
+            });
+            gtk_popover_set_child(GTK_POPOVER(pop), rm);
+            gtk_widget_set_parent(pop, b);
+            on(pop, "closed", [pop] { g_idle_add_once(+[](gpointer x) { gtk_widget_unparent(GTK_WIDGET(x)); }, pop); });
+            gtk_popover_popup(GTK_POPOVER(pop));
+        });
+        adw_wrap_box_append(ADW_WRAP_BOX(chips), b);
+    }
+    return chips;
 }
 
 GtkWidget *mentionsOf(JsonArray *texts, const std::string &heading)
@@ -101,37 +136,8 @@ GtkWidget *workExtras(JsonObject *w)
         gtk_box_append(GTK_BOX(box), b);
     }
     // tags (each opens its page; a right-click removes it from the composition)
-    JsonArray *tags = jarr(w, "tags");
-    if (jlen(tags)) {
-        GtkWidget *chips = adw_wrap_box_new();
-        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), 6);
-        for (guint i = 0; i < jlen(tags); ++i) {
-            JsonObject *t = jat(tags, i);
-            GtkWidget *b = gtk_button_new_with_label(jstr(t, "name").c_str());
-            addClasses(b, {"chip-tag"});
-            const std::string key = jstr(t, "key"), toid = jstr(t, "oid");
-            gtk_widget_set_name(b, ("work-tag-" + key).c_str());
-            onClick(b, [key, toid] { app().openTag(key.empty() ? toid : key); });
-            const std::string woid = jstr(w, "oid");
-            onContextMenu(b, [b, toid, woid](double, double) {
-                GtkWidget *pop = gtk_popover_new();
-                GtkWidget *rm = gtk_button_new_with_label("Remove tag");
-                addClasses(rm, {"flat"});
-                onClick(rm, [pop, toid, woid] {
-                    gtk_popover_popdown(GTK_POPOVER(pop));
-                    // as the menu's "Remove from tag": the work becomes the tag target, then the tag goes off
-                    S().call("loadTagsFor", J{{"kind", "work"}, {"oid", woid}});
-                    S().call("tagItem", J{{"tag", toid}, {"on", false}});
-                });
-                gtk_popover_set_child(GTK_POPOVER(pop), rm);
-                gtk_widget_set_parent(pop, b);
-                on(pop, "closed", [pop] { g_idle_add_once(+[](gpointer x) { gtk_widget_unparent(GTK_WIDGET(x)); }, pop); });
-                gtk_popover_popup(GTK_POPOVER(pop));
-            });
-            adw_wrap_box_append(ADW_WRAP_BOX(chips), b);
-        }
+    if (GtkWidget *chips = tagChips(jarr(w, "tags"), "work", jstr(w, "oid"), "work"))
         gtk_box_append(GTK_BOX(box), chips);
-    }
     // the parts (section, title, role, first line), limited until expanded
     JsonArray *parts = jarr(w, "parts");
     if (jlen(parts)) {
@@ -359,12 +365,37 @@ GtkWidget *playlistHeaderExtras(const std::string &oid)
                 GtkWidget *chips = adw_wrap_box_new();
                 adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), 6);
                 gtk_widget_set_name(chips, "playlist-smart-focus");
-                adw_wrap_box_append(ADW_WRAP_BOX(chips), label(jstr(sf, "kind") == "album" ? "Albums" : "Tracks", {"chip-label", "caption-heading"}));
-                JsonObject *crit = jobj(sf, "criteria");
-                GList *members = crit ? json_object_get_members(crit) : nullptr;
-                for (GList *m = members; m; m = m->next)
-                    adw_wrap_box_append(ADW_WRAP_BOX(chips), label(static_cast<const char *>(m->data), {"dim-label", "caption"}));
-                g_list_free(members);
+                adw_wrap_box_append(ADW_WRAP_BOX(chips), label(jstr(sf, "kind") == "album" ? "ALBUM FOCUS" : "TRACK FOCUS", {"chip-label", "caption-heading"}));
+                // DT-112: chips from the criteria as the browser view (view.focus [{text, exclude}], "Favorites"), else the raw members
+                JsonObject *view = jobj(sf, "view");
+                JsonArray *vf = jarr(view, "focus");
+                if (jlen(vf) > 0 || view) {
+                    if (jbool(view, "favorites"))
+                        adw_wrap_box_append(ADW_WRAP_BOX(chips), label("Favorites", {"chip-label", "caption"}));
+                    for (guint i = 0; i < jlen(vf); ++i) {
+                        JsonObject *f = jat(vf, i);
+                        const std::string t = jstr(f, "text").empty() ? jstr(f, "id") : jstr(f, "text");
+                        adw_wrap_box_append(ADW_WRAP_BOX(chips), label((jbool(f, "exclude") ? "Not " : "") + t, {"chip-label", "caption"}));
+                    }
+                } else {
+                    JsonObject *crit = jobj(sf, "criteria");
+                    GList *members = crit ? json_object_get_members(crit) : nullptr;
+                    for (GList *m = members; m; m = m->next)
+                        adw_wrap_box_append(ADW_WRAP_BOX(chips), label(static_cast<const char *>(m->data), {"dim-label", "caption"}));
+                    g_list_free(members);
+                }
+                // Roon's "Edit Focus": loomd loads the criteria into the Albums / Tracks browser (smartPlaylistEdit {oid}), which opens
+                GtkWidget *edit = gtk_button_new_with_label("Edit Focus");
+                addClasses(edit, {"flat", "pill-small"});
+                gtk_widget_set_name(edit, "playlist-edit-focus");
+                const std::string target = jstr(sf, "page") == "tracks" || jstr(sf, "kind") != "album" ? "tracks" : "albums";
+                const std::string pname = jstr(sf, "name");
+                onClick(edit, [oid, target, pname] {
+                    focus::smartPlaylistEditStart(oid, pname);
+                    app().store.call("smartPlaylistEdit", J{{"oid", oid}});
+                    app().go(target);
+                });
+                adw_wrap_box_append(ADW_WRAP_BOX(chips), edit);
                 gtk_box_append(GTK_BOX(box), chips);
             }
         }

@@ -79,6 +79,9 @@ void coreGroup(GtkWidget *page)
     GtkWidget *g = group(page, "Roon Core");
 
     GtkWidget *core = actionRow("");
+    GtkWidget *disconnect = rowButton("Disconnect", [] { st().call("disconnectCore"); }, {"flat"});   // ST-10
+    gtk_widget_set_name(disconnect, "core-disconnect");
+    adw_action_row_add_suffix(ADW_ACTION_ROW(core), disconnect);
     adw_action_row_add_suffix(ADW_ACTION_ROW(core), rowButton("Reconnect", [] { st().call("reconnect"); }));
     st().watchMany(core, {"coreName", "coreVersion", "internalLink"}, [core] {
         const std::string name = st().propStr("coreName");

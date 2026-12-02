@@ -337,12 +337,13 @@ GtkWidget *serverGroup(JsonObject *h)
         adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(g), scan);
     }
     // the common devices; the rest behind "Show all" / "Show <n> more" / "Hide <n>" (Roon's split; here: enabled or the
-    // system output are common)
+    // system output are common unless loomd sends Roon's own `shown` flag (is_shown_device), which then decides)
     JsonArray *devs = jarr(h, "devices");
     std::vector<JsonObject *> shown, hidden;
     for (guint i = 0; i < jlen(devs); ++i) {
         JsonObject *d = jat(devs, i);
-        (jbool(d, "enabled") || jbool(d, "isSystemOutput") || jbool(d, "statusFailed") ? shown : hidden).push_back(d);
+        const bool common = jhas(d, "shown") ? jbool(d, "shown") : (jbool(d, "enabled") || jbool(d, "isSystemOutput") || jbool(d, "statusFailed"));
+        (common ? shown : hidden).push_back(d);
     }
     const bool open = expandedServers().count(server) > 0;
     for (JsonObject *d : shown)

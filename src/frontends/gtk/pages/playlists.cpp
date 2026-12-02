@@ -43,15 +43,24 @@ std::string countText(gint64 n, const char *one, const char *many) { return n ==
 
 void render(Pl *s);
 
-GtkWidget *folderTile(bool tidal)
+// LB-94: the folder's icon by PlaylistFolderType (Custom 0, Profile 1, Shared 2, Imported 3, ITunes 4, Tidal 5, Qobuz 6, KKBox 7)
+GtkWidget *folderTile(bool tidal, int type = 0)
 {
     GtkWidget *tile = gtk_center_box_new();
     gtk_widget_add_css_class(tile, "cover");
     gtk_widget_set_size_request(tile, 48, 48);
     gtk_widget_set_valign(tile, GTK_ALIGN_CENTER);
-    GtkWidget *icon = tidal ? svc::tidalMark(24) : gtk_image_new_from_icon_name("folder-symbolic");
+    tidal = tidal || type == 5;
+    const char *name = type == 2 ? "folder-publicshare-symbolic" : type == 3 ? "folder-download-symbolic" : type == 4 ? "folder-music-symbolic" : type == 6 || type == 7 ? "loom-stream-symbolic" : "folder-symbolic";
+    GtkWidget *icon = tidal ? svc::tidalMark(24) : gtk_image_new_from_icon_name(name);
     if (!tidal)
         gtk_image_set_pixel_size(GTK_IMAGE(icon), 22);
+    if (type == 6 || type == 7)
+        gtk_widget_set_tooltip_text(icon, type == 6 ? "Qobuz" : "KKBOX");
+    else if (type == 3)
+        gtk_widget_set_tooltip_text(icon, "Imported");
+    else if (type == 4)
+        gtk_widget_set_tooltip_text(icon, "iTunes");
     gtk_center_box_set_center_widget(GTK_CENTER_BOX(tile), icon);
     return tile;
 }
@@ -141,7 +150,7 @@ GtkWidget *folderRow(Pl *s, JsonObject *f)
     adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), name.c_str());
     adw_action_row_set_subtitle(ADW_ACTION_ROW(row), countText(jint(f, "count", 0), "playlist", "playlists").c_str());
-    adw_action_row_add_prefix(ADW_ACTION_ROW(row), folderTile(jbool(f, "tidal")));
+    adw_action_row_add_prefix(ADW_ACTION_ROW(row), folderTile(jbool(f, "tidal"), int(jint(f, "folderType", 0))));
     if (jbool(f, "custom")) {
         GMenu *m = g_menu_new();
         g_menu_append(m, "Rename...", "folder.rename");
@@ -193,9 +202,37 @@ GtkWidget *playlistRowWidget(Pl *s, JsonObject *r)
     adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), title.c_str());
     adw_action_row_set_subtitle(ADW_ACTION_ROW(row), sub.c_str());
-    GtkWidget *art = cover(image, 56, CoverShape::Square, jbool(r, "smart") ? "loom-playlist-smart-symbolic" : "loom-playlist-symbolic");
+    GtkWidget *art;
+    JsonArray *quarters = jarr(r, "images");
+    if (jbool(r, "collage") && jlen(quarters) > 0) {
+        // no custom cover and not exactly one image: Roon's four quarter covers (componentlibrary.broo:35121-35174)
+        GtkWidget *grid = gtk_grid_new();
+        gtk_widget_add_css_class(grid, "cover");
+        gtk_widget_set_overflow(grid, GTK_OVERFLOW_HIDDEN);
+        gtk_widget_set_size_request(grid, 56, 56);
+        for (guint i = 0; i < 4; ++i)
+            gtk_grid_attach(GTK_GRID(grid), cover(i < jlen(quarters) ? jstrAt(quarters, i) : std::string(), 28, CoverShape::Square, "loom-playlist-symbolic", "small"), int(i % 2), int(i / 2), 1, 1);
+        gtk_widget_set_name(grid, "playlist-collage");
+        art = grid;
+    } else {
+        const std::string custom = jstr(r, "coverImage");
+        art = cover(custom.empty() ? image : custom, 56, CoverShape::Square, jbool(r, "smart") ? "loom-playlist-smart-symbolic" : "loom-playlist-symbolic");
+    }
     gtk_widget_set_valign(art, GTK_ALIGN_CENTER);
     adw_action_row_add_prefix(ADW_ACTION_ROW(row), art);
+    if (jbool(r, "shared")) {   // matter_global_icon: no owner, every profile sees it
+        GtkWidget *g = gtk_image_new_from_icon_name("emblem-shared-symbolic");
+        gtk_widget_add_css_class(g, "dim-label");
+        gtk_widget_set_tooltip_text(g, "Shared with all profiles");
+        gtk_widget_set_name(g, "playlist-shared");
+        adw_action_row_add_suffix(ADW_ACTION_ROW(row), g);
+    }
+    if (!jstr(r, "service").empty()) {   // the service's type icon (TIDAL / Qobuz / KKBOX)
+        GtkWidget *sv = jstr(r, "service") == "TIDAL" ? svc::tidalMark(16) : gtk_image_new_from_icon_name("loom-stream-symbolic");
+        gtk_widget_set_tooltip_text(sv, jstr(r, "service").c_str());
+        gtk_widget_set_valign(sv, GTK_ALIGN_CENTER);
+        adw_action_row_add_suffix(ADW_ACTION_ROW(row), sv);
+    }
     GtkWidget *more = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});
     onClick(more, [more, oid, title, sub, image] {
         S().call("openPlaylist", J{{"oid", oid}});

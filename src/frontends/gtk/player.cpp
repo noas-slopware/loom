@@ -1077,7 +1077,7 @@ Player::Player(App &a)
         if (jbool(info, "banned"))
             S().call("trackAction", J{{"oid", oid}, {"action", "unban"}});
         else if (jbool(info, "favorite"))
-            S().call("trackAction", J{{"oid", oid}, {"action", jbool(info, "supportsBans", true) ? "ban" : "unfavorite"}});
+            S().call("trackAction", J{{"oid", oid}, {"action", jbool(S().propObj("libraryStatus"), "supportsGlobalBans", true) ? "ban" : "unfavorite"}});
         else
             S().call("trackAction", J{{"oid", oid}, {"action", "favorite"}});
     });

@@ -32,6 +32,8 @@ GtkWidget *chip(size_t index, const std::string &page = {});
 void openMore(JsonObject *column, const std::string &page = {});
 // Create Smart Playlist from the applied values.
 void smartPlaylist(const std::string &page = {});
+// Roon's "Edit Focus" of a smart playlist (LB-109): the browser shows "Editing the Focus of <name>" with Save / Cancel until done.
+void smartPlaylistEditStart(const std::string &oid, const std::string &name);
 
 // The toolbar of a library browser (My Albums, Tracks, Artists, Composers, Compositions, History, Genres): the Play now split,
 // the Focus toggle with its panel, the heart filter, the applied Focus chips with Create Smart Playlist, a Filter box, and

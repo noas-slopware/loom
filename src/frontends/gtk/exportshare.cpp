@@ -59,7 +59,7 @@ void exportsList()
     AdwDialog *d = plainDialog("Exports", 460, 420, &page);
     GtkWidget *g = addGroup(page, nullptr);
     GtkWidget *tools = hbox(6);
-    for (const auto &[text, call] : {std::pair<const char *, const char *>{"Clean up", "exportRunClear"}, {"Pause all", "exportCancel"}}) {
+    for (const auto &[text, call] : {std::pair<const char *, const char *>{"Clean up", "exportCleanUp"}, {"Pause all", "exportPauseAll"}, {"Resume all", "exportResumeAll"}}) {
         GtkWidget *b = gtk_button_new_with_label(text);
         addClasses(b, {"flat"});
         gtk_widget_set_name(b, (std::string("exports-") + call).c_str());
@@ -111,6 +111,12 @@ void exportToFolder(const std::string &kind)
     gtk_widget_set_name(count, "export-folder-count");
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), count);
     S().watch(count, "exportInfo", [count, kind] {
+        const std::string itemsText = jstr(S().propObj("exportInfo"), "itemsText");
+        if (!itemsText.empty()) {   // loomd words it as Roon does ("N playlists will be exported" for artists, sic)
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(count), itemsText.c_str());
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(count), "Streaming content will not be exported");
+            return;
+        }
         const gint64 n = jint(S().propObj("exportInfo"), "count", 0);
         std::string noun = kind == "artist" ? "artist" : kind == "album" ? "album" : kind == "work" ? "composition" : kind == "playlist" ? "playlist" : kind == "composer" ? "composer" : kind == "track" ? "track" : "item";
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(count), (std::to_string(n) + " " + noun + (n == 1 ? "" : "s") + " will be exported").c_str());

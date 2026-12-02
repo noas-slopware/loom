@@ -139,6 +139,7 @@ scale.comfort-limit trough { background-image: linear-gradient(to right, alpha(@
 .image-viewer { background-color: black; color: white; }
 .sp-bubble { font-size: 0.75em; letter-spacing: 0.04em; opacity: 0.75; }
 .chip-tag { background-color: alpha(@accent_bg_color, 0.15); border-radius: 999px; padding: 2px 10px; }
+.share-highlight { background-color: alpha(@accent_bg_color, 0.18); box-shadow: inset 3px 0 @accent_bg_color; }
 .chip-label { background-color: alpha(currentColor, 0.08); border-radius: 999px; padding: 2px 10px; }
 )css";
 } // namespace

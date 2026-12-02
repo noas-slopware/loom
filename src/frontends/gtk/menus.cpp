@@ -578,6 +578,13 @@ void extras(Menu *m, JsonObject *t, std::vector<Extra> &out)
         out.push_back({"media-playlist-consecutive-symbolic", "Add next", "next", "", false});
         out.push_back({"view-list-symbolic", "Queue", "queue", "", false});
         out.push_back({"loom-radio-symbolic", "Start radio", "radio", "", false});
+        // NP-21: Roon's "from here" entries on an album track (playAlbumTrack {index}) and a playlist item (playPlaylist {from})
+        JsonObject *h = m->hint.obj();
+        if ((jstr(h, "context") == "albumTrack" && jhas(h, "trackIndex")) || (jstr(h, "context") == "playlistItem" && !jstr(h, "playlistItem").empty())) {
+            out.push_back({"media-playback-start-symbolic", "Play from here", "fh:nowFromHere", "", false});
+            out.push_back({"media-playlist-consecutive-symbolic", "Add next from here", "fh:nextFromHere", "", false});
+            out.push_back({"view-list-symbolic", "Queue from here", "fh:queueFromHere", "", false});
+        }
     } else if (kind == "album") {
         sep();
         out.push_back({"media-playlist-shuffle-symbolic", "Shuffle", "play:shuffle", "", false});
@@ -610,6 +617,15 @@ void extraChosen(Menu *m, const std::string &x)
     closeMenu(m);
     if (hasPrefix(x, "rec:")) {
         S().call("playRecording", J{{"index", int(jint(m->hint.obj(), "recordingIndex", 0))}, {"how", x.substr(4)}});
+        return;
+    }
+    if (hasPrefix(x, "fh:")) {
+        const std::string how = x.substr(3);
+        JsonObject *h = m->hint.obj();
+        if (jstr(h, "context") == "albumTrack")
+            S().call("playAlbumTrack", J{{"index", int(jint(h, "trackIndex", 0))}, {"how", how}});
+        else
+            S().call("playPlaylist", J{{"how", how}, {"from", jstr(h, "playlistItem")}, {"playlist", ""}});
         return;
     }
     if (hasPrefix(x, "play:")) {

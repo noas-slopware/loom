@@ -222,11 +222,16 @@ void folderNameDialog(const std::string &folderId, const std::string &parentId, 
 void deleteFolderDialog(const std::string &folderId, const std::string &name)
 {
     JsonObject *f = folderById(folderId);
-    const gint64 pl = jint(f, "count", 0);
+    // ST-221: Roon's get_all_sub_playlists / get_all_sub_folders (the folder rows' subPlaylists / subFolders: everything below it)
+    gint64 pl = jhas(f, "subPlaylists") ? jint(f, "subPlaylists", 0) : jint(f, "count", 0);
     gint64 subs = 0;
-    JsonArray *fl = S().propArr("playlistFolders");
-    for (guint i = 0; i < jlen(fl); ++i)
-        subs += jstr(jat(fl, i), "parentId") == folderId ? 1 : 0;
+    if (jhas(f, "subFolders")) {
+        subs = jint(f, "subFolders", 0);
+    } else {
+        JsonArray *fl = S().propArr("playlistFolders");
+        for (guint i = 0; i < jlen(fl); ++i)
+            subs += jstr(jat(fl, i), "parentId") == folderId ? 1 : 0;
+    }
     std::string body;
     if (pl || subs)
         body = "This folder contains " + std::to_string(pl) + (pl == 1 ? " playlist" : " playlists") + " and " + std::to_string(subs) +

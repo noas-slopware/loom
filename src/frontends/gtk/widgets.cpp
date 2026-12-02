@@ -1248,6 +1248,11 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
         gtk_label_set_max_width_chars(GTK_LABEL(sub), 1);
         gtk_box_append(GTK_BOX(text), sub);
     }
+    if (opts.showPlays && !jstr(t, "lastPlayed").empty()) {   // DT-24: "last played" next to the plays count
+        GtkWidget *lp = label("Last played " + jstr(t, "lastPlayed"), {"dim-label", "caption"});
+        gtk_widget_set_name(lp, "track-last-played");
+        gtk_box_append(GTK_BOX(text), lp);
+    }
     gtk_box_append(GTK_BOX(box), text);
 
     GtkWidget *end = hbox(6);
@@ -1303,7 +1308,8 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
         gtk_image_set_pixel_size(GTK_IMAGE(pi), 12);
         gtk_box_append(GTK_BOX(plays), pi);
         gtk_box_append(GTK_BOX(plays), label(std::to_string(jint(t, "plays", 0)), {"caption", "numeric"}));
-        gtk_widget_set_tooltip_text(plays, "Plays");
+        const std::string lastPlayed = jstr(t, "lastPlayed");   // DT-24: Roon's last played date on the track row
+        gtk_widget_set_tooltip_text(plays, lastPlayed.empty() ? "Plays" : ("Plays. Last played: " + lastPlayed + ".").c_str());
         gtk_box_append(GTK_BOX(end), plays);
     }
     if (!oid.empty()) {
