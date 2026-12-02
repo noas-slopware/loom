@@ -9,5 +9,6 @@ namespace loom::cli {
 void extDevice(std::vector<ExtVerb> &out);
 void extEdit(std::vector<ExtVerb> &out);
 void extEdit2(std::vector<ExtVerb> &out);
+void extView(std::vector<ExtVerb> &out);
 
 } // namespace loom::cli

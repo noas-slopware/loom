@@ -10,6 +10,7 @@ const std::vector<ExtVerb> &extVerbs()
         extDevice(v);
         extEdit(v);
         extEdit2(v);
+        extView(v);
         return v;
     }();
     return all;
@@ -19,6 +20,7 @@ const std::vector<ExtNoun> &extNouns()
 {
     static const std::vector<ExtNoun> all = {
         {"merge", "Merge artists, composers or compositions."},
+        {"view", "The filter, heart, Focus and sort of the library browsers (My Albums, Artists, Tracks, ...)."},
     };
     return all;
 }
