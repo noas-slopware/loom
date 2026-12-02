@@ -4,14 +4,26 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import LoomKirigami
 
-// Roon's dialog_exports: the export queue. Roon.exportRun is one group ({running, status, title, dest, trackCount,
-// completedTrackCount, failedTrackCount, current, items:[{outputPath, status}]}), so the list has one row at most.
-// "Clean up" is exportCleanUp (only a finished group goes), "Pause all" exportPauseAll, "Resume all" exportResumeAll
-// (the last paused or failed group runs again; the destination's journal skips what is already copied).
+// Roon's dialog_exports: the export queue. Roon.exports {active, completed, failed, isActive} lists the groups with Roon's
+// row texts ({id, statusText, location, started, progressText, failedText}): failed first, then active, then completed.
+// Without it (an older loomd) Roon.exportRun, the one running group ({running, status, title, dest, trackCount,
+// completedTrackCount, failedTrackCount, current, items:[{outputPath, status}]}), is the only row.
+// "Clean up" is exportCleanUp (the completed list goes), "Pause all" exportPauseAll, "Resume all" exportResumeAll
+// (failed groups run again; the destination's journal skips what is already copied).
 SheetDialog {
     id: dlg
     readonly property var er: Roon.exportRun || ({})
-    readonly property bool has: !!er.status
+    readonly property var ex: Roon.exports
+    readonly property bool queue: ex.active !== undefined
+    readonly property var failedRows: queue ? ex.failed || [] : []
+    readonly property var activeRows: queue ? ex.active || [] : []
+    readonly property var doneRows: queue ? ex.completed || [] : []
+    readonly property var rows: failedRows.concat(activeRows, doneRows)
+    readonly property bool has: queue ? rows.length > 0 : !!er.status
+    readonly property bool canClean: queue ? doneRows.length > 0 : has && !er.running
+    readonly property bool canPause: queue ? !!ex.isActive : !!er.running
+    readonly property bool canResume: queue ? failedRows.length > 0 || (activeRows.length > 0 && !ex.isActive) : has && !er.running && er.status !== "Success"
+    function startedText(ms) { return ms > 0 ? Qt.formatDateTime(new Date(ms), "MMM d, hh:mm") : ""; }
     property bool cleanUp: false
     readonly property bool paused: er.status === "Paused"
 
@@ -50,9 +62,9 @@ SheetDialog {
     padding: 0
     standardButtons: Kirigami.Dialog.NoButton
     customFooterActions: [
-        Kirigami.Action { text: "Clean up"; icon.name: "edit-clear-all"; enabled: dlg.has && !dlg.er.running; onTriggered: dlg.cleanUpList() },
-        Kirigami.Action { text: "Pause all"; icon.name: "media-playback-pause"; enabled: !!dlg.er.running; onTriggered: dlg.pauseAll() },
-        Kirigami.Action { text: "Resume all"; icon.name: "media-playback-start"; enabled: dlg.has && !dlg.er.running && dlg.er.status !== "Success"; onTriggered: dlg.resumeAll() }
+        Kirigami.Action { text: "Clean up"; icon.name: "edit-clear-all"; enabled: dlg.canClean; onTriggered: dlg.cleanUpList() },
+        Kirigami.Action { text: "Pause all"; icon.name: "media-playback-pause"; enabled: dlg.canPause; onTriggered: dlg.pauseAll() },
+        Kirigami.Action { text: "Resume all"; icon.name: "media-playback-start"; enabled: dlg.canResume; onTriggered: dlg.resumeAll() }
     ]
 
     ColumnLayout {
@@ -66,8 +78,33 @@ SheetDialog {
             color: Kirigami.Theme.disabledTextColor
             text: "No current exports."
         }
+        Repeater {
+            model: dlg.queue ? dlg.rows : []
+            delegate: ColumnLayout {
+                id: xr
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 26
+                Layout.margins: Kirigami.Units.largeSpacing
+                spacing: 0
+                RowLayout {
+                    Layout.fillWidth: true
+                    Controls.Label { Layout.fillWidth: true; text: xr.modelData.location || ""; elide: Text.ElideMiddle; font.bold: true }
+                    Controls.Label { text: dlg.startedText(xr.modelData.started); font: Ui.smallFont; color: Kirigami.Theme.disabledTextColor }
+                }
+                Controls.Label {
+                    Layout.fillWidth: true
+                    visible: !!xr.modelData.statusText
+                    text: xr.modelData.statusText || ""
+                    color: String(xr.modelData.statusText).indexOf("Failed") === 0 ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                }
+                Controls.Label { Layout.fillWidth: true; visible: !!xr.modelData.progressText; text: xr.modelData.progressText || ""; color: Kirigami.Theme.disabledTextColor }
+                Controls.Label { Layout.fillWidth: true; visible: !!xr.modelData.failedText; text: xr.modelData.failedText || ""; color: Kirigami.Theme.negativeTextColor }
+                Kirigami.Separator { Layout.fillWidth: true; Layout.topMargin: Kirigami.Units.smallSpacing; visible: xr.modelData !== dlg.rows[dlg.rows.length - 1] }
+            }
+        }
         ColumnLayout {
-            visible: dlg.has
+            visible: dlg.has && !dlg.queue
             Layout.fillWidth: true
             Layout.preferredWidth: Kirigami.Units.gridUnit * 26
             Layout.margins: Kirigami.Units.largeSpacing
