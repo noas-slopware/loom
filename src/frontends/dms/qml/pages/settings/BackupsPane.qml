@@ -78,13 +78,13 @@ Column {
         }
     }
 
-    StyledText { width: parent.width; topPadding: Ui.spacingL; bottomPadding: Ui.spacingS; leftPadding: Ui.spacingS; text: "Backups"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium; color: Theme.primary }
+    StyledText { width: parent.width; topPadding: Ui.spacingL; bottomPadding: Ui.spacingS; text: "Backups"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium; color: Theme.primary }
     StyledText {
-        width: parent.width; leftPadding: Ui.spacingS; rightPadding: Ui.spacingS; bottomPadding: Ui.spacingS
+        width: parent.width; rightPadding: Ui.spacingS; bottomPadding: Ui.spacingS
         text: "Roon backups contain a copy of your entire Roon database. This includes your account information, settings, edits, and all your profile information, including playlists, favorites, and play history. Backup regularly to ensure your Roon library is safe. If possible, we recommend backing up to multiple locations."
         color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone
     }
-    StyledText { visible: root.schedules.length === 0; width: parent.width; leftPadding: Ui.spacingS; bottomPadding: Ui.spacingS; text: "Warning! You have no scheduled backups configured."; color: Theme.error; font.weight: Ui.fontWeightMedium }
+    StyledText { visible: root.schedules.length === 0; width: parent.width; bottomPadding: Ui.spacingS; text: "Warning! You have no scheduled backups configured."; color: Theme.error; font.weight: Ui.fontWeightMedium }
     ListRow {
         width: parent.width
         height: Math.max(72, schedText.implicitHeight + Ui.spacingM * 2)

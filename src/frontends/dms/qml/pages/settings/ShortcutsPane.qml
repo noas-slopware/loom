@@ -16,7 +16,7 @@ Column {
         ["/ (slash)", "Filter (on music browsers)"], ["Ctrl+G", "Toggle focus (on music browsers)"],
         ["Ctrl+\\", "Show or hide the sidebar"], ["F1", "Keyboard shortcuts"]
     ]
-    StyledText { width: parent.width; topPadding: Ui.spacingL; bottomPadding: Ui.spacingS; leftPadding: Ui.spacingS; text: "Keyboard shortcuts"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium; color: Theme.primary }
+    StyledText { width: parent.width; topPadding: Ui.spacingL; bottomPadding: Ui.spacingS; text: "Keyboard shortcuts"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium; color: Theme.primary }
     Repeater {
         model: root.rows
         delegate: ListRow {
