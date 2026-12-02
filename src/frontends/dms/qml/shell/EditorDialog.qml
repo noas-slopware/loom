@@ -95,8 +95,8 @@ DDialog {
             StyledText { width: parent.width; visible: !!root.header.performedBy; text: root.header.performedBy || ""; color: Theme.onSurfaceVariant }
         }
     }
-    StyledText { visible: !root.ready && !root.info.failed; text: "Loading..."; color: Theme.onSurfaceVariant }
-    StyledText { visible: !!root.info.failed && String(root.info.oid || "") === root.oid; text: "There was an Unexpected error: " + (root.info.status || ""); color: Theme.error }
+    LoadingState { compact: true; visible: !root.ready && !root.info.failed; width: parent.width }
+    EmptyState { compact: true; visible: !!root.info.failed && String(root.info.oid || "") === root.oid; width: parent.width; icon: "error"; text: "There was an Unexpected error: " + (root.info.status || "") }
     Flow {
         width: parent.width
         visible: root.ready && root.tabs.length > 0
@@ -273,7 +273,7 @@ DDialog {
             visible: root.isAlbum || root.isTrack
             readonly property bool hidden: !!root.unit("hidden").value
             title: "Visibility in Loom"
-            text: hidden ? (root.isAlbum ? "Unhides albums you’ve previously hidden in Roon. To see all hidden albums, visit Settings." : "Unhides tracks you’ve previously hidden in Roon. To see all hidden tracks, visit Settings.")
+            text: hidden ? (root.isAlbum ? "Unhides albums you’ve previously hidden in Loom. To see all hidden albums, visit Settings." : "Unhides tracks you’ve previously hidden in Loom. To see all hidden tracks, visit Settings.")
                          : (root.isAlbum ? "Sets these albums as hidden. By default, hidden albums are not shown in Loom, although this can be changed from Settings." : "Sets these tracks as hidden. Hidden tracks are not shown in Loom by default, although this can be changed from Settings.")
             button: (hidden ? "Unhide " : "Hide ") + root.word
             icon: hidden ? "visibility" : "visibility_off"

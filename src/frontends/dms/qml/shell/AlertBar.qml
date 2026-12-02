@@ -23,9 +23,9 @@ Rectangle {
     readonly property bool neverBackedUp: (bk.schedules || []).length === 0 && !((bk.immediate || {}).lastSuccessMs > 0) && bk.restoreSupported !== undefined
     readonly property bool pageFailed: Object.keys(Roon.modelStatus || {}).some(k => !!(Roon.modelStatus[k] || {}).network)
     readonly property var items: [].concat(
-        (Roon.alerts.items || []).some(a => a.id === "no_internet") ? [{ id: "no_internet", icon: "wifi_off", error: true, title: "No internet access", text: "For the best experience Roon needs access to the Internet. Please check your connection." }] : [],
+        (Roon.alerts.items || []).some(a => a.id === "no_internet") ? [{ id: "no_internet", icon: "wifi_off", error: true, title: "No internet access", text: "For the best experience your Roon Server needs access to the Internet. Please check your connection." }] : [],
         Roon.updates.status === "available" ? [{ id: "update_available", icon: "system_update", title: "Update available", text: "A software update is available for one or more of your devices.", buttons: [["Update all", "update"], ["View details", "about"]] }] : [],
-        root.neverBackedUp && !store.hideBackupWarning ? [{ id: "no_backups", icon: "backup", title: "You haven't backed up Roon yet!", text: "Regular backups keep your playlists, tags, edits, and play history safe.", buttons: [["Get started", "backups"]] }] : [],
+        root.neverBackedUp && !store.hideBackupWarning ? [{ id: "no_backups", icon: "backup", title: "You haven't backed up your Roon Server yet!", text: "Regular backups keep your playlists, tags, edits, and play history safe.", buttons: [["Get started", "backups"]] }] : [],
         root.pageFailed ? [{ id: "page_reload", icon: "error", error: true, title: "Error loading page", text: "Please check your network connection.", buttons: [["Reload page", "reload"]] }] : [],
         root.exportNew && root.ex.status === "Success" ? [{ id: "export_completed", icon: "task_alt", title: "Export completed", text: "", buttons: [["View", "exports"]] }] : [],
         root.exportNew && root.ex.status === "Failed" ? [{ id: "export_failed", icon: "error", error: true, title: "Export failed to complete", text: "", buttons: [["View", "exports"]] }] : []

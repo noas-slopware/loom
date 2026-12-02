@@ -125,13 +125,7 @@ Popup {
                 }
             }
         }
-        StyledText {
-            visible: Roon.tags.length === 0
-            leftPadding: Ui.spacingS
-            bottomPadding: Ui.spacingS
-            text: "You have no tags."
-            color: Theme.onSurfaceVariant
-        }
+        EmptyState { compact: true; visible: Roon.tags.length === 0; width: parent.width; icon: "sell"; text: "You have no tags." }
         Row {
             anchors.right: parent.right
             spacing: Ui.spacingS

@@ -26,7 +26,7 @@ Column {
     function openVendor(oid, name) { search.text = ""; vendorName = name; browse({ vendor: oid }); }
     function home() { search.text = ""; vendorName = ""; browse(); }
     function setPreset(oid) { Roon.muse("dspHeadphoneSetPreset", { oid: item.subOid, preset: oid }); }
-    function art(key, size) { return key ? Roon.artUrl(key, size) : ""; }
+    function art(key, size) { return key ? Ui.imageSource(Roon.artUrl(key, size)) : ""; }
 
     // --- the selected preset -----------------------------------------------------------------
     Rectangle {
@@ -73,11 +73,7 @@ Column {
         DIcon { id: errIcon; name: "error"; color: Theme.error; size: Ui.iconSizeMedium }
         StyledText { width: parent.width - errIcon.width - Ui.spacingS; text: root.err; color: Theme.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
     }
-    StyledText {
-        visible: !!root.item && root.item.loadStatus === "IsLoading"
-        text: "Loading..."
-        color: Theme.onSurfaceVariant
-    }
+    LoadingState { compact: true; visible: !!root.item && root.item.loadStatus === "IsLoading"; width: parent.width }
 
     // --- breadcrumb and search ----------------------------------------------------------------
     Flow {
@@ -186,12 +182,7 @@ Column {
         visible: !!root.product
         width: parent.width
         spacing: 2
-        StyledText {
-            visible: !!root.product && (root.product.presets || []).length === 0
-            width: parent.width
-            text: "No presets found for this headphone model"
-            color: Theme.onSurfaceVariant
-        }
+        EmptyState { compact: true; visible: !!root.product && (root.product.presets || []).length === 0; width: parent.width; icon: "headphones"; text: "No presets found for this headphone model" }
         Repeater {
             model: root.product ? root.product.presets || [] : []
             delegate: ListRow {

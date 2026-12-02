@@ -21,7 +21,7 @@ DDialog {
         DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Select all"; onClicked: root.off = ({}) }
         DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Select none"; onClicked: { const o = {}; for (const i of root.items) o[i.id] = true; root.off = o; } }
     }
-    StyledText { visible: !!root.data.loading; text: "Loading…"; color: Theme.onSurfaceVariant }
+    LoadingState { compact: true; visible: !!root.data.loading; width: parent.width }
     Repeater {
         model: root.items
         delegate: ListRow {

@@ -45,7 +45,7 @@ void DmsTools::saveUrl(const QString &url, const QString &fileName)
     QString dir = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
     if (dir.isEmpty() || !QDir(dir).exists())
         dir = QDir::homePath();
-    const QFileInfo fi(fileName.isEmpty() ? QStringLiteral("RoonShareImage.png") : fileName);
+    const QFileInfo fi(fileName.isEmpty() ? QStringLiteral("LoomShareImage.png") : fileName);
     QString path = dir + QLatin1Char('/') + fi.fileName();
     for (int n = 2; QFile::exists(path); ++n)
         path = dir + QLatin1Char('/') + fi.completeBaseName() + QStringLiteral(" (%1).").arg(n) + fi.suffix();

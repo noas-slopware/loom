@@ -309,6 +309,13 @@ QtObject {
         const a = Qt.application.arguments;
         return a.indexOf("--screenshot") >= 0 || a.indexOf("--mock") >= 0 || a.indexOf("--dry-run") >= 0 || a.some(x => String(x).indexOf("loomd-mock") >= 0);
     }
+    // An image address that may be fetched: a run against a mock (--mock or a loomd-mock socket) never loads a
+    // remote image, since the mock's data names the images of a real Core.
+    readonly property bool mockRun: Qt.application.arguments.indexOf("--mock") >= 0 || Qt.application.arguments.some(x => String(x).indexOf("loomd-mock") >= 0)
+    function imageSource(url) {
+        const u = String(url || "");
+        return mockRun && /^https?:/i.test(u) ? "" : u;
+    }
     function openExternal(url) {
         if (!url)
             return;

@@ -37,11 +37,8 @@ DDialog {
         options: [{ text: "Genres", value: "Genres" }, { text: "Performers", value: "Performers" }, { text: "Albums", value: "Albums" }]
         onSelected: v => root.tab = v
     }
-    BusyIndicator { visible: !!root.d.loading; running: visible; anchors.horizontalCenter: parent.horizontalCenter }
-    StyledText {
-        visible: !root.d.loading && root.rows.length === 0
-        color: Theme.onSurfaceVariant
-    }
+    LoadingState { compact: true; visible: !!root.d.loading; width: parent.width }
+    EmptyState { compact: true; visible: !root.d.loading && root.rows.length === 0; width: parent.width; icon: "insights"; text: "Nothing here yet." }
     Repeater {
         model: root.d.loading ? [] : root.rows
         delegate: ListRow {

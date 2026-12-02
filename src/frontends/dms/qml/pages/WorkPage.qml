@@ -519,14 +519,8 @@ Flickable {
                 }
             }
         }
-        StyledText {
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            visible: text !== ""
-            text: root.work.loading ? "Loading…"
-                  : root.work.total === 0 ? (root.albumsView ? "No albums match." : "No recordings match.") : ""
-            color: Theme.onSurfaceVariant
-        }
+        LoadingState { compact: true; width: parent.width; visible: !!root.work.loading }
+        EmptyState { compact: true; width: parent.width; visible: !root.work.loading && root.work.total === 0; icon: "album"; text: root.albumsView ? "No albums match." : "No recordings match." }
     }
     // Roon's pinned title bar (scrolls back to the top).
     PinnedTitle { flick: root; title: root.work.title || "" }

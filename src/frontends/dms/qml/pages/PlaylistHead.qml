@@ -33,20 +33,13 @@ Column {
     readonly property var serviceName: ({ tidal: "TIDAL", qobuz: "Qobuz", kkbox: "KKBOX", itunes: "iTunes" })[String(ex.type || "").toLowerCase()] || ""
 
     // Roon's loading state until the playlist arrives.
-    Row {
-        visible: !root.info.oid || root.info.status === "InProgress"
-        spacing: Ui.spacingM
-        BusyIndicator { running: parent.visible; width: 32; height: 32 }
-        StyledText { text: "Loading playlist..."; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
-    }
+    LoadingState { compact: true; visible: !root.info.oid || root.info.status === "InProgress"; width: parent ? parent.width : 0; text: "Loading playlist…" }
     // Roon's load error and deleted texts (playlistInfo.status Error / Deleted).
-    StyledText {
+    EmptyState {
         visible: root.info.status === "Error" || root.info.status === "Deleted"
         width: parent ? parent.width : 0
+        icon: "error"
         text: root.info.statusText || ""
-        color: Theme.error
-        wrapMode: Text.WordWrap
-        elide: Text.ElideNone
     }
     Row {
         spacing: Ui.spacingL

@@ -242,7 +242,7 @@ Flickable {
                 }
             }
         }
-        StyledText { visible: skippedDlg.rows.length === 0; text: (root.maint.skipped || []).length === 0 ? "No skipped files." : "No matches."; color: Theme.onSurfaceVariant }
+        EmptyState { compact: true; visible: skippedDlg.rows.length === 0; width: parent.width; icon: "task_alt"; text: (root.maint.skipped || []).length === 0 ? "No skipped files." : "No matches." }
         Repeater {
             model: skippedDlg.rows
             delegate: Row {
@@ -359,8 +359,10 @@ Flickable {
         width: parent ? parent.width : 0
         // Compact windows: a control that would crowd the text drops under it, left-aligned.
         readonly property bool stacked: Ui.compact && trail.width > (width - Ui.spacingL * 2) * 0.4
+        // M3 list items: one line 56, two lines 72, taller only when the text wraps or a control (a text field)
+        // needs the room, so a field's row is as tall as its neighbours with a supporting line.
         height: stacked ? texts.implicitHeight + trail.height + Ui.spacingM * 2 + Ui.spacingS
-                        : Math.max(d.visible ? 72 : 56, texts.implicitHeight + Ui.spacingM * 2)
+                        : Math.max(d.visible ? 72 : 56, texts.implicitHeight + Ui.spacingM * 2, trail.height + Ui.spacingM * 2)
         Column {
             id: texts
             x: 0
@@ -375,6 +377,15 @@ Flickable {
             x: stacked ? 0 : parent.width - width
             y: stacked ? texts.y + texts.height + Ui.spacingS : (parent.height - height) / 2
             spacing: Ui.spacingS
+            // Every control sits on the row's centre line, a button as much as a field.
+            function centre() {
+                for (let i = 0; i < children.length; i++) {
+                    const c = children[i];
+                    if (c && c.anchors !== undefined && c.visible !== undefined)
+                        c.anchors.verticalCenter = trail.verticalCenter;
+                }
+            }
+            onChildrenChanged: centre()
         }
     }
     component LinkState: Rectangle {
@@ -438,15 +449,15 @@ Flickable {
         spacing: 2
 
         PageHeader { id: settingsHead; width: parent.width; title: "Settings"; bottomPadding: Ui.spacingL }
-        Flickable {
+        // The tabs wrap onto more lines when the window is too narrow for one (M3 chips wrap or scroll; a
+        // wrapped row never hides a tab behind its edge).
+        Item {
             id: tabBar
             width: parent.width
             height: tabRow.height + Ui.spacingM
-            contentWidth: tabRow.width
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            Row {
+            Flow {
                 id: tabRow
+                width: parent.width
                 spacing: Ui.spacingS
                 Repeater {
                     model: root.tabs
@@ -821,7 +832,7 @@ Flickable {
         DDialog {
             id: hiddenHelp
             heading: "Show hidden tracks and albums"
-            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant; text: "Tracks and albums may be hidden manually or because they have been automatically flagged as duplicates. By default, Roon does not display these items. Setting this option to \"Yes\" will cause hidden tracks and albums to be shown." }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant; text: "Tracks and albums may be hidden manually or because they have been automatically flagged as duplicates. By default, Loom does not display these items. Setting this option to \"Yes\" will cause hidden tracks and albums to be shown." }
             buttons: [ DButton { variant: "text"; text: "Close"; onClicked: hiddenHelp.close() } ]
         }
         ToggleRow {
@@ -930,7 +941,7 @@ Flickable {
             visible: !Roon.corePrefs.loaded || !!Roon.corePrefs.supported
             Section { text: "Streaming content" }
             Note {
-                text: "Choose what content your Roon Server prioritizes for radio, artist discographies, search results, and other recommendation features in Roon. "
+                text: "Choose what content your Roon Server prioritizes for radio, artist discographies, search results, and other recommendation features in Loom. "
                     + "When available, Roon will always feature the highest quality content from your library."
                     + (Roon.corePrefs.loaded ? "" : " These settings live on the Core; they show once Loom is connected.")
             }
@@ -1288,11 +1299,12 @@ Flickable {
             id: changeLogDlg
             dialogWidth: 560
             readonly property string log: serverCard.up.changeLog || ""
+            LoadingState { compact: true; visible: changeLogDlg.log === ""; width: parent.width }
             StyledText {
+                visible: changeLogDlg.log !== ""
                 width: parent.width
-                text: changeLogDlg.log || "Loading…"
+                text: changeLogDlg.log
                 wrapMode: Text.Wrap; elide: Text.ElideNone
-                color: changeLogDlg.log ? Theme.onSurface : Theme.onSurfaceVariant
             }
             buttons: [ DButton { variant: "text"; text: "Close"; onClicked: changeLogDlg.close() } ]
         }
@@ -1531,7 +1543,7 @@ Flickable {
             SettingRow {
                 visible: (root.counts.deleted || 0) > 0
                 title: root.counts.deleted === 1 ? "Clean up 1 deleted file" : "Clean up " + root.counts.deleted + " deleted files"
-                detail: "These files have been deleted via Roon, from the filesystem, or removed from a streaming service."
+                detail: "These files have been deleted via Loom, from the filesystem, or removed from a streaming service."
             }
             SettingRow {
                 visible: (root.counts.unconfigured || 0) > 0
@@ -1643,7 +1655,7 @@ Flickable {
                 last: true
                 interactive: true
                 title: "Genre mappings"
-                detail: (root.maint.import && root.maint.import.UseLocalGenres === false) ? "In order to use this feature, \"Use genres from file tags\" must be enabled in import settings." : "Map genres embedded in your music files to genres within Roon."
+                detail: (root.maint.import && root.maint.import.UseLocalGenres === false) ? "In order to use this feature, \"Use genres from file tags\" must be enabled in import settings." : "Map genres embedded in your music files to genres within Loom."
                 onClicked: libDlgs.openGenres()
                 trailing: DButton { anchors.verticalCenter: parent.verticalCenter; buttonHeight: Ui.buttonHeightXS; variant: "tonal"; text: "Edit"; onClicked: libDlgs.openGenres() }
             }
@@ -1653,7 +1665,7 @@ Flickable {
                 last: true
                 interactive: true
                 title: "Import settings"
-                detail: "Settings relating to how your music files are imported into Roon."
+                detail: "Settings relating to how your music files are imported into Loom."
                 onClicked: importDlg.open()
                 trailing: DButton { buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "tune"; text: "Edit"; onClicked: importDlg.open() }
             }

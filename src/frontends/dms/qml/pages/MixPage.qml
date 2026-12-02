@@ -30,14 +30,12 @@ Flickable {
         width: root.width - root.margin * 2
         spacing: Ui.spacingL
         Item { width: 1; height: Ui.spacingL }
-        BusyIndicator { visible: !!root.mix.loading; running: visible; anchors.horizontalCenter: parent.horizontalCenter }
-        StyledText {
+        LoadingState { visible: !!root.mix.loading; width: parent.width }
+        EmptyState {
             visible: !root.mix.loading && (!!root.mix.error || (!root.mix.title && root.mix.status && root.mix.status !== "ok"))
             width: parent.width
+            icon: "error"
             text: root.mix.error || "There was an error loading your mix."
-            color: Theme.error
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
         }
         Rectangle {
             visible: !!root.mix.title

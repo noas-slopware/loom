@@ -284,23 +284,8 @@ Flickable {
         }
 
         // Discography while it loads, or when Roon has none for this artist.
-        Rectangle {
-            visible: root.tab === "discography" && !(root.artist.discography || []).length
-            width: parent.width
-            height: 120
-            radius: Theme.radius("xl")
-            color: Theme.surfaceContainerLow
-            Column {
-                anchors.centerIn: parent
-                spacing: Ui.spacingS
-                DIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "album"; size: Ui.iconSizeLarge; color: Theme.onSurfaceVariant }
-                StyledText {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: root.artist.discography === undefined ? "Loading the discography…" : "Roon has no discography for this artist."
-                    color: Theme.onSurfaceVariant
-                }
-            }
-        }
+        LoadingState { visible: root.tab === "discography" && root.artist.discography === undefined; width: parent.width; text: "Loading the discography…" }
+        EmptyState { visible: root.tab === "discography" && root.artist.discography !== undefined && !(root.artist.discography || []).length; width: parent.width; icon: "album"; text: "Loom has no discography for this artist." }
         // Discography: Roon's groups (Main albums, Singles & EPs, Appears on, ...), library and streaming.
         // Roon's "Shows" tab (nugs releases): the shows by year, "Loading shows...", "No nugs releases found".
         Column {
@@ -308,8 +293,8 @@ Flickable {
             visible: root.tab === "shows"
             width: parent.width
             spacing: Ui.spacingM
-            StyledText { visible: !!parent.sh.loading; text: parent.sh.loadingText || "Loading shows..."; color: Theme.onSurfaceVariant }
-            StyledText { visible: !parent.sh.loading && (parent.sh.rows || []).length === 0; text: parent.sh.empty || "No nugs releases found"; color: Theme.onSurfaceVariant }
+            LoadingState { visible: !!parent.sh.loading; width: parent.width; text: parent.sh.loadingText || "Loading shows…" }
+            EmptyState { visible: !parent.sh.loading && (parent.sh.rows || []).length === 0; width: parent.width; icon: "event"; text: parent.sh.empty || "No nugs releases found" }
             Flow {
                 width: parent.width
                 spacing: root.gap
@@ -605,13 +590,8 @@ Flickable {
                     }
                 }
             }
-            StyledText {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                visible: text !== ""
-                text: root.artist.worksLoading ? "Loading…" : (root.artist.worksTotal === 0 ? "No compositions match." : "")
-                color: Theme.onSurfaceVariant
-            }
+            LoadingState { compact: true; width: parent.width; visible: !!root.artist.worksLoading }
+            EmptyState { compact: true; width: parent.width; visible: !root.artist.worksLoading && root.artist.worksTotal === 0; icon: "library_music"; text: "No compositions match." }
         }
 
         Column {

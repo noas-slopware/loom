@@ -33,26 +33,16 @@ Item {
             PageHeader {
                 title: root.title
                 subtitle: !root.albums ? "" : root.albums.count > 0 ? Ui.countOf(root.albums.count, "albums")
-                        : root.albums.loading ? "Loading…" : "0 albums"
+                        : root.albums.loading ? "" : "0 albums"
             }
             // Roon lists every top-level genre, including ones with nothing in the library
             // right now; opening one says so (Roon's library.genre_not_found wording).
-            Rectangle {
+            LoadingState { visible: !!root.albums && root.albums.count === 0 && !!root.albums.loading; width: parent.width - grid.gap }
+            EmptyState {
                 visible: !!root.albums && root.albums.count === 0 && !root.albums.loading
                 width: parent.width - grid.gap
-                height: 120
-                radius: Theme.radius("xl")
-                color: Theme.surfaceContainerLow
-                Column {
-                    anchors.centerIn: parent
-                    spacing: Ui.spacingS
-                    DIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "category"; size: Ui.iconSizeLarge; color: Theme.onSurfaceVariant }
-                    StyledText {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: root.emptyText !== "" ? root.emptyText : "There are no albums here."
-                        color: Theme.onSurfaceVariant
-                    }
-                }
+                icon: "category"
+                text: root.emptyText !== "" ? root.emptyText : "There are no albums here."
             }
         }
         delegate: Item {

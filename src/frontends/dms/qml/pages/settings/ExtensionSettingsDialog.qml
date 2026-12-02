@@ -50,7 +50,7 @@ DDialog {
     onClosed: Roon.muse("extensionSettingsClose")
 
     StyledText { visible: !!st.version; text: st.version || ""; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
-    StyledText { visible: !!st.loading; text: "Loading..."; color: Theme.onSurfaceVariant }
+    LoadingState { compact: true; visible: !!st.loading; width: parent.width }
     StyledText { visible: !!(st.result && st.result.message); width: parent.width; text: st.result ? st.result.message || "" : ""; color: Theme.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
 
     component ItemView: Column {

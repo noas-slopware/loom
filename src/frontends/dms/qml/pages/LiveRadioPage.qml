@@ -66,13 +66,14 @@ Flickable {
         spacing: Ui.spacingXL
         Item {
             width: parent.width
-            height: Math.max(ph.height, headTools.height)
-            PageHeader { id: ph; title: "Live Radio"; width: parent.width - headTools.width }
+            height: Ui.compact ? ph.height + Ui.spacingS + headTools.height : Math.max(ph.height, headTools.height)
+            PageHeader { id: ph; title: "Live Radio"; width: Ui.compact ? parent.width : parent.width - headTools.width }
             Row {
                 id: headTools
-                anchors.right: parent.right
+                anchors.right: Ui.compact ? undefined : parent.right
+                anchors.left: Ui.compact ? parent.left : undefined
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: Ui.spacingS
+                anchors.bottomMargin: Ui.compact ? 0 : Ui.spacingS
                 spacing: Ui.spacingS
                 // Roon's language picker button: a world icon and the picked languages.
                 DButton {

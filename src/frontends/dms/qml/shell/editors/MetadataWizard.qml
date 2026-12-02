@@ -43,7 +43,7 @@ DDialog {
         width: parent.width
         spacing: Ui.spacingS
         StyledText { text: "Automatically detecting your album"; font.pixelSize: Ui.fontSizeXLarge }
-        StyledText { visible: root.idf.status === "InProgress"; text: "Loading..."; color: Theme.onSurfaceVariant }
+        LoadingState { compact: true; visible: root.idf.status === "InProgress"; width: parent.width }
         StyledText { visible: root.idf.status === "Success"; text: "Please check if your album is below. If so, select it to continue."; color: Theme.onSurfaceVariant }
         StyledText { visible: !!(root.idf.error || (root.idf.status && root.idf.status !== "Success" && root.idf.status !== "InProgress")); text: "Error while trying to detect your album: " + (root.idf.error || root.idf.status || ""); color: Theme.error }
         Column {
@@ -76,7 +76,7 @@ DDialog {
         }
         StyledText { id: sErr; visible: text !== ""; color: Theme.error }
         StyledText { visible: root.mode === "search" && root.idf.searchStatus === "NetworkError"; text: "Please check your network connection and try again."; color: Theme.error }
-        StyledText { visible: root.mode === "search" && root.idf.searchStatus === "Success" && (root.idf.list || []).length === 0; text: "No results found."; color: Theme.onSurfaceVariant }
+        EmptyState { compact: true; visible: root.mode === "search" && root.idf.searchStatus === "Success" && (root.idf.list || []).length === 0; width: parent.width; icon: "search_off"; text: "No results found." }
         Row {
             visible: root.mode === "search" && (root.idf.list || []).length > 0
             width: parent.width

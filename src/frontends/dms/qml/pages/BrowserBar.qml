@@ -184,8 +184,10 @@ Column {
                     }
                 }
         }
-        Row {
+        // A Flow: on a narrow screen the tools wrap onto a second line instead of running past the edge.
+        Flow {
             id: tools
+            Binding on width { when: root.narrow; value: toolbar.width }
             anchors.right: root.narrow ? undefined : parent.right
             anchors.left: root.narrow ? parent.left : undefined
             anchors.top: root.narrow ? chips.bottom : parent.top

@@ -44,11 +44,11 @@ Flickable {
             StyledText { anchors.verticalCenter: parent.verticalCenter; text: "Live shows"; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium }
             FilterField { id: ff; anchors.verticalCenter: parent.verticalCenter; text: root.filter; onChanged: t => root.filter = t }
         }
-        StyledText {
+        EmptyState {
             visible: !!root.shelf && !root.shelf.loading && root.shelf.count === 0
+            width: parent.width
+            icon: "event"
             text: root.mode === "year" ? "No artists available" : root.mode === "song" ? "No releases found for this song" : "No releases found for this location"
-            color: Theme.onSurfaceVariant
-            font.pixelSize: Ui.fontSizeLarge
         }
         StyledText {
             visible: root.filter !== "" && rows.rows.length === 0 && !!root.shelf && root.shelf.count > 0
@@ -56,7 +56,7 @@ Flickable {
             color: Theme.onSurfaceVariant
             font.pixelSize: Ui.fontSizeLarge
         }
-        BusyIndicator { visible: !!root.shelf && root.shelf.loading && root.shelf.count === 0; running: visible }
+        LoadingState { visible: !!root.shelf && root.shelf.loading && root.shelf.count === 0; width: parent.width }
         Flow {
             id: grid
             width: parent.width

@@ -26,7 +26,7 @@ DDialog {
             const ok = !!info.merged;
             close();
             Ui.mergeFinished(ok);
-            snack(ok ? "Merged." : "Roon couldn't merge them.");
+            snack(ok ? "Merged." : "Your Roon Server couldn't merge them.");
         }
     }
     signal toast(string text)
@@ -48,12 +48,7 @@ DDialog {
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
     }
-    Row {
-        visible: !!root.info.loading || !!root.info.saving
-        spacing: Ui.spacingM
-        BusyIndicator { width: 24; height: 24; running: parent.visible }
-        StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.info.saving ? "Saving…" : "Loading…"; color: Theme.onSurfaceVariant }
-    }
+    LoadingState { compact: true; visible: !!root.info.loading || !!root.info.saving; width: parent.width; text: root.info.saving ? "Saving…" : "Loading…" }
     Column {
         id: list
         visible: !root.info.loading

@@ -207,7 +207,7 @@ DDialog {
         StyledText { text: "Automatic rescan interval"; font.weight: Ui.fontWeightMedium }
         StyledText {
             width: parent.width
-            text: "Any changes reported by this folder will automatically be reflected in Roon. This setting will determine how often the folder will also be rescanned for changes."
+            text: "Any changes reported by this folder will automatically be reflected in Loom. This setting will determine how often the folder will also be rescanned for changes."
             color: Theme.onSurfaceVariant
             font.pixelSize: Ui.fontSizeSmall
             wrapMode: Text.WordWrap
@@ -414,7 +414,7 @@ DDialog {
         ConfirmDialog {
             id: restrictedConfirm
             heading: "Use this folder?"
-            message: "Using this directory is not recommended in Roon. Using paths in this directory will most likely cause usability and potentially data loss problems now, and in the future."
+            message: "Using this directory is not recommended in Loom. Using paths in this directory will most likely cause usability and potentially data loss problems now, and in the future."
             confirmText: "Proceed anyway"
             onConfirmed: picker.choose()
         }

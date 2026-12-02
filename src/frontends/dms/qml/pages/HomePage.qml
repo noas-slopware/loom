@@ -116,7 +116,7 @@ Flickable {
         // --- Greeting + library tiles ----------------------------------------------------
         Column {
             width: parent.width
-            spacing: Ui.spacingL
+            spacing: Ui.spacingM   // the greeting's line box is tall: 12 here reads as the 24 under every other page title
             topPadding: Ui.spacingM
             StyledText {
                 text: root.h.greeting || "Home"
@@ -189,8 +189,8 @@ Flickable {
                     Repeater {
                         model: [
                             { title: "Your files", text: "Roon will monitor folders for new music. Your files are left in the folder and won't be copied or modified in any way.", page: "settings" },
-                            { title: "Add some music", text: "Roon helps you explore your music library like nothing else. To start building your library, add albums from TIDAL or Qobuz to your library, or add your local music to start exploring.", page: "settings" },
-                            { title: "Play some music", text: "As you listen to music, Roon learns what you love and makes recommendations just for you. Your recommendations will appear here, so get started by searching for your favorites now!", page: "search" }
+                            { title: "Add some music", text: "Loom helps you explore your music library like nothing else. To start building your library, add albums from TIDAL or Qobuz to your library, or add your local music to start exploring.", page: "settings" },
+                            { title: "Play some music", text: "As you listen to music, your Roon Server learns what you love and makes recommendations just for you. Your recommendations will appear here, so get started by searching for your favorites now!", page: "search" }
                         ]
                         delegate: Rectangle {
                             required property var modelData

@@ -114,8 +114,8 @@ Flickable {
         "collection": [
             { title: "My Qobuz playlists", method: "GetMyPlaylists", kind: "playlists", layout: "grid", emptyText: "You don't have any favorited playlists" },
             { title: "Qobuz favorite artists", method: "GetFavoriteArtists", kind: "artists", layout: "grid", emptyText: "You don't have any favorited artists" },
-            { title: "Qobuz favorite albums", method: "GetFavoriteAlbums", kind: "albums", layout: "grid", emptyText: "You don't have any favorite albums", loadingText: "Roon is loading your Qobuz favorites, please wait" },
-            { title: "Qobuz favorite tracks", method: "GetFavoriteTracks", kind: "tracks", emptyText: "You don't have any Favorite tracks", loadingText: "Roon is loading your Qobuz favorites, please wait" }
+            { title: "Qobuz favorite albums", method: "GetFavoriteAlbums", kind: "albums", layout: "grid", emptyText: "You don't have any favorite albums", loadingText: "Your Roon Server is loading your Qobuz favorites, please wait" },
+            { title: "Qobuz favorite tracks", method: "GetFavoriteTracks", kind: "tracks", emptyText: "You don't have any Favorite tracks", loadingText: "Loom is loading your Qobuz favorites, please wait" }
         ]
     })
     // Roon's KKBOX browser (desktopkkbox.broo): FOR YOU, PLAYLISTS, MY LIBRARY.
@@ -159,7 +159,7 @@ Flickable {
     readonly property var tabsByService: ({
         "tidal": [{ text: "What's new", value: "new" }, { text: "Explore", value: "explore" }, { text: "Playlists", value: "playlists" }, { text: "My TIDAL collection", value: "collection" }],
         "qobuz": [{ text: "New releases", value: "new" }, { text: "Playlists", value: "playlists" }, { text: "Taste of Qobuz", value: "taste" }, { text: "My Qobuz", value: "collection" }],
-        "kkbox": [{ text: "FOR YOU", value: "new" }, { text: "PLAYLISTS", value: "playlists" }, { text: "MY LIBRARY", value: "collection" }],
+        "kkbox": [{ text: "For you", value: "new" }, { text: "Playlists", value: "playlists" }, { text: "My library", value: "collection" }],
         "nugs": [{ text: "What's New", value: "new" }, { text: "Browse", value: "browse" }, { text: "My nugs", value: "collection" }]
     })
     readonly property var tabs: tabsByService[service] || tabsByService.tidal
@@ -253,17 +253,9 @@ Flickable {
             }
         }
         // Roon's "No results" when every shelf of the tab is empty.
-        StyledText {
-            visible: root.tabEmpty
-            text: "No results"
-            font.pixelSize: Ui.fontSizeXLarge
-            color: Theme.onSurfaceVariant
-            width: col.width
-            horizontalAlignment: Text.AlignHCenter
-            topPadding: Ui.spacingXXL
-        }
+        EmptyState { visible: root.tabEmpty; width: col.width; icon: "search_off"; text: "No results" }
 
-        BusyIndicator { visible: root.tabLoading; running: visible; width: 48; height: 48 }
+        LoadingState { visible: root.tabLoading; width: col.width }
         Repeater {
             id: shelves
             model: root.sections[root.activeSection] || []

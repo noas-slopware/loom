@@ -66,7 +66,7 @@ Item {
             width: 40; height: 40; radius: who.round ? 20 : Theme.radius("xs"); clip: true
             color: Theme.secondaryContainer
             anchors.verticalCenter: parent.verticalCenter
-            Image { anchors.fill: parent; source: who.o && who.o.image ? Roon.artUrl(who.o.image, 80) : ""; fillMode: Image.PreserveAspectCrop; visible: status === Image.Ready }
+            Image { anchors.fill: parent; source: who.o && who.o.image ? Ui.imageSource(Roon.artUrl(who.o.image, 80)) : ""; fillMode: Image.PreserveAspectCrop; visible: status === Image.Ready }
         }
         StyledText { width: who.nameWidth; anchors.verticalCenter: parent.verticalCenter; text: who.o ? who.o.name || "" : "" }
     }
@@ -80,7 +80,7 @@ Item {
         dialogWidth: 640
         bodySpacing: 2
         DTextField { width: parent.width; placeholder: unmerge.kind === "artist" ? "Filter artists" : "Filter compositions"; onEdited: unmerge.filter = text }
-        StyledText { visible: !!root.lm.loading; text: "Loading"; color: Theme.onSurfaceVariant; topPadding: Ui.spacingS }
+        LoadingState { compact: true; visible: !!root.lm.loading; width: parent.width }
         Repeater {
             model: unmerge.rows
             delegate: ListRow {
@@ -121,9 +121,9 @@ Item {
             width: parent.width
             topPadding: Ui.spacingS
             StyledText { width: parent.width / 2; text: "Genres from your files"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
-            StyledText { width: parent.width / 2; text: "Genres in Roon"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+            StyledText { width: parent.width / 2; text: "Genres in Loom"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
         }
-        StyledText { visible: !!root.lm.loading; text: "Loading"; color: Theme.onSurfaceVariant }
+        LoadingState { compact: true; visible: !!root.lm.loading; width: parent.width }
         Repeater {
             model: genres.rows
             delegate: ListRow {
@@ -151,7 +151,7 @@ Item {
         heading: "Genre mapping"
         StyledText { width: parent.width; text: "Genre mappings let you customize Roon's handling of the genre tags embedded in your files. This ensures everything is organized properly."; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         StyledText { width: parent.width; textFormat: Text.StyledText; text: "These mappings only affect how your genres are displayed in Loom, and <b>Your files are not modified.</b>"; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-        StyledText { width: parent.width; text: "Note that to see mapped Genres in Roon, you will need to choose \"Show Genres From File tags\" in Import settings."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        StyledText { width: parent.width; text: "Note that to see mapped Genres in Loom, you will need to choose \"Show Genres From File tags\" in Import settings."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         buttons: [ DButton { variant: "text"; text: "Close"; onClicked: genreHelp.close() } ]
     }
     // dialog_edit_genre_mapping: Hide, Set to default, the Roon genre tree with a filter, Save / Cancel.

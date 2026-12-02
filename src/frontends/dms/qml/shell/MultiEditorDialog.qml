@@ -212,8 +212,8 @@ DDialog {
         text: (root.info.header || ({})).title || ""
         color: Theme.onSurfaceVariant
     }
-    StyledText { visible: !root.ready && !root.failed; text: "Loading…"; color: Theme.onSurfaceVariant }
-    StyledText { visible: root.failed; width: parent.width; text: "Roon didn't send the editor."; color: Theme.error }
+    LoadingState { compact: true; visible: !root.ready && !root.failed; width: parent.width }
+    EmptyState { compact: true; visible: root.failed; width: parent.width; icon: "error"; text: "Your Roon Server didn't send the editor." }
     ConnectedButtonGroup {
         visible: root.ready
         options: [{ text: root.isAlbum ? "Album options" : "Track options", value: "options" }, { text: "Metadata preference", value: "preferences" }].concat(root.many ? [] : [{ text: root.isAlbum ? "Edit albums" : "Edit tracks", value: "metadata" }])
@@ -448,7 +448,7 @@ DDialog {
             width: parent.width
             spacing: 2
             StyledText { text: "Group alternate versions"; font.weight: Ui.fontWeightMedium; topPadding: Ui.spacingS }
-            StyledText { width: parent.width; text: "Groups multiple versions of the same album so they appear as a single cover in Roon. You can still access every version of the album by clicking “Other versions of this album”."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            StyledText { width: parent.width; text: "Groups multiple versions of the same album so they appear as a single cover in Loom. You can still access every version of the album by clicking “Other versions of this album”."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
             DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "library_books"; text: "Group alternate versions"; onClicked: { Roon.muse("versionsGroup", { oids: root.editOids }); root.close(); } }
         }
         // Roon's "Visibility in Loom": Hide and Unhide, each with its text; they act at once and close the editor.
@@ -459,7 +459,7 @@ DDialog {
             DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "visibility_off"; text: "Hide " + root.noun; onClicked: { Roon.muse("libHide", { kind: root.kind, oids: root.editOids, hide: true }); root.close(); } }
             StyledText { width: parent.width; text: root.isAlbum ? "Sets these albums as hidden. By default, hidden albums are not shown in Loom, although this can be changed from Settings." : "Sets these tracks as hidden. Hidden tracks are not shown in Loom by default, although this can be changed from Settings."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
             DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "visibility"; text: "Unhide " + root.noun; onClicked: { Roon.muse("libHide", { kind: root.kind, oids: root.editOids, hide: false }); root.close(); } }
-            StyledText { width: parent.width; text: root.isAlbum ? "Unhides albums you’ve previously hidden in Roon. To see all hidden albums, visit Settings." : "Unhides tracks you’ve previously hidden in Roon. To see all hidden tracks, visit Settings."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            StyledText { width: parent.width; text: root.isAlbum ? "Unhides albums you’ve previously hidden in Loom. To see all hidden albums, visit Settings." : "Unhides tracks you’ve previously hidden in Loom. To see all hidden tracks, visit Settings."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         }
         StyledText { text: "Your file"; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; color: Theme.onSurfaceVariant }
         Repeater {

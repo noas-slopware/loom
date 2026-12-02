@@ -40,7 +40,7 @@ Item {
     Image {
         id: img
         anchors.fill: parent
-        source: Roon.artUrl(root.imageKey, root.requestSize, root.aspect)
+        source: Ui.imageSource(Roon.artUrl(root.imageKey, root.requestSize, root.aspect))
         sourceSize: Qt.size(root.requestSize, root.requestSize)
         fillMode: Image.PreserveAspectCrop
         smooth: true

@@ -10,7 +10,7 @@ DDialog {
     function begin() { Roon.muse("roonOsScan"); open(); }
     heading: "Roon OS Devices"
     bodySpacing: 2
-    StyledText { visible: !!root.ro.searching || (root.ro.items || []).length === 0; width: parent.width; text: "Searching for Roon OS Server..."; font.weight: Ui.fontWeightMedium }
+    LoadingState { compact: true; visible: !!root.ro.searching || (root.ro.items || []).length === 0; width: parent.width; text: "Searching for Roon OS Server…" }
     StyledText { visible: (root.ro.items || []).length === 0; width: parent.width; text: "Make sure your Nucleus or Roon OS Server is turned on and connected to your network."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
     Repeater {
         model: root.ro.items || []

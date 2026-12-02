@@ -237,17 +237,21 @@ Popup {
         }
 
         // --- nothing to show ----------------------------------------------------------------
-        StyledText {
+        Item {
             visible: !root.ready
             anchors.top: header.bottom
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.margins: Ui.spacingXL
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-            color: Theme.onSurfaceVariant
-            text: !Roon.currentZone || !Roon.currentZone.name ? "No zone selected. Select a zone to make changes to MUSE."
-                : root.dsp.loading ? "Loading MUSE settings…" : "This zone has no MUSE settings."
+            height: 200
+            readonly property bool noZone: !Roon.currentZone || !Roon.currentZone.name
+            LoadingState { anchors.fill: parent; visible: !parent.noZone && !!root.dsp.loading; text: "Loading MUSE settings…" }
+            EmptyState {
+                anchors.fill: parent
+                visible: parent.noZone || !root.dsp.loading
+                icon: "tune"
+                text: parent.noZone ? "No zone selected. Select a zone to make changes to MUSE." : "This zone has no MUSE settings."
+            }
         }
 
         // --- the signal path card, at the bottom ---------------------------------------------

@@ -80,9 +80,7 @@ Flickable {
 
         PageHeader {
             title: "Folders"
-            subtitle: root.roots.count === 1 ? "1 storage location" : root.roots.count > 1 ? root.roots.count + " storage locations"
-                    : root.status === "ready" ? "You don't have any watched folders in your library"
-                    : root.status === "loading" || root.status === "" ? "Loading…" : root.status
+            subtitle: root.roots.count === 1 ? "1 storage location" : root.roots.count > 1 ? root.roots.count + " storage locations" : ""
             bottomPadding: Ui.spacingL
         }
 
@@ -110,6 +108,13 @@ Flickable {
         Repeater {
             model: root.roots
             delegate: FolderRow { rows: root.roots }
+        }
+        LoadingState { width: parent.width; visible: root.roots.count === 0 && (root.status === "loading" || root.status === "") }
+        EmptyState {
+            width: parent.width
+            visible: root.roots.count === 0 && root.status !== "loading" && root.status !== ""
+            icon: root.status === "ready" ? "folder_off" : "error"
+            text: root.status === "ready" ? "You don't have any watched folders in your library" : root.status
         }
     }
 }

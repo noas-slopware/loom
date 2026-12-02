@@ -93,7 +93,7 @@ DDialog {
         visible: root.products.length === 0 && root.filter !== ""
         width: parent.width
         spacing: Ui.spacingS
-        StyledText { width: parent.width; text: "No devices found that match \"" + root.filter + "\""; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        EmptyState { compact: true; width: parent.width; icon: "search_off"; text: "No devices found that match \"" + root.filter + "\"" }
         DButton { variant: "text"; text: "Reset filter"; onClicked: { filterField.text = ""; root.vendor = null; root.reload(); } }
     }
     Flow {

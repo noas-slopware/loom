@@ -8,22 +8,24 @@ Rectangle {
     id: root
     property string text: "Loading…"
     property bool running: true
+    // compact: no card, a smaller indicator; for a dialog body or a short section.
+    property bool compact: false
 
-    implicitHeight: content.implicitHeight + Ui.spacingXXL * 2
+    implicitHeight: content.implicitHeight + (compact ? Ui.spacingL : Ui.spacingXXL) * 2
     radius: Theme.radius("xl")
-    color: Theme.surfaceContainerLow
+    color: compact ? "transparent" : Theme.surfaceContainerLow
     Accessible.role: Accessible.StaticText
     Accessible.name: text
 
     Column {
         id: content
         anchors.centerIn: parent
-        width: parent.width - Ui.spacingXXL * 2
-        spacing: Ui.spacingM
+        width: parent.width - (root.compact ? Ui.spacingL : Ui.spacingXXL) * 2
+        spacing: root.compact ? Ui.spacingS : Ui.spacingM
         BusyIndicator {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 48
-            height: 48
+            width: root.compact ? 32 : 48
+            height: width
             running: root.visible && root.running
         }
         StyledText {

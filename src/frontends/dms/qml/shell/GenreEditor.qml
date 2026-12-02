@@ -91,7 +91,7 @@ Popup {
         }
         StyledText {
             visible: !root.ready
-            text: root.ed.failed ? "Roon didn't send this genre's details." : "Loading…"
+            text: root.ed.failed ? "Your Roon Server didn't send this genre's details." : "Loading…"
             color: Theme.onSurfaceVariant
         }
 

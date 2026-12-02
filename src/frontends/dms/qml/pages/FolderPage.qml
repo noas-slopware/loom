@@ -242,7 +242,7 @@ Item {
                         titleHeight: Math.ceil(Math.max(latinTitleProbe.implicitHeight, cjkTitleProbe.implicitHeight))
                         title: root.info.title || ""
                         subtitle: root.info.error ? root.info.error
-                                : root.info.loading ? "Loading…"
+                                : root.info.loading ? ""
                                 : [root.info.countText || "", root.info.subtitle || ""].filter(x => x).join("   ")
                     }
                     Row {
@@ -271,6 +271,8 @@ Item {
                 }
             }
 
+            LoadingState { visible: !!root.items && !!root.items.loading && root.items.count === 0; width: parent.width }
+
             // Focus row: what the folder holds, Filter (Roon's text filter, also what Play now
             // plays) and the gear (which columns the table shows).
             Item {
@@ -280,7 +282,7 @@ Item {
                 StyledText {
                     anchors.verticalCenter: parent.verticalCenter
                     color: Theme.onSurfaceVariant
-                    text: root.items.loading && root.items.count === 0 ? "Loading…"
+                    text: root.items.loading && root.items.count === 0 ? ""
                         : root.items.count === 1 ? "1 item" : root.items.count + " items"
                 }
                 Row {

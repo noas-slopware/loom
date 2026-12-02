@@ -25,7 +25,7 @@ Item {
 
     readonly property real extent: Math.max(width, height) * 1.1
     readonly property int decodeSize: Math.min(384, Math.max(128, Math.ceil(extent / 128) * 128))
-    readonly property string artSource: imageKey !== "" ? Roon.artUrl(imageKey, decodeSize) : ""
+    readonly property string artSource: imageKey !== "" ? Ui.imageSource(Roon.artUrl(imageKey, decodeSize)) : ""
     property bool showA: true
 
     onArtSourceChanged: sync()
@@ -88,7 +88,7 @@ Item {
         id: photo
         anchors.fill: parent
         visible: false
-        source: root.photoKey !== "" ? Roon.artUrl(root.photoKey, 1600, "16by7") : ""
+        source: root.photoKey !== "" ? Ui.imageSource(Roon.artUrl(root.photoKey, 1600, "16by7")) : ""
         sourceSize.width: 1600
         fillMode: Image.PreserveAspectCrop
         verticalAlignment: Image.AlignTop
