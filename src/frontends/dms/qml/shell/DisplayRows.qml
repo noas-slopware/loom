@@ -89,7 +89,7 @@ Column {
                     spacing: Ui.spacingS
                     DButton {
                         id: modeBtn
-                        variant: "tonal"
+                        variant: dr.selected ? "outlined" : "tonal"   // a tonal pill vanishes into the active row's secondary container
                         buttonHeight: Ui.buttonHeightXS
                         text: root.modeText(dr.d)
                         iconName: "arrow_drop_down"
