@@ -33,6 +33,8 @@ void openItemExportDialog(const std::string &kind, const std::string &oid);
 void openItemExportDialogArgs(const J &args);
 // Roon's album image gallery (the album page's cover): the album's images and "Set as album cover".
 void openAlbumImages(const std::string &albumOid);
+// bigger_image_dialog: one image on a transparent dialog sized to the smaller side of the window; a click or Escape closes it.
+void openBigImage(const std::string &imageKey);
 
 // The right-click / long-press menu of a row that shows a cover or text for an item: kind is
 // album, artist, playlist, work or track (anything else has no menu and returns false); `row` is the

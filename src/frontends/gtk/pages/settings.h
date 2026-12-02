@@ -29,6 +29,7 @@ namespace sui {
 Store &st();
 GtkWidget *parentWidget();            // the Settings dialog when it is open, else the window
 void presentOver(AdwDialog *dialog);
+void openFindRoonOs();                // dialog_configure_roonos
 void setDialog(AdwDialog *dialog);
 AdwDialog *dialog();
 void setNav(AdwNavigationView *nav);  // where pushSubpage pushes (the open dialog's content)

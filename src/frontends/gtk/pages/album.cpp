@@ -500,6 +500,15 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
             o.links.push_back({"Tags:", {jarr(t, "tags"), "tag"}});
         if (mixed)
             o.formatLine = jstr(t, "format");
+        {
+            // Roon's location and date line under the credits (album_detail.track_info), and the bitrate of a lossy track
+            std::string date = jstr(t, "performanceDate");
+            if (!date.empty() && !jstr(t, "performanceEndDate").empty() && jstr(t, "performanceEndDate") != date)
+                date += " – " + jstr(t, "performanceEndDate");
+            for (const std::string &part : {jstr(t, "location"), date, jint(t, "kbps", 0) > 0 ? std::to_string(jint(t, "kbps", 0)) + " kbps" : std::string()})
+                if (!part.empty())
+                    o.placeLine += (o.placeLine.empty() ? "" : " · ") + part;
+        }
         if (numbers && jint(t, "number", 0) > 0) {
             const gint64 d = jint(t, "disc", 0);
             o.number = (d > 0 ? std::to_string(d) + " - " : (discs > 1 ? "" : "1 - ")) + std::to_string(jint(t, "number", 0));
@@ -807,7 +816,7 @@ void render(const Page &p, GtkWidget *holder, JsonObject *a, View *view)
     gtk_box_append(GTK_BOX(holder), hero(a, p.narrow()));
 
     std::vector<std::pair<std::string, std::string>> facts{
-        {"Length", jint(a, "lengthSeconds", 0) ? fmtLength(double(jint(a, "lengthSeconds", 0))) : ""},
+        {"Length", jint(a, "lengthSeconds", 0) ? fmtAlbumLength(double(jint(a, "lengthSeconds", 0)), p.narrow()) : ""},
         {"Format", !jstr(a, "formatLong").empty() ? jstr(a, "formatLong") : !jstr(a, "formatName").empty() ? jstr(a, "formatName") : jstr(a, "formatString")},
         {"Dynamic range", jstr(a, "dynamicRange")},
         {"Added", jstr(a, "added")},

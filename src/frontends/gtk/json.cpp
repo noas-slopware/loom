@@ -323,6 +323,23 @@ std::string fmtLength(double seconds)
     return std::to_string(m) + " min";
 }
 
+std::string fmtAlbumLength(double seconds, bool shortForm)
+{
+    const gint64 secs = std::max<gint64>(0, gint64(seconds));
+    if (secs < 60)
+        return shortForm ? std::to_string(secs) + " sec" : secs == 1 ? "1 second" : std::to_string(secs) + " seconds";
+    if (secs < 3600) {
+        const gint64 m = secs / 60;
+        return shortForm ? std::to_string(m) + " min" : m == 1 ? "1 minute" : std::to_string(m) + " minutes";
+    }
+    const gint64 totalMin = (secs + 59) / 60;
+    if (shortForm) {
+        const gint64 h = (secs + 3599) / 3600;
+        return h == 1 ? "1 hr" : std::to_string(h) + " hrs";
+    }
+    return std::to_string(totalMin / 60) + "hr " + std::to_string(totalMin % 60) + "min";
+}
+
 std::string fmtThousands(gint64 v)
 {
     std::string s = std::to_string(v < 0 ? -v : v);
