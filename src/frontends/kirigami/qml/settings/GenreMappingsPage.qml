@@ -23,7 +23,9 @@ Kirigami.ScrollablePage {
     function reload() { Roon.muse("libraryMappingsLoad", { what: "genres" }); }
     // Screenshot hooks.
     function shotHelp() { help.open(); }
-    function shotEdit() { if (all.length > 1) editDialog.openFor(all[1]); }
+    property bool editWanted: false
+    onAllChanged: if (editWanted && all.length > 1) { editWanted = false; editDialog.openFor(all[1]); }
+    function shotEdit() { if (all.length > 1) editDialog.openFor(all[1]); else editWanted = true; }
     Component.onCompleted: reload()
     Component.onDestruction: Roon.muse("libraryMappingsClear")
 
