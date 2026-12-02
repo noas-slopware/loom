@@ -5,6 +5,7 @@
 #include "service-common.h"
 
 #include "table.h"
+#include "../selection.h"
 
 #include <memory>
 
@@ -18,25 +19,35 @@ Store &S() { return app().store; }
 
 struct GridCtx {
     std::string service, kind;
+    Selection *sel = nullptr;   // SV-18: Roon's selection bar on a view-all page
 };
 
-GtkWidget *serviceGrid(const std::string &id, const std::string &service, const std::string &kind)
+GtkWidget *serviceGrid(const std::string &id, const std::string &service, const std::string &kind, Selection *sel)
 {
-    auto *gc = new GridCtx{service, kind};
+    auto *gc = new GridCtx{service, kind, sel};
     GtkListItemFactory *f = gtk_signal_list_item_factory_new();
     g_signal_connect(f, "setup", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer ud) {
         auto *g = static_cast<GridCtx *>(ud);
         GtkWidget *cell = svc::cellMake(g->kind, g->service, g->kind == "playlists" ? 320 : 0);
         gtk_widget_set_halign(cell, GTK_ALIGN_CENTER);
+        if (g->sel)
+            cell = selectableWrap(*g->sel, cell);
         gtk_list_item_set_child(GTK_LIST_ITEM(obj), cell);
         gtk_list_item_set_activatable(GTK_LIST_ITEM(obj), FALSE);
     }), gc);
-    g_signal_connect(f, "bind", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
+    g_signal_connect(f, "bind", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer ud) {
         auto *item = GTK_LIST_ITEM(obj);
-        svc::cellSet(gtk_list_item_get_child(item), loom_row_get(LOOM_ROW(gtk_list_item_get_item(item))));
-    }), nullptr);
-    GtkSelectionModel *sel = GTK_SELECTION_MODEL(gtk_no_selection_new(G_LIST_MODEL(g_object_ref(S().list(id)))));
-    GtkWidget *grid = gtk_grid_view_new(sel, f);
+        auto *g = static_cast<GridCtx *>(ud);
+        GtkWidget *child = gtk_list_item_get_child(item);
+        JsonObject *row = loom_row_get(LOOM_ROW(gtk_list_item_get_item(item)));
+        if (g->sel && GTK_IS_OVERLAY(child)) {
+            selectableSetId(child, jstr(row, "oid"));
+            child = gtk_overlay_get_child(GTK_OVERLAY(child));
+        }
+        svc::cellSet(child, row);
+    }), gc);
+    GtkSelectionModel *model = GTK_SELECTION_MODEL(gtk_no_selection_new(G_LIST_MODEL(g_object_ref(S().list(id)))));
+    GtkWidget *grid = gtk_grid_view_new(model, f);
     gtk_grid_view_set_max_columns(GTK_GRID_VIEW(grid), 14);
     gtk_grid_view_set_min_columns(GTK_GRID_VIEW(grid), kind == "playlists" ? 1 : 2);
     gtk_widget_add_css_class(grid, "cell-grid");
@@ -64,13 +75,23 @@ GtkWidget *clipped(GtkWidget *l)
     return l;
 }
 
-std::vector<TableColumn> trackColumns(const std::shared_ptr<bool> &narrow)
+std::vector<TableColumn> trackColumns(const std::shared_ptr<bool> &narrow, Selection *sel)
 {
     std::vector<TableColumn> cols;
-    cols.push_back({"title", "Track", 0, true, false, [narrow]() {
+    cols.push_back({"title", "Track", 0, true, false, [narrow, sel]() {
         auto *c = new TableCell;
         GtkWidget *row = hbox(12);
         setMargins(row, 6, 6, 6, 6);
+        GtkWidget *check = nullptr;
+        if (sel) {
+            check = gtk_check_button_new();
+            addClasses(check, {"selection-mode"});
+            gtk_widget_set_valign(check, GTK_ALIGN_CENTER);
+            gtk_widget_set_name(check, "row-check");
+            gtk_widget_set_visible(check, sel->on());
+            g_object_set_data(G_OBJECT(check), "sel-follows-mode", GINT_TO_POINTER(1));
+            gtk_box_append(GTK_BOX(row), check);
+        }
         GtkWidget *art = cover("", 40, CoverShape::Square, "audio-x-generic-symbolic");
         gtk_widget_set_valign(art, GTK_ALIGN_CENTER);
         gtk_box_append(GTK_BOX(row), art);
@@ -98,7 +119,11 @@ std::vector<TableColumn> trackColumns(const std::shared_ptr<bool> &narrow)
             gtk_label_set_text(GTK_LABEL(sub), s.c_str());
             gtk_widget_set_visible(sub, *narrow && !s.empty());
         };
+        if (check)
+            sel->attach(check, [c] { return c->row ? jstr(c->row, "oid") : std::string(); });
         c->bind = [=](JsonObject *r, guint) {
+            if (check)
+                sel->syncCheck(check);
             coverSetKey(art, jstr(r, "image"));
             gtk_label_set_text(GTK_LABEL(title), jstr(r, "title").c_str());
             gtk_widget_set_visible(badge, jbool(r, "explicit"));
@@ -158,10 +183,37 @@ AdwNavigationPage *pageServiceMore(const NavArgs &args)
     GtkWidget *scroller = nullptr;
     GtkWidget *view = nullptr;
     auto narrow = std::make_shared<bool>(false);
+    // SV-18: Select (header toggle), Ctrl+click, Ctrl+A / Ctrl+D; genres, moods and mixes have nothing to select.
+    const bool selectable = tracks || kind == "albums" || kind == "artists" || kind == "playlists";
+    Selection *sel = nullptr;
+    if (selectable) {
+        sel = new Selection;
+        sel->surface = kind;
+        sel->kind = tracks ? "track" : kind == "albums" ? "album" : kind == "artists" ? "artist" : "playlist";
+        sel->context = tracks ? "tracks" : "grid";
+        sel->allIds = [id] {
+            std::vector<std::string> v;
+            Model *m = S().model(id);
+            for (int i = 0; i < m->count(); ++i)
+                if (JsonObject *r = m->row(i); r && !jstr(r, "oid").empty())
+                    v.push_back(jstr(r, "oid"));
+            return v;
+        };
+        sel->singleHint = [id, tracks](const std::string &oid) {
+            J hint{{"context", tracks ? "tracks" : "grid"}};
+            Model *m = S().model(id);
+            for (int i = 0; i < m->count(); ++i)
+                if (JsonObject *r = m->row(i); r && jstr(r, "oid") == oid)
+                    hint.set("title", jstr(r, "title").empty() ? jstr(r, "name") : jstr(r, "title")).set("image", jstr(r, "image"));
+            return hint;
+        };
+    }
     Table table;
     if (tracks) {
         // Roon's tracks_from_here: the clicked track and every one after it
-        table = tableNew(id, trackColumns(narrow), [id](JsonObject *r, guint pos) {
+        table = tableNew(id, trackColumns(narrow, sel), [id, sel](JsonObject *r, guint pos) {
+            if (sel && !jstr(r, "oid").empty() && (sel->ctrlClick(jstr(r, "oid")) || (sel->on() && (sel->toggle(jstr(r, "oid")), true))))
+                return;
             Model *m = S().model(id);
             std::string oids;
             for (int i = int(pos); i < m->count(); ++i)
@@ -176,7 +228,7 @@ AdwNavigationPage *pageServiceMore(const NavArgs &args)
         scroller = table.scroller;
         view = table.view;
     } else {
-        view = serviceGrid(id, spec.service, kind);
+        view = serviceGrid(id, spec.service, kind, sel);
         scroller = gtk_scrolled_window_new();
         gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroller), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
         gtk_widget_set_vexpand(scroller, TRUE);
@@ -203,6 +255,10 @@ AdwNavigationPage *pageServiceMore(const NavArgs &args)
     }
     gtk_box_append(GTK_BOX(root), stack);
     p.setContent(root, GTK_SCROLLED_WINDOW(scroller));
+    if (sel) {
+        g_object_set_data_full(G_OBJECT(p.page), "selection", sel, +[](gpointer d) { delete static_cast<Selection *>(d); });
+        attachSelection(p, *sel, tracks ? "Select tracks" : ("Select " + noun).c_str());
+    }
 
     auto update = [p, stack, id, noun](const ModelChange &) {
         Model *m = S().model(id);

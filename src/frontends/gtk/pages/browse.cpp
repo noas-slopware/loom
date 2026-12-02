@@ -383,6 +383,7 @@ GtkWidget *genreTile()
     gtk_aspect_frame_set_child(GTK_ASPECT_FRAME(frame), ov);
     adw_clamp_set_child(ADW_CLAMP(clamp), frame);
     addKeyboardStop(ov, clamp);
+    g_object_set_data(G_OBJECT(clamp), "ov", ov);
     g_object_set_data(G_OBJECT(clamp), "pic", pic);
     g_object_set_data(G_OBJECT(clamp), "scrim", scrim);
     g_object_set_data(G_OBJECT(clamp), "name", name);
@@ -413,34 +414,28 @@ struct FlowData {
     int width = 0;
     bool queued = false;
     std::function<void(const std::string &)> open;
-    // LB-76: a tile can be picked (Ctrl+click, then every click), Ctrl+A picks all, Ctrl+D none. loomd has no selection bar for genres.
-    std::set<std::string> picked;
-    bool pickable = false;
-    std::function<void(size_t)> pickedChanged;
+    // LB-76: the genres browser uses the shared selection bar (`selectionBar {surface: genres, kind: genre, oids}`, Roon's genrebrowser
+    // selection). A picked tile gets the accent wash; its id is the genre's object id.
+    Selection *sel = nullptr;
 };
+
+std::string tileId(GtkWidget *t)
+{
+    const char *o = static_cast<const char *>(g_object_get_data(G_OBJECT(t), "tile-oid"));
+    return o ? o : "";
+}
 
 void flowPaint(FlowData *fd)
 {
     for (GtkWidget *t : fd->tiles) {
-        const char *n = static_cast<const char *>(g_object_get_data(G_OBJECT(t), "tile-name"));
         GtkWidget *scrim = GTK_WIDGET(g_object_get_data(G_OBJECT(t), "scrim"));
-        if (n && scrim) {
-            if (fd->picked.count(n))
+        if (scrim && fd->sel) {
+            if (fd->sel->selected(tileId(t)))
                 gtk_widget_add_css_class(scrim, "tile-picked");
             else
                 gtk_widget_remove_css_class(scrim, "tile-picked");
         }
     }
-    if (fd->pickedChanged)
-        fd->pickedChanged(fd->picked.size());
-}
-
-bool ctrlHeld()
-{
-    GdkDisplay *d = gdk_display_get_default();
-    GdkSeat *seat = d ? gdk_display_get_default_seat(d) : nullptr;
-    GdkDevice *kb = seat ? gdk_seat_get_keyboard(seat) : nullptr;
-    return kb && (gdk_device_get_modifier_state(kb) & GDK_CONTROL_MASK);
 }
 
 void flowSize(FlowData *fd)
@@ -527,16 +522,39 @@ void flowFill(GtkWidget *root, const std::vector<std::array<std::string, 3>> &ro
         GtkWidget *tile = genreTile();
         genreTileSet(tile, r[0], r[1], r[2]);
         const std::string name = r[0];
-        onActivate(tile, [fd, name] {
-            if (fd->pickable && (!fd->picked.empty() || ctrlHeld())) {
-                if (!fd->picked.erase(name))
-                    fd->picked.insert(name);
-                flowPaint(fd);
-                return;
+        const size_t i = size_t(&r - rows.data());
+        const std::string oid = i < oids.size() ? oids[i] : std::string();
+        g_object_set_data_full(G_OBJECT(tile), "tile-oid", g_strdup(oid.c_str()), g_free);
+        Selection *sel = oid.empty() ? nullptr : fd->sel;
+        if (sel) {
+            GtkWidget *check = gtk_check_button_new();
+            addClasses(check, {"selection-mode"});
+            gtk_widget_set_halign(check, GTK_ALIGN_START);
+            gtk_widget_set_valign(check, GTK_ALIGN_START);
+            setMargins(check, 6);
+            gtk_widget_set_name(check, "row-check");
+            gtk_widget_set_visible(check, sel->on());
+            g_object_set_data(G_OBJECT(check), "sel-follows-mode", GINT_TO_POINTER(1));
+            gtk_accessible_update_property(GTK_ACCESSIBLE(check), GTK_ACCESSIBLE_PROPERTY_LABEL, ("Select " + name).c_str(), -1);
+            sel->attach(check, [oid] { return oid; });
+            gtk_overlay_add_overlay(GTK_OVERLAY(g_object_get_data(G_OBJECT(tile), "ov")), check);
+            on(check, "toggled", [fd] { flowPaint(fd); });
+        }
+        onActivate(tile, [fd, name, oid, sel] {
+            if (sel) {
+                if (sel->ctrlClick(oid)) {
+                    flowPaint(fd);
+                    return;
+                }
+                if (sel->on()) {
+                    sel->toggle(oid);
+                    flowPaint(fd);
+                    return;
+                }
             }
             fd->open(name);
         });
-        if (size_t i = size_t(&r - rows.data()); i < oids.size())
+        if (i < oids.size())
             genreTileMenu(tile, oids[i], name);
         adw_wrap_box_append(ADW_WRAP_BOX(fd->wrap), tile);
         fd->tiles.push_back(tile);
@@ -547,6 +565,8 @@ void flowFill(GtkWidget *root, const std::vector<std::array<std::string, 3>> &ro
 } // namespace
 
 void TileGrid::set(const std::vector<std::array<std::string, 3>> &rows) const { flowFill(widget, rows); }
+
+Selection *genreGridSelection(GtkWidget *grid) { return static_cast<Selection *>(g_object_get_data(G_OBJECT(grid), "selection")); }
 
 TileGrid tileGrid(std::function<void(const std::string &)> open)
 {
@@ -559,17 +579,30 @@ GtkWidget *genreModelGrid(const std::string &modelId)
 {
     GtkWidget *root = flowRoot([](const std::string &n) { app().openGenre(n); });
     auto *fd = static_cast<FlowData *>(g_object_get_data(G_OBJECT(root), "flow-data"));
-    fd->pickable = true;
-    registerSelectKeys(root, [root, fd] {
-        for (GtkWidget *t : fd->tiles)
-            if (const char *n = static_cast<const char *>(g_object_get_data(G_OBJECT(t), "tile-name")))
-                fd->picked.insert(n);
-        flowPaint(fd);
-    }, [fd] {
-        fd->picked.clear();
-        flowPaint(fd);
-    });
-    fd->pickedChanged = [root](size_t n) { gtk_widget_set_tooltip_text(root, n ? (std::to_string(n) + (n == 1 ? " genre selected" : " genres selected")).c_str() : nullptr); };
+    auto *sel = new Selection;
+    sel->surface = "genres";
+    sel->kind = "genre";
+    sel->context = "grid";
+    const std::string mid = modelId;
+    sel->total = [mid] { return S().model(mid)->count(); };
+    sel->allIds = [mid] {
+        std::vector<std::string> v;
+        Model *m = S().model(mid);
+        for (int i = 0; i < m->count(); ++i)
+            if (JsonObject *r = m->row(i))
+                v.push_back(jstr(r, "oid"));
+        return v;
+    };
+    sel->singleHint = [mid](const std::string &oid) {
+        J hint{{"context", "grid"}, {"subtitle", "Genre"}};
+        Model *m = S().model(mid);
+        for (int i = 0; i < m->count(); ++i)
+            if (JsonObject *r = m->row(i); r && jstr(r, "oid") == oid)
+                hint.set("title", jstr(r, "title")).set("image", jstr(r, "image"));
+        return hint;
+    };
+    g_object_set_data_full(G_OBJECT(root), "selection", sel, +[](gpointer d) { delete static_cast<Selection *>(d); });
+    fd->sel = sel;
     auto fill = [root, modelId](const ModelChange &) {
         Model *m = S().model(modelId);
         std::vector<std::array<std::string, 3>> rows;

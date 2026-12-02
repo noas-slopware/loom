@@ -104,6 +104,11 @@ void selectionTestCtrl(bool on);
 // (own it with g_object_set_data_full on the page). `tip`: the toggle's tooltip.
 GtkWidget *attachSelection(const Page &p, Selection &sel, const char *tip);
 
+// Makes any cell or row pickable: `w` in an overlay with a check in its corner (shown in select mode) and a capture-phase click that
+// toggles it instead of opening it while selecting (or on Ctrl+click). The id comes from selectableSetId (the cell may be recycled).
+GtkWidget *selectableWrap(Selection &sel, GtkWidget *w, const std::string &label = {});
+void selectableSetId(GtkWidget *wrap, const std::string &id);
+
 // Confirms and dialogs of the bar's buttons (selectionbars.cpp).
 void selectionRemove(Selection &sel, JsonObject *button);    // Roon's confirm, then playlistRemoveItems
 void selectionDelete(Selection &sel, JsonObject *button);    // Roon's confirm, then the button's own call

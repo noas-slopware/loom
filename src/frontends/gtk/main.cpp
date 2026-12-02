@@ -146,16 +146,23 @@ void saveShot(App &a, const std::string &path, GtkWidget *popHint)
         saveWidgetPng(pop, GTK_NATIVE(pop), path.substr(0, path.size() - 4) + "-popover.png");
 }
 
-GtkWidget *findNamed(GtkWidget *w, const std::string &name)
+// The first widget with that name; one that is on screen wins over one on a page hidden behind it in the navigation stack.
+GtkWidget *findNamedIn(GtkWidget *w, const std::string &name, bool mappedOnly)
 {
     if (!w)
         return nullptr;
-    if (name == gtk_widget_get_name(w))
+    if (name == gtk_widget_get_name(w) && (!mappedOnly || gtk_widget_get_mapped(w)))
         return w;
     for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c))
-        if (GtkWidget *f = findNamed(c, name))
+        if (GtkWidget *f = findNamedIn(c, name, mappedOnly))
             return f;
     return nullptr;
+}
+
+GtkWidget *findNamed(GtkWidget *w, const std::string &name)
+{
+    GtkWidget *f = findNamedIn(w, name, true);
+    return f ? f : findNamedIn(w, name, false);
 }
 
 GtkWidget *findType(GtkWidget *w, GType type)

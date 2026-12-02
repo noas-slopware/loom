@@ -1,6 +1,7 @@
 // Genres (a tile mosaic with Roon's sort), a genre's page (DMS GenrePage.qml parity), its MORE
 // grids and the genre editor.
 #include "browse.h"
+#include "../selection.h"
 #include "focus.h"
 
 #include "../menus.h"
@@ -467,10 +468,12 @@ void updateGenre(const GenreP &st)
 AdwNavigationPage *pageGenres(const NavArgs &args)
 {
     GtkWidget *empty = statusPage("view-grid-symbolic", "We didn't find any genres in your library");
-    Page p = tilePage(args, "Genres", "list:genres", "genres", genreModelGrid("list:genres"), empty, [] {
+    GtkWidget *grid = genreModelGrid("list:genres");
+    Page p = tilePage(args, "Genres", "list:genres", "genres", grid, empty, [] {
         S().call("loadList", J{{"name", "genres"}});
         S().fetchRows("list:genres", 0, 125);
     }, nullptr);
+    attachSelection(p, *genreGridSelection(grid), "Select genres");
     // Roon filters this list itself (every word in the name); there is no heart or Focus on Genres.
     focus::BarSpec spec{"genres", "genres", false, false, false, {sortButton("genres")}, empty, ""};
     adw_toolbar_view_add_top_bar(p.toolbar, focus::browserBar(p, spec));

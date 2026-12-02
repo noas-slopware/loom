@@ -13,6 +13,7 @@
 #include <vector>
 
 namespace loom::gtk {
+class Selection;
 
 void browseStyle();   // installs the CSS below once
 void pageNaturalHeight(const Page &p);   // banner pages: natural, not minimum, height in the scroller
@@ -83,6 +84,8 @@ struct TileGrid {
 TileGrid tileGrid(std::function<void(const std::string &)> open);
 // The same over a Store row model (the Genres page).
 GtkWidget *genreModelGrid(const std::string &modelId);
+// The selection (surface genres) of that grid, owned by it; the page attaches the toggle and the bar with attachSelection.
+Selection *genreGridSelection(GtkWidget *grid);
 
 // --- controls --------------------------------------------------------------------------------
 struct OptionItem {

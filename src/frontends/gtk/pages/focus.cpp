@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 
 #include "home_more.h"
 #include "settings.h"
@@ -585,7 +586,10 @@ void intRangeDialog(JsonObject *column, JsonObject *value)
 struct MoreState {
     J column;
     std::string genreSort = "library";   // "library" (count down) or "alpha"
+    std::set<std::string> expanded;                      // LB-26: genre names whose sub-genres are shown (focus_genres.expand_arrow)
+    std::map<std::string, std::vector<J>> tree;          // genre name -> its subgenres ({id, text, count, expandable}) from `genreTree`
     GtkWidget *list = nullptr, *status = nullptr;
+    std::function<void()> renderAgain;
 };
 
 JsonObject *columnById(const std::string &id)
@@ -653,14 +657,37 @@ void listDialog(JsonObject *column)
                 const int c = g_utf8_collate(jstr(a, "text").c_str(), jstr(b, "text").c_str());
                 return c != 0 ? c < 0 : jint(a, "count", 0) > jint(b, "count", 0);
             });
-        for (JsonObject *v : rows) {
+        // A genre row and, when its arrow is open, the sub-genres under it (LB-26: Library::GetGenre(...).Subgenres, one level per ask).
+        std::function<void(JsonObject *, int)> addRow = [&](JsonObject *v, int depth) {
             GtkWidget *row = adw_action_row_new();
             adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+            const std::string vid = jstr(v, "id");
+            const bool isGenres = cid == "genres";
+            if (depth > 0)
+                gtk_widget_set_margin_start(row, 24 * depth);
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(v, "text").c_str());
             const bool range = jstr(v, "kind") == "range";
             const auto ap = applied();
             const bool on_ = range ? std::any_of(ap.begin(), ap.end(), [&](const J &x) { return jstr(x.obj(), "column") == jstr(v, "id"); })
                                    : isApplied(jstr(col, "id"), jstr(v, "id"));
+            if (isGenres && (depth == 0 || jbool(v, "expandable"))) {
+                const bool open = s->expanded.count(vid) > 0;
+                GtkWidget *arrow = iconButton(open ? "pan-down-symbolic" : "pan-end-symbolic", open ? "Collapse" : "Expand", {"flat", "circular"});
+                gtk_widget_set_name(arrow, ("focus-expand-" + vid).c_str());
+                onClick(arrow, [weak, vid] {
+                    auto st = weak.lock();
+                    if (!st)
+                        return;
+                    if (!st->expanded.erase(vid)) {
+                        st->expanded.insert(vid);
+                        if (!st->tree.count(vid))
+                            S().call("genreTree", J{{"name", vid}});
+                    }
+                    if (st->renderAgain)
+                        st->renderAgain();
+                });
+                adw_action_row_add_prefix(ADW_ACTION_ROW(row), arrow);
+            }
             if (jint(v, "count", -1) >= 0)
                 adw_action_row_add_suffix(ADW_ACTION_ROW(row), label(std::to_string(jint(v, "count", 0)), {"dim-label", "numeric"}));
             if (on_) {
@@ -676,7 +703,27 @@ void listDialog(JsonObject *column)
             J colCopy(col), valCopy(v);
             setRowActivate(row, [colCopy, valCopy, page] { toggleValue(colCopy.obj(), valCopy.obj(), page); });
             gtk_list_box_append(GTK_LIST_BOX(s->list), row);
-        }
+            if (isGenres && s->expanded.count(vid)) {
+                auto it = s->tree.find(vid);
+                if (it == s->tree.end()) {
+                    GtkWidget *wait = adw_action_row_new();
+                    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(wait), "Loading…");
+                    gtk_widget_set_margin_start(wait, 24 * (depth + 1));
+                    gtk_widget_set_sensitive(wait, FALSE);
+                    gtk_list_box_append(GTK_LIST_BOX(s->list), wait);
+                } else {
+                    std::vector<const J *> subs;
+                    for (const J &x : it->second)
+                        subs.push_back(&x);
+                    if (s->genreSort == "alpha")
+                        std::stable_sort(subs.begin(), subs.end(), [](const J *a, const J *b) { return g_utf8_collate(jstr(a->obj(), "text").c_str(), jstr(b->obj(), "text").c_str()) < 0; });
+                    for (const J *x : subs)
+                        addRow(x->obj(), depth + 1);
+                }
+            }
+        };
+        for (JsonObject *v : rows)
+            addRow(v, 0);
         gtk_widget_set_visible(s->list, !rows.empty());
         gtk_widget_set_visible(s->status, rows.empty());
         gtk_label_set_text(GTK_LABEL(s->status), loading ? "Loading…" : "Nothing matches.");
@@ -744,7 +791,23 @@ void listDialog(JsonObject *column)
         adw_header_bar_pack_start(ADW_HEADER_BAR(header), mb);
         g_object_set_data_full(G_OBJECT(mb), "actions", act, +[](gpointer p) { delete static_cast<Actions *>(p); });
     }
+    st->renderAgain = render;
     S().watchMany(st->list, {"focusMore", "albumsView", "browserViews", "focusColumns"}, render);
+    if (cid == "genres")
+        S().watchMany(st->list, {"genreTree"}, [weak, render] {
+            auto s = weak.lock();
+            JsonObject *g = S().propObj("genreTree");
+            if (!s || !g || jstr(g, "status") != "ok")
+                return;
+            std::vector<J> subs;
+            JsonArray *arr = jarr(g, "subgenres");
+            for (guint i = 0; i < jlen(arr); ++i) {
+                JsonObject *x = jat(arr, i);
+                subs.push_back(J{{"id", jstr(x, "name")}, {"text", jstr(x, "name")}, {"count", int(jint(x, "albums", 0))}, {"expandable", jbool(x, "expandable")}});
+            }
+            s->tree[jstr(g, "name")] = std::move(subs);
+            render();
+        });
     if (remote)
         S().call("focusMore", J{{"column", cid}, {"filter", ""}});
     g_object_set_data_full(G_OBJECT(st->list), "more-state", new std::shared_ptr<MoreState>(st), +[](gpointer p) { delete static_cast<std::shared_ptr<MoreState> *>(p); });
@@ -874,6 +937,7 @@ GtkWidget *columnWidget(JsonObject *c, Panel *panel)
     const bool hasYears = cid == "decade" && jlen(jarr(c, "years")) > 1, hasBitrate = jobj(c, "bitrate") && jint(jobj(c, "bitrate"), "max", 0) > 0;
     if (!jstr(c, "more").empty() || hasYears || hasBitrate) {
         GtkWidget *more = gtk_button_new_with_label("View more");
+        gtk_widget_set_name(more, ("focus-more-" + cid).c_str());
         addClasses(more, {"flat", "focus-value"});
         gtk_widget_set_halign(more, GTK_ALIGN_START);
         gtk_widget_add_css_class(more, "accent");
