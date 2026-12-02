@@ -182,6 +182,8 @@ GtkWidget *homeDiscoverTile()
     gtk_box_append(GTK_BOX(col), label("Discover", {"title-3"}));
     GtkWidget *t = label("Roon’s classic way to explore your library and re-discover music you’ve collected.", {"dim-label"});
     gtk_label_set_wrap(GTK_LABEL(t), TRUE);
+    gtk_label_set_wrap_mode(GTK_LABEL(t), PANGO_WRAP_WORD_CHAR);
+    gtk_label_set_max_width_chars(GTK_LABEL(t), 1);   // wraps to the tile's width instead of asking for the whole sentence
     gtk_box_append(GTK_BOX(col), t);
     gtk_box_append(GTK_BOX(row), col);
     GtkWidget *arrow = gtk_image_new_from_icon_name("go-next-symbolic");

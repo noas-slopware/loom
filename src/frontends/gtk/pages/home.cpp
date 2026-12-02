@@ -312,7 +312,9 @@ GtkWidget *newReleases(JsonObject *h, bool *singles)
     auto newest = std::make_shared<bool>(saved && g_strcmp0(saved, "Newest") == 0);
     g_free(saved);
     GtkWidget *sortBox = hbox(6);
-    gtk_box_append(GTK_BOX(sortBox), label("SORT BY", {"caption-heading", "dim-label"}));
+    GtkWidget *sortCaption = label("SORT BY", {"caption-heading", "dim-label"});
+    gtk_widget_set_visible(sortCaption, !windowCollapsed());   // the drop-down says it on a phone, where the header has no room
+    gtk_box_append(GTK_BOX(sortBox), sortCaption);
     GtkWidget *dd = gtk_drop_down_new_from_strings((const char *const[]){"Relevance", "Newest", nullptr});
     gtk_drop_down_set_selected(GTK_DROP_DOWN(dd), *newest ? 1 : 0);
     gtk_widget_set_name(dd, "newreleases-sort");

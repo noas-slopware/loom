@@ -234,6 +234,8 @@ struct SheetState {
 
 void adaptivePopover(GtkWidget *pop, const std::string &title)
 {
+    if (!app().shot.out.empty())
+        gtk_popover_set_autohide(GTK_POPOVER(pop), FALSE);   // a headless screenshot has no seat to grab (GDK criticals otherwise)
     auto *st = new SheetState{nullptr, nullptr, title};
     g_object_set_data_full(G_OBJECT(pop), "sheet-state", st, +[](gpointer p) { delete static_cast<SheetState *>(p); });
     // After the owner's own "show" handler (which fills the content).
@@ -1098,6 +1100,8 @@ Shelf shelf(const std::string &title, std::function<void()> onMore)
     GtkWidget *sw = hscroller(s.row);
     gtk_box_append(GTK_BOX(s.root), sw);
     GtkAdjustment *adj = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(sw));
+    if (windowCollapsed())   // phones swipe the row; the arrows would push the header wider than the screen
+        g_object_set_data(G_OBJECT(arrows), "force-hidden", GINT_TO_POINTER(1));
     auto update = [adj, arrows, prev, next] {
         const double v = gtk_adjustment_get_value(adj), up = gtk_adjustment_get_upper(adj), page = gtk_adjustment_get_page_size(adj);
         gtk_widget_set_visible(arrows, up > page + 1 && !g_object_get_data(G_OBJECT(arrows), "force-hidden"));
