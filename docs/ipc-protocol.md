@@ -1464,6 +1464,10 @@ are given and the caller gave no `path` (src/core and loomd), so nugs shelves no
 - `exportPauseAll` (= exportCancel; Export.PauseAll: every active group Paused, the running one after its current track),
   `exportResumeAll` (Export.RetryAll: failed groups back to the active list, Paused ones Pending; the destination's
   .roonjournal skips what is done), `exportCleanUp` (RemoveAllCompleted: the completed list empties).
+- Prop `playlistsError`: "MissingLibrary" when the Core's Playlists service has no root folder (PlaylistBrowser.ErrorLoading;
+  Roon's playlist browser then says "An error has occurred.", componentlibrary.broo:35104), else "". FolderDeleted is
+  the frontend's own check (the open folder id is no longer in `playlistFolders`). Folder track rows (`list:folderItems`)
+  carry `composers` with keys like My Tracks' rows (LB-117: artist, composer and album links).
 - `cores[]` (the Core chooser, win_choosebroker, SH-71): `{id, name, version, host, ipAddress, osVersion, lastSeenMs,
   status, statusText}`. `status` connecting | initializing | ready | connectionFailed | updateRequired, `statusText`
   "Connecting..." / "Initializing..." / "Ready" / "Connection failed" / "Update required". Roon's DistributedBroker

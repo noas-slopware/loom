@@ -539,6 +539,10 @@ public:
     Q_PROPERTY(QVariantMap exportRun READ exportRun NOTIFY exportRunChanged)
     QVariantMap exportRun() const { return m_exportRun; }
     void setExportRun(const QVariantMap &m) { if (m != m_exportRun) { m_exportRun = m; emit exportRunChanged(); } }
+    // PlaylistBrowser.ErrorLoading: "MissingLibrary" when the Core's playlists have no root folder, else ""; loomd2 only.
+    Q_PROPERTY(QString playlistsError READ playlistsError NOTIFY playlistsErrorChanged)
+    QString playlistsError() const { return m_playlistsError; }
+    void setPlaylistsError(const QString &v) { if (v != m_playlistsError) { m_playlistsError = v; emit playlistsErrorChanged(); } }
     // Roon's export queue (dialog_exports): {active, completed, failed, isActive}; loomd2 only.
     Q_PROPERTY(QVariantMap exports READ exports NOTIFY exportsChanged)
     QVariantMap exports() const { return m_exports; }
@@ -1241,6 +1245,7 @@ signals:
     void importStatusChanged();
     void exportRunChanged();
     void exportsChanged();
+    void playlistsErrorChanged();
     void callResultChanged();
     void bookmarkOpenChanged();
     void queuePartsChanged();
@@ -1388,6 +1393,7 @@ private:
     QVariantMap m_importStatus;
     QVariantMap m_exportRun;
     QVariantMap m_exports;
+    QString m_playlistsError;
     QVariantMap m_callResult;
     QVariantMap m_bookmarkOpen;
     QVariantMap m_queueParts;

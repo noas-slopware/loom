@@ -147,6 +147,10 @@ Json folderItemRow(const ObjectGraph &g, const RoonObject &o, const Bytes &profi
         return folderRow(g, o);
     if (o.fields.contains("TrackId")) {
         Json row = trackRow(g, o);
+        // The artist, composer and album links of Roon's folder track rows (LB-117): the composers come from the same
+        // columns as My Tracks' (the artists and album key are on trackRow already).
+        if (const Json more = liveTrackColumns(g, o, profileId, false); more.contains("composers"))
+            row["composers"] = more["composers"];
         const Json base = folderItemBase(o, "track");
         for (const char *k : {"name", "size", "added", "modified", "location", "path"})
             row[k] = jget(base, k);

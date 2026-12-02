@@ -780,7 +780,7 @@ const std::set<std::string> &loomd2Additions()
                                              "playActions", "radioPopups",
                                              // parity round 2, agent H (docs "Version mismatch, Roon OS and Roon Bridges",
                                              // "Import", "Export to a folder")
-                                             "coreVersionMismatch", "roonOs", "roonBridges", "importStatus", "exportRun",
+                                             "coreVersionMismatch", "roonOs", "roonBridges", "importStatus", "exportRun", "exports", "playlistsError",
                                              "osVersion", "softwareOlder",
                                              // zones / outputs from the internal Transport (docs "Zones and outputs")
                                              "zoneOid", "mode", "canPlay", "canPause", "canSkip", "canUndo", "sleepPendingAtTrackEnd",

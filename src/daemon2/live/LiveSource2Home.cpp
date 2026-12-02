@@ -1119,6 +1119,10 @@ void LiveSource2::publishPlaylists()
     }
     m_roon.setPlaylistFolders(folders);
     m_roon.setPlaylistRows(rows);
+    // PlaylistBrowser.ErrorLoading MissingLibrary (no RootDirectory): Roon's playlist browser then says "An error has
+    // occurred." (componentlibrary.broo:35104). FolderDeleted is the frontend's (the open folder id is gone from
+    // playlistFolders); the streaming sign-in states are account (excluded).
+    m_roon.props().set("playlistsError", Json(svc && rootFolder ? std::string() : std::string("MissingLibrary")));
 }
 
 void LiveSource2::followZone()
