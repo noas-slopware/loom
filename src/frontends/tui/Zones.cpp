@@ -583,6 +583,10 @@ void App::openDeviceMenu(const Json &d)
                              m_ipc.call("zoneSetupBeginDevice", Json{{"oid", oid}});
                              openZoneSetupOpen();
                          }});
+    if (jbool(d, "hasZone"))
+        items.push_back({"Rename the zone", 0, [this, zo = jstr(d, "zoneOid"), zn = jstr(d, "zoneName")] {
+                             openPrompt("Zone name", zn, [this, zo](const std::string &n) { m_ipc.call("renameAudioZone", Json{{"zoneOid", zo}, {"name", base::trimmed(n)}}); });
+                         }});
     if (jbool(d, "canRetry"))
         items.push_back({"Retry", 0, [this, oid] { m_ipc.call("retryAudioDevice", Json{{"oid", oid}}); }});
     if (jbool(d, "canRemove"))

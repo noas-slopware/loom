@@ -135,6 +135,8 @@ private:
     void openArtistInfo();
     void openDrillInfo();
     void openImprover();
+    void openPlaylistFolders();
+    void openFolders(const std::string &location, const std::string &path);
     void openGenreByName(const std::string &name);
     void openTagByKey(const std::string &key, const std::string &title);
     // Playback.cpp, Zones.cpp
@@ -405,6 +407,7 @@ private:
     int m_suggestSel = -1;
     std::set<std::string> m_toastsSeen, m_homeShelves;
     std::string m_comingTrack, m_comingDismissed;
+    bool m_folderWait = false;
     int m_menuToken = 0;
     std::string m_menuReq;
     Json m_menuHint = Json::object();

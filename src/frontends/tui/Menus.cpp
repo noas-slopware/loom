@@ -276,6 +276,9 @@ void App::runMenuEntry(const Json &tm, const Json &e)
         openMenu(copy ? "Copy playlist to" : "Move playlist to", std::move(items));
     } else if (id == "contributeEssentials") {
         showMessage("Drops: share the part that hits. Make Drops in the Roon app (go.roonlabs.com/Roon/gotdrops).", 9000);
+    } else if (id == "goFolder") {
+        sendCall();
+        m_folderWait = true;
     } else if (call.is_object()) {
         sendCall();
     } else if (open.is_object()) {

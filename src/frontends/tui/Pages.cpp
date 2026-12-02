@@ -554,15 +554,156 @@ void App::openDrillInfo()
             if (!s(g, "description").empty())
                 addWrapped(rows, jstr(g, "description"));
             if (jbool(g, "missing")) {
-                rows.push_back(pText("This genre was not found."));
+                rows.push_back(pText("Genre not found"));
                 rows.back().err = true;
             }
-            addStrip(rows, "Top composers", jget(g, "composers"), "artist", "grid");
+            addStrip(rows, "Top composers", jget(g, "topComposers").is_array() ? jget(g, "topComposers") : jget(g, "composers"), "artist", "grid");
+            for (const auto &wf : jget(g, "worksByForm"))
+                addStrip(rows, jstr(wf, "title").empty() ? std::string("Notable compositions") : jstr(wf, "title"), jget(wf, "works"), "work", "grid");
             addStrip(rows, "Notable compositions", jget(g, "compositions"), "work", "grid");
             addStrip(rows, "New releases, recommended", jget(g, "recommended"), "album", "grid");
-            addStrip(rows, "Subgenres", jget(g, "subgenres"), "genre", "grid");
+            const Json &sg = m_store.prop("subgenreOrder");
+            addStrip(rows, std::string("Subgenres (sorted by ") + (jstr(sg, "order") == "name" ? "name" : "albums") + ")", jget(g, "subgenres"), "genre", "grid");
         }
     }, "Esc: back");
+}
+
+// --- playlist folders (the Playlists tab: f) ------------------------------------------------------------------------------
+
+void App::openPlaylistFolders()
+{
+    pushPanel("Playlist folders", [this](std::vector<PRow> &rows) {
+        rows.push_back(pItem("New folder…", "", [this] {
+            openPrompt("New folder", "", [this](const std::string &n) {
+                if (!base::trimmed(n).empty())
+                    m_ipc.call("createPlaylistFolder", Json{{"name", base::trimmed(n)}, {"parentId", ""}});
+            });
+        }));
+        for (const auto &f : m_store.prop("playlistFolders")) {
+            const Json folder = f;
+            const std::string id = jstr(f, "id");
+            std::string counts = std::to_string(jint(f, "count")) + (jint(f, "count") == 1 ? " playlist" : " playlists");
+            if (jint(f, "subFolders"))
+                counts += ", " + std::to_string(jint(f, "subFolders")) + " folders";
+            rows.push_back(pItem(s(f, "name"), counts, [this, id, folder] {
+                pushPanel(sanitize(jstr(folder, "name")), [this, id](std::vector<PRow> &rs) {
+                    for (const auto &p : m_store.prop("playlistRows"))
+                        if (jstr(p, "folderId") == id) {
+                            const Json pl = p;
+                            rs.push_back(pItem(s(p, "title"), s(p, "subtitle"), [this, pl] {
+                                closePanels();
+                                m_browseTab = 5;
+                                go(View::Browse);
+                                m_drillModel = "list:playlistTracks";
+                                m_drillKind = "playlist";
+                                m_drillKey = jstr(pl, "oid");
+                                m_drillTitle = sanitize(jstr(pl, "title"));
+                                m_browse = {};
+                                m_ipc.call("openPlaylist", Json{{"oid", m_drillKey}});
+                            }, [this, pl] { openRowMenu(pl, "playlist", "grid"); }));
+                        }
+                    if (rs.empty())
+                        rs.push_back(pText("Nothing in this folder.", true));
+                });
+            }, [this, id, folder] {
+                if (!jbool(folder, "custom") && !jbool(folder, "isRoonFolder")) {
+                    showMessage("This folder can't be changed.");
+                    return;
+                }
+                std::vector<MenuItem> items;
+                items.push_back({"Rename…", 0, [this, id, folder] {
+                                     openPrompt("Folder name", jstr(folder, "name"), [this, id](const std::string &n) { m_ipc.call("renamePlaylistFolder", Json{{"folderId", id}, {"name", base::trimmed(n)}}); });
+                                 }});
+                items.push_back({"Move…", 0, [this, id] {
+                                     std::vector<MenuItem> dest;
+                                     dest.push_back({"Top level", 0, [this, id] { m_ipc.call("playlistFolderMove", Json{{"folder", id}, {"destination", ""}}); }});
+                                     for (const auto &d : m_store.prop("playlistFolders"))
+                                         if ((jbool(d, "custom") || jbool(d, "isRoonFolder")) && jstr(d, "id") != id) {
+                                             const std::string did = jstr(d, "id");
+                                             dest.push_back({sanitize(jstr(d, "name")), 0, [this, id, did] { m_ipc.call("playlistFolderMove", Json{{"folder", id}, {"destination", did}}); }});
+                                         }
+                                     openMenu("Move folder to", std::move(dest));
+                                 }});
+                items.push_back({"Delete…", 0, [this, id, n = jstr(folder, "name")] {
+                                     confirm("Delete the folder " + n + "? (y/n)", [this, id] { m_ipc.call("deletePlaylistFolder", Json{{"folderId", id}}); });
+                                 }});
+                openMenu(sanitize(jstr(folder, "name")), std::move(items));
+            }));
+        }
+    }, "Enter: open the folder   M: rename, move, delete   Esc: back");
+}
+
+// --- the folder browser (Library > d, and "Go to folder...") ------------------------------------------------------------------
+
+void App::openFolders(const std::string &location, const std::string &path)
+{
+    auto at = std::make_shared<std::pair<std::string, std::string>>(location, path);   // where we are: location "" = the list of locations
+    auto filter = std::make_shared<std::string>();
+    auto open = [this, at, filter] {
+        if (at->first.empty())
+            m_ipc.call("loadList", Json{{"name", "folders"}});
+        else
+            m_ipc.call("openFolder", Json{{"location", at->first}, {"path", at->second}, {"filter", *filter}});
+    };
+    open();
+    pushPanel("Folders", [this, at, filter, open](std::vector<PRow> &rows) {
+        const std::string model = at->first.empty() ? "list:folders" : "library:folderItems";
+        const Json &fi = m_store.prop("folderInfo");
+        if (!at->first.empty()) {
+            rows.push_back(pHead(s(fi, "title").empty() ? sanitize(at->second.empty() ? at->first : at->second) : s(fi, "title")));
+            std::string line = s(fi, "countText").empty() ? s(fi, "subtitle") : s(fi, "countText");
+            if (!line.empty())
+                rows.push_back(pText(line, true));
+            rows.push_back(pItem(*filter, "", nullptr));
+            rows.back().text = filter->empty() ? "Filter…" : "Filter: " + sanitize(*filter);
+            rows.back().act = [this, filter, open] {
+                openPrompt("Filter the folder", *filter, [filter, open](const std::string &t) {
+                    *filter = base::trimmed(t);
+                    open();
+                });
+            };
+            rows.push_back(pItem("Up", "", [at, open] {
+                const size_t cut = at->second.find_last_of("/\\");
+                if (at->second.empty() || cut == std::string::npos) {
+                    at->second.clear();
+                    at->first.clear();
+                } else {
+                    at->second = at->second.substr(0, cut);
+                }
+                open();
+            }));
+            rows.push_back(pItem("Play this folder", "", [this] { m_ipc.call("playFolder", Json{{"how", "now"}}); showMessage("Playing the folder", 2500); }));
+            rows.push_back(pToggle("Favorite", jbool(fi, "favorite"), [this, on = jbool(fi, "favorite")] { m_ipc.call("folderHeart", Json{{"state", on ? "none" : "favorite"}}); }));
+        }
+        const client2::Model *m = m_store.findModel(model);
+        if (!m || !m->known) {
+            rows.push_back(pText("Loading…", true));
+            return;
+        }
+        m_store.ensureRows(model, 0, std::min(m->count(), 400));
+        for (int i = 0; i < m->count(); ++i) {
+            if (!m->hasRow(i))
+                continue;
+            const Json row = m->row(i);
+            const std::string kind = jstr(row, "kind");
+            const std::string title = s(row, "title").empty() ? s(row, "name") : s(row, "title");
+            if (kind == "folder" || at->first.empty()) {
+                rows.push_back(pItem(title + "/", s(row, "subtitle"), [at, row, open] {
+                    at->first = jstr(row, "location").empty() ? at->first : jstr(row, "location");
+                    at->second = jstr(row, "path");
+                    open();
+                }));
+            } else if (kind == "skipped") {
+                rows.push_back(pItem(title, s(row, "reasonText"), nullptr));
+                rows.back().err = true;
+            } else if (kind == "image" || kind == "document") {
+                rows.push_back(pItem(title, kind + " (opens in a viewer)", nullptr));
+            } else {
+                rows.push_back(pItem(title, s(row, "subtitle").empty() ? s(row, "artist") : s(row, "subtitle"), [this, row] { playItem(row, "track", "now"); },
+                                     [this, row] { openRowMenu(row, "track", "folder", Json{{"hidegotofolder", true}}); }));
+            }
+        }
+    }, "Enter: open or play   M: menu   Esc: back", [this] { m_folderWait = false; });
 }
 
 void App::openImprover()

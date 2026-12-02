@@ -269,6 +269,10 @@ int App::run()
             playFeedbackChanged();
         if (name == "alerts")
             alertsChanged();
+        if (name == "folderInfo" && m_folderWait && !m_store.prop("folderInfo").empty()) {
+            m_folderWait = false;
+            openFolders(jstr(m_store.prop("folderInfo"), "location"), jstr(m_store.prop("folderInfo"), "path"));
+        }
         if (name == "browserJump") {
             const Json &bj = m_store.prop("browserJump");
             if (jstr(bj, "status") == "cannotJump" || jstr(bj, "status") == "invalid") {
@@ -889,6 +893,13 @@ bool App::handleGlobal(const InputEvent &e)
             m_ipc.call("trackAction", Json{{"oid", jstr(info, "oid")}, {"action", jbool(info, "favorite") ? "unfavorite" : "favorite"}});
         return true;
     }
+    case KeyUp:
+    case KeyDown:
+        if (e.mods & ModCtrl) {   // Roon's Ctrl+Up / Ctrl+Down
+            changeVolume(k == KeyUp ? 2 : -2);
+            return true;
+        }
+        return false;
     case KeyEscape:
     case KeyBackspace:
         if (!m_backStack.empty()) {

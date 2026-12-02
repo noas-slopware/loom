@@ -198,6 +198,19 @@ void App::drawTabs()
                           }});
         x += w + 2;
     }
+    // Alerts and background work (F6): a count, shown while there is something.
+    const int alerts = jint(m_store.prop("alerts"), "count");
+    if (alerts > 0 && W > 70) {
+        const std::string a = "◌" + std::to_string(alerts);
+        const int ax = W - displayWidth(str(zone(), "name")) - 12;
+        if (ax > x) {
+            m_screen.text(ax, 0, a, Style{}.withFg(m_theme.accent));
+            m_hits.push_back({{ax, 0, displayWidth(a), 1}, [this](const InputEvent &e) {
+                                  if (e.button == 0)
+                                      openAlerts();
+                              }});
+        }
+    }
     // Zone (click: zone picker).
     const std::string zname = m_ipc.ready() ? str(zone(), "name") : std::string();
     std::string label = (zname.empty() ? std::string("No zone") : zname) + " ▾";
@@ -1298,6 +1311,22 @@ bool App::handleView(const InputEvent &e)
         }
         if (k == 'F') {
             openFocus();
+            return true;
+        }
+        if (k == 'd') {
+            openFolders("", "");
+            return true;
+        }
+        if (k == 'c' && (m_libTab == 3 || m_libTab == 4)) {   // Roon's "My Classical Composers / Compositions" switch
+            if (m_libTab == 3) {
+                m_ipc.call("setSetting", Json{{"key", "composersClassicalOnly"}, {"value", !jbool(m_store.prop("composersClassicalOnly"))}});
+            } else {
+                Json v = jget(m_store.prop("browserViews"), "works");
+                if (!v.is_object())
+                    v = Json::object();
+                v["classical"] = !jbool(v, "classical");
+                m_ipc.call("browserView", Json{{"page", "works"}, {"view", v}});
+            }
             return true;
         }
         if (k == 'J') {   // Roon's type-to-jump: the first row that starts with the text (or the date, number, length the sort is by)

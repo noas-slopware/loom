@@ -528,6 +528,22 @@ bool App::handleBrowse(const InputEvent &e)
         openDrillInfo();
         return true;
     }
+    if (k == 'F' && !drill && m_browseTab == 5) {
+        openPlaylistFolders();
+        return true;
+    }
+    if (k == 'c' && !drill && (m_browseTab == 4 || m_browseTab == 5)) {
+        const bool tag = m_browseTab == 4;
+        openPrompt(tag ? "New tag" : "New playlist", "", [this, tag](const std::string &n) {
+            if (base::trimmed(n).empty())
+                return;
+            if (tag)
+                m_ipc.call("createTag", Json{{"name", base::trimmed(n)}, {"forAlbum", false}});
+            else
+                m_ipc.call("createPlaylist", Json{{"name", base::trimmed(n)}});
+        });
+        return true;
+    }
     if (k == 'o' && drill) {
         openItemMenu(m_drillKind, "", Json{{"context", m_drillKind == "tag" ? "tagItem" : "grid"}, {"title", m_drillTitle}});
         return true;

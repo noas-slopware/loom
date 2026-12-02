@@ -146,6 +146,8 @@ void App::openHelp()
         {"h l  Left Right", "Home, History, Listen Later, Genres, Tags, Playlists"},
         {"i  o  V", "Info of a tag, playlist or genre (and a mix on Home), its menu, play it"},
         {"u  x", "Listen Later: Mark all as unplayed, Clear all played"},
+        {"c  F", "Tags and Playlists tabs: new tag / playlist; Playlists: folders (rename, move, delete)"},
+        {"c", "Composers / Compositions in the Library: classical only"},
         {"", "Queue"},
         {"Enter  w  M", "Play from here, the row menu (play now, remove, parts), the track menu"},
         {"v  V  N E  d", "Mark, select menu, move to next / end, remove"},

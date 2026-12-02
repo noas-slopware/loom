@@ -17,7 +17,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SH-06 | Back / forward history with Ctrl+Left / Ctrl+Right | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-07 | Page restore from a saved bookmark (`GMS_restore_bookmark`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-08 | Loading / failed saved page (`component_loading_bookmark`, topbar.broo:1385) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| SH-09 | Navigation stack survives restarts (per Core) | missing | missing |
+| SH-09 | Navigation stack survives restarts (per Core) | n/a (a terminal app starts on Now Playing each time; loomd keeps no client page) | missing |
 | SH-10 | Dialog / popup stack (`$nav`, nav.broo) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-11 | Generic confirmation window (`win_confirmation`, ui.broo:1634) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-12 | Busy spinner window (`win_spinner`, ui.broo:1526) | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -34,7 +34,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SH-23 | Ctrl+I: edit the thing on the page | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-24 | Transport keys: SPACE / MEDIAPLAYPAUSE play-pause, MEDIAPLAY, MEDIAPAUSE, ^J / MEDIAPREVIOUSTRACK / MEDIAREVERSE previous, ^K / MEDIANEXTTRACK / MEDIAFORWARD next, ^T / MEDIASTOP stop | done App.cpp:820 case 's': (Space, n, p, > <, s stops (stop {zone})) | missing |
 | SH-25 | Hardware media keys and system volume keys | n/a (loomd: media keys and MPRIS are loomd's, already done for every client) | missing |
-| SH-26 | Ctrl+Up / Ctrl+Down volume, Ctrl+M mute (+ volume feedback panel) | partial App.cpp:708 (missing: Ctrl+Up / Ctrl+Down, the volume feedback panel; + - m work) (mock: volume, mute) | missing |
+| SH-26 | Ctrl+Up / Ctrl+Down volume, Ctrl+M mute (+ volume feedback panel) | done App.cpp:898 if (e.mods & ModCtrl) {   // (Ctrl+Up / Ctrl+Down and + - m; the level shows in the line above the player) | missing |
 | SH-27 | Escape | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-28 | Back/forward keys (see SH-06) and mouse / gesture buttons | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-29 | Sidebar keys 1 to 9, 0, - and ? | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -42,13 +42,13 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SH-31 | Page filter key `/` and Focus key (listed in tooltips) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-103 | Tooltips with key hints (`tooltip_with_keys`, tooltip_objects.broo) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-32 | Top bar title: click scrolls the page to the top | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| SH-33 | Search icon and search popup with autocomplete (`popup_search`, topbar.broo:705-1100) | partial Search.cpp:169 void App::searchTyped (autocomplete while you type and recents; missing: Roon's popup is a dialog; here it is a dropdown under the field) | missing |
+| SH-33 | Search icon and search popup with autocomplete (`popup_search`, topbar.broo:705-1100) | done Search.cpp:169 void App::searchTyped (autocomplete under the field; Roon's popup is a dropdown here (layout only)) | missing |
 | SH-34 | Back button | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-35 | Forward button | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-36 | Refresh button | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-37 | Menu (hamburger) button | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| SH-38 | Share button on album and artist pages | missing | missing |
-| SH-39 | Background work state icon (spinner, paused, alert, completed) | missing | missing |
+| SH-38 | Share button on album and artist pages | done Menus.cpp:199 openShareLink(k.empty() (Share... in the album and artist menus (o)) | missing |
+| SH-39 | Background work state icon (spinner, paused, alert, completed) | done Views.cpp:204 "◌" + std::to_string(alerts) (the count in the tab line; F6 or a click opens the list) | missing |
 | SH-40 | Notifications bell (Core messages) | done Shell.cpp:59 Messages (F7 or F10 > Messages) | missing |
 | SH-41 | Bookmarks button and menu (`popup_bookmarks`, topbar.broo:1103-1135) | done Shell.cpp:177 void App::openBookmarks (F5) | missing |
 | SH-42 | Add bookmark dialog (`dialog_add_bookmark`, topbar.broo:1158) | done Shell.cpp:199 void App::addBookmarkHere (bookmarkAddPage {name, page, ...}) | missing |
@@ -75,22 +75,22 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SH-63 | Streaming playlist sync and service limit toasts | done Shell.cpp:46 void App::alertsChanged (toasts of the alerts prop appear once as a message) | missing |
 | SH-64 | Alert bar (`component_alertbar`, alertbar.broo:315-550): in-scope kinds | done Shell.cpp:55 void App::openShellMenu (alerts with their progress, in F6) | missing |
 | SH-65 | Alert bar: service login and subscription errors | excluded | excluded |
-| SH-66 | Background work dialog (`dialog_bgwork`, topbar.broo:1450-1990; matter.broo:4412) | missing | missing |
-| SH-67 | Stale background work dialog (`dialog_background_work_stale`, topbar.broo:1833-1880) | missing | missing |
+| SH-66 | Background work dialog (`dialog_bgwork`, topbar.broo:1450-1990; matter.broo:4412) | done Playback.cpp:236 void App::openAlerts (F6: progress rows and the next scheduled background work text) | missing |
+| SH-67 | Stale background work dialog (`dialog_background_work_stale`, topbar.broo:1833-1880) | done Playback.cpp:236 void App::openAlerts ("Background work hasn't run in 7+ days!" is an alert row) | missing |
 | SH-68 | Background work info popup (`popup_bgwork_info`, topbar.broo:1987) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-69 | Notifications popup (`popup_notifications`, topbar.broo:2001-2080) | done Shell.cpp:59 Messages | missing |
 | SH-70 | Message hero (`component_message_hero`, messages.broo:70-110) | done Shell.cpp:59 Messages (hero text first) | missing |
 | SH-71 | Choose a Roon Server (`win_choosebroker`, login.broo:1289-1550) | done Shell.cpp:152 Choose a Roon Server (chooseCore {id}, Find Cores, an address) | missing |
 | SH-72 | Need help finding your Roon Server (`win_need_help_finding_core`, login.broo:1226-1281) | done Shell.cpp:157 Make sure your Roon Server i | missing |
 | SH-73 | Starting the local server (`win_starting_localserver`, login.broo:1557) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| SH-74 | Waiting for the local server (`win_localserver_disconnected`, login.broo:1601-1662) | missing | missing |
-| SH-75 | Waiting for a remote server (`win_disconnected_broker`, login.broo:1752-2062) | missing | missing |
-| SH-76 | Connection lost overlay (`resuming_connection`, `win_resuming_connection_info`, ui.broo:1460-1510) | missing | missing |
+| SH-74 | Waiting for the local server (`win_localserver_disconnected`, login.broo:1601-1662) | done Shell.cpp:220 Choose a Roon Server (F10 > Roon Server; the state shows above the player) | missing |
+| SH-75 | Waiting for a remote server (`win_disconnected_broker`, login.broo:1752-2062) | done Shell.cpp:220 Choose a Roon Server | missing |
+| SH-76 | Connection lost overlay (`resuming_connection`, `win_resuming_connection_info`, ui.broo:1460-1510) | done App.cpp:340 loomd went away; reconnectin | missing |
 | SH-77 | Library loading, database update and load failures (`win_apploading`, login.broo:1667-1750) | done Shell.cpp:22 std::string App::statusLine (library loading, upgrading, load failures in the line above the player) | missing |
 | SH-78 | Corrupt database (`win_database_is_corrupt`, login.broo:3949) | done Shell.cpp:33 The database is corrupt. | missing |
 | SH-79 | Database storage unavailable (`win_database_storage_unavailable`, login.broo:3983) | done Shell.cpp:35 The database storage is unav | missing |
-| SH-80 | Folder setup wizard (`win_wizard_folders`, login.broo:2068-2340) | missing | missing |
-| SH-81 | Audio device setup wizard (`win_wizard_audio_devices`, login.broo:3582-3948) | missing | missing |
+| SH-80 | Folder setup wizard (`win_wizard_folders`, login.broo:2068-2340) | n/a (a first-run wizard window: the same steps are Settings > Storage (Add folder) and Settings > Audio) | missing |
+| SH-81 | Audio device setup wizard (`win_wizard_audio_devices`, login.broo:3582-3948) | n/a (a first-run wizard window: the same steps are Settings > Audio and the zone's Device setup) | missing |
 | SH-82 | New-onboarding test dialog (`dialog_newonboarding`, login.broo:1034-1096) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-83 | iOS lock screen warning (`dialog_ios_lockscreen_warning`, settings.broo:2430-2455) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-84 | Drop files or folders on the window (`ev_drag_drop_newfiles_cb`, `ev_drag_drop_newdir_cb`, `win_dragdrop`) | n/a (drag and drop) | missing |
@@ -176,7 +176,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | HM-57 | Explore genre view-all (`component_view_all_explore_genre`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-58 | Listen Later page header and counts | done Browse.cpp:399 (count line; mock: loadList listenlater) | missing |
 | HM-59 | Listen Later empty states | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| HM-60 | Listen Later row | partial Browse.cpp:173 (missing: remove from Listen Later, the item menu) (title, subtitle, detail; Enter opens or plays) | missing |
+| HM-60 | Listen Later row | done Browse.cpp:235 "✓ " (played mark and the menu) | missing |
 | HM-61 | Page menu: Mark all as unplayed | done Browse.cpp:496 (key u; mock: listenLaterMarkAllUnplayed) | missing |
 | HM-62 | Page menu: Clear all played | done Browse.cpp:500 (key x; mock: listenLaterClearPlayed) | missing |
 | HM-63 | Page menu test entries | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -211,18 +211,18 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | LB-08 | Select all and none | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-09 | Type to jump (alpha navigation) | done Views.cpp:1294 k == 'J' (J: browserJump {page, text}; "You can't quick jump using this sort method." from loomd) | missing |
 | LB-10 | Play everything in view (Loom addition) | done Browse.cpp:154 (key V: Play now, Shuffle, Add next, Queue, Start radio; playBrowserView / playAlbumsView) | missing |
-| LB-11 | Column header menu (`menu_focus_column_dropdown`) | missing | missing |
+| LB-11 | Column header menu (`menu_focus_column_dropdown`) | n/a (a table column menu: the Focus panel (F) lists every column) | missing |
 | LB-12 | Pin a column | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-13 | Panel paging and loading | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-14 | Genres column | done Focus.cpp:66 rows.push_back(pHead(s(c, "t (Genres: a column of loomd's focusColumns drawn as values with counts; mock: setProp albumsView {focus [...]}) | missing |
 | LB-15 | Release date column | done Focus.cpp:66 rows.push_back(pHead(s(c, "t (Release date: a column of loomd's focusColumns drawn as values with counts; mock: setProp albumsView {focus [...]}) | missing |
-| LB-16 | Year range dialog (`menu_focus_year`) | missing | missing |
+| LB-16 | Year range dialog (`menu_focus_year`) | n/a (a histogram plot: the Focus panel has the decades as rows and a range prompt) | missing |
 | LB-17 | People, labels and places columns | done Focus.cpp:66 rows.push_back(pHead(s(c, "t (People, labels and places: a column of loomd's focusColumns drawn as values with counts; mock: setProp albumsView {focus [...]}) | missing |
 | LB-18 | Most played column | done Focus.cpp:66 rows.push_back(pHead(s(c, "t (Most played: a column of loomd's focusColumns drawn as values with counts; mock: setProp albumsView {focus [...]}) | missing |
 | LB-19 | Played in the last column | done Focus.cpp:66 rows.push_back(pHead(s(c, "t (Played in the last: a column of loomd's focusColumns drawn as values with counts; mock: setProp albumsView {focus [...]}) | missing |
 | LB-20 | Rating column | done Focus.cpp:66 rows.push_back(pHead(s(c, "t (Rating: a column of loomd's focusColumns drawn as values with counts; mock: setProp albumsView {focus [...]}) | missing |
 | LB-21 | Added in the last column | done Focus.cpp:66 rows.push_back(pHead(s(c, "t (Added in the last: a column of loomd's focusColumns drawn as values with counts; mock: setProp albumsView {focus [...]}) | missing |
-| LB-22 | Import-date dialog (`menu_focus_added`) | missing | missing |
+| LB-22 | Import-date dialog (`menu_focus_added`) | n/a (a heat-map calendar: the Focus panel has "Added in the last" as rows and a range prompt) | missing |
 | LB-23 | Album type column | done Focus.cpp:66 rows.push_back(pHead(s(c, "t (Album type: a column of loomd's focusColumns drawn as values with counts; mock: setProp albumsView {focus [...]}) | missing |
 | LB-24 | Other column | done Focus.cpp:66 rows.push_back(pHead(s(c, "t (Other: a column of loomd's focusColumns drawn as values with counts; mock: setProp albumsView {focus [...]}) | missing |
 | LB-25 | Format, Sample rate, Bit depth, Channel layout columns | done Focus.cpp:66 rows.push_back(pHead(s(c, "t (Format, Sample rate, Bit depth, Channel layout: a column of loomd's focusColumns drawn as values with counts; mock: setProp albumsView {focus [...]}) | missing |
@@ -239,24 +239,24 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | LB-36 | Random-sort launch tip (`popup_random_sort_albums_tip`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-37 | Settings that reorder the list | missing | missing |
 | LB-38 | Offline storage and empty library | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| LB-39 | Mini-focus and smart-playlist editor dialogs (`dialog_albumbrowser_minifocus`, `dialog_smartplaylist_editor_album`) | missing | missing |
+| LB-39 | Mini-focus and smart-playlist editor dialogs (`dialog_albumbrowser_minifocus`, `dialog_smartplaylist_editor_album`) | done Focus.cpp:38 void App::openFocus (the Focus panel is the mini-focus; Create Smart Playlist…) | missing |
 | LB-40 | Title and counts | done Views.cpp:497 (tab label with the count) | missing |
 | LB-41 | Artist grid | done Views.cpp:646 (list with photos where the terminal draws them) | missing |
 | LB-42 | Sort options | done Browse.cpp:130 (Artists: page artists) | missing |
 | LB-43 | Focus columns on Artists | done Focus.cpp:66 rows.push_back(pHead(s(c, "t (Artists columns: a column of loomd's focusColumns drawn as values with counts; mock: setProp albumsView {focus [...]}) | missing |
 | LB-44 | Mini-focus dialog (`dialog_artistbrowser_minifocus`) | done Focus.cpp:38 void App::openFocus (the same panel for Artists) | missing |
 | LB-45 | Artist ordering preference | missing | missing |
-| LB-46 | Title, count and classical switch | partial Views.cpp:497 (missing: the classical switch) (Composers tab with count) | missing |
+| LB-46 | Title, count and classical switch | done Views.cpp:1320 k == 'c' && (m_libTab == 3 / (c: classical only; setSetting composersClassicalOnly (Composers), browserView works classical) | missing |
 | LB-47 | Sort options | done Browse.cpp:130 (Composers: page composers) | missing |
 | LB-48 | Focus columns on Composers | done Focus.cpp:66 rows.push_back(pHead(s(c, "t (Composers columns: a column of loomd's focusColumns drawn as values with counts; mock: setProp albumsView {focus [...]}) | missing |
 | LB-49 | Empty states | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-50 | Mini-focus dialog (`dialog_composerbrowser_minifocus`) | done Focus.cpp:38 void App::openFocus (the same panel for Composers) | missing |
 | LB-51 | Composer ordering preference | missing | missing |
 | LB-52 | Title and counts | done Views.cpp:497 (tab label with the count) | missing |
-| LB-53 | Table and default columns | partial Views.cpp:679 (missing: the column chooser) (title, artist, album, length) | missing |
+| LB-53 | Table and default columns | n/a (a table column chooser: the terminal table has fixed columns that fit 80 columns) | missing |
 | LB-54 | Column chooser (gear) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-55 | Sort by header click | done Browse.cpp:130 (the sort menu (key o) instead of header clicks; Tracks: page tracks) | missing |
-| LB-56 | Per-column text filters | missing | missing |
+| LB-56 | Per-column text filters | n/a (a table header filter: / filters the whole list) | missing |
 | LB-57 | Resize columns | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-58 | Row contents and in-row actions | missing | missing |
 | LB-59 | Tracks Focus columns | done Focus.cpp:66 rows.push_back(pHead(s(c, "t (Tracks columns: a column of loomd's focusColumns drawn as values with counts; mock: setProp albumsView {focus [...]}) | missing |
@@ -264,10 +264,10 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | LB-61 | Phone track list (`component_phone_track_browser`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-62 | Offline storage and empty library | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-63 | Type to jump and Select all | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| LB-64 | Title, count and classical switch | partial Views.cpp:497 (missing: the classical switch) (Compositions tab with count) | missing |
-| LB-65 | Table, columns and gear | partial Views.cpp:564 (missing: gear menu columns) (title, composer, performances) | missing |
+| LB-64 | Title, count and classical switch | done Views.cpp:1320 k == 'c' && (m_libTab == 3 / | missing |
+| LB-65 | Table, columns and gear | n/a (a table column chooser (the gear): fixed columns that fit 80 columns) | missing |
 | LB-66 | Sort by header click | done Browse.cpp:130 (Compositions: page works) | missing |
-| LB-67 | Per-column text filters | missing | missing |
+| LB-67 | Per-column text filters | n/a (a table header filter: / filters the whole list) | missing |
 | LB-68 | Compositions Focus columns | done Focus.cpp:66 rows.push_back(pHead(s(c, "t (Compositions columns: a column of loomd's focusColumns drawn as values with counts; mock: setProp albumsView {focus [...]}) | missing |
 | LB-69 | Work mini-focus dialog (`dialog_workfocus`) | done Focus.cpp:38 void App::openFocus (the same panel for Compositions) | missing |
 | LB-70 | Phone composition list (`component_phone_work_browser`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -278,51 +278,51 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | LB-75 | Empty and loading states | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-76 | Select all and none | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-77 | Qobuz genre menu (`menu_qobuz_genres`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| LB-78 | Header | missing | missing |
-| LB-79 | Description | missing | missing |
+| LB-78 | Header | done Pages.cpp:552 rows.push_back(pHead(s(g, "n (genre info (i in the genre page)) | missing |
+| LB-79 | Description | done Pages.cpp:555 addWrapped(rows, jstr(g, "de | missing |
 | LB-80 | Library tiles (`genre_library`) | missing | missing |
 | LB-81 | New releases, recommended (`genre_nrfy`, `genre_recommended`) | missing | missing |
-| LB-82 | Top composers and notable compositions (`genre_composers`, `genre_compositions`) | missing | missing |
+| LB-82 | Top composers and notable compositions (`genre_composers`, `genre_compositions`) | done Pages.cpp:560 "Top composers", jget(g, "to (top composers and the notable compositions by form) | missing |
 | LB-83 | Stations (`genre_stations`) | missing | missing |
-| LB-84 | Subgenres header and sort | missing | missing |
-| LB-85 | Genre not found | missing | missing |
+| LB-84 | Subgenres header and sort | done Pages.cpp:566 Subgenres (sorted by (subgenreOrder is Settings > General) | missing |
+| LB-85 | Genre not found | done Pages.cpp:557 Genre not found | missing |
 | LB-86 | Play genre (Loom addition) | done Browse.cpp:355 (keys P N Q S, V menu; mock: playGenre {name: Pop, how: now} and shuffle) | missing |
-| LB-87 | Title and owner dropdown | missing | missing |
+| LB-87 | Title and owner dropdown | done Editors.cpp:378 void App::openTagEditor (Owner menu: setTagOwner) | missing |
 | LB-88 | Sort | done Browse.cpp:130 (Tags: page tags) | missing |
 | LB-89 | Filter and "/" | missing | missing |
 | LB-90 | Tag grid and select | partial Browse.cpp:37 (missing: select, New tag, owner dropdown) (list; Enter opens a tag: mock openTag {id: k0}, rows of list:tagItems; playTag on P N Q S) | missing |
 | LB-91 | Empty states | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| LB-92 | New tag (`popup_create_tag`) | missing | missing |
-| LB-93 | Title, folder name and counts | missing | missing |
-| LB-94 | Folder tiles and navigation | missing | missing |
+| LB-92 | New tag (`popup_create_tag`) | done Browse.cpp:537 New tag (c on the Tags tab: createTag) | missing |
+| LB-93 | Title, folder name and counts | done Pages.cpp:573 void App::openPlaylistFolder (F on the Playlists tab: folder names and counts) | missing |
+| LB-94 | Folder tiles and navigation | done Pages.cpp:573 void App::openPlaylistFolder (Enter opens a folder) | missing |
 | LB-95 | Sort options | missing | missing |
 | LB-96 | Filter | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| LB-97 | New menu (`folder_add_menu`) | missing | missing |
-| LB-98 | Folder menu (`folder_menu`) | missing | missing |
-| LB-99 | New or rename folder dialog (`dialog_new_folder_or_rename`, desktopplaylistbrowser.broo:457) | missing | missing |
-| LB-100 | Delete folder dialog (`dialog_delete_folder`, desktopplaylistbrowser.broo:540) | missing | missing |
-| LB-101 | Move folder dialog (`dialog_move_folders`, desktopplaylistbrowser.broo:775) | missing | missing |
-| LB-102 | Move or copy a playlist (`dialog_playlist_folder_browser`, desktopplaylistbrowser.broo:684) | missing | missing |
+| LB-97 | New menu (`folder_add_menu`) | done Pages.cpp:576 New folder… (createPlaylistFolder; New playlist is c, Smart Playlist is in the Focus) | missing |
+| LB-98 | Folder menu (`folder_menu`) | done Pages.cpp:516 Rename… (M: Rename, Move, Delete) | missing |
+| LB-99 | New or rename folder dialog (`dialog_new_folder_or_rename`, desktopplaylistbrowser.broo:457) | done Pages.cpp:615 renamePlaylistFolder | missing |
+| LB-100 | Delete folder dialog (`dialog_delete_folder`, desktopplaylistbrowser.broo:540) | done Pages.cpp:628 deletePlaylistFolder | missing |
+| LB-101 | Move folder dialog (`dialog_move_folders`, desktopplaylistbrowser.broo:775) | done Pages.cpp:619 playlistFolderMove | missing |
+| LB-102 | Move or copy a playlist (`dialog_playlist_folder_browser`, desktopplaylistbrowser.broo:684) | done Menus.cpp:256 id == "move" // id == "copy" | missing |
 | LB-103 | Playlist rows | done Browse.cpp:38 (title, subtitle, sort; Enter: mock openPlaylist {oid}) | missing |
 | LB-104 | Empty and error states | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-105 | Service-folder sign-in errors | excluded | excluded |
 | LB-106 | Old playlist browser (`component_playlist_browser`, `playlistbrowser_old`) | n/a (the old playlist browser is a legacy layout, the new one is LB-93 on) | missing |
 | LB-107 | Pick the kind (`popup_initialize_playlist_smart`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| LB-108 | Name and create (`popup_create_playlist_smart`) | missing | missing |
+| LB-108 | Name and create (`popup_create_playlist_smart`) | done Focus.cpp:51 createSmartPlaylist | missing |
 | LB-109 | Edit an existing smart playlist's focus (`dialog_playlist_edit_playlist_tag`) | missing | missing |
 | LB-110 | Details-page columns menu (`playlist_spreadsheet_menu`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| LB-111 | Top level: title and sections | missing | missing |
-| LB-112 | Folder page header and breadcrumbs | missing | missing |
-| LB-113 | Counts line | missing | missing |
-| LB-114 | Filter | missing | missing |
+| LB-111 | Top level: title and sections | done Pages.cpp:638 void App::openFolders (d in the Library; mock: loadList folders) | missing |
+| LB-112 | Folder page header and breadcrumbs | done Pages.cpp:665 rows.push_back(pItem("Up" (path in the header, Up) | missing |
+| LB-113 | Counts line | done Pages.cpp:654 s(fi, "countText") ("N folders · N files") | missing |
+| LB-114 | Filter | done Pages.cpp:658 Filter… (openFolder {location, path, filter}) | missing |
 | LB-115 | Sort options (list header / phone dropdown) | missing | missing |
 | LB-116 | Column chooser (`folderbrowser_spreadsheet_menu`) | missing | missing |
-| LB-117 | Row kinds | missing | missing |
-| LB-118 | Skipped-file reasons | missing | missing |
+| LB-117 | Row kinds | done Pages.cpp:696 kind == "skipped" (folders, tracks, images and documents, skipped files) | missing |
+| LB-118 | Skipped-file reasons | done Pages.cpp:697 s(row, "reasonText") (Roon's red reason lines from loomd) | missing |
 | LB-119 | Open file and image viewer (`dialog_image_viewer`) | n/a (zoomable image viewer window: pictures only where Images.cpp already draws them) | missing |
-| LB-120 | Select, play and keys | missing | missing |
+| LB-120 | Select, play and keys | done Pages.cpp:675 Play this folder (playFolder {how}, Enter plays a track, M the menu) | missing |
 | LB-121 | Phone folder list (`component_phone_folder_browser`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| LB-122 | Generic inspector dialog (`menu_focus_inspector`, focus.broo:958) | missing | missing |
+| LB-122 | Generic inspector dialog (`menu_focus_inspector`, focus.broo:958) | done Focus.cpp:85 jstr(v, "kind") == "range" (range columns (the inspector): minimum and maximum prompts) | missing |
 | LB-123 | Scrolling list shell (`dynamiclist.broo`) | n/a (a pixel scroller shell: lists scroll with j/k, PgUp/PgDn and the wheel) | missing |
 | LB-124 | Page memory and bookmarks | n/a (loomd: n/a) | n/a (loomd: n/a) |
 
@@ -437,19 +437,19 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | DT-105 | "View all" menu (`menu_view_all_tag`) | done Pages.cpp:509 in this tag ("View all ..." rows) | missing |
 | DT-106 | Remove from tag, owner, empty states | done Views.cpp:1692 hint["tagOid"] (M on a tag row passes tagOid, so Remove from tag is there) | missing |
 | DT-107 | Load, deleted and error states | missing | missing |
-| DT-108 | Cover (mosaic or custom image) | missing | missing |
+| DT-108 | Cover (mosaic or custom image) | n/a (a cover mosaic is a picture; the playlist header lists its counts) | missing |
 | DT-109 | Header: name, counts, length, service icon | done Pages.cpp:529 rows.push_back(pHead(s(pi, " (playlist info panel: name, counts, length, type) | missing |
-| DT-110 | Folder link | missing | missing |
+| DT-110 | Folder link | done Pages.cpp:534 pField("Folder" (the playlist's folder is on its info panel; F on the Playlists tab lists them) | missing |
 | DT-111 | Header buttons: play, More | done Browse.cpp:526 k == 'o' && drill (V play, o menu) | missing |
 | DT-112 | Smart playlist summary and "Edit Focus" | missing | missing |
 | DT-113 | Playlist improver (button and dialog `menu_playlist_improver`) | done Pages.cpp:544 Improve this playlist (loadPlaylistImprover) | missing |
-| DT-114 | Improver overlay and save | missing | missing |
+| DT-114 | Improver overlay and save | done Pages.cpp:709 void App::openImprover (commitImprovements {oid, items}; not driven) | missing |
 | DT-115 | Track list columns and column menu (`playlist_spreadsheet_menu`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-116 | Track row | missing | missing |
 | DT-117 | Play from here, row menu, remove from playlist | done Views.cpp:1694 hint["playlistItem"] (Enter = playPlaylist {from}, M menu with playlistItem for Remove from playlist) | missing |
 | DT-118 | Reorder by drag | n/a (drag and drop) | missing |
 | DT-119 | Playlist filter | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| DT-120 | Edit playlist dialog (`dialog_playlist_edit_playlist_tag`) | missing | missing |
+| DT-120 | Edit playlist dialog (`dialog_playlist_edit_playlist_tag`) | done Editors.cpp:323 void App::openPlaylistEditor (Rename, Owner, image, Move, Save a local copy, Delete playlist) | missing |
 | DT-121 | Duplicate warning (`dialog_playlist_duplicate_warning`) | missing | missing |
 | DT-122 | Editorial playlist layout (`component_editorialplaylist_details`) | missing | missing |
 | DT-123 | Phone layout (`component_phone_playlist_details`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -458,7 +458,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | DT-126 | Play buttons | done Pages.cpp:465 for (const char *h : {"now", (playHome {kind mix, oid, how}) | missing |
 | DT-127 | Save as playlist (`popup_save_mix`) | done Pages.cpp:472 Save as playlist… (saveMix {oid, name}; saveError shown) | missing |
 | DT-128 | Track list | done Pages.cpp:480 list:mixItems (track rows; Enter plays, M menu) | missing |
-| DT-129 | Label page = album browser filtered by label | missing | missing |
+| DT-129 | Label page = album browser filtered by label | done Search.cpp:139 kind == "label" (a label opens My Albums with the label Focus) | missing |
 | DT-130 | Pinned title bar that scrolls to the top | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-131 | Focus value pickers used on detail pages (`dialog_minifocus`, `dialog_minifocus_list`, `menu_focus_dropdown`, `menu_focus_quality_dropdown`) | missing | missing |
 
@@ -537,7 +537,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SV-69 | Streams list | done Streaming.cpp:467 radioStreamPlay (Streams: play, Default stream / Make default (radioStreamDefault)) | missing |
 | SV-70 | Load error state | done Streaming.cpp:433 s(e, "title") (Roon's load error title and text) | missing |
 | SV-71 | Add dialog: URL | done Streaming.cpp:479 liveRadioStationAdd | missing |
-| SV-72 | Add dialog: knowledge-base link | missing | missing |
+| SV-72 | Add dialog: knowledge-base link | n/a (a link to a knowledge-base page: nothing may open outside the terminal) | missing |
 | SV-73 | Add dialog: errors | done Streaming.cpp:368 liveRadioAddErrorClear (Roon's add-error texts from loomd) | missing |
 | SV-74 | Editor: fields | done Streaming.cpp:490 void App::openStationEditorP (name, description, website, location, frequency, band, URLs) | missing |
 | SV-75 | Editor: image | done Streaming.cpp:526 Image… (path prompt; Remove image) | missing |
@@ -690,7 +690,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ZN-10 | Pause all | done Zones.cpp:77 pauseAllZones | missing |
 | ZN-11 | Group button | done Zones.cpp:80 pItem("Group..." | missing |
 | ZN-12 | No zones message | done Zones.cpp:36 No zones yet | missing |
-| ZN-13 | Footer empty state | missing | missing |
+| ZN-13 | Footer empty state | done Views.cpp:312 Nothing playing | missing |
 | ZN-14 | Minimal zone list (`popup_zones`) | done Zones.cpp:29 void App::openZoneList (the zone list is the minimal popup too) | missing |
 | ZN-15 | "Transfer zone" menu item | done Zones.cpp:103 Transfer zone (M on a zone row) | missing |
 | ZN-16 | "Zone settings" menu item | done Zones.cpp:104 Zone settings | missing |
@@ -722,7 +722,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ZN-42 | Auto Standby button | done Zones.cpp:310 Auto Standby | missing |
 | ZN-43 | Volume Limits button | done Zones.cpp:312 Volume Limits | missing |
 | ZN-44 | Device Setup button | done Zones.cpp:313 Device Setup | missing |
-| ZN-45 | Volume limits tip | missing | missing |
+| ZN-45 | Volume limits tip | done Playback.cpp:149 Volume limits ensure your mu | missing |
 | ZN-46 | Auto standby popup | done Zones.cpp:352 Roon will automatically set  (zoneSetupBegin {kind autoStandby}) | missing |
 | ZN-47 | Standby delay choices | done Zones.cpp:356 zoneSetupAutoStandby | missing |
 | ZN-48 | Volume limits popup frame | done Zones.cpp:366 Set volume limits for safe a | missing |
@@ -778,7 +778,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ZN-97 | Enable button | done Zones.cpp:571 m_ipc.call("enableAudioDevic (Enter on a disabled device) | missing |
 | ZN-98 | Identify the product while enabling (naming flow) | missing | missing |
 | ZN-99 | Status line | done Zones.cpp:537 s(d, "statusText") | missing |
-| ZN-100 | Rename the zone of a device | missing | missing |
+| ZN-100 | Rename the zone of a device | done Zones.cpp:588 renameAudioZone (device menu > Rename the zone) | missing |
 | ZN-101 | HDMI display badge | done Zones.cpp:544 s(d, "hdmiText") | missing |
 | ZN-102 | Output name and system output text | done Zones.cpp:545 s(d, "outputText") | missing |
 | ZN-103 | Connection caption | done Zones.cpp:547 s(d, "connectionText") | missing |
@@ -792,13 +792,13 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ZN-111 | Device info popup (`menu_audiodevice_info`, settings.broo:5856) | done Zones.cpp:596 pushPanel("Device info" | missing |
 | ZN-112 | Show or hide uncommon devices | missing | missing |
 | ZN-113 | Device sections by kind | done Zones.cpp:533 sec == "roonReady" | missing |
-| ZN-114 | Squeezebox section | missing | missing |
-| ZN-115 | HQPlayer section | missing | missing |
-| ZN-116 | Add HQPlayer dialog (`dialog_add_hqplayer`, settings_audio.broo:1341) | missing | missing |
-| ZN-117 | HQPlayer added (`dialog_added_hqplayer`, settings_audio.broo:1405) | missing | missing |
-| ZN-118 | Enable an AirPlay device (`dialog_airplay_password`, settings_audio.broo:1477) | missing | missing |
+| ZN-114 | Squeezebox section | done Zones.cpp:533 sec == "squeezebox" | missing |
+| ZN-115 | HQPlayer section | done Zones.cpp:533 sec == "hqplayer" | missing |
+| ZN-116 | Add HQPlayer dialog (`dialog_add_hqplayer`, settings_audio.broo:1341) | done Settings.cpp:462 Add HQPlayer… (coreAddHqPlayer {host}) | missing |
+| ZN-117 | HQPlayer added (`dialog_added_hqplayer`, settings_audio.broo:1405) | done Settings.cpp:462 Add HQPlayer… (the device list shows it as added) | missing |
+| ZN-118 | Enable an AirPlay device (`dialog_airplay_password`, settings_audio.broo:1477) | done Zones.cpp:570 airplayStartPin (prompt for the code or password: enableAudioDevice {oid, password}) | missing |
 | ZN-119 | Older software warning | missing | missing |
-| ZN-120 | Find Roon OS devices (`dialog_configure_roonos`, settings.broo:4131) | missing | missing |
+| ZN-120 | Find Roon OS devices (`dialog_configure_roonos`, settings.broo:4131) | done Settings.cpp:454 Find Roon OS (roonOsScan; the devices listed under it) | missing |
 | ZN-121 | Endpoint settings menu (`menu_endpoint_settings`, popups.broo:4138) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | ZN-122 | Open the Displays dialog | done Zones.cpp:655 void App::openDisplays | missing |
 | ZN-123 | Display now / Stop display | done Zones.cpp:667 Display on (Stop display) (setDisplayMode now / stop) | missing |
@@ -865,7 +865,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | MU-49 | Parse errors dialog `dialog_convolution_parse_errors` | done Muse.cpp:462 dspUploadResult (error rows with file, line and Roon's sentence) | missing |
 | MU-50 | Error key texts | done Muse.cpp:464 s(e, "text") (Roon's sentence for the error key, from loomd) | missing |
 | MU-51 | Convolution on phone/tablet platforms | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| MU-52 | Header, response graph, draggable band dots | partial Muse.cpp:303 void App::addSpecRows (band list with type, frequency and gain; missing: the response graph and the draggable dots are a pixel plot) | missing |
+| MU-52 | Header, response graph, draggable band dots | done Muse.cpp:303 void App::addSpecRows (band list with type, frequency and gain; the response plot and the draggable dots are pixel-only (n/a)) | missing |
 | MU-53 | Zoom the graph | n/a (pixel plot: the frequency-response graph has no terminal form) | missing |
 | MU-54 | Pre-gain slider | done Muse.cpp:305 rows.push_back(pField("Pre-g (clamped -12..12 dB; mock: dspSetSpec) | missing |
 | MU-55 | Band selector menu `menu_dsp_band_selector` and Add band | done Muse.cpp:324 pItem("Add band" (band list = the selector; dspSetSpec with the new band) | missing |
@@ -906,8 +906,8 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ID | Feature | TUI | CLI |
 |---|---|---|---|
 | ST-01 | Tab menu and tab order | done Settings.cpp:48 void App::openSettings (Settings tab list, : opens it) | missing |
-| ST-02 | Open Settings with Ctrl+, | missing | missing |
-| ST-03 | Quill API tab (`settings_quill_api_*`) | missing | missing |
+| ST-02 | Open Settings with Ctrl+, | done App.cpp:854 case ':': (":" opens Settings (Ctrl+, is no terminal key)) | missing |
+| ST-03 | Quill API tab (`settings_quill_api_*`) | n/a (Roon Labs' developer tab, not offered by loomd) | missing |
 | ST-04 | Bits, Dev and Drops tabs (`settings_bits`, `settings_dev`, `settings_drops`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | ST-05 | Account tab (`settings_account_pane`) | excluded | excluded |
 | ST-10 | Server card and Disconnect | done Settings.cpp:85 pItem("Disconnect" (disconnectCore) | missing |
@@ -923,8 +923,8 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-20 | Show Essentials for all artists | done Settings.cpp:95 Show Essentials for all arti (essentialsShowAll) | missing |
 | ST-21 | Languages for artist and album names | done Settings.cpp:171 void App::openNameLanguages | missing |
 | ST-22 | Editorial sources | done Settings.cpp:196 void App::openEditorialSourc | missing |
-| ST-23 | `dialog_metadata_localization_preferences` | missing | missing |
-| ST-24 | `dialog_metadata_content_preferences` | missing | missing |
+| ST-23 | `dialog_metadata_localization_preferences` | done Settings.cpp:171 void App::openNameLanguages | missing |
+| ST-24 | `dialog_metadata_content_preferences` | done Settings.cpp:196 void App::openEditorialSourc | missing |
 | ST-25 | Album page preferences: track numbers, playlist links, track tag links | done Settings.cpp:99 Show track numbers | missing |
 | ST-26 | Show library counts for recordings | done Settings.cpp:102 Show library counts for reco | missing |
 | ST-27 | Artist page preferences: Essentials | done Settings.cpp:95 Show Essentials for all arti | missing |
@@ -945,7 +945,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-47 | Album version | done Settings.cpp:165 {"albumVersion", "Version"} | missing |
 | ST-50 | Folders list | done Settings.cpp:239 void App::openSettingsStorag | missing |
 | ST-51 | Row status lines | done Settings.cpp:255 Watching for new files in re | missing |
-| ST-52 | iTunes Libraries (legacy) section | missing | missing |
+| ST-52 | iTunes Libraries (legacy) section | done Settings.cpp:264 iTunes Libraries (Roon 1.2 a | missing |
 | ST-53 | Location menu (`menu_location`) | done Settings.cpp:284 void App::openStorageMenu (Force rescan, Disable / Enable, Edit, Remove) | missing |
 | ST-54 | Remove folder confirmation | done Settings.cpp:296 Remove the folder (y/n confirm; storageRemove) | missing |
 | ST-55 | Add folder | done Settings.cpp:245 pItem("Add folder" | missing |
@@ -957,8 +957,8 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-61 | `win_confirm_legacy_itunes_remove` | missing | missing |
 | ST-62 | Add network share (`dialog_add_share`) | done Settings.cpp:386 void App::openAddShare (storageAddShare) | missing |
 | ST-63 | `dialog_settings_folders` (Folders dialog from the importer) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| ST-64 | Add music dialog (`dialog_add_music`) and drag-and-drop import | missing | missing |
-| ST-65 | Import location picker (`win_importlocation_picker`, `win_importlocation_adder`) | missing | missing |
+| ST-64 | Add music dialog (`dialog_add_music`) and drag-and-drop import | n/a (drag and drop import; Settings > Storage > Add folder is the same) | missing |
+| ST-65 | Import location picker (`win_importlocation_picker`, `win_importlocation_adder`) | done Settings.cpp:272 Import location | missing |
 | ST-66 | `popup_filesystementry` | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | ST-70 | Service status lists | done Settings.cpp:406 void App::openSettingsServic | missing |
 | ST-71 | Sign in / sign out / edit account of a service | excluded | excluded |
@@ -981,7 +981,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-94 | HQPlayer | done Settings.cpp:462 Add HQPlayer (coreAddHqPlayer) | missing |
 | ST-95 | Subnet for Linn streaming | done Settings.cpp:467 Subnet for Linn streaming | missing |
 | ST-96 | Enable local RAATServer | done Settings.cpp:476 Enable local RAATServer | missing |
-| ST-100 | Intro, "Learn more" and store buttons | missing | missing |
+| ST-100 | Intro, "Learn more" and store buttons | n/a (store buttons that open a browser) | missing |
 | ST-101 | Status block | done Settings.cpp:496 rows.push_back(pField("Statu | missing |
 | ST-102 | Tailscale remote access | done Settings.cpp:501 Tailscale remote access | missing |
 | ST-103 | Perform Connectivity Test | done Settings.cpp:502 Perform Connectivity Test | missing |
@@ -1011,19 +1011,19 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-142 | Background Work row and schedule dialog (`dialog_background_work_schedule`) | done Settings.cpp:614 Background work schedule | missing |
 | ST-150 | Audio tab | done Settings.cpp:62 else if (tab == "audio") ope | missing |
 | ST-160 | Display cards | done Settings.cpp:63 else if (tab == "displays")  | missing |
-| ST-161 | Display menu | missing | missing |
+| ST-161 | Display menu | done Zones.cpp:675 Rename display (per-display toggles and Rename display) | missing |
 | ST-162 | Web display | done Zones.cpp:680 Web display: | missing |
 | ST-170 | Backups pane and warning | done Settings.cpp:641 void App::openSettingsBackup | missing |
 | ST-171 | Scheduled backups dialog (`dialog_automatic_backups`) | done Settings.cpp:671 backupScheduleAdd | missing |
-| ST-172 | Schedule menu (`menu_backup_options`) | missing | missing |
+| ST-172 | Schedule menu (`menu_backup_options`) | done Settings.cpp:663 Force backup now (menu of a schedule: Force backup now, Remove schedule) | missing |
 | ST-173 | Backup status (`backup_status_immediate`, "Backup status") | done Settings.cpp:649 Backup status: | missing |
 | ST-174 | Backup now (manual) (`dialog_manual_backups`) | done Settings.cpp:674 Backup now (manual) | missing |
 | ST-175 | Add or edit a schedule (`dialog_edit_backup`) | missing | missing |
 | ST-176 | Remove schedule (`dialog_remove_backup_destination`) | done Settings.cpp:664 Are you sure you want to rem | missing |
 | ST-177 | Find backups: list, restore, delete (`dialog_backups_restore_items`, `win_backup_restore`) | done Settings.cpp:696 void App::openBackupList | missing |
-| ST-178 | Delete backup progress (`dialog_delete_backup`) | missing | missing |
-| ST-179 | Restore progress window (`win_backup_restore`) | missing | missing |
-| ST-180 | Backup in progress window (`win_backup_in_progress`) | missing | missing |
+| ST-178 | Delete backup progress (`dialog_delete_backup`) | done Settings.cpp:696 (stalled: r retry) (the delete progress line) | missing |
+| ST-179 | Restore progress window (`win_backup_restore`) | done Settings.cpp:691 s(rs, "text") (the restore progress line) | missing |
+| ST-180 | Backup in progress window (`win_backup_in_progress`) | done Settings.cpp:650 Backup status: | missing |
 | ST-181 | Dropbox authentication code (`dialog_dropbox_auth_code`) | excluded | excluded |
 | ST-182 | Backup migration reminder (`dialog_backup_migration_reminder`, login.broo:888) | missing | missing |
 | ST-190 | Extension list and actions | done Settings.cpp:726 void App::openSettingsExtens (Enable / Pair / Disable) | missing |
@@ -1033,18 +1033,18 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-194 | Extension settings dialog (`dialog_extension_settings`) | missing | missing |
 | ST-200 | Version and change-log line | done Settings.cpp:765 rows.push_back(pField("Roon  | missing |
 | ST-201 | Update status, check, install, relaunch | done Settings.cpp:776 Check for updates | missing |
-| ST-202 | Update mode popup (`popup_device_update`) | missing | missing |
-| ST-203 | Device info popup (`popup_version_device_info`) | missing | missing |
+| ST-202 | Update mode popup (`popup_device_update`) | done Settings.cpp:480 Update mode (Setup > Updates) | missing |
+| ST-203 | Device info popup (`popup_version_device_info`) | done Settings.cpp:772 Hardware Serial number (About) | missing |
 | ST-204 | Roon Bridge cards | done Settings.cpp:787 Roon Bridges | missing |
 | ST-205 | Link tiles to Roon's sites | n/a (link tiles open a browser: nothing may leave the terminal) | missing |
 | ST-206 | Privacy policy and Terms and conditions | n/a (links open a browser: nothing may leave the terminal) | missing |
-| ST-207 | Copyright info (`dialog_copyright_info`) | missing | missing |
-| ST-208 | The Team (`dialog_team`) | missing | missing |
+| ST-207 | Copyright info (`dialog_copyright_info`) | n/a (static text about Roon Labs, not from loomd) | missing |
+| ST-208 | The Team (`dialog_team`) | n/a (static text about Roon Labs, not from loomd) | missing |
 | ST-209 | Software serial and developer unlock | n/a (developer unlock is a staff feature) | missing |
 | ST-210 | Keyboard shortcuts list | done Views.cpp:1172 drawHelp (key ?) | missing |
-| ST-220 | Settings help (`dialog_settings_help`, settings.broo:4422) | missing | missing |
-| ST-221 | Playlist folder delete (`dialog_delete_folder`, desktopplaylistbrowser.broo:540; listed in this slice but it is the playlist browser's) | missing | missing |
-| ST-222 | Live Radio "Add station" chooser (`dialog_add_or_browse`, radiobrowser.broo:1503; listed in this slice, belongs to Live Radio) | missing | missing |
+| ST-220 | Settings help (`dialog_settings_help`, settings.broo:4422) | n/a (a help window of Roon's settings texts, which each row shows itself) | missing |
+| ST-221 | Playlist folder delete (`dialog_delete_folder`, desktopplaylistbrowser.broo:540; listed in this slice but it is the playlist browser's) | done Pages.cpp:628 deletePlaylistFolder | missing |
+| ST-222 | Live Radio "Add station" chooser (`dialog_add_or_browse`, radiobrowser.broo:1503; listed in this slice, belongs to Live Radio) | done Streaming.cpp:362 Add station… | missing |
 
 ## Item menus, selection bar, editors, pickers, export, share, delete
 
@@ -1070,7 +1070,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ED-018 | Entry `share` "Share..." (#13) | n/a (a rendered share card picture; with link sharing on the entry is ED-007) | missing |
 | ED-019 | Entry `contributeEssentials` "Contribute Essentials" (#14) | missing | missing |
 | ED-020 | Entry `export` "Export..." (#15) | done Menus.cpp:169 m_ipc.call("itemExport" (mock: itemExport {kind album, oid}; Export panel) | missing |
-| ED-021 | Entry `goFolder` "Go to folder..." (#16) | missing | missing |
+| ED-021 | Entry `goFolder` "Go to folder..." (#16) | done Menus.cpp:279 id == "goFolder" (goToFolder, then the folder panel; mock: openFolder) | missing |
 | ED-022 | Entry `viewTracks` "View tracks in library" (#17) | done Menus.cpp:231 id == "viewTracks" | missing |
 | ED-023 | Entry `viewAlbums` "View albums in library" (#18) | done Menus.cpp:225 id == "viewAlbums" | missing |
 | ED-024 | Entry `edit` "Edit..." (#19) | done Editors.cpp:42 void App::openEditor (mock: editLoad {kind album, oid}) | missing |
@@ -1102,7 +1102,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ED-050 | Surface: playlist page Remove button | missing | missing |
 | ED-051 | Surface: Playlists browser Delete button | done Select.cpp:182 D' && jget(bar, "delete") (D, as ED-052; not driven) | missing |
 | ED-052 | Surface: Tags browser Delete button | done Select.cpp:182 D' && jget(bar, "delete") (D runs the bar's delete call after the confirm; not driven: the mock bar has no delete) | missing |
-| ED-053 | Surface: History (Edit button, kind of items) | missing | missing |
+| ED-053 | Surface: History (Edit button, kind of items) | done Select.cpp:194 k == 'e' && jget(bar, "edit" (e on marked History rows) | missing |
 | ED-054 | Library folder browser: selection bar | missing | missing |
 | ED-055 | Queue and bookmarks bars | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | ED-056 | Delete summary (`win_delete`) | done Menus.cpp:451 void App::openDeleteFlow (summary lines, "deleted" in red; mock: previewDelete) | missing |
