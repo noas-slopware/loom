@@ -9,6 +9,8 @@ Item {
     property var value
     property string placeholder: ""
     property real fieldWidth: 220
+    // > 0: the field in a row of buttons (a page toolbar): that height, full corners, the label size.
+    property real toolbarHeight: 0
     signal choose(var value)
     readonly property string shownLabel: {
         for (let i = 0; i < options.length; i++)
@@ -17,19 +19,20 @@ Item {
         return placeholder;
     }
     implicitWidth: fieldWidth
-    implicitHeight: Ui.compact ? 44 : 40
+    implicitHeight: toolbarHeight > 0 ? toolbarHeight : Ui.compact ? 44 : 40
     Rectangle {
         anchors.fill: parent
-        radius: Theme.radius("xs")
+        radius: root.toolbarHeight > 0 ? height / 2 : Theme.radius("xs")
         color: Theme.surfaceContainerHighest
         StateLayer { hovered: mouse.containsMouse; pressed: mouse.pressed }
         StyledText {
             anchors.left: parent.left
-            anchors.leftMargin: Ui.spacingM
+            anchors.leftMargin: root.toolbarHeight > 0 ? Ui.spacingL : Ui.spacingM
             anchors.right: arrow.left
             anchors.rightMargin: Ui.spacingXS
             anchors.verticalCenter: parent.verticalCenter
             text: root.shownLabel
+            font.weight: root.toolbarHeight > 0 ? Ui.fontWeightMedium : Theme.fontWeight
         }
         DIcon { id: arrow; anchors.right: parent.right; anchors.rightMargin: Ui.spacingS; anchors.verticalCenter: parent.verticalCenter; name: "arrow_drop_down" }
         MouseArea {

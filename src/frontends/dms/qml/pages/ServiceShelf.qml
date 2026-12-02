@@ -63,7 +63,7 @@ Column {
         itemHeight: root.bare ? 40
                   : root.kind === "playlists" ? Math.max(148, Math.round(itemWidth * 0.74))
                   : root.kind === "genres" || root.kind === "moods" ? 64
-                  : root.kind === "mixes" ? Math.ceil(mixProbe.implicitHeight) + Ui.spacingS : root.kind === "artists" ? Math.ceil(artistProbe.implicitHeight) + Ui.spacingL : Math.ceil(albumProbe.implicitHeight) + Ui.spacingL
+                  : root.kind === "mixes" ? Math.ceil(mixProbe.implicitHeight) + Ui.spacingS : root.kind === "artists" ? Math.ceil(artistProbe.implicitHeight) + Ui.spacingM : Math.ceil(albumProbe.implicitHeight) + Ui.spacingL
         model: visible ? root.model : null
         delegate: root.kind === "playlists" ? playlistDelegate
                 : root.kind === "mixes" ? mixDelegate

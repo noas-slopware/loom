@@ -125,7 +125,7 @@ DDialog {
                 MouseArea { anchors.fill: parent; acceptedButtons: Qt.NoButton; cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
             }
             // Roon's title link "Reset": the device's own range, the comfort limit at the top.
-            DButton { id: resetLink; variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Reset"; enabled: !!root.limits.canReset; onClicked: Roon.muse("zoneSetupVolumeLimitsReset") }
+            DButton { id: resetLink; anchors.verticalCenter: parent.verticalCenter; variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Reset"; enabled: !!root.limits.canReset; onClicked: Roon.muse("zoneSetupVolumeLimitsReset") }
         }
         Row {
             spacing: Ui.spacingM

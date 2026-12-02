@@ -108,15 +108,19 @@ Column {
 
     // --- PickingVendor: manufacturer cards ----------------------------------------------------
     Flow {
+        id: vendorFlow
         visible: !root.picking && !root.product
         width: parent.width
         spacing: Ui.spacingS
+        // The cards share the row: as many 148 px columns as fit, stretched to the editor's right edge.
+        readonly property int cols: Ui.compact ? 2 : Math.max(2, Math.floor((width + spacing) / (148 + spacing)))
+        readonly property real cell: Math.floor((width - (cols - 1) * spacing) / cols)
         Repeater {
             model: root.picking ? [] : root.db.vendors || []
             delegate: Rectangle {
                 id: vc
                 required property var modelData
-                width: Ui.compact ? (root.width - Ui.spacingS) / 2 : 148
+                width: vendorFlow.cell
                 height: 112
                 radius: Theme.radius("m")
                 color: Theme.surfaceContainerLow

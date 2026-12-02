@@ -615,8 +615,25 @@ ApplicationWindow {
             }
         }
     }
-    Timer { id: editFire; interval: 1500; onTriggered: editorDlg.shotFile() }
-    Timer { id: editScroll; interval: 1500; onTriggered: editorDlg.scrollToEnd() }
+    // Editor hooks act once the editor has its fields and has finished opening (not after a fixed wait, which a loaded
+    // machine outran): edit-file shows the Options tab's "Your file" section, edit-file-fire presses its buttons,
+    // edit-revert opens "Revert edits".
+    property string editHookWhat: ""
+    function editHook(what) { editHookWhat = what; editHookRun(); }
+    function editHookRun() {
+        if (editHookWhat === "" || !editorDlg.ready || !editorDlg.opened) return;
+        const what = editHookWhat;
+        editHookWhat = "";
+        if (what === "edit-file") { editorDlg.tab = "Options"; Qt.callLater(editorDlg.scrollToEnd); }
+        else if (what === "edit-file-fire") editorDlg.shotFile();
+        else if (what === "edit-revert") editorDlg.confirmRevert = true;
+    }
+    Connections {
+        target: editorDlg
+        enabled: win.editHookWhat !== ""
+        function onReadyChanged() { win.editHookRun(); }
+        function onOpened() { win.editHookRun(); }
+    }
     Timer { id: partMenuShot; interval: 1200; onTriggered: queuePartsDlg.shotMenu(1) }
     Timer { id: coverShot; interval: 1500; onTriggered: { albumImagesDlg.picked = 1; albumImagesDlg.shotConfirm(); } }
     function playlistHook(what) {
@@ -1070,10 +1087,9 @@ ApplicationWindow {
             if (what === "versions") { page.tab = "versions"; page.contentY = 400; }
             else if (what === "credits") page.tab = "credits";
             else if (what === "creditfilter") { page.creditFilter = { key: "10186590", name: "Various Artists" }; page.tab = "tracks"; }
-            else if (what === "edit-file") { win.openEditor("album", Roon.album.oid); editScroll.start(); }
-            else if (what === "edit-file-fire") { win.openEditor("album", Roon.album.oid); editFire.start(); }
+            else if (what === "edit-file" || what === "edit-file-fire") { win.openEditor("album", Roon.album.oid); win.editHook(what); }
             else if (what === "edit-genre") { menuGenreEditor.genre = "Pop"; menuGenreEditor.open(); }
-            else if (what === "edit-album" || what === "edit-revert") { win.openEditor("album", Roon.album.oid); if (what === "edit-revert") libShot2.start(); }
+            else if (what === "edit-album" || what === "edit-revert") { win.openEditor("album", Roon.album.oid); if (what === "edit-revert") win.editHook(what); }
             else if (what === "edit-track") win.openEditor("track", tr.oid);
             else if (what === "menu-album-lib") win.openItemMenu("album", Roon.album.oid, shotAnchor, { title: Roon.album.title, subtitle: Roon.album.artist, image: Roon.album.image, albumKey: Roon.album.key, hidden: !!Roon.album.hidden });
             else if (what === "menu-track-lib") win.openTrackMenu(tr.oid, shotAnchor, { context: "albumTrack" });
@@ -1113,7 +1129,6 @@ ApplicationWindow {
         interval: 800
         onTriggered: player.displaysShot(what)
     }
-    Timer { id: libShot2; interval: 1500; onTriggered: editorDlg.confirmRevert = true }
     Timer {
         id: deleteShot
         property string which
@@ -1444,7 +1459,11 @@ ApplicationWindow {
             sourceComponent: win.pageComponent()
             opacity: status === Loader.Ready ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultEffects } }
+            // The page it showed before: dropped with its context cleared, deleted later (DmsTools.releaseViews).
+            property Item shown: null
             onItemChanged: {
+                if (shown && shown !== item) Tools.releaseViews(shown);
+                shown = item;
                 scrollTopAnim.stop();
                 pane.activeFlickable = win.findFlickable(item);
             }

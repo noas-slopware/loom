@@ -15,8 +15,8 @@ Column {
     function save(id, items) { Roon.muse("setSetting", { key: "playActions", value: { id: id, items: items } }); }
     function open(id) { custom.catId = id; custom.open(); }
 
-    StyledText { width: parent.width; topPadding: Ui.spacingL; bottomPadding: Ui.spacingS; leftPadding: Ui.spacingS; text: "Play actions"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium; color: Theme.primary }
-    StyledText { width: parent.width; leftPadding: Ui.spacingS; bottomPadding: Ui.spacingS; text: "Customize which options are displayed when playing different kinds of content."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+    StyledText { width: parent.width; topPadding: Ui.spacingL; bottomPadding: Ui.spacingS; text: "Play actions"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium; color: Theme.primary }
+    StyledText { width: parent.width; bottomPadding: Ui.spacingS; text: "Customize which options are displayed when playing different kinds of content."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
     Repeater {
         model: root.cats
         delegate: ListRow {

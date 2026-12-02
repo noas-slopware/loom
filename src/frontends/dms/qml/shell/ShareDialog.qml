@@ -36,7 +36,7 @@ DDialog {
         Column {
             width: parent.width - 64 - Ui.spacingM
             anchors.verticalCenter: parent.verticalCenter
-            StyledText { width: parent.width; text: root.itemTitle; font.weight: Ui.fontWeightMedium; font.pixelSize: Ui.fontSizeLarge; font.family: Ui.displayFamily(text) }
+            StyledText { width: parent.width; text: root.itemTitle; font.weight: Ui.fontWeightMedium; font.pixelSize: Ui.fontSizeLarge }   // the dialogs' sans, as every other item line in a dialog
             StyledText { visible: root.itemSubtitle !== ""; width: parent.width; text: root.itemSubtitle; color: Theme.onSurfaceVariant }
         }
     }

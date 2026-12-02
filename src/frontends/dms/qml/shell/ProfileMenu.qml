@@ -25,7 +25,7 @@ Popup {
     signal manageProfiles
 
     padding: Ui.spacingXS
-    margins: Ui.spacingS
+    margins: sheet ? 0 : Ui.spacingS   // the phone sheet is full width: window margins pushed it past the edge
     width: sheet ? Overlay.overlay.width : 280
     background: Rectangle {
         color: Theme.surfaceContainerLow

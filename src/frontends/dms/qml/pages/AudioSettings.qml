@@ -25,17 +25,16 @@ Column {
     readonly property real tileWidth: Math.floor((width - (tileColumns - 1) * Ui.spacingS) / tileColumns)
     signal zoneRenameRequested(string zoneOid, string zoneName)
 
+    // On the cards' left edge, as Settings' own section titles and notes.
     component Section: StyledText {
         topPadding: Ui.spacingL
         bottomPadding: Ui.spacingS
-        leftPadding: Ui.spacingS
         font.pixelSize: Ui.fontSizeLarge
         font.weight: Ui.fontWeightMedium
         color: Theme.primary
     }
     component Note: StyledText {
         width: parent ? parent.width : 0
-        leftPadding: Ui.spacingS
         rightPadding: Ui.spacingS
         bottomPadding: Ui.spacingS
         color: Theme.onSurfaceVariant
@@ -136,7 +135,6 @@ Column {
             StyledText {
                 visible: !!srv.modelData.softwareOlder
                 width: parent.width
-                leftPadding: Ui.spacingS
                 text: "Warning: The software running on this PC is older than the software managing your Audio devices."
                 color: Theme.error
                 wrapMode: Text.WordWrap

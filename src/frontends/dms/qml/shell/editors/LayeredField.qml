@@ -15,9 +15,9 @@ Rectangle {
     signal setFromFile(string which)     // import date: "creation" | "modification"
     signal addImage
     readonly property string pref: entry !== undefined ? entry.pref : (unit.preference || "meta")
-    readonly property var current: entry !== undefined ? (entry.pref === "edit" ? entry.value : layer(entry.pref)) : unit.value
+    readonly property var current: entry !== undefined ? (entry.pref === "edit" ? entry.value : layerValue(entry.pref)) : unit.value
     readonly property bool edited: entry !== undefined
-    function layer(p) { return p === "meta" ? unit.meta : p === "file" ? unit.file : p === "base" ? unit.base : unit.edit; }
+    function layerValue(p) { return p === "meta" ? unit.meta : p === "file" ? unit.file : p === "base" ? unit.base : unit.edit; }
     function has(v) { return v !== null && v !== undefined && v !== ""; }
     function show(v) {
         if (!has(v)) return "No value set";

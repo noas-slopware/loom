@@ -99,10 +99,11 @@ Popup {
                 visible: !!root.sp.label
                 text: root.sp.label || ""
                 width: Math.min(implicitWidth, parent.width - titleStatic.width - Ui.spacingXS)
-                font.pixelSize: Ui.fontSizeXLarge
+                // one title line: the label in the quality's colour, the same size and baseline as "Signal path:"
+                font.pixelSize: Ui.fontSizeLarge
                 font.weight: Ui.fontWeightMedium
                 color: Theme.primary
-                anchors.verticalCenter: parent.verticalCenter
+                anchors.baseline: titleStatic.baseline
             }
         }
         StyledText {

@@ -57,8 +57,8 @@ DDialog {
             DIcon {
                 id: sev
                 anchors.left: parent.left
-                anchors.top: parent.top
-                anchors.topMargin: 2
+                // centred on the title line (it sat at the row's top, 11 px above the title)
+                y: content.y + (titleLine.height - height) / 2
                 name: root.severityIcon(row.it.severity, row.it.complete)
                 color: root.severityColor(row.it.severity)
                 filled: row.it.severity === "error" || row.it.severity === "warning"
@@ -71,6 +71,7 @@ DDialog {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Ui.spacingXS
                 Item {
+                    id: titleLine
                     width: parent.width
                     height: Math.max(titleText.implicitHeight, row.hasMore ? infoBtn.height : 0)
                     StyledText {

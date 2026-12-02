@@ -581,6 +581,19 @@ int main(int argc, char **argv)
             });
         }
         QTimer::singleShot(p.value(QStringLiteral("delay")).toInt(), win, [win, out = parts.value(1)] {
+            // For the layout measurer: every open popup's surface in scene pixels (dialogs, menus, sheets), topmost last.
+            for (QQuickItem *o : win->contentItem()->childItems()) {
+                if (!o->inherits("QQuickOverlay"))
+                    continue;
+                for (QQuickItem *pi : o->childItems()) {
+                    if (!pi->isVisible() || !pi->inherits("QQuickPopupItem") || pi->opacity() < 0.99)
+                        continue;
+                    const QRectF r = pi->mapRectToScene(QRectF(0, 0, pi->width(), pi->height()));
+                    const QObject *popup = pi->parent();
+                    qWarning("loom: popup %s %.0f %.0f %.0f %.0f pad %.0f", popup ? popup->metaObject()->className() : "?", r.x(), r.y(), r.width(),
+                             r.height(), pi->property("leftPadding").toDouble());
+                }
+            }
             const QImage img = win->grabWindow();
             QCoreApplication::exit(img.save(out) ? 0 : 2);
         });

@@ -180,7 +180,8 @@ Item {
     readonly property real colW: clamp(width * 0.22, 280, 360)
     readonly property real headerH: 88
     readonly property real contentX: split ? gutter + colW + gap : gutter
-    readonly property real contentY: split ? bodyTop : bodyTop + headerH + Ui.spacingL
+    // The page's content starts level with the cover beside it (bodyTop + 8), not 8 px above it.
+    readonly property real contentY: split ? bodyTop + Ui.spacingS : bodyTop + headerH + Ui.spacingL
     readonly property real contentW: width - contentX - gutter
     readonly property real contentH: height - contentY - gutter
     // Text pages grow with very wide windows instead of leaving a small column in a big field.
@@ -713,6 +714,14 @@ Item {
                     id: creditsCol
                     width: Math.min(parent.width, 760 * root.textScale)
                     spacing: Ui.spacingL * root.textScale
+                    // The role column is as wide as its longest role (at most 35 %), so the roles sit by the
+                    // section titles instead of floating mid-page.
+                    FontMetrics { id: roleFm; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeLarge * root.textScale }
+                    readonly property real roleW: {
+                        let m = 0;
+                        for (const s of sections) for (const r of s.rows) m = Math.max(m, roleFm.advanceWidth(r.role || ""));
+                        return Math.min(width * 0.35, Math.ceil(m) + 1);
+                    }
                     // Roon's Credits page: "Track credits", then Release information, Composers and performers,
                     // Production; each row the role (right aligned) and the name (artist link; a Label role
                     // opens the album browser on that label).
@@ -740,7 +749,7 @@ Item {
                                     required property var modelData
                                     width: creditsCol.width
                                     spacing: Ui.spacingL
-                                    StyledText { width: parent.width * 0.35; horizontalAlignment: Text.AlignRight; text: modelData.role || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeLarge * root.textScale }
+                                    StyledText { width: creditsCol.roleW; horizontalAlignment: Text.AlignRight; text: modelData.role || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeLarge * root.textScale }
                                     LinkText {
                                         width: Math.min(implicitWidth, parent.width * 0.6)
                                         text: modelData.name || ""

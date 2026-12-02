@@ -10,6 +10,9 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QProcess>
+#include <QQuickItem>
+#include <QPointer>
+#include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
 
@@ -86,6 +89,49 @@ void DmsTools::restart()
         args.removeFirst();
     if (QProcess::startDetached(QCoreApplication::applicationFilePath(), args))
         QCoreApplication::quit();
+}
+
+namespace {
+// Children before parents: QObject children and visual child items (a view's delegates are children of its content
+// item, a Loader's item of the Loader), each object once.
+void collectPostOrder(QObject *o, QSet<QObject *> &seen, QList<QObject *> &out)
+{
+    if (!o || seen.contains(o))
+        return;
+    seen.insert(o);
+    for (QObject *c : o->children())
+        collectPostOrder(c, seen, out);
+    if (auto *item = qobject_cast<QQuickItem *>(o))
+        for (QQuickItem *c : item->childItems())
+            collectPostOrder(c, seen, out);
+    out.append(o);
+}
+}
+
+int DmsTools::releaseViews(QObject *page)
+{
+    if (!page)
+        return 0;
+    QSet<QObject *> seen;
+    QList<QObject *> found;
+    collectPostOrder(page, seen, found);
+    QList<QPointer<QObject>> all(found.cbegin(), found.cend());
+    int n = 0;
+    for (const QPointer<QObject> &o : std::as_const(all)) {
+        if (!o)
+            continue;
+        // A view's own DelegateModel goes with the view (emptying it first leaves the view cancelling an index it no
+        // longer has); a DelegateModel declared in QML is emptied by itself.
+        const auto isView = [](const QObject *v) {
+            return v && (v->inherits("QQuickItemView") || v->inherits("QQuickPathView") || v->inherits("QQuickTableView")
+                         || v->inherits("QQuickRepeater") || v->inherits("QQmlInstantiator"));
+        };
+        if (isView(o) || (o->inherits("QQmlDelegateModel") && !isView(o->parent()))) {
+            o->setProperty("model", QVariant());
+            ++n;
+        }
+    }
+    return n;
 }
 
 void DmsTools::setPointerHidden(bool on)

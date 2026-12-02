@@ -79,7 +79,8 @@ Item {
               boundsBehavior: Flickable.StopAtBounds
               interactive: contentHeight > height
               ScrollBar.vertical: ScrollBar { policy: optsFlick.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-            Row {
+            // A Flow: on a phone the preview sits above the switches (side by side, the switches' labels had no room left).
+            Flow {
                 id: optsRow
                 width: parent.width
                 spacing: Ui.spacingXL
@@ -89,7 +90,7 @@ Item {
                     height: previewCell.implicitHeight + Ui.spacingL * 2
                     radius: Theme.radius("xl")   // M3E optical nested roundness: 28 - 16 padding = 12 (CoverArt m)
                     color: Theme.surfaceContainerLow
-                    anchors.verticalCenter: parent.verticalCenter
+                    // top-aligned with the switches (centred, it sat half a dialog down beside a scrolling list)
                     AlbumCell {
                         id: previewCell
                         x: Ui.spacingL
@@ -107,7 +108,7 @@ Item {
                     }
                 }
                 Column {
-                    width: parent.width - 208 - Ui.spacingXL
+                    width: Ui.compact ? parent.width : parent.width - 208 - Ui.spacingXL
                     spacing: 2
                     Repeater {
                         id: displayOpts

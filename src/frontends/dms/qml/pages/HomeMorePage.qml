@@ -7,6 +7,7 @@ Flickable {
     id: root
     property string title
     property var rows: []
+    property Component tools: null
     signal openAlbum(string key)
     signal openArtist(string key)
     signal openPlaylist(string oid)
@@ -27,6 +28,8 @@ Flickable {
         width: root.width - root.margin * 2
         spacing: Ui.spacingXL
         PageHeader { title: root.title; subtitle: root.rows.length + (root.rows.length === 1 ? " item" : " items") }
+        // A page's own toolbar (View all's filter and kind tabs), under the title as on every page.
+        Loader { active: root.tools !== null; visible: active; sourceComponent: root.tools }
         Flow {
             width: parent.width
             spacing: root.gap
