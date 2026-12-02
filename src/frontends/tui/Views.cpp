@@ -43,9 +43,10 @@ const char *viewTitle(View v, bool shortName)
     case View::NowPlaying: return shortName ? "Now" : "Now Playing";
     case View::Queue: return "Queue";
     case View::Library: return shortName ? "Lib" : "Library";
-    case View::Search: return "Search";
-    case View::Lyrics: return "Lyrics";
+    case View::Search: return shortName ? "Find" : "Search";
+    case View::Lyrics: return shortName ? "Lyr" : "Lyrics";
     case View::Muse: return "MUSE";
+    case View::Browse: return "Browse";
     case View::Album: return "Album";
     case View::Artist: return "Artist";
     }
@@ -94,6 +95,7 @@ void App::render()
         case View::Search: drawSearch(content); break;
         case View::Lyrics: drawLyrics(content); break;
         case View::Muse: drawMuse(content); break;
+        case View::Browse: drawBrowse(content); break;
         case View::Album: drawAlbum({content.x, content.y + 1, content.w, content.h - 1}); break;
         case View::Artist: drawArtist({content.x, content.y + 1, content.w, content.h - 1}); break;
         }
@@ -101,6 +103,8 @@ void App::render()
     drawPlayer();
     if (m_zonePicker)
         drawZonePicker();
+    if (!m_menu.empty())
+        drawMenu();
     if (m_help)
         drawHelp();
     std::string out = m_screen.flush();
@@ -159,13 +163,13 @@ void App::drawTabs()
     const Style dim = Style{}.withFg(m_theme.dim);
     int x = m_screen.text(0, 0, " Loom ", accent) + 1;
     const bool shortNames = W < 96;
-    const View views[] = {View::NowPlaying, View::Queue, View::Library, View::Search, View::Lyrics, View::Muse};
+    const View views[] = {View::NowPlaying, View::Queue, View::Library, View::Search, View::Lyrics, View::Muse, View::Browse};
     const View active = (m_view == View::Album || m_view == View::Artist) ? (m_backStack.empty() ? View::Library : m_backStack.front()) : m_view;
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 7; ++i) {
         const std::string label = std::to_string(i + 1) + " " + viewTitle(views[i], shortNames);
         const bool on = views[i] == active;
         const int w = displayWidth(label);
-        if (x + w + 2 > W - 18)
+        if (x + w + 2 > W - 14)
             break;
         m_screen.text(x, 0, label, on ? Style{}.withFg(m_theme.accent).with(AttrBold | AttrUnderline) : dim);
         const View v = views[i];
@@ -490,10 +494,10 @@ void App::drawQueue(const Rect &r)
 void App::drawLibrary(const Rect &r)
 {
     const Style dim = Style{}.withFg(m_theme.dim);
-    const char *names[] = {"Albums", "Artists", "Tracks"};
-    const char *models[] = {"albums", "artists", "library:tracks"};
+    const char *names[] = {"Albums", "Artists", "Tracks", "Composers", "Compositions"};
+    const char *models[] = {"albums", "artists", "library:tracks", "library:composers", "library:works"};
     int x = 1;
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < 5; ++i) {
         const client2::Model *m = m_store.findModel(models[i]);
         std::string label = std::string(names[i]) + (m && m->known ? " " + std::to_string(m->total) : std::string());
         const bool on = i == m_libTab;
@@ -509,15 +513,62 @@ void App::drawLibrary(const Rect &r)
     // Filter field.
     const std::string applied = currentFilter();
     std::string f = m_filterEditing ? "Filter: " + m_filterText + "█" : !applied.empty() ? "Filter: " + sanitize(applied) + "  (Esc clears)" : "/ filter";
-    f = client2::truncateCols(f, std::max(10, r.w - x - 2));
-    m_screen.text(r.w - displayWidth(f) - 1, r.y, f, m_filterEditing ? Style{}.withFg(m_theme.accent) : dim);
-    const Rect body{0, r.y + 2, r.w, r.h - 2};
+    const bool filterFits = x + displayWidth(f) + 2 <= r.w;
+    int filterRoom = 0;   // columns the filter takes from the second line when the tab line is full
+    if (filterFits) {
+        m_screen.text(r.w - displayWidth(f) - 1, r.y, f, m_filterEditing ? Style{}.withFg(m_theme.accent) : dim);
+    } else {
+        f = client2::truncateCols(f, std::max(10, r.w / 3));
+        filterRoom = displayWidth(f) + 2;
+        m_screen.text(r.w - displayWidth(f) - 1, r.y + 1, f, m_filterEditing ? Style{}.withFg(m_theme.accent) : dim);
+    }
+    // Second line: the heart, the sort and what plays everything in view.
+    const std::string page = libPage(m_libTab);
+    const bool heart = m_libTab == 0 ? jbool(m_store.prop("albumsView"), "favorites") : jbool(jget(m_store.prop("browserViews"), page), "favorites");
+    const Json &sort = jget(m_store.prop("sorts"), page);
+    std::string sortText;
+    for (const auto &o : jget(m_store.prop("sortOptionsAll"), page))
+        if (jstr(o, "key") == jstr(sort, "key"))
+            sortText = jstr(o, "button");
+    std::string line = std::string(heart ? "♥ favorites only" : "♡ all") + "  *";
+    if (!sortText.empty())
+        line += "   " + sanitize(sortText) + (jbool(sort, "asc") ? " ▲" : " ▼") + "  o";
+    line += "   V play everything in view";
+    m_screen.text(1, r.y + 1, client2::truncateCols(line, r.w - 2 - filterRoom), heart ? Style{}.withFg(m_theme.accent) : dim);
+    m_hits.push_back({{1, r.y + 1, std::min(r.w - 2 - filterRoom, displayWidth(line)), 1}, [this](const InputEvent &e) {
+                          if (e.button == 0)
+                              openSortMenu(libPage(m_libTab));
+                      }});
+    const Rect body{0, r.y + 3, r.w, r.h - 3};
     if (m_libTab == 0)
         drawAlbums(body);
     else if (m_libTab == 1)
         drawArtists(body);
-    else
+    else if (m_libTab == 2)
         drawTracks(body);
+    else {
+        const std::string id = models[m_libTab];
+        ListState &st = m_libTab == 3 ? m_composers : m_works;
+        const client2::Model *m = m_store.findModel(id);
+        if (!m || !m->known) {
+            m_screen.text(2, body.y, "Loading…", dim);
+            return;
+        }
+        if (!m->count()) {
+            m_screen.text(2, body.y, m_libTab == 3 ? "No composers." : "No compositions.", dim);
+            return;
+        }
+        st.clamp(m->count(), body.h);
+        scrollTarget(body, st, m->count());
+        m_store.ensureRows(id, st.top, body.h + 10);
+        drawRows(body, st, m->count(), [this, id](int i) -> const Json & { return m_store.findModel(id)->row(i); },
+                 [this](const Json &row) {
+                     if (m_libTab == 3)
+                         openArtist(jstr(row, "key"));
+                     else
+                         playItem(row, "work", "now");
+                 });
+    }
 }
 
 void App::drawAlbums(const Rect &r)
@@ -1122,7 +1173,7 @@ void App::drawHelp()
 {
     const int W = m_screen.cols(), H = m_screen.rows();
     static const char *lines[][2] = {
-        {"1-6, Tab", "Now Playing, Queue, Library, Search, Lyrics, MUSE"},
+        {"1-7, Tab", "Now Playing, Queue, Library, Search, Lyrics, MUSE, Browse"},
         {"Space", "Play / pause"},
         {"n  >  .", "Next track"},
         {"p  <  ,", "Previous track"},
@@ -1136,7 +1187,9 @@ void App::drawHelp()
         {"P N Q S R", "Play now, add next, queue, shuffle, start radio"},
         {"Esc  Backspace", "Back from an album or artist page"},
         {"/", "Filter the library / edit the search"},
-        {"a  i  t", "Library: Albums, Artists, Tracks"},
+        {"a i t C w", "Library: Albums, Artists, Tracks, Composers, Compositions"},
+        {"o  *  V", "Library: sort menu, favorites only, play everything in view"},
+        {"7  h l", "Browse: Home, History, Listen Later, Genres, Tags, Playlists"},
         {"d  J  K  c  r", "Queue: remove, move down / up, clear, Roon Radio"},
         {"b  e", "MUSE: bypass / restore, on / off"},
         {"Mouse", "Click to select, again to open; wheel scrolls; bar seeks"},
@@ -1263,8 +1316,8 @@ bool App::handleView(const InputEvent &e)
             m_filterText = currentFilter();
             return true;
         }
-        if (k == 'a' || k == 'i' || k == 't') {
-            const int tab = k == 'a' ? 0 : k == 'i' ? 1 : 2;
+        if (k == 'a' || k == 'i' || k == 't' || k == 'C' || k == 'w') {
+            const int tab = k == 'a' ? 0 : k == 'i' ? 1 : k == 't' ? 2 : k == 'C' ? 3 : 4;
             if (tab != m_libTab) {
                 m_libTab = tab;
                 m_filterText = currentFilter();
@@ -1276,10 +1329,36 @@ bool App::handleView(const InputEvent &e)
             applyFilter();
             return true;
         }
-        const char *models[] = {"albums", "artists", "library:tracks"};
+        if (k == 'o') {
+            openSortMenu(libPage(m_libTab));
+            return true;
+        }
+        if (k == '*') {
+            // Roon's heart filter: RequireIsFavorite of the page's view.
+            if (m_libTab == 0) {
+                Json v = m_store.prop("albumsView");
+                if (!v.is_object())
+                    v = Json::object();
+                v["favorites"] = !jbool(v, "favorites");
+                m_ipc.setProp("albumsView", v);
+            } else {
+                const std::string page = libPage(m_libTab);
+                Json v = jget(m_store.prop("browserViews"), page);
+                if (!v.is_object())
+                    v = Json::object();
+                v["favorites"] = !jbool(v, "favorites");
+                m_ipc.call("browserView", Json{{"page", page}, {"view", v}});
+            }
+            return true;
+        }
+        if (k == 'V') {
+            openPlayViewMenu(libPage(m_libTab));
+            return true;
+        }
+        const char *models[] = {"albums", "artists", "library:tracks", "library:composers", "library:works"};
         const client2::Model *m = m_store.findModel(models[m_libTab]);
         const int count = m ? m->count() : 0;
-        ListState &st = m_libTab == 0 ? m_albums : m_libTab == 1 ? m_artists : m_tracks;
+        ListState &st = m_libTab == 0 ? m_albums : m_libTab == 1 ? m_artists : m_libTab == 2 ? m_tracks : m_libTab == 3 ? m_composers : m_works;
         if (m_libTab == 0) {
             if (k == KeyLeft || k == 'h') {
                 st.move(-1, count);
@@ -1297,14 +1376,14 @@ bool App::handleView(const InputEvent &e)
         if (!m || !m->hasRow(st.sel))
             return false;
         const Json &row = m->row(st.sel);
-        const std::string kind = m_libTab == 0 ? "album" : m_libTab == 1 ? "artist" : "track";
+        const std::string kind = m_libTab == 0 ? "album" : m_libTab == 1 ? "artist" : m_libTab == 2 ? "track" : m_libTab == 3 ? "artist" : "work";
         if (k == KeyEnter) {
             if (kind == "album")
                 openAlbum(jstr(row, "key"));
             else if (kind == "artist")
                 openArtist(jstr(row, "key"));
             else
-                playItem(row, "track", "now");
+                playItem(row, kind == "work" ? "work" : "track", "now");
             return true;
         }
         if (const std::string how = playMode(); !how.empty()) {
@@ -1343,6 +1422,8 @@ bool App::handleView(const InputEvent &e)
         }
         return false;
     }
+    case View::Browse:
+        return handleBrowse(e);
     case View::Muse: {
         const Json &d = m_store.prop("zoneDsp");
         const Json &c = jget(d, "config");

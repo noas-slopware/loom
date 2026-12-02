@@ -32,9 +32,9 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SH-21 | Ctrl+Y: History | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-22 | Ctrl+, : Settings | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-23 | Ctrl+I: edit the thing on the page | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| SH-24 | Transport keys: SPACE / MEDIAPLAYPAUSE play-pause, MEDIAPLAY, MEDIAPAUSE, ^J / MEDIAPREVIOUSTRACK / MEDIAREVERSE previous, ^K / MEDIANEXTTRACK / MEDIAFORWARD next, ^T / MEDIASTOP stop | missing | missing |
-| SH-25 | Hardware media keys and system volume keys | missing | missing |
-| SH-26 | Ctrl+Up / Ctrl+Down volume, Ctrl+M mute (+ volume feedback panel) | missing | missing |
+| SH-24 | Transport keys: SPACE / MEDIAPLAYPAUSE play-pause, MEDIAPLAY, MEDIAPAUSE, ^J / MEDIAPREVIOUSTRACK / MEDIAREVERSE previous, ^K / MEDIANEXTTRACK / MEDIAFORWARD next, ^T / MEDIASTOP stop | partial App.cpp:696 (missing: stop key; Space, n and p, > and < work) (mock: playpause, next) | missing |
+| SH-25 | Hardware media keys and system volume keys | n/a (loomd: media keys and MPRIS are loomd's, already done for every client) | missing |
+| SH-26 | Ctrl+Up / Ctrl+Down volume, Ctrl+M mute (+ volume feedback panel) | partial App.cpp:708 (missing: Ctrl+Up / Ctrl+Down, the volume feedback panel; + - m work) (mock: volume, mute) | missing |
 | SH-27 | Escape | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-28 | Back/forward keys (see SH-06) and mouse / gesture buttons | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-29 | Sidebar keys 1 to 9, 0, - and ? | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -42,7 +42,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SH-31 | Page filter key `/` and Focus key (listed in tooltips) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-103 | Tooltips with key hints (`tooltip_with_keys`, tooltip_objects.broo) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-32 | Top bar title: click scrolls the page to the top | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| SH-33 | Search icon and search popup with autocomplete (`popup_search`, topbar.broo:705-1100) | missing | missing |
+| SH-33 | Search icon and search popup with autocomplete (`popup_search`, topbar.broo:705-1100) | partial Views.cpp:748 (missing: autocomplete as you type) (mock: search) | missing |
 | SH-34 | Back button | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-35 | Forward button | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-36 | Refresh button | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -59,9 +59,9 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SH-47 | "Manage profiles" link in the profile popup | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-48 | Account nag in the top bar (`topbar_nag_alert`, topbar.broo:300-325) | excluded | excluded |
 | SH-49 | Sidebar header (logo) and "Back to app" | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| SH-50 | Browse section: Home, Genres, streaming services, Live Radio, Listen Later, Tags, History | missing | missing |
+| SH-50 | Browse section: Home, Genres, streaming services, Live Radio, Listen Later, Tags, History | partial Browse.cpp:32 (missing: streaming services, Live Radio) (Home, Listen Later, Genres, Tags, History) | missing |
 | SH-51 | My Library section | missing | missing |
-| SH-52 | Playlists in the sidebar: header link, list, sort menu, "New playlist..." | missing | missing |
+| SH-52 | Playlists in the sidebar: header link, list, sort menu, "New playlist..." | partial Browse.cpp:38 (missing: header link, "New playlist...") (list + sort menu; mock: chooseSort) | missing |
 | SH-53 | Sidebar bottom bar: background work, bookmarks, notifications, settings, profile, "..." menu | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-54 | Sidebar "More" menu (`sidebar_context_menu`, home.broo:4644-4670) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-55 | "New playlist" menu (`sidebar_new_playlist_menu`, home.broo:5294-5312) | missing | missing |
@@ -93,7 +93,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SH-81 | Audio device setup wizard (`win_wizard_audio_devices`, login.broo:3582-3948) | missing | missing |
 | SH-82 | New-onboarding test dialog (`dialog_newonboarding`, login.broo:1034-1096) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-83 | iOS lock screen warning (`dialog_ios_lockscreen_warning`, settings.broo:2430-2455) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| SH-84 | Drop files or folders on the window (`ev_drag_drop_newfiles_cb`, `ev_drag_drop_newdir_cb`, `win_dragdrop`) | missing | missing |
+| SH-84 | Drop files or folders on the window (`ev_drag_drop_newfiles_cb`, `ev_drag_drop_newdir_cb`, `win_dragdrop`) | n/a (drag and drop) | missing |
 | SH-85 | Duplicate files found (`win_import_dups`, import.broo:295-410) | missing | missing |
 | SH-86 | Import location picker (`importlocation_picker`, import.broo:190-290) | missing | missing |
 | SH-87 | Systray / taskbar labels | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -117,11 +117,11 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 
 | ID | Feature | TUI | CLI |
 |---|---|---|---|
-| HM-01 | Greeting | missing | missing |
+| HM-01 | Greeting | done Browse.cpp:236 (greeting line is the first row of Browse > Home) | missing |
 | HM-02 | Library count tiles | missing | missing |
 | HM-03 | Discover tile | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| HM-04 | Recent activity card and Played / Added tabs (`component_recents_tabs`, home.broo:164) | missing | missing |
-| HM-05 | Recent activity item kinds and actions | missing | missing |
+| HM-04 | Recent activity card and Played / Added tabs (`component_recents_tabs`, home.broo:164) | done Browse.cpp:237 (Played and Added are two sections, not tabs; mock: loadHome) | missing |
+| HM-05 | Recent activity item kinds and actions | partial Browse.cpp:295 (missing: the radio station and genre kinds go through activateRow, not driven in the mock) (album/artist/track/playlist/mix open or play) | missing |
 | HM-06 | Recent activity MORE (view all) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-07 | Listen Later card on Home | missing | missing |
 | HM-08 | Listen Later card: view all | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -131,13 +131,13 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | HM-12 | Daily Picks view all (`component_view_all_daily_picks`, dailypicksviewall.broo:9) | missing | missing |
 | HM-13 | Daily Picks day rollover | missing | missing |
 | HM-14 | Daily Picks debug lines | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| HM-15 | New releases for you card (`component_new_releases_for_you_tabs`, home.broo:488) | missing | missing |
+| HM-15 | New releases for you card (`component_new_releases_for_you_tabs`, home.broo:488) | partial Browse.cpp:240 (missing: sort, Dismiss from this list) (albums and singles lists) | missing |
 | HM-16 | New releases sort dropdown (`component_new_releases_for_you_dropdown`, home.broo:510) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-17 | New releases empty text | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-18 | New releases MORE | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| HM-19 | Your Daily Mixes | missing | missing |
-| HM-20 | Daily mix tile: play and menu | missing | missing |
-| HM-21 | Playlists by Roon | missing | missing |
+| HM-19 | Your Daily Mixes | done Browse.cpp:239  | missing |
+| HM-20 | Daily mix tile: play and menu | partial Browse.cpp:318 (missing: the item menu) (Enter plays: playHome kind mix) | missing |
+| HM-21 | Playlists by Roon | done Browse.cpp:242 (Enter plays: playHome kind playlist) | missing |
 | HM-22 | Recent listening card | missing | missing |
 | HM-23 | Calendar day / week click: listening details | missing | missing |
 | HM-24 | What you've been listening to: period dropdown | missing | missing |
@@ -146,12 +146,12 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | HM-27 | Your top artists card | missing | missing |
 | HM-28 | Your top releases card | missing | missing |
 | HM-29 | MORE on the three stats cards | missing | missing |
-| HM-30 | Radio card: Recent / Local | missing | missing |
+| HM-30 | Radio card: Recent / Local | partial Browse.cpp:244 (missing: tabs; Enter uses activateRow, not driven in the mock) (both lists with Roon's headings) | missing |
 | HM-31 | Qobuz Playlists shelf | missing | missing |
 | HM-32 | TIDAL Playlists shelf | missing | missing |
-| HM-33 | Your recent artists | missing | missing |
-| HM-34 | Genres for you | missing | missing |
-| HM-35 | Recommended artists | missing | missing |
+| HM-33 | Your recent artists | done Browse.cpp:246  | missing |
+| HM-34 | Genres for you | done Browse.cpp:247 (Enter opens the genre: openGenre, genreAlbums) | missing |
+| HM-35 | Recommended artists | done Browse.cpp:248  | missing |
 | HM-36 | Featured covered performer | missing | missing |
 | HM-37 | Featured collaboration | missing | missing |
 | HM-38 | Dismiss from this list | missing | missing |
@@ -174,24 +174,24 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | HM-55 | Version-incompatible banner | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-56 | Discover view-all grid (`component_view_all_discover`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-57 | Explore genre view-all (`component_view_all_explore_genre`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| HM-58 | Listen Later page header and counts | missing | missing |
+| HM-58 | Listen Later page header and counts | done Browse.cpp:399 (count line; mock: loadList listenlater) | missing |
 | HM-59 | Listen Later empty states | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| HM-60 | Listen Later row | missing | missing |
-| HM-61 | Page menu: Mark all as unplayed | missing | missing |
-| HM-62 | Page menu: Clear all played | missing | missing |
+| HM-60 | Listen Later row | partial Browse.cpp:173 (missing: remove from Listen Later, the item menu) (title, subtitle, detail; Enter opens or plays) | missing |
+| HM-61 | Page menu: Mark all as unplayed | done Browse.cpp:496 (key u; mock: listenLaterMarkAllUnplayed) | missing |
+| HM-62 | Page menu: Clear all played | done Browse.cpp:500 (key x; mock: listenLaterClearPlayed) | missing |
 | HM-63 | Page menu test entries | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| HM-64 | Played section marker and jumps | missing | missing |
+| HM-64 | Played section marker and jumps | partial Browse.cpp:262 (missing: jump between the sections) (played items sit under a Played marker, dimmed with a check) | missing |
 | HM-65 | Filter box | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-66 | Listen Later preferences dialog (`dialog_listen_later_preferences`, settings.broo:6334) | missing | missing |
 | HM-67 | Settings rows for Listen Later | missing | missing |
 | HM-68 | Select items and bulk actions | missing | missing |
 | HM-69 | Add to Listen Later (from items) | missing | missing |
-| HM-70 | History page title and count | missing | missing |
-| HM-71 | History columns | missing | missing |
-| HM-72 | Relative play times | missing | missing |
-| HM-73 | History row click | missing | missing |
+| HM-70 | History page title and count | done Browse.cpp:392 (count line) | missing |
+| HM-71 | History columns | partial Browse.cpp:173 (missing: format and length columns) (track, artist, album and when it was played) | missing |
+| HM-72 | Relative play times | done Browse.cpp:204 (loomd's section and time, e.g. Today 5:29 AM) | missing |
+| HM-73 | History row click | done Browse.cpp:295 (Enter plays the track; mock: trackAction now) | missing |
 | HM-74 | History row ⋯ menu | missing | missing |
-| HM-75 | History filter | missing | missing |
+| HM-75 | History filter | done Browse.cpp:478 (key /; mock: browserView {page: history, view: {filter: foo}}) | missing |
 | HM-76 | History select, select all, select none | missing | missing |
 | HM-77 | History editor dialog (`dialog_edit_history`, edit.broo:5133) | missing | missing |
 | HM-78 | Delete plays | missing | missing |
@@ -202,15 +202,15 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ID | Feature | TUI | CLI |
 |---|---|---|---|
 | LB-01 | Focus toggle | missing | missing |
-| LB-02 | Favorites heart | missing | missing |
+| LB-02 | Favorites heart | done Views.cpp:1336 (key *; mock: browserView {page: composers, view: {favorites: true}}; Albums send setProp albumsView) | missing |
 | LB-03 | Applied Focus chips | missing | missing |
 | LB-04 | Create Smart Playlist | missing | missing |
-| LB-05 | Sort dropdown and direction | missing | missing |
-| LB-06 | Text filter | missing | missing |
+| LB-05 | Sort dropdown and direction | done Browse.cpp:130 (key o: sortOptionsAll menu, choosing the current one flips; mock: chooseSort {page: genres, key: name}) | missing |
+| LB-06 | Text filter | done App.cpp:638 (key /; setProp albumsView filter) | missing |
 | LB-07 | Empty results while narrowed | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-08 | Select all and none | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-09 | Type to jump (alpha navigation) | missing | missing |
-| LB-10 | Play everything in view (Loom addition) | missing | missing |
+| LB-10 | Play everything in view (Loom addition) | done Browse.cpp:154 (key V: Play now, Shuffle, Add next, Queue, Start radio; playBrowserView / playAlbumsView) | missing |
 | LB-11 | Column header menu (`menu_focus_column_dropdown`) | missing | missing |
 | LB-12 | Pin a column | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-13 | Panel paging and loading | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -232,30 +232,30 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | LB-29 | Tags picker (`menu_focus_tags`, `menu_focus_performer_tags`, `menu_focus_composer_tags`) | missing | missing |
 | LB-30 | Focus state is remembered | missing | missing |
 | LB-31 | Details-page mini focus (`dialog_minifocus`, `dialog_minifocus_list`, `menu_focus_dropdown`, `menu_focus_quality_dropdown`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| LB-32 | Title and counts | missing | missing |
-| LB-33 | Album grid (the only view mode) | missing | missing |
-| LB-34 | Sort options | missing | missing |
+| LB-32 | Title and counts | done Views.cpp:497 (tab label with the count) | missing |
+| LB-33 | Album grid (the only view mode) | done Views.cpp:574 (cover grid) | missing |
+| LB-34 | Sort options | done Browse.cpp:130 (Albums: page albums) | missing |
 | LB-35 | Random sort and "Randomize again" | missing | missing |
 | LB-36 | Random-sort launch tip (`popup_random_sort_albums_tip`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-37 | Settings that reorder the list | missing | missing |
 | LB-38 | Offline storage and empty library | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-39 | Mini-focus and smart-playlist editor dialogs (`dialog_albumbrowser_minifocus`, `dialog_smartplaylist_editor_album`) | missing | missing |
-| LB-40 | Title and counts | missing | missing |
-| LB-41 | Artist grid | missing | missing |
-| LB-42 | Sort options | missing | missing |
+| LB-40 | Title and counts | done Views.cpp:497 (tab label with the count) | missing |
+| LB-41 | Artist grid | done Views.cpp:646 (list with photos where the terminal draws them) | missing |
+| LB-42 | Sort options | done Browse.cpp:130 (Artists: page artists) | missing |
 | LB-43 | Focus columns on Artists | missing | missing |
 | LB-44 | Mini-focus dialog (`dialog_artistbrowser_minifocus`) | missing | missing |
 | LB-45 | Artist ordering preference | missing | missing |
-| LB-46 | Title, count and classical switch | missing | missing |
-| LB-47 | Sort options | missing | missing |
+| LB-46 | Title, count and classical switch | partial Views.cpp:497 (missing: the classical switch) (Composers tab with count) | missing |
+| LB-47 | Sort options | done Browse.cpp:130 (Composers: page composers) | missing |
 | LB-48 | Focus columns on Composers | missing | missing |
 | LB-49 | Empty states | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-50 | Mini-focus dialog (`dialog_composerbrowser_minifocus`) | missing | missing |
 | LB-51 | Composer ordering preference | missing | missing |
-| LB-52 | Title and counts | missing | missing |
-| LB-53 | Table and default columns | missing | missing |
+| LB-52 | Title and counts | done Views.cpp:497 (tab label with the count) | missing |
+| LB-53 | Table and default columns | partial Views.cpp:679 (missing: the column chooser) (title, artist, album, length) | missing |
 | LB-54 | Column chooser (gear) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| LB-55 | Sort by header click | missing | missing |
+| LB-55 | Sort by header click | done Browse.cpp:130 (the sort menu (key o) instead of header clicks; Tracks: page tracks) | missing |
 | LB-56 | Per-column text filters | missing | missing |
 | LB-57 | Resize columns | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-58 | Row contents and in-row actions | missing | missing |
@@ -264,17 +264,17 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | LB-61 | Phone track list (`component_phone_track_browser`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-62 | Offline storage and empty library | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-63 | Type to jump and Select all | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| LB-64 | Title, count and classical switch | missing | missing |
-| LB-65 | Table, columns and gear | missing | missing |
-| LB-66 | Sort by header click | missing | missing |
+| LB-64 | Title, count and classical switch | partial Views.cpp:497 (missing: the classical switch) (Compositions tab with count) | missing |
+| LB-65 | Table, columns and gear | partial Views.cpp:564 (missing: gear menu columns) (title, composer, performances) | missing |
+| LB-66 | Sort by header click | done Browse.cpp:130 (Compositions: page works) | missing |
 | LB-67 | Per-column text filters | missing | missing |
 | LB-68 | Compositions Focus columns | missing | missing |
 | LB-69 | Work mini-focus dialog (`dialog_workfocus`) | missing | missing |
 | LB-70 | Phone composition list (`component_phone_work_browser`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| LB-71 | Title | missing | missing |
-| LB-72 | Tile grid | missing | missing |
-| LB-73 | Sort | missing | missing |
-| LB-74 | Text filter | missing | missing |
+| LB-71 | Title | done Browse.cpp:36 (title and count line; mock: loadList genres) | missing |
+| LB-72 | Tile grid | done Browse.cpp:36 (a list of genre and albums count instead of tiles) | missing |
+| LB-73 | Sort | done Browse.cpp:130 (Genres: mock chooseSort {page: genres, key: name}) | missing |
+| LB-74 | Text filter | done Browse.cpp:478 (key /; browserView genres filter) | missing |
 | LB-75 | Empty and loading states | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-76 | Select all and none | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-77 | Qobuz genre menu (`menu_qobuz_genres`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -286,11 +286,11 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | LB-83 | Stations (`genre_stations`) | missing | missing |
 | LB-84 | Subgenres header and sort | missing | missing |
 | LB-85 | Genre not found | missing | missing |
-| LB-86 | Play genre (Loom addition) | missing | missing |
+| LB-86 | Play genre (Loom addition) | done Browse.cpp:355 (keys P N Q S, V menu; mock: playGenre {name: Pop, how: now} and shuffle) | missing |
 | LB-87 | Title and owner dropdown | missing | missing |
-| LB-88 | Sort | missing | missing |
+| LB-88 | Sort | done Browse.cpp:130 (Tags: page tags) | missing |
 | LB-89 | Filter and "/" | missing | missing |
-| LB-90 | Tag grid and select | missing | missing |
+| LB-90 | Tag grid and select | partial Browse.cpp:37 (missing: select, New tag, owner dropdown) (list; Enter opens a tag: mock openTag {id: k0}, rows of list:tagItems; playTag on P N Q S) | missing |
 | LB-91 | Empty states | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-92 | New tag (`popup_create_tag`) | missing | missing |
 | LB-93 | Title, folder name and counts | missing | missing |
@@ -303,7 +303,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | LB-100 | Delete folder dialog (`dialog_delete_folder`, desktopplaylistbrowser.broo:540) | missing | missing |
 | LB-101 | Move folder dialog (`dialog_move_folders`, desktopplaylistbrowser.broo:775) | missing | missing |
 | LB-102 | Move or copy a playlist (`dialog_playlist_folder_browser`, desktopplaylistbrowser.broo:684) | missing | missing |
-| LB-103 | Playlist rows | missing | missing |
+| LB-103 | Playlist rows | done Browse.cpp:38 (title, subtitle, sort; Enter: mock openPlaylist {oid}) | missing |
 | LB-104 | Empty and error states | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-105 | Service-folder sign-in errors | excluded | excluded |
 | LB-106 | Old playlist browser (`component_playlist_browser`, `playlistbrowser_old`) | missing | missing |
@@ -334,7 +334,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | DT-02 | Cover image, opens the image gallery | missing | missing |
 | DT-03 | Title, copy to clipboard | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-04 | Artist links and release date line | missing | missing |
-| DT-05 | Header play buttons | missing | missing |
+| DT-05 | Header play buttons | done Views.cpp:1491 (keys P N Q S R on the album page) | missing |
 | DT-06 | "Add to Library" button | missing | missing |
 | DT-07 | Heart (favorite / ban) | missing | missing |
 | DT-08 | Listen later toggle | missing | missing |
@@ -354,7 +354,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | DT-22 | Track row: number, title, state marks | missing | missing |
 | DT-23 | Track credit info lines and playlists/tags | missing | missing |
 | DT-24 | Track row right side | missing | missing |
-| DT-25 | Track click, play from here, selection | missing | missing |
+| DT-25 | Track click, play from here, selection | partial Views.cpp:990 (missing: selection) (Enter plays from the track) | missing |
 | DT-26 | Scroll ruler and disc flag | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-27 | Credits tab | missing | missing |
 | DT-28 | Credit role click goes to the label browser | missing | missing |
@@ -364,11 +364,11 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | DT-32 | Sections under the track list | missing | missing |
 | DT-33 | Quality, source and length labels | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-34 | `album_performers_menu` (artist chooser popup) | missing | missing |
-| DT-35 | Album gallery (`dialog_album_gallery`) | missing | missing |
+| DT-35 | Album gallery (`dialog_album_gallery`) | n/a (pictures only where Images.cpp already draws them (covers, artist photos): no gallery) | missing |
 | DT-36 | Full-screen image (`dialog_album_fullscreen`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-37 | Image info popup (`popup_image_info`) | missing | missing |
 | DT-38 | Document picker (`popup_document_picker`) | missing | missing |
-| DT-39 | Disc cover dialog (`dialog_disc_cover`) | missing | missing |
+| DT-39 | Disc cover dialog (`dialog_disc_cover`) | n/a (pictures only where Images.cpp already draws them: no disc cover dialog) | missing |
 | DT-40 | Big image dialog (`bigger_image_dialog`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-41 | Disc versions dialog (`dialog_disc_versions`) | missing | missing |
 | DT-42 | Track credits window (`win_track_credits`) | missing | missing |
@@ -406,7 +406,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | DT-74 | Other view-all pages | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-75 | Essentials strip (Drops) | missing | missing |
 | DT-76 | Hide / show Essentials | missing | missing |
-| DT-77 | Essentials deck player (`essentials_hero`, `essentials_sheet`) | missing | missing |
+| DT-77 | Essentials deck player (`essentials_hero`, `essentials_sheet`) | n/a (audio the client would play (Essentials deck clips): a terminal has no audio stack) | missing |
 | DT-78 | Card menu (`menu_essentials_card`) | missing | missing |
 | DT-79 | Muted and retry overlays | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-80 | Drops info dialog (`dialog_drops_info`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -447,7 +447,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | DT-115 | Track list columns and column menu (`playlist_spreadsheet_menu`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-116 | Track row | missing | missing |
 | DT-117 | Play from here, row menu, remove from playlist | missing | missing |
-| DT-118 | Reorder by drag | missing | missing |
+| DT-118 | Reorder by drag | n/a (drag and drop) | missing |
 | DT-119 | Playlist filter | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-120 | Edit playlist dialog (`dialog_playlist_edit_playlist_tag`) | missing | missing |
 | DT-121 | Duplicate warning (`dialog_playlist_duplicate_warning`) | missing | missing |
@@ -570,26 +570,26 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 
 | ID | Feature | TUI | CLI |
 |---|---|---|---|
-| NP-01 | Now-playing block: cover, title, artists | missing | missing |
+| NP-01 | Now-playing block: cover, title, artists | done Views.cpp:317 (cover, title, artist, album) | missing |
 | NP-02 | Footer variants for internet-radio channel and audio input | missing | missing |
 | NP-03 | "No audio devices found" panel | missing | missing |
-| NP-04 | Previous | missing | missing |
-| NP-05 | Play / Pause | missing | missing |
+| NP-04 | Previous | done Views.cpp:229 (mouse and key p) | missing |
+| NP-05 | Play / Pause | done Views.cpp:230 (mouse and Space; mock: playpause) | missing |
 | NP-06 | Stop button | missing | missing |
-| NP-07 | Next | missing | missing |
+| NP-07 | Next | done Views.cpp:231 (mouse and key n; mock: next) | missing |
 | NP-08 | Skip and Back placeholders | missing | missing |
-| NP-09 | Transport enable/disable from zone flags | missing | missing |
-| NP-10 | Signal-path dot in the footer | missing | missing |
-| NP-11 | Seek bar with waveform | missing | missing |
+| NP-09 | Transport enable/disable from zone flags | done Views.cpp:229 (canPrevious / canNext grey the buttons) | missing |
+| NP-10 | Signal-path dot in the footer | partial Views.cpp:235 (missing: the popup with Learn more on a click) (dot in Roon's colours; stages listed on Now Playing) | missing |
+| NP-11 | Seek bar with waveform | partial Views.cpp:293 (missing: the waveform) (click to seek) | missing |
 | NP-12 | Seek gesture (begin/end transport seek) | missing | missing |
-| NP-13 | Time display | missing | missing |
-| NP-14 | Loop and shuffle status icons beside the time | missing | missing |
+| NP-13 | Time display | done Views.cpp:293 (elapsed and total) | missing |
+| NP-14 | Loop and shuffle status icons beside the time | done Views.cpp:248 (shuffle, loop and radio marks) | missing |
 | NP-15 | Footer Queue button | missing | missing |
-| NP-16 | Footer zone button | missing | missing |
-| NP-17 | Footer volume button | missing | missing |
+| NP-16 | Footer zone button | done Views.cpp:184 (zone name, click opens the zone picker) | missing |
+| NP-17 | Footer volume button | done Views.cpp:256 (volume text; wheel changes, click mutes; mock: volume, mute) | missing |
 | NP-18 | Hotkeys named by the footer and volume tooltips | missing | missing |
-| NP-19 | Phone mini player: panel, play/pause/stop | missing | missing |
-| NP-20 | Phone mini player: progress strip, zone, volume | missing | missing |
+| NP-19 | Phone mini player: panel, play/pause/stop | n/a (phone layout) | missing |
+| NP-20 | Phone mini player: progress strip, zone, volume | n/a (phone layout) | missing |
 | NP-21 | Play menu entries and texts | missing | missing |
 | NP-22 | Default and valid actions per category | missing | missing |
 | NP-23 | Settings "Play actions" overrides and the empty menu | missing | missing |
@@ -599,7 +599,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | NP-27 | Now playing page: cover art | missing | missing |
 | NP-28 | Title, performers, "More..." | missing | missing |
 | NP-29 | Album line, show date and location | missing | missing |
-| NP-30 | Favorite heart | missing | missing |
+| NP-30 | Favorite heart | done App.cpp:736 (key f; trackAction) | missing |
 | NP-31 | "Add album to library" link | missing | missing |
 | NP-32 | Radio: picked by Roon Radio, thumbs | missing | missing |
 | NP-33 | Work parts: "Part X of Y", chips, "N more..." | missing | missing |
@@ -610,7 +610,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | NP-38 | Disc page | missing | missing |
 | NP-39 | "Artist photo" page (type `Clean`) | missing | missing |
 | NP-40 | Gallery strip and PDFs | missing | missing |
-| NP-41 | Lyrics page | missing | missing |
+| NP-41 | Lyrics page | done Views.cpp:822 (synced lyrics) | missing |
 | NP-42 | Credits page | missing | missing |
 | NP-43 | Composition page | missing | missing |
 | NP-44 | Review page | missing | missing |
@@ -618,16 +618,16 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | NP-46 | "About this album/composition" and "Mentioned in this ..." | missing | missing |
 | NP-47 | Bio page | missing | missing |
 | NP-48 | Bio performer selector menu | missing | missing |
-| NP-49 | Background and blur options per page | missing | missing |
-| NP-50 | Rotating album art ("Album art: Cycle through gallery") | missing | missing |
+| NP-49 | Background and blur options per page | n/a (blurred / photo backgrounds) | missing |
+| NP-50 | Rotating album art ("Album art: Cycle through gallery") | n/a (cover rotation) | missing |
 | NP-51 | Customize dialog (`dialog_customize_nowplaying`) | missing | missing |
 | NP-52 | Track ⋮ menu on Now Playing | missing | missing |
 | NP-53 | Close button | missing | missing |
-| NP-54 | Phone Now Playing page | missing | missing |
+| NP-54 | Phone Now Playing page | n/a (phone layout) | missing |
 | NP-55 | Lyrics window | missing | missing |
 | NP-56 | "View lyrics" button on queue rows | missing | missing |
-| NP-57 | Queue header: title and remaining time | missing | missing |
-| NP-58 | Clear link | missing | missing |
+| NP-57 | Queue header: title and remaining time | done Views.cpp:415 (queue header with remaining time) | missing |
+| NP-58 | Clear link | done Views.cpp:426 (Roon's clear link; key c; mock: clearQueueAuto) | missing |
 | NP-59 | Loop toggle | missing | missing |
 | NP-60 | Shuffle toggle | missing | missing |
 | NP-61 | Queue ⋮ menu (`queue_add_menu`) | missing | missing |
@@ -639,14 +639,14 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | NP-67 | Select, selection bar and selection menu | missing | missing |
 | NP-68 | Move menu (`queue_move_menu`) | missing | missing |
 | NP-69 | Remove selected | missing | missing |
-| NP-70 | Drag to reorder | missing | missing |
+| NP-70 | Drag to reorder | n/a (drag and drop; keys J and K move queue rows) | missing |
 | NP-71 | Queue parts window (`win_queue_parts`) | missing | missing |
 | NP-72 | Performers list (`queue_performers_menu`) | missing | missing |
 | NP-73 | Undo play (`win_undo_play`) | missing | missing |
 | NP-74 | Radio panel, idle: the Yes/No switch | missing | missing |
 | NP-75 | Radio panel, running: seed and status | missing | missing |
 | NP-76 | Limit Roon Radio to library | missing | missing |
-| NP-77 | End radio | missing | missing |
+| NP-77 | End radio | done Views.cpp:442 (key r while running) | missing |
 | NP-78 | Radio ⋮ menu (`radio_add_menu`) | missing | missing |
 | NP-79 | Radio recommendation card and thumbs | missing | missing |
 | NP-80 | Thumbs-down feedback popup | missing | missing |
@@ -666,26 +666,26 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | NP-94 | Volume limits tip (`popup_zone_volume_limits_tip`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | NP-95 | Volume OSD (`volume_feedback_panel`) | missing | missing |
 | NP-96 | Signal path window: endpoints and quality | missing | missing |
-| NP-97 | Stage chain and bubbles | missing | missing |
+| NP-97 | Stage chain and bubbles | partial Views.cpp:389 (missing: click a stage for Learn more) (the stage chain with dots) | missing |
 | NP-98 | Stage titles and explanations (Roon core stages) | missing | missing |
 | NP-99 | Device and vendor DSP stages | missing | missing |
 | NP-100 | Stage explanation popup (`win_signal_path_description`) | missing | missing |
 | NP-101 | Sleep timer dialog: duration and Set / Cancel | missing | missing |
 | NP-102 | Sleep timer status line and badge | missing | missing |
-| NP-103 | Phone queue page | missing | missing |
+| NP-103 | Phone queue page | n/a (phone layout) | missing |
 
 ## Zones, grouping, transfer, zone settings, audio devices, displays
 
 | ID | Feature | TUI | CLI |
 |---|---|---|---|
-| ZN-01 | Open the zone picker | missing | missing |
+| ZN-01 | Open the zone picker | done App.cpp:718 (key z or click on the zone name) | missing |
 | ZN-02 | Zone rows: icon, zone name, one line per endpoint | missing | missing |
 | ZN-03 | Device detail line under each endpoint | missing | missing |
 | ZN-04 | Private audio output badge | missing | missing |
 | ZN-05 | Zone not available marker | missing | missing |
 | ZN-06 | Rename an endpoint inline | missing | missing |
-| ZN-07 | Select a zone | missing | missing |
-| ZN-08 | Per-zone play / pause button | missing | missing |
+| ZN-07 | Select a zone | done App.cpp:401 (Enter in the picker) | missing |
+| ZN-08 | Per-zone play / pause button | done App.cpp:404 (Space in the picker) | missing |
 | ZN-09 | Now playing text on a zone row | missing | missing |
 | ZN-10 | Pause all | missing | missing |
 | ZN-11 | Group button | missing | missing |
@@ -821,11 +821,11 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | MU-03 | Header logo, intro card, "Learn more" | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | MU-04 | Endpoint picker for a grouped zone | missing | missing |
 | MU-05 | Rename an endpoint from the picker | missing | missing |
-| MU-06 | MUSE engine on/off | missing | missing |
+| MU-06 | MUSE engine on/off | done Views.cpp:1438 (key e) | missing |
 | MU-07 | Preset line and preset menu | missing | missing |
 | MU-08 | Save (write changes into the active preset) | missing | missing |
 | MU-09 | Revert | missing | missing |
-| MU-10 | Load a preset (list in the preset menu) | missing | missing |
+| MU-10 | Load a preset (list in the preset menu) | done Views.cpp:930 (Enter on a preset, with Roon's confirm text) | missing |
 | MU-11 | Per-preset edit (rename) dialog `dialog_edit_dsp_preset` | missing | missing |
 | MU-12 | Delete a preset | missing | missing |
 | MU-13 | Save preset as `dialog_save_dsp_preset` | missing | missing |
@@ -834,11 +834,11 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | MU-16 | Settings menu `menu_dsp_settings` | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | MU-17 | Automatically apply settings | missing | missing |
 | MU-18 | Reset to default | missing | missing |
-| MU-19 | Bypass all filters / restore | missing | missing |
+| MU-19 | Bypass all filters / restore | done Views.cpp:1434 (key b bypasses, restores) | missing |
 | MU-20 | Filter list rows | missing | missing |
-| MU-21 | Drag a filter row to reorder | missing | missing |
+| MU-21 | Drag a filter row to reorder | n/a (drag and drop) | missing |
 | MU-22 | Row menu `menu_dsp_item`: Move up / Move down | missing | missing |
-| MU-23 | Enable/disable a whole filter | missing | missing |
+| MU-23 | Enable/disable a whole filter | done Views.cpp:932 (Enter on a filter row) | missing |
 | MU-24 | "Remove filter" | missing | missing |
 | MU-25 | "Add filter" button and `dialog_dsp_add_item` | missing | missing |
 | MU-26 | Add-filter type keys and labels | missing | missing |
@@ -866,7 +866,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | MU-50 | Error key texts | missing | missing |
 | MU-51 | Convolution on phone/tablet platforms | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | MU-52 | Header, response graph, draggable band dots | missing | missing |
-| MU-53 | Zoom the graph | missing | missing |
+| MU-53 | Zoom the graph | n/a (pixel plot: the frequency-response graph has no terminal form) | missing |
 | MU-54 | Pre-gain slider | missing | missing |
 | MU-55 | Band selector menu `menu_dsp_band_selector` and Add band | missing | missing |
 | MU-56 | Band options menu `menu_band_options` and remove confirm | missing | missing |
@@ -877,7 +877,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | MU-61 | Operation list and empty state | missing | missing |
 | MU-62 | Add operation `new_menu_peq_add_filter` | missing | missing |
 | MU-63 | Operation menu `new_menu_peq_filter`: Enable / Disable / Remove | missing | missing |
-| MU-64 | Drag an operation to reorder | missing | missing |
+| MU-64 | Drag an operation to reorder | n/a (drag and drop) | missing |
 | MU-65 | Parametric equalizer operation | missing | missing |
 | MU-66 | Generic IIR filter (sos) | missing | missing |
 | MU-67 | Mix (remix) rules | missing | missing |
@@ -968,15 +968,15 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-81 | Find Roon OS (`dialog_configure_roonos`) | missing | missing |
 | ST-82 | Server name | missing | missing |
 | ST-83 | Keep screen awake | missing | missing |
-| ST-84 | Theme | missing | missing |
+| ST-84 | Theme | n/a (theme and colour schemes: loom-tui follows the terminal (--theme)) | missing |
 | ST-85 | Text size | missing | missing |
 | ST-86 | macOS media key support (`dialog_enable_media_keys`) | missing | missing |
-| ST-87 | Hide mouse pointer | missing | missing |
+| ST-87 | Hide mouse pointer | n/a (desktop pointer setting) | missing |
 | ST-88 | Enable on-screen keyboard | missing | missing |
-| ST-89 | Show hover tooltips | missing | missing |
+| ST-89 | Show hover tooltips | n/a (hover-only effects) | missing |
 | ST-90 | Lock Screen controls (`dialog_ios_lockscreen_warning`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | ST-91 | Roon Radio notifications | missing | missing |
-| ST-92 | Clear image cache | missing | missing |
+| ST-92 | Clear image cache | n/a (image cache) | missing |
 | ST-93 | Enable Squeezebox support | missing | missing |
 | ST-94 | HQPlayer | missing | missing |
 | ST-95 | Subnet for Linn streaming | missing | missing |
