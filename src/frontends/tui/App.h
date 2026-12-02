@@ -17,6 +17,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -39,6 +40,20 @@ struct Theme {
 };
 
 enum class View { NowPlaying, Queue, Library, Search, Lyrics, Muse, Browse, Album, Artist };
+
+// One row of a panel (Panels.cpp): the TUI's generic page for settings, dialogs, pickers and editors.
+struct PRow {
+    enum Kind { Text, Head, Item, Toggle, Field } kind = Text;
+    std::string text, right;
+    bool on = false, dim = false, err = false, enabled = true;
+    std::function<void()> act;   // Enter / click
+    std::function<void()> alt;   // M / right click: the row's own menu
+};
+PRow pHead(std::string t);
+PRow pText(std::string t, bool dim = false);
+PRow pItem(std::string t, std::string right, std::function<void()> act, std::function<void()> alt = nullptr);
+PRow pToggle(std::string t, bool on, std::function<void()> act);
+PRow pField(std::string label, std::string value, std::function<void()> act);
 
 struct ListState {
     int sel = 0;
@@ -78,6 +93,172 @@ private:
     void drawMuse(const Rect &r);
     void drawBrowse(const Rect &r);
     void drawMenu();
+    // --- panels, prompts, item menus (Panels.cpp, Menus.cpp) ---
+    struct Panel {
+        std::string title, hint;
+        std::function<void(std::vector<PRow> &)> build;   // rebuilt every frame from the live props
+        ListState st;
+        std::vector<PRow> rows;
+        bool scrollOnly = false;
+        std::function<void()> onClose;
+        std::function<bool(const InputEvent &, Panel &)> onKey;
+    };
+    void pushPanel(const std::string &title, std::function<void(std::vector<PRow> &)> build, const std::string &hint = {},
+                   std::function<void()> onClose = nullptr, std::function<bool(const InputEvent &, Panel &)> onKey = nullptr);
+    void popPanel();
+    void closePanels();
+    void drawPanel(const Rect &r);
+    bool handlePanel(const InputEvent &e);
+    std::vector<std::string> wrap(const std::string &text, int width) const;
+    void addWrapped(std::vector<PRow> &rows, const std::string &text, bool dim = false, int indent = 0) const;
+    void openPrompt(const std::string &title, const std::string &initial, std::function<void(const std::string &)> submit);
+    void drawPrompt();
+    void openItemMenu(const std::string &kind, const std::string &oid, Json hint = Json::object());
+    void openItemMenuFor(const std::string &kind, std::vector<std::string> oids, Json hint = Json::object());
+    void showItemMenu();
+    void openQueueScope(const std::string &title, std::function<void(const std::string &)> next);
+    // The item menu of a list row (Roon's right click / the three dots): `context` is the hint Roon's page passes.
+    void openRowMenu(const Json &row, std::string kind, const std::string &context, Json hint = Json::object());
+    void runMenuEntry(const Json &tm, const Json &entry);
+    void openTagPicker(const std::string &kind, const std::string &oid);
+    void openPlaylistPicker(const std::string &kind, const std::string &oid);
+    void openTextSheet();
+    void openDeleteFlow();
+    void openExportPanel();
+    void openShareLink(const std::string &kind, const std::string &oid);
+    void openEditor(const std::string &kind, const std::string &oid);
+    void openWork(const std::string &key);
+    void openMix(const std::string &oid);
+    void openAlbumInfo();
+    void openAlbumCredits();
+    void openAlbumVersions();
+    void openArtistInfo();
+    void openDrillInfo();
+    void openImprover();
+    void openPlaylistFolders();
+    void openFolders(const std::string &location, const std::string &path);
+    void openGenreByName(const std::string &name);
+    void openTagByKey(const std::string &key, const std::string &title);
+    // Playback.cpp, Zones.cpp
+    std::string comingUp();
+    void cycleLoop();
+    void toggleShuffle();
+    void playFeedbackChanged();
+    void volumeStep(const std::string &output, const std::string &dir);
+    void openVolumePanel();
+    void openSignalPath();
+    void openSleepTimer();
+    void openAlerts();
+    void openMessages();
+    void openZoneList();
+    void openZoneMenu(const Json &z);
+    void openZoneInfo(const Json &z);
+    void openGroup(const std::string &zoneId);
+    void openTransfer();
+    void openZoneSettings();
+    void openDeviceSetupFor(const std::string &endpoint);
+    void openZoneSetup(const std::string &kind, const std::string &endpoint);
+    void openZoneSetupOpen();
+    void openProductPicker(const std::string &filter);
+    void openAudioDevices();
+    void enableDevice(const Json &d);
+    void openDeviceMenu(const Json &d);
+    void openDisplays();
+    // NowPlaying.cpp
+    void openNowPlayingPages();
+    void openNowPlayingCustomize();
+    void openAlbumCreditsOfPlaying();
+    // Home.cpp
+    void homeExtras(std::vector<Json> &out);
+    void homeAction(const std::string &action, const Json &row);
+    void openDailyPicks();
+    void openListeningDetails();
+    void openStatsMore(const std::string &kind);
+    void openDiscover();
+    // Editors.cpp
+    void openMultiEditor(const std::string &kind, const std::vector<std::string> &oids);
+    void openEditorPanel(const std::string &kind, const std::vector<std::string> &oids, bool multi);
+    void addEditorField(std::vector<PRow> &rows, const std::string &key, const Json &u, const std::shared_ptr<Json> &pending);
+    void openRevertEdits(const std::string &kind, const std::vector<std::string> &oids, bool multi, const Json &ei);
+    void openEditorOptions(const std::string &kind, const std::vector<std::string> &oids);
+    void openPlaylistEditor(const std::string &oid);
+    void openTagEditor(const std::string &oid);
+    void openHistoryEditor(const std::vector<std::string> &plays);
+    // Focus.cpp
+    Json focusView(const std::string &page) const;
+    void focusApply(const std::string &page, Json focus);
+    void openFocus();
+    void openFocusMore(const std::string &cid);
+    // Shell.cpp
+    std::string statusLine() const;
+    void alertsChanged();
+    void openShellMenu();
+    void openNewPlaylistMenu();
+    void openProfileMenu();
+    void openCores();
+    void openBookmarks();
+    void addBookmarkHere();
+    void openManageBookmarks();
+    void bookmarkOpened();
+    // Search.cpp
+    const std::vector<std::pair<std::string, std::pair<std::string, std::string>>> &searchSections() const;
+    void openSearchAll(const std::string &field);
+    void searchOpenRow(const Json &row);
+    std::vector<Json> searchSuggestions() const;
+    void searchTyped();
+    void drawSearchSuggest(const Rect &r);
+    // Streaming.cpp
+    void loadShelf(const std::string &svc, const std::string &method, const std::string &kind, const std::string &name, const std::string &path, bool more, int count);
+    void openShelfRow(const std::string &svc, const Json &row, const std::string &kind);
+    void openShelfList(const std::string &svc, const std::string &method, const std::string &title, const std::string &kind, const std::string &argKind, const std::string &name, const std::string &path);
+    void openService(const std::string &svc, const std::string &label);
+    void openBrowseMenu();
+    void openLiveRadio();
+    void openStationMenu(const Json &row);
+    void openRadioCategory(const std::string &key);
+    void openRadioStation(const std::string &key);
+    void openAddStation();
+    void openStationEditor(const std::string &key);
+    void openStationEditorPanel();
+    // Muse.cpp
+    void openMuse();
+    void openMuseRowMenu(const Json &item);
+    void openManagePresets();
+    void addMuseControl(std::vector<PRow> &rows, const Json &c);
+    void sendSpec(const std::string &oid, Json spec);
+    void addSpecRows(std::vector<PRow> &rows, const std::string &oid, const Json &spec);
+    void openBandEditor(const std::string &oid, const Json &spec, int idx);
+    void openMuseEditor(const std::string &itemOid);
+    void openHeadphoneRows(std::vector<PRow> &rows, const Json &it);
+    void openPeqOperation(const std::string &peqSub, const Json &op);
+    // Settings.cpp
+    PRow prefToggle(const std::string &label, const std::string &key, const std::string &help = {});
+    PRow settingToggle(const std::string &label, const std::string &key);
+    void openChoice(const std::string &title, const std::vector<std::pair<std::string, Json>> &opts, const std::function<void(const Json &)> &chosen);
+    void openSettings(const std::string &tab = {});
+    void openSettingsGeneral();
+    void openAlbumDisplay();
+    void openNameLanguages();
+    void openEditorialSources();
+    void openSettingsStorage();
+    void openStorageMenu(const Json &loc);
+    void openStorageBrowse(std::function<void(const std::string &)> picked);
+    void openHelp();
+    void openStorageOptions(const Json &loc, const std::string &entry);
+    void openAddShare();
+    void openSettingsServices();
+    void openSettingsSetup();
+    void openSettingsArc();
+    void openSettingsProfiles();
+    void openSettingsPlayActions();
+    void openSettingsLibrary();
+    void openSettingsBackups();
+    void openBackupList(const std::string &location);
+    void openSettingsExtensions();
+    void openSettingsAbout();
+    void addStrip(std::vector<PRow> &rows, const std::string &title, const Json &items, const std::string &kindDefault, const std::string &context);
+    void addChips(std::vector<PRow> &rows, const std::string &label, const Json &items, const std::function<void(const Json &)> &open);
+    void copyText(const std::string &text);
     // A generic list of rows with `title`/`subtitle`/`trailing` (history, genres, tags, composers ...).
     void drawRows(const Rect &r, ListState &st, int count, const std::function<const Json &(int)> &rowAt, const std::function<void(const Json &)> &activate);
     void drawAlbum(const Rect &r);
@@ -87,13 +268,45 @@ private:
     void drawHelp();
     void drawCover(const Rect &r, const std::string &key, int size);
     // A selectable row: highlight + click target (click selects, a second click activates).
-    void listRow(const Rect &row, bool selected, ListState &st, int index, std::function<void()> activate);
+    void listRow(const Rect &row, bool selected, ListState &st, int index, std::function<void()> activate, std::function<void()> menu = nullptr);
     void scrollTarget(const Rect &r, ListState &st, int count);
     int coverCols(int rows) const;
 
     // --- actions ---
     bool handleGlobal(const InputEvent &e);
     bool handleView(const InputEvent &e);
+    bool menuKey();
+    // Queue page (Queue.cpp)
+    struct QRow {
+        int idx;       // model row
+        int skipped;   // > 0: the "N skipped items" row that stands for this many rows
+    };
+    std::vector<QRow> queueDisplay() const;
+    bool handleQueue(const InputEvent &e);
+    void queueActivate(int di);
+    void openQueueRowMenu();
+    void openRadioFeedback(const std::string &id);
+    void openRadioMenu();
+    void openQueueParts(const std::string &id);
+    void openBeTheDj();
+    void queueSelectMenu();
+    void drawQueueBar(const Rect &r);
+    // Selection bar (Select.cpp)
+    struct SelCtx {
+        std::string model, kind, surface, page;
+        ListState *st = nullptr;
+        bool ok = false;
+    };
+    SelCtx selCtx();
+    std::string selOid(const SelCtx &c, int idx) const;
+    int selCount() const;
+    bool isMarked(const std::string &oid) const;
+    Json selTarget() const;
+    void selChanged();
+    void clearMarks();
+    bool selKey(const InputEvent &e);
+    void drawSelectionBar(const Rect &r);
+    void openMerge(const std::string &kind, std::vector<std::string> oids);
     bool handleBrowse(const InputEvent &e);
     bool handleMenu(const InputEvent &e);
     bool handleText(const InputEvent &e, std::string &text, std::function<void()> submit, std::function<void()> cancel);
@@ -116,6 +329,8 @@ private:
         std::string label;
         int key = 0;
         std::function<void()> fn;
+        bool enabled = true;   // false: drawn dim and skipped
+        bool heading = false;  // a title line, not selectable
     };
     void openMenu(const std::string &title, std::vector<MenuItem> items);
     // Sort menu of a page (Roon's sort dropdown: sortOptionsAll[page], chooseSort).
@@ -149,7 +364,7 @@ private:
     std::unique_ptr<Images> m_images;
     InputParser m_input;
     std::unique_ptr<base::IoWatch> m_stdin;
-    base::Timer m_escTimer, m_tick, m_lyricTimer, m_msgTimer;
+    base::Timer m_escTimer, m_tick, m_lyricTimer, m_msgTimer, m_suggestTimer;
     Theme m_theme;
     bool m_renderQueued = false;
     bool m_quit = false;
@@ -175,6 +390,30 @@ private:
     std::string m_searchText, m_filterText;
     std::string m_albumKey, m_artistKey;
     std::string m_message;
+    std::vector<std::unique_ptr<Panel>> m_panels;
+    struct Prompt {
+        bool active = false;
+        std::string title, text;
+        std::function<void(const std::string &)> submit;
+    } m_prompt;
+    bool m_menuWait = false;         // an itemMenu call is out: show trackMenu when it arrives
+    std::string m_menuOid;
+    std::set<std::string> m_marked;  // marked oids of the list on screen (with m_markAll: the ones NOT selected)
+    bool m_markAll = false;
+    std::string m_markModel, m_markKind, m_markSurface, m_markPage;
+    std::set<std::string> m_qMarked, m_queueOpen;   // marked queue rows, expanded skipped groups (first row ids)
+    std::string m_radioAdded, m_queueScope = "all", m_searchFilter;
+    bool m_libOnly = false;
+    int m_suggestSel = -1;
+    std::set<std::string> m_toastsSeen, m_homeShelves;
+    std::string m_comingTrack, m_comingDismissed;
+    bool m_folderWait = false;
+    std::string m_exportKind, m_exportOid;
+    int m_menuToken = 0;
+    std::string m_menuReq;
+    Json m_menuHint = Json::object();
+    bool m_sheetOpen = false, m_deleteOpen = false, m_resultOpen = false;
+    std::function<void(const std::string &)> m_folderPicked;   // the folder browser's callback (storage, backups)
     std::string m_confirmText;
     std::function<void()> m_confirmYes;
     std::vector<client2::LyricLine> m_lines;
