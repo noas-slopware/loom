@@ -210,7 +210,7 @@ void RemoteSource::handleMessage(const QJsonObject &msg)
         for (auto it = props.cbegin(); it != props.cend(); ++it)
             m_roon->applyRemoteProperty(it.key(), it.value());
         const QJsonObject models = msg.value(QStringLiteral("models")).toObject();
-        for (auto it = models.cbegin(); it != models.cend(); ++it)
+        for (auto it = models.constBegin(); it != models.constEnd(); ++it)
             applyModelPayload(it.key(), it.value().toObject(), true);
         const QJsonObject pos = msg.value(QStringLiteral("position")).toObject();
         if (!pos.isEmpty())
