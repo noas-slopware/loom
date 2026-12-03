@@ -74,8 +74,10 @@ install -Dm755 "$RAAT_ENDPOINT_DIR/build/host/libraat-endpoint.so" "$APPDIR/usr/
 
 # Desktop file, icon, and AppStream metadata
 install -Dm644 "$ROOT/assets/icons/codes.noa.Loom.svg" "$APPDIR/codes.noa.Loom.svg"
+ln -sf codes.noa.Loom.svg "$APPDIR/.DirIcon"
 install -Dm644 "$ROOT/assets/icons/codes.noa.Loom.svg" "$APPDIR/usr/share/icons/hicolor/scalable/apps/codes.noa.Loom.svg"
 install -Dm644 "$ROOT/packaging/flatpak/codes.noa.Loom.metainfo.xml" "$APPDIR/usr/share/metainfo/codes.noa.Loom.metainfo.xml"
+install -Dm644 "$ROOT/packaging/flatpak/codes.noa.Loom.metainfo.xml" "$APPDIR/usr/share/metainfo/codes.noa.Loom.appdata.xml"
 sed "s|^Exec=.*|Exec=AppRun|" "$DESKTOP_SRC" > "$APPDIR/codes.noa.Loom.desktop"
 
 # Bundle AppRun launcher (starts bundled loomd if not already running)
