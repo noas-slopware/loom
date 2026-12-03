@@ -72,13 +72,40 @@ DESTDIR="$APPDIR" cmake --install "$WORKDIR/build"
 # Install libraat-endpoint.so into AppDir
 install -Dm755 "$RAAT_ENDPOINT_DIR/build/host/libraat-endpoint.so" "$APPDIR/usr/lib/libraat-endpoint.so"
 
-# Desktop file, icon, and AppStream metadata
-install -Dm644 "$ROOT/assets/icons/codes.noa.Loom.svg" "$APPDIR/codes.noa.Loom.svg"
-ln -sf codes.noa.Loom.svg "$APPDIR/.DirIcon"
+# Bundle non-core shared libraries so the AppImage runs across distros with different
+# OpenSSL / TagLib / libadwaita / GTK4 versions (skipping glibc/GPU/audio/Wayland/X11 base libs).
+bundle_deps() {
+    local exclude_re='^(ld-linux|linux-vdso|libc\.so|libm\.so|libdl\.so|librt\.so|libpthread\.so|libresolv\.so|libutil\.so|libgcc_s\.so|libstdc\+\+\.so|libGL|libEGL|libGLES|libGLX|libGLdispatch|libOpenGL|libdrm|libgbm|libvulkan|libwayland-|libX11|libXext|libXrender|libXfixes|libXdamage|libXrandr|libXi|libXcursor|libXinerama|libxcb|libxkbcommon|libasound\.so|libpipewire-|libspa-|libsystemd\.so|libdbus-1\.so|libfontconfig\.so|libfreetype\.so|libharfbuzz\.so|libfribidi\.so|libexpat\.so|libz\.so)'
+    local queue=("$APPDIR/usr/bin/loomd" "$APPDIR/usr/bin/$BIN_NAME" "$APPDIR/usr/bin/loom" "$APPDIR/usr/lib/libraat-endpoint.so")
+    local idx=0
+    while [ $idx -lt ${#queue[@]} ]; do
+        local bin="${queue[$idx]}"
+        idx=$((idx + 1))
+        while IFS= read -r lib; do
+            [ -n "$lib" ] && [ -f "$lib" ] || continue
+            local base
+            base="$(basename "$lib")"
+            if echo "$base" | grep -qE "$exclude_re"; then
+                continue
+            fi
+            if [ ! -e "$APPDIR/usr/lib/$base" ]; then
+                cp -L "$lib" "$APPDIR/usr/lib/$base"
+                chmod 755 "$APPDIR/usr/lib/$base"
+                queue+=("$APPDIR/usr/lib/$base")
+            fi
+        done < <(LD_LIBRARY_PATH="$APPDIR/usr/lib:${LD_LIBRARY_PATH:-}" ldd "$bin" 2>/dev/null | awk '/=> \//{print $3}')
+    done
+}
+bundle_deps
+
+# Desktop file, icon (PNG for .DirIcon), and AppStream metadata
+install -Dm644 "$ROOT/assets/icons/codes.noa.Loom.png" "$APPDIR/codes.noa.Loom.png"
 install -Dm644 "$ROOT/assets/icons/codes.noa.Loom.svg" "$APPDIR/usr/share/icons/hicolor/scalable/apps/codes.noa.Loom.svg"
+install -Dm644 "$ROOT/assets/icons/codes.noa.Loom.png" "$APPDIR/usr/share/icons/hicolor/256x256/apps/codes.noa.Loom.png"
 install -Dm644 "$ROOT/packaging/flatpak/codes.noa.Loom.metainfo.xml" "$APPDIR/usr/share/metainfo/codes.noa.Loom.metainfo.xml"
-install -Dm644 "$ROOT/packaging/flatpak/codes.noa.Loom.metainfo.xml" "$APPDIR/usr/share/metainfo/codes.noa.Loom.appdata.xml"
 sed "s|^Exec=.*|Exec=AppRun|" "$DESKTOP_SRC" > "$APPDIR/codes.noa.Loom.desktop"
+install -Dm644 "$APPDIR/codes.noa.Loom.desktop" "$APPDIR/usr/share/applications/codes.noa.Loom.desktop"
+rm -f "$APPDIR/usr/share/applications/codes.noa.LoomGtk.desktop" "$APPDIR/usr/share/applications/codes.noa.LoomKirigami.desktop"
 
 # Bundle AppRun launcher (starts bundled loomd if not already running)
 cat > "$APPDIR/AppRun" <<EOF

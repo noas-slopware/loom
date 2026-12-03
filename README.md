@@ -42,14 +42,34 @@ AppImage bundles (`.github/workflows/ci.yml`).
 
 ## Flatpak and AppImage
 
-Manifests live in `packaging/flatpak/` (`codes.noa.Loom.yml` for GTK4/libadwaita,
-`codes.noa.LoomKirigami.yml` for Kirigami), bundling `loomd`, `libraat-endpoint.so` and `loom`:
+### Flatpak
+
+Download `Loom-x86_64.flatpak` or `Loom-aarch64.flatpak` from the [Releases](https://github.com/noas-slopware/loom/releases) page. Make sure Flathub is configured so Flatpak can pull `org.gnome.Platform//51`:
+
+```sh
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user Loom-x86_64.flatpak   # or Loom-aarch64.flatpak
+flatpak run codes.noa.Loom
+```
+
+The bundle ships `loomd`, `libraat-endpoint.so`, `loom-gtk` and `loom` (CLI) together; launching it starts `loomd` inside the sandbox automatically.
+
+To build the Flatpak from source instead (manifests live in `packaging/flatpak/`, `codes.noa.Loom.yml` for GTK4/libadwaita and `codes.noa.LoomKirigami.yml` for Kirigami):
 
 ```sh
 flatpak-builder --user --install --force-clean build-flatpak packaging/flatpak/codes.noa.Loom.yml
 ```
 
-For an AppImage (`FRONTEND=gtk|kirigami|dms`):
+### AppImage
+
+Download `Loom-gtk-x86_64.AppImage` or `Loom-gtk-aarch64.AppImage` from Releases, make it executable and run it:
+
+```sh
+chmod +x Loom-gtk-x86_64.AppImage
+./Loom-gtk-x86_64.AppImage
+```
+
+To build an AppImage locally (`FRONTEND=gtk|kirigami|dms`):
 
 ```sh
 FRONTEND=gtk ./packaging/appimage/build-appimage.sh
