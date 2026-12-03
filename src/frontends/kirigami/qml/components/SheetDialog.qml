@@ -28,9 +28,14 @@ Kirigami.Dialog {
         value: root.parent && root.overlay ? root.parent.mapFromItem(root.overlay, 0, root.overlay.height - root.height).y : 0
     }
 
-    // A sheet is as high as its content, up to 85 % of the window; set by hand because the content (wrapping text,
-    // Flows) settles after the first layout. A wide window gets the plain implicit height.
-    function fit() { height = sheet && overlay ? Math.min(implicitHeight, overlay.height * 0.85) : implicitHeight; }
+    // A sheet is as high as its content, up to 85 % of the window; a wide window caps at 90 %
+    // and re-centers vertically when async content finishes loading.
+    function fit() {
+        const cap = overlay ? Math.round(overlay.height * (sheet ? 0.85 : 0.9)) : 700;
+        height = Math.min(implicitHeight, cap);
+        if (!sheet && parent && overlay && visible)
+            y = parent.mapFromItem(overlay, 0, Math.max(0, Math.round((overlay.height - height) / 2))).y;
+    }
     onImplicitHeightChanged: fit()
     onAboutToShow: fit()
     onSheetChanged: fit()

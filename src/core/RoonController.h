@@ -777,7 +777,7 @@ public:
     // Roon Extensions (RoonApi::Extensions & RoonApi::Authorizations) + auto-approval for DuxRoon & DMS Roon.
     Q_PROPERTY(QVariantList extensions READ extensions NOTIFY extensionsChanged)
     Q_PROPERTY(QVariantList extensionAuthorizations READ extensionAuthorizations NOTIFY extensionsChanged)
-    Q_PROPERTY(QString selfExtensionId READ selfExtensionId CONSTANT)
+    Q_PROPERTY(QString selfExtensionId READ selfExtensionId NOTIFY selfExtensionIdChanged)
     Q_PROPERTY(bool autoApproveExtensions READ autoApproveExtensions WRITE setAutoApproveExtensions NOTIFY prefsChanged)
     QString selfExtensionId() const;
     Q_PROPERTY(QString manualCoreHost READ manualCoreHost WRITE setManualCoreHost NOTIFY prefsChanged)
@@ -823,7 +823,13 @@ public:
         m_dmsLyricsAvailable = available;
         m_dmsLyricsProviders = providers;
     }
-    void setSelfExtensionId(const QString &id) { m_selfExtensionId = id; }
+    void setSelfExtensionId(const QString &id)
+    {
+        if (m_selfExtensionId != id) {
+            m_selfExtensionId = id;
+            emit selfExtensionIdChanged();
+        }
+    }
     void setLyricsData(const QString &lrc, const QString &plain, const QString &source)
     {
         m_lastLyricsLrc = lrc;
@@ -1297,6 +1303,7 @@ signals:
     void nowPlayingInfoChanged();
     void nowPlayingArtistChanged();
     void trackSheetChanged();
+    void selfExtensionIdChanged();
     void modelsChanged();
     void artBaseChanged();
     void servicesChanged();

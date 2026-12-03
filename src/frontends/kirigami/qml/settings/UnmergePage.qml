@@ -71,43 +71,48 @@ Kirigami.ScrollablePage {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: row.leftPadding; rightMargin: row.rightPadding }
                 visible: page.width <= Kirigami.Units.gridUnit * 38 && row.index < list.count - 1
             }
-            contentItem: GridLayout {
-                columns: page.width > Kirigami.Units.gridUnit * 38 ? 4 : 1
-                columnSpacing: Kirigami.Units.largeSpacing
-                rowSpacing: Kirigami.Units.smallSpacing
-                RowLayout {
+            contentItem: RowLayout {
+                readonly property bool wide: page.width > Kirigami.Units.gridUnit * 38
+                spacing: Kirigami.Units.largeSpacing
+                GridLayout {
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    spacing: Kirigami.Units.largeSpacing
-                    Loader {
-                        Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
-                        Layout.preferredHeight: Layout.preferredWidth
-                        sourceComponent: page.artists ? avatar : cover
-                        onLoaded: item.side = row.modelData.source
+                    columns: parent.wide ? 3 : 1
+                    columnSpacing: Kirigami.Units.largeSpacing
+                    rowSpacing: Kirigami.Units.smallSpacing
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        spacing: Kirigami.Units.largeSpacing
+                        Loader {
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
+                            Layout.preferredHeight: Layout.preferredWidth
+                            sourceComponent: page.artists ? avatar : cover
+                            onLoaded: item.side = row.modelData.source
+                        }
+                        Controls.Label { Layout.fillWidth: true; text: page.nameOf(row.modelData.source); wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
                     }
-                    Controls.Label { Layout.fillWidth: true; text: page.nameOf(row.modelData.source); wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
-                }
-                Kirigami.Icon {
-                    // One column (a phone): the down arrow sits centred under the source's picture.
-                    Layout.leftMargin: page.width > Kirigami.Units.gridUnit * 38 ? 0 : (Kirigami.Units.gridUnit * 2.5 - Kirigami.Units.iconSizes.smallMedium) / 2
-                    Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                    Layout.preferredHeight: Layout.preferredWidth
-                    source: page.width > Kirigami.Units.gridUnit * 38 ? "go-next" : "go-down"
-                    color: Kirigami.Theme.disabledTextColor
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    spacing: Kirigami.Units.largeSpacing
-                    Loader {
-                        Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
+                    Kirigami.Icon {
+                        Layout.leftMargin: parent.parent.wide ? 0 : (Kirigami.Units.gridUnit * 2.5 - Kirigami.Units.iconSizes.smallMedium) / 2
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
                         Layout.preferredHeight: Layout.preferredWidth
-                        sourceComponent: page.artists ? avatar : cover
-                        onLoaded: item.side = row.modelData.target
+                        source: parent.parent.wide ? "go-next" : "go-down"
+                        color: Kirigami.Theme.disabledTextColor
                     }
-                    Controls.Label { Layout.fillWidth: true; text: page.nameOf(row.modelData.target); wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        spacing: Kirigami.Units.largeSpacing
+                        Loader {
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
+                            Layout.preferredHeight: Layout.preferredWidth
+                            sourceComponent: page.artists ? avatar : cover
+                            onLoaded: item.side = row.modelData.target
+                        }
+                        Controls.Label { Layout.fillWidth: true; text: page.nameOf(row.modelData.target); wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
+                    }
                 }
                 Controls.Button {
+                    Layout.alignment: Qt.AlignVCenter
                     text: "Unmerge"
                     flat: true
                     icon.name: "edit-undo"

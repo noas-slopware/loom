@@ -18,16 +18,6 @@ namespace {
 
 Store &S() { return app().store; }
 
-GtkWidget *link(const std::string &text, const std::string &url, const char *name)
-{
-    GtkWidget *b = gtk_button_new_with_label(text.c_str());
-    addClasses(b, {"flat", "accent"});
-    gtk_widget_set_halign(b, GTK_ALIGN_CENTER);
-    gtk_widget_set_name(b, name);
-    onClick(b, [url] { app().openUri(url); });
-    return b;
-}
-
 void fillConnect(GtkWidget *holder)
 {
     clearChildren(holder);

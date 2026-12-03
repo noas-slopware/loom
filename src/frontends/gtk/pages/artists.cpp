@@ -61,7 +61,7 @@ static void ownSelection(const Page &p, Selection *sel, const char *tip)
 AdwNavigationPage *pageArtists(const NavArgs &args)
 {
     GtkWidget *empty = statusPage("avatar-default-symbolic", "No artists");
-    CellOptions cell{true, 150, false, "artist"};
+    CellOptions cell{true, 168, false, "artist"};
     Selection *sel = peopleSelection("artists", "artist", "artists", "artists", cell);
     Page p = gridPage(args, "My Artists", "artists", "artists", cell, empty, [] { S().fetchRows("artists", 0, 125); });
     ownSelection(p, sel, "Select artists");
@@ -83,7 +83,7 @@ AdwNavigationPage *pageComposers(const NavArgs &args)
         return TRUE;
     }), new std::function<void()>(toggle));
     GtkWidget *empty = statusPage("loom-composer-symbolic", "", "", "Show all composers", toggle);
-    CellOptions cell{true, 150, false, "composer"};
+    CellOptions cell{true, 168, false, "composer"};
     Selection *sel = peopleSelection("composers", "composer", "library:composers", "composers", cell);
     Page p = gridPage(args, "My Composers", "library:composers", "", cell, empty, [] { S().fetchRows("library:composers", 0, 125); });
     ownSelection(p, sel, "Select composers");
@@ -111,7 +111,7 @@ AdwNavigationPage *pageComposers(const NavArgs &args)
 AdwNavigationPage *pageGenreArtists(const NavArgs &args)
 {
     const std::string name = args.get("name");
-    return gridPage(args, name, "library:genreArtists", "artists", CellOptions{true, 150, false, "artist"},
+    return gridPage(args, name, "library:genreArtists", "artists", CellOptions{true, 168, false, "artist"},
                     statusPage("avatar-default-symbolic", "No artists in your library for this genre."), [name] { S().call("genreArtists", J{{"name", name}}); }).page;
 }
 

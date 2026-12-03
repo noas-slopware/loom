@@ -11,6 +11,13 @@ set_target_properties(loom-cli PROPERTIES OUTPUT_NAME loom AUTOMOC OFF AUTOUIC O
 target_compile_definitions(loom-cli PRIVATE LOOM_VERSION="${PROJECT_VERSION}")
 target_link_libraries(loom-cli PRIVATE loom_client2)
 target_compile_options(loom-cli PRIVATE -Wall -Wextra)
+target_precompile_headers(loom-cli PRIVATE
+    <nlohmann/json.hpp>
+    <string>
+    <vector>
+    <functional>
+    <base/Json.h>
+)
 
 include(GNUInstallDirs)
 install(TARGETS loom-cli RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

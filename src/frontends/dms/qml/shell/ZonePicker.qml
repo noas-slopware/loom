@@ -183,12 +183,15 @@ Popup {
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 Column {
+                    width: parent.width - 24 - Ui.spacingM
                     anchors.verticalCenter: parent.verticalCenter
                     StyledText {
+                        width: parent.width
                         text: "This device (RAAT)"
                         font.weight: Ui.fontWeightMedium
                     }
                     StyledText {
+                        width: parent.width
                         text: Roon.raatEndpoint.running ? "Active · " + (Roon.raatEndpoint.backend || "pipewire") : "Off"
                         font.pixelSize: Ui.fontSizeSmall
                         color: Theme.onSurfaceVariant
@@ -204,9 +207,13 @@ Popup {
                 onToggled: on => Roon.setRaatEndpointConfig({ enabled: on })
             }
         }
-        Item { width: 1; height: Ui.spacingXS }
+        Item { width: 1; height: Ui.spacingXS; visible: footerRow.visible }
         // Roon's zone picker footer: Pause all (every zone that can pause; the daemon loops over them).
         Row {
+            id: footerRow
+            visible: (Roon.zones || []).some(z => z.state === "playing")
+                     || (Roon.currentZone.outputs || []).length > 1
+                     || !!Roon.currentZone.canGroup
             anchors.right: parent.right
             spacing: Ui.spacingS
             DButton {

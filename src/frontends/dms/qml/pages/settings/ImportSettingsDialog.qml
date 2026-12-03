@@ -22,8 +22,8 @@ DDialog {
         property string text
         visible: root.imp[key] !== undefined
         width: parent ? parent.width : 0
-        height: visible ? 44 : 0
-        StyledText { anchors.left: parent.left; anchors.right: t.left; anchors.verticalCenter: parent.verticalCenter; text: sw.text; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        height: visible ? Math.max(44, swText.implicitHeight + Ui.spacingS) : 0
+        StyledText { id: swText; anchors.left: parent.left; anchors.right: t.left; anchors.rightMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; text: sw.text; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         DToggle { id: t; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: !!root.imp[sw.key]; onToggled: on => root.set(sw.key, on) }
     }
     // A "Prefer Roon metadata" / "Prefer file" pair (bool members: true is the file).
@@ -33,10 +33,30 @@ DDialog {
         property string text
         visible: root.imp[key] !== undefined
         width: parent ? parent.width : 0
-        height: visible ? 44 : 0
-        StyledText { anchors.left: parent.left; anchors.right: g.left; anchors.verticalCenter: parent.verticalCenter; text: pf.text }
-        ConnectedButtonGroup { id: g; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; buttonHeight: Ui.buttonHeightXS
-            value: !!root.imp[pf.key]; options: [{ text: "Prefer Roon metadata", value: false }, { text: "Prefer file", value: true }]; onSelected: v => root.set(pf.key, v) }
+        readonly property bool stacked: width < 420
+        height: visible ? (stacked ? pfText.implicitHeight + g.implicitHeight + Ui.spacingS : Math.max(44, pfText.implicitHeight + Ui.spacingS)) : 0
+        StyledText {
+            id: pfText
+            anchors.left: parent.left
+            anchors.right: pf.stacked ? parent.right : g.left
+            anchors.rightMargin: pf.stacked ? 0 : Ui.spacingM
+            anchors.top: pf.stacked ? parent.top : undefined
+            anchors.verticalCenter: pf.stacked ? undefined : parent.verticalCenter
+            text: pf.text
+            wrapMode: Text.WordWrap
+            elide: Text.ElideNone
+        }
+        ConnectedButtonGroup {
+            id: g
+            anchors.right: pf.stacked ? undefined : parent.right
+            anchors.left: pf.stacked ? parent.left : undefined
+            anchors.bottom: pf.stacked ? parent.bottom : undefined
+            anchors.verticalCenter: pf.stacked ? undefined : parent.verticalCenter
+            buttonHeight: Ui.buttonHeightXS
+            value: !!root.imp[pf.key]
+            options: [{ text: "Prefer Roon metadata", value: false }, { text: "Prefer file", value: true }]
+            onSelected: v => root.set(pf.key, v)
+        }
     }
     // String members with more choices (artwork, credits, import date).
     component Pick: Item {
@@ -46,9 +66,31 @@ DDialog {
         property var options: []
         visible: root.imp[key] !== undefined
         width: parent ? parent.width : 0
-        height: visible ? 48 : 0
-        StyledText { anchors.left: parent.left; anchors.right: c.left; anchors.verticalCenter: parent.verticalCenter; text: pk.text }
-        ChoiceField { id: c; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; fieldWidth: 230; options: pk.options; value: root.imp[pk.key]; placeholder: String(root.imp[pk.key] || ""); onChoose: v => root.set(pk.key, v) }
+        readonly property bool stacked: width < 420
+        height: visible ? (stacked ? pkText.implicitHeight + c.implicitHeight + Ui.spacingS : Math.max(48, pkText.implicitHeight + Ui.spacingS)) : 0
+        StyledText {
+            id: pkText
+            anchors.left: parent.left
+            anchors.right: pk.stacked ? parent.right : c.left
+            anchors.rightMargin: pk.stacked ? 0 : Ui.spacingM
+            anchors.top: pk.stacked ? parent.top : undefined
+            anchors.verticalCenter: pk.stacked ? undefined : parent.verticalCenter
+            text: pk.text
+            wrapMode: Text.WordWrap
+            elide: Text.ElideNone
+        }
+        ChoiceField {
+            id: c
+            anchors.right: pk.stacked ? undefined : parent.right
+            anchors.left: pk.stacked ? parent.left : undefined
+            anchors.bottom: pk.stacked ? parent.bottom : undefined
+            anchors.verticalCenter: pk.stacked ? undefined : parent.verticalCenter
+            fieldWidth: pk.stacked ? pk.width : 230
+            options: pk.options
+            value: root.imp[pk.key]
+            placeholder: String(root.imp[pk.key] || "")
+            onChoose: v => root.set(pk.key, v)
+        }
     }
     readonly property var creditChoices: [{ value: "metadata", label: "Prefer Roon metadata" }, { value: "local", label: "Prefer file" }, { value: "merge", label: "Merge Roon and file" }]
 

@@ -661,20 +661,6 @@ void volumeKey(const std::string &how)
             S().call("volumeStep", J{{"output", jstr(o, "id")}, {"dir", how == "down" ? "down" : "up"}, {"limit", how == "uphard" ? "hardlimit" : "softlimit"}});
 }
 
-// --- Support dialog (SH-56) ----------------------------------------------------------------------------------------------------
-GtkWidget *linkRow(const std::string &title, const std::string &subtitle, const std::string &url, const char *name)
-{
-    GtkWidget *row = adw_action_row_new();
-    adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), title.c_str());
-    adw_action_row_set_subtitle(ADW_ACTION_ROW(row), subtitle.c_str());
-    adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("adw-external-link-symbolic"));
-    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
-    gtk_widget_set_name(row, name);
-    on(row, "activated", [url] { openWeb(url); });
-    return row;
-}
-
 // --- the sidebar's keys (SH-29) and its bottom bar (SH-53) -----------------------------------------------------------------------
 void sidebarKeys()
 {

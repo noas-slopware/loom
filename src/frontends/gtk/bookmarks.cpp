@@ -98,37 +98,6 @@ void navigateTarget(JsonObject *t)
         a.toast("Error loading saved page");
 }
 
-// --- the navigation stack across restarts ------------------------------------------------------------------------------------
-std::string stackKey()
-{
-    std::string id = S().propStr("coreId");
-    for (char &c : id)
-        if (!g_ascii_isalnum(c))
-            c = '_';
-    return "stack_" + id;
-}
-
-bool g_restoring = false;
-
-void saveStack()
-{
-    App &a = app();
-    if (g_restoring || !a.nav || S().propStr("coreId").empty() || !a.shot.out.empty())
-        return;
-    GListModel *stack = adw_navigation_view_get_navigation_stack(a.nav);
-    std::vector<Jv> pages;
-    for (guint i = 0; i < g_list_model_get_n_items(stack); ++i) {
-        GObject *p = G_OBJECT(g_list_model_get_item(stack, i));
-        if (auto *args = static_cast<NavArgs *>(g_object_get_data(p, "nav-args")))
-            pages.emplace_back(jsonParse(args->toJson()));
-        g_object_unref(p);
-    }
-    g_object_unref(stack);
-    const std::string text = jsonText(J{{"version", 1}, {"screens", Jv::array(pages)}}.node());
-    g_key_file_set_string(a.state, "navigation", stackKey().c_str(), text.c_str());
-    a.saveState();
-}
-
 } // namespace
 
 // ============================================================================================================================
@@ -457,38 +426,7 @@ void installBookmarks()
         if (app().bookmarksChanged)
             app().bookmarksChanged();
     }, false);
-    // the stack, saved on every move and put back once per run when the Core is there
-    on(a.nav, "notify::visible-page", [] { saveStack(); });
-    if ((!a.shot.page.empty() || !a.shot.out.empty()) && !g_getenv("LOOM_GTK_TEST_RESTORE"))
-        return;   // test runs open the page they are asked for (LOOM_GTK_TEST_RESTORE=1 tests the restore itself)
-    auto *done = new bool(false);
-    S().watchMany(a.win, {"internalLink", "coreId"}, [done] {
-        if (*done || S().propStr("internalLink") != "connected" || S().propStr("coreId").empty())
-            return;
-        *done = true;
-        gchar *text = g_key_file_get_string(app().state, "navigation", stackKey().c_str(), nullptr);
-        JsonNode *n = jsonParse(text ? text : "");
-        g_free(text);
-        JsonArray *screens = jarr(jobj(n), "screens");
-        // an unknown version or no file: "going home instead" (home is already there)
-        if (jint(jobj(n), "version", 0) == 1 && jlen(screens) > 0) {
-            g_restoring = true;
-            bool first = true;
-            for (guint i = 0; i < jlen(screens); ++i) {
-                NavArgs args = NavArgs::fromJson(jsonText(json_array_get_element(screens, i)));
-                const PageDef *def = findPage(args.page);
-                if (!def || args.page == "settings")
-                    break;
-                if (first && !def->root)
-                    app().go("home");
-                first = false;
-                app().navigate(args);
-            }
-            g_restoring = false;
-        }
-        if (n)
-            json_node_unref(n);
-    });
+    // Always open on Home: do not restore the previous session's navigation stack.
 }
 
 } // namespace loom::gtk

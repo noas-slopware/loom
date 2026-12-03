@@ -32,13 +32,14 @@ DDialog {
                     width: parent.width
                     spacing: Ui.spacingM
                     Rectangle {
+                        id: keyCap
                         width: Math.max(150, keys.implicitWidth + Ui.spacingM * 2)
                         height: 28
                         radius: Theme.radius("xs")
                         color: Theme.surfaceContainerHighest
                         StyledText { id: keys; anchors.centerIn: parent; text: modelData[0]; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium }
                     }
-                    StyledText { width: parent.width - 150 - Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                    StyledText { width: parent.width - keyCap.width - Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; wrapMode: Text.WordWrap; elide: Text.ElideNone }
                 }
             }
         }

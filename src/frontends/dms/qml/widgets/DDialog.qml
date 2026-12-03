@@ -64,7 +64,7 @@ Popup {
             SmoothWheel {}
             Column {
                 id: bodyCol
-                width: flick.width
+                width: flick.width - (flick.interactive ? Ui.spacingM : 0)
                 spacing: root.bodySpacing
             }
         }

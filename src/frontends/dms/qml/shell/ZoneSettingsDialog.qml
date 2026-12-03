@@ -72,7 +72,7 @@ Popup {
         property alias buttonItem: drBtn
         signal activated
         width: parent ? parent.width : 0
-        height: drCol.implicitHeight + Ui.spacingXS
+        height: Math.max(drBtn.implicitHeight, drCol.implicitHeight + Ui.spacingXS)
         Column {
             id: drCol
             anchors.left: parent.left
@@ -189,7 +189,8 @@ Popup {
             Row {
                 visible: !!root.zs.analysisSupported
                 width: parent.width
-                Label { width: parent.width - xfade.width; text: "Crossfade time"; font.pixelSize: Ui.fontSizeMedium; color: Theme.onSurface; anchors.verticalCenter: parent.verticalCenter }
+                spacing: Ui.spacingM
+                Label { width: parent.width - xfade.width - Ui.spacingM; text: "Crossfade time"; font.pixelSize: Ui.fontSizeMedium; color: Theme.onSurface; wrapMode: Text.WordWrap; elide: Text.ElideNone; anchors.verticalCenter: parent.verticalCenter }
                 ChoiceField {
                     id: xfade
                     fieldWidth: 160
@@ -208,7 +209,8 @@ Popup {
             Row {
                 visible: !!root.zs.supportsLevelingTarget || !!root.zone.supportsLevelingTarget
                 width: parent.width
-                Label { width: parent.width - target.width; text: "Target volume level"; font.pixelSize: Ui.fontSizeMedium; color: Theme.onSurface; anchors.verticalCenter: parent.verticalCenter }
+                spacing: Ui.spacingM
+                Label { width: parent.width - target.width - Ui.spacingM; text: "Target volume level"; font.pixelSize: Ui.fontSizeMedium; color: Theme.onSurface; wrapMode: Text.WordWrap; elide: Text.ElideNone; anchors.verticalCenter: parent.verticalCenter }
                 ChoiceField {
                     id: target
                     fieldWidth: 180
@@ -220,7 +222,8 @@ Popup {
             Row {
                 visible: !!root.zs.supportsLevelingDefault || !!root.zone.supportsLevelingDefault
                 width: parent.width
-                Label { width: parent.width - fallback.width; text: "Volume adjustment when loudness is unknown"; font.pixelSize: Ui.fontSizeMedium; color: Theme.onSurface; wrapMode: Text.WordWrap; elide: Text.ElideNone; anchors.verticalCenter: parent.verticalCenter }
+                spacing: Ui.spacingM
+                Label { width: parent.width - fallback.width - Ui.spacingM; text: "Volume adjustment when loudness is unknown"; font.pixelSize: Ui.fontSizeMedium; color: Theme.onSurface; wrapMode: Text.WordWrap; elide: Text.ElideNone; anchors.verticalCenter: parent.verticalCenter }
                 ChoiceField {
                     id: fallback
                     fieldWidth: 160
@@ -414,22 +417,28 @@ Popup {
             id: iconDialog
             heading: "Zone icons"
             dialogWidth: 460
-            Flow {
+            Grid {
+                id: iconGrid
                 width: parent.width
-                spacing: Ui.spacingS
+                readonly property int cols: Math.max(4, Math.floor((width + Ui.spacingS) / (64 + Ui.spacingS)))
+                columns: cols
+                columnSpacing: Ui.spacingS
+                rowSpacing: Ui.spacingS
                 Repeater {
                     model: icons.icons
                     delegate: Rectangle {
                         required property var modelData
                         readonly property bool current: modelData[0] === root.zoneIconKey || (modelData[0] === "default" && root.zoneIconKey === "")
-                        width: 64; height: 64; radius: Theme.radius("l")
+                        width: (iconGrid.width - (iconGrid.cols - 1) * Ui.spacingS) / iconGrid.cols
+                        height: 64; radius: Theme.radius("l")
                         color: current ? Theme.secondaryContainer : Theme.surfaceContainerHighest
                         StateLayer { hovered: im.containsMouse; pressed: im.pressed }
                         Column {
                             anchors.centerIn: parent
+                            width: parent.width - Ui.spacingXS * 2
                             spacing: 2
                             DIcon { anchors.horizontalCenter: parent.horizontalCenter; name: modelData[1]; color: current ? Theme.onSecondaryContainer : Theme.onSurfaceVariant }
-                            StyledText { width: 60; horizontalAlignment: Text.AlignHCenter; text: modelData[0] === "default" ? "Default icon" : modelData[0]; font.pixelSize: 10; color: current ? Theme.onSecondaryContainer : Theme.onSurfaceVariant }
+                            StyledText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: modelData[0] === "default" ? "Default icon" : modelData[0]; font.pixelSize: 10; color: current ? Theme.onSecondaryContainer : Theme.onSurfaceVariant }
                         }
                         MouseArea { id: im; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Roon.muse("zoneIcon", { key: modelData[0] }); iconDialog.close(); } }
                     }

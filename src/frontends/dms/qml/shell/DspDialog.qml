@@ -112,13 +112,14 @@ Popup {
         // --- header: MUSE, the endpoint picker, close ---------------------------------------
         Item {
             id: header
+            readonly property real hPad: root.narrow ? Ui.spacingL : Ui.spacingXL
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
-            height: 72
+            height: 80
             Column {
                 anchors.left: parent.left
-                anchors.leftMargin: Ui.spacingXL
+                anchors.leftMargin: header.hPad
                 anchors.right: headerRight.left
                 anchors.rightMargin: Ui.spacingM
                 anchors.verticalCenter: parent.verticalCenter
@@ -135,7 +136,7 @@ Popup {
             Row {
                 id: headerRight
                 anchors.right: parent.right
-                anchors.rightMargin: Ui.spacingL
+                anchors.rightMargin: header.hPad - (40 - Ui.iconSize) / 2
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Ui.spacingS
                 // A grouped zone: Roon's "Grouped zone" block, the endpoint whose MUSE is shown, its name editable.
@@ -185,8 +186,8 @@ Popup {
             anchors.top: header.bottom
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.leftMargin: Ui.spacingXL
-            anchors.rightMargin: Ui.spacingXL
+            anchors.leftMargin: header.hPad
+            anchors.rightMargin: header.hPad
             spacing: Ui.spacingS
             height: visible ? implicitHeight : 0
             StyledText { height: Ui.buttonHeightXS; verticalAlignment: Text.AlignVCenter; text: "Presets"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
@@ -220,6 +221,7 @@ Popup {
                 id: overflow
                 icon: "more_vert"
                 tooltip: "More"
+                buttonSize: Ui.buttonHeightXS
                 onClicked: overflowMenu.open()
                 DMenu {
                     id: overflowMenu
@@ -260,7 +262,9 @@ Popup {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            anchors.margins: Ui.spacingL
+            anchors.leftMargin: header.hPad
+            anchors.rightMargin: header.hPad
+            anchors.bottomMargin: header.hPad
             height: 64
             radius: Theme.radius("l")
             color: Theme.surfaceContainerLow
@@ -312,8 +316,8 @@ Popup {
             anchors.bottomMargin: Ui.spacingM
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.leftMargin: Ui.spacingL
-            anchors.rightMargin: Ui.spacingL
+            anchors.leftMargin: header.hPad
+            anchors.rightMargin: header.hPad
 
             // Filters
             Item {
@@ -327,7 +331,7 @@ Popup {
                 // Headers line up with the cards under them: the left edge, and the right edge short of the scrollbar's room.
                 Item {
                     id: listHead
-                    width: parent.width - 8
+                    width: parent.width - (listFlick.interactive ? Ui.spacingS : 0)
                     height: 48
                     StyledText { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Filters"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium; color: Theme.primary }
                     Row {
@@ -357,7 +361,7 @@ Popup {
                     SmoothWheel {}
                     Column {
                         id: listCol
-                        width: listFlick.width - 8
+                        width: listFlick.width - (listFlick.interactive ? Ui.spacingS : 0)
                         spacing: 2
                         Repeater {
                             model: root.items
@@ -490,7 +494,7 @@ Popup {
                 anchors.leftMargin: root.narrow || root.expanded ? 0 : Ui.spacingL
                 Item {
                     id: editHead
-                    width: parent.width - 12
+                    width: parent.width - (editFlick.interactive ? Ui.spacingM : 0)
                     height: 48
                     visible: !!root.sel || root.intro
                     DIconButton { id: back; visible: root.narrow; icon: "arrow_back"; tooltip: "Back"; anchors.verticalCenter: parent.verticalCenter; onClicked: { root.showEditor = false; root.intro = false; } }
@@ -533,7 +537,7 @@ Popup {
                     SmoothWheel {}
                     Column {
                         id: editCol
-                        width: editFlick.width - 12
+                        width: editFlick.width - (editFlick.interactive ? Ui.spacingM : 0)
                         spacing: Ui.spacingM
                         StyledText {
                             visible: !!root.sel && !!root.sel.description

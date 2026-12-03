@@ -1409,17 +1409,21 @@ void LiveSource2::publishExtensions()
     }
     const ObjectGraph &g = m_session->graph();
     const RoonObject *api = g.first("RoonApi");
-    const bool allowAuto = m_roon.autoApproveExtensions()
-                        && std::getenv("LOOM_NO_PUBLIC") == nullptr
-                        && std::getenv("DUXROON_NO_PUBLIC") == nullptr
-                        && loom::base::envInt("LOOM_DRY_RUN") != 1
-                        && loom::base::envInt("DUXROON_DRY_RUN") != 1;
+    const bool allowPublic = std::getenv("LOOM_NO_PUBLIC") == nullptr
+                          && std::getenv("DUXROON_NO_PUBLIC") == nullptr
+                          && loom::base::envInt("LOOM_DRY_RUN") != 1
+                          && loom::base::envInt("DUXROON_DRY_RUN") != 1;
+    const bool allowAuto = m_roon.autoApproveExtensions() && allowPublic;
+    const std::string selfExtId = m_roon.selfExtensionId();
+    if (!selfExtId.empty())
+        m_userDisabledExtensions.erase(selfExtId);
     Json exts = Json::array();
     for (const RoonObject *e : g.resolveItems(api ? g.object(api->ref("Extensions")) : nullptr)) {
         const std::string extId = e->str("ExtensionId");
         const std::string name = e->str("DisplayName");
         if (extId.empty() && name.empty())
             continue;
+        const bool isSelf = !selfExtId.empty() && extId == selfExtId;
         const bool isEnabled = e->field("IsEnabled").toBool();
         const bool needsPairing = e->field("NeedsPairing").toBool();
         const bool needsAuth = e->field("NeedsAuthorization").toBool();
@@ -1436,7 +1440,7 @@ void LiveSource2::publishExtensions()
             {"needsPairing", needsPairing},
             {"needsAuthorization", needsAuth},
             {"ipAddress", e->str("IPAddress")},
-            {"userDisabled", m_userDisabledExtensions.contains(extId)},
+            {"userDisabled", !isSelf && m_userDisabledExtensions.contains(extId)},
             {"supportsSettings", e->field("SupportsSettings").toBool()},
         }));
         if (e->oid == m_extSettingsFor)
@@ -1444,9 +1448,10 @@ void LiveSource2::publishExtensions()
         // Auto-approve Loom and DMS Roon extensions when detected on this Core, Enable first (what
         // Roon's own button does for a new extension), then Pair. Never one the user disabled:
         // a disabled extension reconnects as a new object and would otherwise be approved again.
+        // Loom's own extension is always kept enabled.
         // One attempt per extension object (id + oid), so a failing call doesn't loop.
         const std::string attemptKey = extId + "#" + std::to_string(e->oid);
-        if (allowAuto && isAutoApprovedExtension(extId) && !m_userDisabledExtensions.contains(extId)) {
+        if ((isSelf && allowPublic) || (allowAuto && isAutoApprovedExtension(extId) && !m_userDisabledExtensions.contains(extId))) {
             if (needsAuth && !m_autoAuthAttempted.contains(attemptKey)) {
                 m_autoAuthAttempted.insert(attemptKey);
                 const Call c = calls::extensionAuthorize();

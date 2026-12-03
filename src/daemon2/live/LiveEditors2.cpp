@@ -404,17 +404,6 @@ std::string editType(const std::string &kind)
     return "AlbumEdit";
 }
 
-std::string infoSubject(const std::string &kind)
-{
-    if (kind == "track")
-        return "Track";
-    if (isPerformerKind(kind))
-        return "Performer";
-    if (kind == "work")
-        return "Work";
-    return "Album";
-}
-
 // Every object a received value points at (the editor holds them until it closes).
 void collectRefs(const ObjectGraph &g, const Value &v, std::set<uint64_t> &out, int depth = 0)
 {

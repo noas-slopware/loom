@@ -67,7 +67,7 @@ DDialog {
     // ---- shared: the device this is for ---------------------------------------------------------
     StyledText {
         width: parent.width
-        visible: root.kind !== "device" && root.ep.name !== undefined
+        visible: root.kind !== "device" && root.kind !== "volumeLimits" && root.ep.name !== undefined
         text: root.ep.name || ""
         font.weight: Ui.fontWeightMedium
         wrapMode: Text.WordWrap
@@ -149,7 +149,7 @@ DDialog {
             Rectangle { y: 16; width: parent.width; height: 8; radius: 4; color: Theme.withAlpha(Theme.error, 0.35) }
             Rectangle { y: 16; width: parent.width * limitSlider.ratio; height: 8; radius: 4; color: Theme.primary }
             Rectangle {
-                x: parent.width * limitSlider.ratio - width / 2
+                x: Math.max(0, Math.min(parent.width - width, parent.width * limitSlider.ratio - width / 2))
                 y: 6
                 width: 6; height: 28; radius: 3
                 color: Theme.primary
@@ -169,7 +169,7 @@ DDialog {
             StyledText { width: parent.width / 3; horizontalAlignment: Text.AlignHCenter; text: root.limitText(limitSlider.shown); font.weight: Ui.fontWeightMedium }
             StyledText { width: parent.width / 3; horizontalAlignment: Text.AlignRight; text: root.limitText(limitSlider.hi); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
         }
-        Head { text: "Safety limits" }
+        Head { text: "Safety limits"; topPadding: Ui.spacingS }
         Help { text: "Set limits for minimum and maximum volume that reflect the usable volume range for this device." }
         Row {
             spacing: Ui.spacingM
@@ -196,7 +196,7 @@ DDialog {
                 }
             }
         }
-        Head { text: "Device limits" }
+        Head { text: "Device limits"; topPadding: Ui.spacingS }
         Help { text: "These are the minimum and maximum Volume limits as reported by your device." }
         Row {
             spacing: Ui.spacingXXL

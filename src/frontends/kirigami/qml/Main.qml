@@ -54,57 +54,8 @@ Kirigami.ApplicationWindow {
         decorate(pageStack.currentItem);
     }
 
-    // Roon saves its screens per Core (GMS_save_blobs: version, screens with their bookmark data, the current one) and
-    // restores them once that Core is up; an unknown version or no file goes home. Loom keeps {version, pos, screens}
-    // per Core id in its settings and rebuilds the pages the same way Back would reopen them.
-    Settings {
-        id: navStore
-        category: "navigation"
-        property string stacks: "{}"
-    }
-    property bool navRestored: false
-    // Screenshot runs neither restore nor save the stack (they open their own page).
+    // Always open on Home: do not restore the previous session's navigation stack.
     readonly property bool shotRun: Qt.application.arguments.indexOf("--screenshot") >= 0
-    function saveNav() {
-        if (!navRestored || Roon.mock || shotRun || !Roon.coreId)
-            return;
-        let all = {};
-        try { all = JSON.parse(navStore.stacks || "{}"); } catch (e) { all = {}; }
-        const screens = navMeta.slice(0, pageStack.depth).filter(m => m.page && m.page.indexOf("shot") < 0);
-        const cut = Math.max(0, screens.length - 20);
-        all[Roon.coreId] = { version: 1, pos: Math.max(0, pageStack.currentIndex - cut), screens: screens.slice(cut) };
-        navStore.stacks = JSON.stringify(all);
-    }
-    onNavMetaChanged: saveNav()
-    Connections {
-        target: pageStack
-        function onCurrentIndexChanged() { root.saveNav(); }
-    }
-    function restoreNav() {
-        if (navRestored || Roon.mock || shotRun || !Roon.coreId || Roon.internalLink !== "connected")
-            return;
-        navRestored = true;
-        // Something was opened already (a deep link, a screenshot): keep it.
-        if (pageStack.depth > 1 || currentPage !== "home")
-            return;
-        let saved = null;
-        try { saved = JSON.parse(navStore.stacks || "{}")[Roon.coreId] || null; } catch (e) { saved = null; }
-        if (!saved || saved.version !== 1 || !(saved.screens || []).length)
-            return;   // "going home instead"
-        const screens = saved.screens;
-        // The first page of the stack is Home already.
-        const first = screens[0].page === "home" ? 1 : 0;
-        for (let i = first; i < screens.length; i++)
-            go(screens[i].page, screens[i].args || {});
-        const pos = Math.max(0, Math.min(pageStack.depth - 1, (saved.pos || 0) + 1 - first));
-        if (pos !== pageStack.currentIndex)
-            pageStack.currentIndex = pos;
-    }
-    Connections {
-        target: Roon
-        function onConnectionChanged() { root.restoreNav(); }
-        function onCoresChanged() { root.restoreNav(); }
-    }
 
     // ---------------------------------------------------------------- navigation
     property bool pushing: false
@@ -1364,7 +1315,8 @@ Kirigami.ApplicationWindow {
                             id: plAdd
                             icon.width: Kirigami.Units.iconSizes.smallMedium
                             icon.height: Kirigami.Units.iconSizes.smallMedium
-                            implicitHeight: root.compact ? Kirigami.Units.gridUnit * 2 : Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.smallSpacing
+                            implicitHeight: Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.smallSpacing
+                            implicitWidth: implicitHeight
                             icon.name: "list-add"
                             text: "New"
                             display: Controls.AbstractButton.IconOnly
@@ -1381,7 +1333,8 @@ Kirigami.ApplicationWindow {
                             id: plSort
                             icon.width: Kirigami.Units.iconSizes.smallMedium
                             icon.height: Kirigami.Units.iconSizes.smallMedium
-                            implicitHeight: root.compact ? Kirigami.Units.gridUnit * 2 : Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.smallSpacing
+                            implicitHeight: Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.smallSpacing
+                            implicitWidth: implicitHeight
                             readonly property var sort: Roon.railPlaylistsSort || ({})
                             icon.name: sort.ascending ? "view-sort-ascending" : "view-sort-descending"
                             text: "Sort"
@@ -1425,10 +1378,11 @@ Kirigami.ApplicationWindow {
                 }
             }
             // Roon's sidebar bottom bar (home.broo:4842-4930): forward, background work, notifications, bookmarks,
-            // settings, the profile avatar and "More". On a collapsed rail the buttons stack.
-            Kirigami.Separator { Layout.fillWidth: true }
+            // settings, the profile avatar and "More". On compact phones these live in the top bar instead.
+            Kirigami.Separator { Layout.fillWidth: true; visible: !root.compact }
             Flow {
                 id: sideBar
+                visible: !root.compact
                 Layout.fillWidth: true
                 Layout.margins: Kirigami.Units.smallSpacing
                 spacing: 0

@@ -708,7 +708,7 @@ GtkWidget *lyricsPage()
     l->list = gtk_list_box_new();
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(l->list), GTK_SELECTION_NONE);
     gtk_widget_add_css_class(l->list, "lyrics");
-    setMargins(l->list, 120, sp::m, 240, sp::m);
+    setMargins(l->list, sp::m, 0, sp::xl, 0);
     g_signal_connect(l->list, "row-activated", cb(+[](GtkListBox *, GtkListBoxRow *row, gpointer ud) {
         auto *l = static_cast<LyricsView *>(ud);
         const double sec = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "ms")) / 1000.0;
@@ -771,7 +771,7 @@ GtkWidget *lyricsPage()
     g_object_set_data(G_OBJECT(l->scroll), "jump", jump);
     gtk_box_append(GTK_BOX(l->root), lyOv);
     l->source = label("", {"dim-label", "caption"}, 0.5f);
-    setMargins(l->source, sp::s);
+    setMargins(l->source, sp::s, sp::m, sp::s, sp::m);
     gtk_box_append(GTK_BOX(l->root), l->source);
     S().onEvent(l->root, "lyrics", [l](JsonObject *) { lyricsRebuild(l); });
     S().onEvent(l->root, "tick", [l](JsonObject *) { lyricsFollow(l, false); });

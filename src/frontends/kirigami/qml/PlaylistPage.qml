@@ -176,8 +176,10 @@ Kirigami.ScrollablePage {
     readonly property real colWidth: Math.floor(innerWidth * (flexCols > 2 ? 0.15 : 0.22))
     function colWidthOf(id) { return id === "length" ? lengthWidth : id === "date" ? gu * 5 : colWidth; }
     readonly property real dataWidth: dataCols.reduce((sum, d) => sum + colWidthOf(d.id), 0)
-    readonly property real trackWidth: innerWidth - (reorderable ? playWidth + colGap : 0) - playWidth - coverSize - dataWidth
-                                     - moreWidth - colGap * (3 + dataCols.length + 1)
+    readonly property real checkWidth: Kirigami.Units.gridUnit * 1.5
+    readonly property real trackWidth: innerWidth - (selState.active ? checkWidth + colGap : 0)
+                                     - (reorderable ? playWidth + colGap : 0) - playWidth - coverSize - dataWidth
+                                     - moreWidth - colGap * (3 + dataCols.length)
     function cellText(m, id) {
         switch (id) {
         case "length": return m.trailing || "";
@@ -721,6 +723,7 @@ Kirigami.ScrollablePage {
                 background: null
                 contentItem: RowLayout {
                     spacing: page.colGap
+                    Item { visible: selState.active; Layout.preferredWidth: page.checkWidth }
                     Item { visible: page.reorderable && !page.compact; Layout.preferredWidth: page.playWidth }
                     Item { Layout.preferredWidth: page.playWidth }
                     Item { Layout.preferredWidth: page.coverSize }

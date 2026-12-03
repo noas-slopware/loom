@@ -179,6 +179,11 @@ void DaemonServer2::onClientDisconnected(uint64_t id)
         sock->onDisconnected = nullptr;
         m_loop.deleteLater(std::move(sock));
     }
+    // No frontend left: drop transient sheets/menus so the next session opens clean on Home.
+    if (m_clients.empty()) {
+        m_state.props.set("trackSheet", Json::object());
+        m_state.props.set("trackMenu", Json::object());
+    }
 }
 
 void DaemonServer2::send(Client &c, const std::string &line)
@@ -484,9 +489,13 @@ void DaemonServer2::sendSnapshot(Client &c)
             continue;
         models[id] = modelPayload(id, *m, m->inlineRows() && m->count() <= kInlineRowLimit);
     }
+    // Never replay transient sheets/menus into a newly opened frontend's initial snapshot.
+    Json props = m_state.props.all();
+    props["trackSheet"] = Json::object();
+    props["trackMenu"] = Json::object();
     const Json snap{
         {"event", "snapshot"},
-        {"props", m_state.props.all()},
+        {"props", std::move(props)},
         {"models", models},
         {"position", Json{{"sec", m_state.position()}, {"playing", m_state.playing()}}},
         {"lyrics", Json{{"lrc", m_state.lastLyricsLrc()}, {"plain", m_state.lastLyricsPlain()}, {"source", m_state.lastLyricsSource()}}},

@@ -436,6 +436,7 @@ void lyricsWindow(JsonObject *s)
         if (S().propStr("currentZoneId") != zone)
             adw_dialog_close(d);
     }, false);
+    on(d, "closed", [] { S().call("clearTrackSheet"); });
     app().present(d);
 }
 
@@ -443,6 +444,7 @@ void creditsWindow(JsonObject *s)
 {
     GtkWidget *body;
     AdwDialog *d = windowDialog("Track credits", &body);
+    on(d, "closed", [] { S().call("clearTrackSheet"); });
     gtk_box_append(GTK_BOX(body), label("Track credits for", {"dim-label", "caption-heading"}));
     gtk_box_append(GTK_BOX(body), label(jstr(s, "title"), {"title-3"}));
     if (std::string al = albumLink(s); !al.empty())
@@ -538,6 +540,7 @@ void fileInfoWindow(JsonObject *s)
     JsonObject *f = jobj(s, "file");
     GtkWidget *body;
     AdwDialog *d = windowDialog("File info", &body);
+    on(d, "closed", [] { S().call("clearTrackSheet"); });
     gtk_box_append(GTK_BOX(body), label(jstr(s, "title"), {"title-3"}));
     GtkWidget *g = adw_preferences_group_new();
     gtk_box_append(GTK_BOX(body), g);

@@ -464,7 +464,7 @@ DDialog {
             DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "visibility"; text: "Unhide " + root.noun; onClicked: { Roon.muse("libHide", { kind: root.kind, oids: root.editOids, hide: false }); root.close(); } }
             StyledText { width: parent.width; text: root.isAlbum ? "Unhides albums you’ve previously hidden in Loom. To see all hidden albums, visit Settings." : "Unhides tracks you’ve previously hidden in Loom. To see all hidden tracks, visit Settings."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         }
-        StyledText { text: "Your file"; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; color: Theme.onSurfaceVariant }
+        StyledText { text: "Your file"; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; color: Theme.onSurfaceVariant; topPadding: Ui.spacingS }
         Repeater {
             id: opsRep
             model: optionsTab.ops
@@ -488,18 +488,22 @@ DDialog {
             }
         }
         // Roon's delete (the editors' Options > "Delete tracks" / "Delete albums"): the delete flow's own dialogs take it from here.
-        DButton {
-            id: deleteBtn
-            variant: "text"; buttonHeight: Ui.buttonHeightS
-            iconName: "delete_forever"
-            text: "Delete " + root.noun
-            onClicked: { const k = root.kind, o = root.editOids; root.close(); Roon.muse("previewDelete", { kind: k, oids: o }); }
-        }
-        StyledText {
+        Column {
             width: parent.width
-            text: "Permanently deletes files from your hard drive. Tracks from streaming services will be removed from your favorites on the streaming service, and will no longer appear in your Loom library."
-            color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall
-            wrapMode: Text.WordWrap; elide: Text.ElideNone
+            spacing: 2
+            DButton {
+                id: deleteBtn
+                variant: "text"; buttonHeight: Ui.buttonHeightS
+                iconName: "delete_forever"
+                text: "Delete " + root.noun
+                onClicked: { const k = root.kind, o = root.editOids; root.close(); Roon.muse("previewDelete", { kind: k, oids: o }); }
+            }
+            StyledText {
+                width: parent.width
+                text: "Permanently deletes files from your hard drive. Tracks from streaming services will be removed from your favorites on the streaming service, and will no longer appear in your Loom library."
+                color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall
+                wrapMode: Text.WordWrap; elide: Text.ElideNone
+            }
         }
     }
     // Screenshot hook: every Options button once, and Save with what the mock has (the log shows the calls).

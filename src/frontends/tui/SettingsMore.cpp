@@ -495,9 +495,15 @@ void App::openAuthorizations()
                 }));
             rows.push_back(pText("  " + s(a, "servicesText"), true));
             rows.push_back(pText("  " + s(a, "lastSeenText"), true));
-            rows.push_back(pItem("  Remove", "", [this, oid = jstr(a, "oid"), name = s(a, "name")] {
-                confirm("Remove the authorization of " + name + "? (y/n)", [this, oid] { m_ipc.call("revokeAuthorization", Json{{"oid", oid}}); });
-            }));
+            const std::string selfId = m_store.propStr("selfExtensionId");
+            const bool isSelf = !selfId.empty() && jstr(a, "extensionId") == selfId;
+            if (isSelf) {
+                rows.push_back(pText("  Required", true));
+            } else {
+                rows.push_back(pItem("  Remove", "", [this, oid = jstr(a, "oid"), name = s(a, "name")] {
+                    confirm("Remove the authorization of " + name + "? (y/n)", [this, oid] { m_ipc.call("revokeAuthorization", Json{{"oid", oid}}); });
+                }));
+            }
         }
         rows.push_back(pItem("Done", "", [this] { popPanel(); }));
     }, "Enter: choose   Esc: back");
@@ -519,7 +525,8 @@ void App::openExtensionSettings(const std::string &oid)
         for (const auto &e : m_store.prop("extensions"))
             if (jstr(e, "oid") == oid)
                 ext = &e;
-        const Json &set = ext ? jget(*ext, "settings") : jget(Json::object(), "x");
+        static const Json kEmptyObj = Json::object();
+        const Json &set = ext ? jget(*ext, "settings") : kEmptyObj;
         if (!set.is_object() || set.empty()) {
             rows.push_back(pText(st->seen ? "Saved." : "Loading…", true));
             if (st->seen)

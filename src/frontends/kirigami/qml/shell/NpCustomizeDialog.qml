@@ -69,10 +69,13 @@ SheetDialog {
                 Layout.fillWidth: true
                 spacing: 0
                 RowLayout {
+                    id: pageRow
                     Layout.fillWidth: true
                     Layout.leftMargin: Kirigami.Units.largeSpacing
-                    Layout.rightMargin: Kirigami.Units.smallSpacing
+                    Layout.rightMargin: Kirigami.Units.largeSpacing
+                    spacing: Kirigami.Units.smallSpacing
                     Controls.Switch {
+                        id: pageSwitch
                         checked: row.modelData.checked
                         onToggled: root.set(row.index, "checked", checked)
                     }
@@ -100,7 +103,7 @@ SheetDialog {
                 RowLayout {
                     visible: row.modelData.type === "Nowplaying" && row.modelData.checked
                     Layout.fillWidth: true
-                    Layout.leftMargin: Kirigami.Units.gridUnit * 3
+                    Layout.leftMargin: Kirigami.Units.largeSpacing + pageSwitch.implicitWidth + Kirigami.Units.smallSpacing
                     Layout.rightMargin: Kirigami.Units.largeSpacing
                     Layout.bottomMargin: Kirigami.Units.smallSpacing
                     Controls.Label { text: "Background:" }
@@ -113,18 +116,29 @@ SheetDialog {
                 }
             }
         }
-        Kirigami.Separator { Layout.fillWidth: true; Layout.topMargin: Kirigami.Units.smallSpacing }
-        Controls.SwitchDelegate {
+        Kirigami.Separator { Layout.fillWidth: true; Layout.topMargin: Kirigami.Units.smallSpacing; Layout.bottomMargin: Kirigami.Units.smallSpacing }
+        RowLayout {
             Layout.fillWidth: true
-            text: "Show track format"
-            checked: Roon.nowPlayingFormat
-            onToggled: Roon.nowPlayingFormat = checked
+            Layout.leftMargin: Kirigami.Units.largeSpacing
+            Layout.rightMargin: Kirigami.Units.largeSpacing
+            spacing: Kirigami.Units.smallSpacing
+            Controls.Switch {
+                checked: Roon.nowPlayingFormat
+                onToggled: Roon.nowPlayingFormat = checked
+            }
+            Controls.Label { Layout.fillWidth: true; text: "Show track format"; elide: Text.ElideRight }
         }
-        Controls.SwitchDelegate {
+        RowLayout {
             Layout.fillWidth: true
-            text: "Album art: Cycle through gallery"
-            checked: !!Roon.prefs.nowPlayingRotateArt
-            onToggled: Roon.setPref("nowPlayingRotateArt", checked)
+            Layout.leftMargin: Kirigami.Units.largeSpacing
+            Layout.rightMargin: Kirigami.Units.largeSpacing
+            Layout.bottomMargin: Kirigami.Units.smallSpacing
+            spacing: Kirigami.Units.smallSpacing
+            Controls.Switch {
+                checked: !!Roon.prefs.nowPlayingRotateArt
+                onToggled: Roon.setPref("nowPlayingRotateArt", checked)
+            }
+            Controls.Label { Layout.fillWidth: true; text: "Album art: Cycle through gallery"; elide: Text.ElideRight }
         }
     }
 }

@@ -635,7 +635,7 @@ struct Donut {
 };
 const double kSteps[] = {1.0, 0.74, 0.54, 0.38, 0.26, 0.17};
 
-void donutDraw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
+void donutDraw(GtkDrawingArea *, cairo_t *cr, int w, int h, gpointer data)
 {
     JsonArray *g = static_cast<Donut *>(data)->genres;
     double total = 0;

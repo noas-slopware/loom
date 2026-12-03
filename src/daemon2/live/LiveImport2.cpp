@@ -339,12 +339,12 @@ bool LiveSource2::handleImportCommand(const std::string &command, const Json &ar
                     std::vector<ImportFile> files;
                     for (const auto &e : fs::directory_iterator(d, ec))
                         if (e.is_regular_file(ec))
-                            files.push_back(ImportFile{e.path().string()});
+                            files.push_back(ImportFile{.path = e.path().string(), .mediaFile = {}, .duplicateOf = {}});
                     std::ranges::sort(files, {}, &ImportFile::path);
                     enqueue(std::move(files), prefixLen);
                 }
             } else if (fs::is_regular_file(p, ec)) {
-                loose.push_back(ImportFile{p});
+                loose.push_back(ImportFile{.path = p, .mediaFile = {}, .duplicateOf = {}});
             }
         }
         enqueue(std::move(loose), prefixLen);

@@ -94,6 +94,19 @@ if(LOOM_HAS_RAAT_ENDPOINT)
 endif()
 target_compile_options(loom_daemon2 PRIVATE -Wall -Wextra)
 set_target_properties(loom_daemon2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF POSITION_INDEPENDENT_CODE ON)
+target_precompile_headers(loom_daemon2 PRIVATE
+    <nlohmann/json.hpp>
+    <string>
+    <vector>
+    <map>
+    <unordered_map>
+    <functional>
+    <memory>
+    <optional>
+    <format>
+    <base/Json.h>
+    <base/Strings.h>
+)
 
 # loomd (target loomd2 so the old Qt daemon's loomd-qt can sit next to it in a test build).
 add_executable(loomd2 main2.cpp)

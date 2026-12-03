@@ -17,6 +17,7 @@ set_source_files_properties(qml/components/Router.qml qml/components/Ui.qml qml/
 qt_add_qml_module(loom-kirigami
     URI LoomKirigami
     VERSION 1.0
+    NO_CACHEGEN
     SOURCES
         QmlTypes.h
         ColorSchemes.h

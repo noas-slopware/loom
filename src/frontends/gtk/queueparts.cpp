@@ -23,12 +23,6 @@ struct Parts {
     std::string id, sig;
 };
 
-// "Performed by" + the main performers; the names link like every credit
-std::string performedBy(JsonArray *people)
-{
-    return peopleMarkup(people, "Performed by", "artist");
-}
-
 void openPartMenu(GtkWidget *row, const std::string &partId, bool playing)
 {
     GtkWidget *pop = gtk_popover_new();

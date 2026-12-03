@@ -580,7 +580,9 @@ Popup {
                             Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects } }
                         }
                         Column {
-                            anchors.centerIn: parent
+                            anchors.top: parent.top
+                            anchors.topMargin: Ui.spacingM
+                            anchors.horizontalCenter: parent.horizontalCenter
                             width: parent.width - Ui.spacingS
                             spacing: 2
                             DIcon {

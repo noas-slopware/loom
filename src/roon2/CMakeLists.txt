@@ -59,3 +59,12 @@ target_include_directories(loom_roon2 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(loom_roon2 PUBLIC loom_base)
 target_compile_options(loom_roon2 PRIVATE -Wall -Wextra)
 set_target_properties(loom_roon2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF POSITION_INDEPENDENT_CODE ON)
+target_precompile_headers(loom_roon2 PRIVATE
+    <nlohmann/json.hpp>
+    <string>
+    <vector>
+    <map>
+    <unordered_map>
+    <functional>
+    <memory>
+)

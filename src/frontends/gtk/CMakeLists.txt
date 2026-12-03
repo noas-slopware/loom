@@ -99,10 +99,21 @@ add_executable(loom-gtk
     ${LOOM_GTK_GRESOURCE_C}
 )
 
-set_source_files_properties(${LOOM_GTK_GRESOURCE_C} PROPERTIES COMPILE_OPTIONS "-w")
+set_source_files_properties(${LOOM_GTK_GRESOURCE_C} PROPERTIES COMPILE_OPTIONS "-w" SKIP_PRECOMPILE_HEADERS ON)
 target_compile_definitions(loom-gtk PRIVATE LOOM_VERSION="${PROJECT_VERSION}")
 target_link_libraries(loom-gtk PRIVATE PkgConfig::LOOM_GTK)
 target_compile_options(loom-gtk PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra>)
+target_precompile_headers(loom-gtk PRIVATE
+    $<$<COMPILE_LANGUAGE:CXX>:<adwaita.h>>
+    $<$<COMPILE_LANGUAGE:CXX>:<gtk/gtk.h>>
+    $<$<COMPILE_LANGUAGE:CXX>:<json-glib/json-glib.h>>
+    $<$<COMPILE_LANGUAGE:CXX>:<libsoup/soup.h>>
+    $<$<COMPILE_LANGUAGE:CXX>:<string>>
+    $<$<COMPILE_LANGUAGE:CXX>:<vector>>
+    $<$<COMPILE_LANGUAGE:CXX>:<map>>
+    $<$<COMPILE_LANGUAGE:CXX>:<functional>>
+    $<$<COMPILE_LANGUAGE:CXX>:<memory>>
+)
 
 install(TARGETS loom-gtk RUNTIME DESTINATION bin)
 install(FILES ${PROJECT_SOURCE_DIR}/codes.noa.LoomGtk.desktop DESTINATION share/applications)

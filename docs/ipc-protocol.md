@@ -1,11 +1,11 @@
 # Loom IPC Protocol v1
 
-`loomd` is a headless Roon backend daemon (Qt6::Core/Network/WebSockets only, no GUI/QML/Wayland dependencies). Frontends (DMS M3E, GTK4/libadwaita, Kirigami Plasma/PlaMo, DMS Roon bridge, CLI tools) connect to `loomd` over a user-private Unix domain socket.
+`loomd` is a headless, Qt-free Roon backend daemon (`libsystemd` `sd-event` / `sd-bus`, `nlohmann-json`, OpenSSL, TagLib, image libraries, and optional `libraat-endpoint.so`; no Qt/GUI/Wayland dependencies). Frontends (DMS M3E, GTK4/libadwaita, Kirigami Plasma/PlaMo, TUI `loom-tui`, CLI `loom`, DMS Roon bridge) connect to `loomd` over a user-private Unix domain socket.
 
 ## Transport
 - **Socket path:** `/tmp/codes.noa.Loomd-<uid>` (overridable via `LOOM_DAEMON_SOCKET` or `--socket <name>`).
 - **Framing:** UTF-8 newline-delimited JSON (`\n` terminated, one JSON object per line).
-- **Permissions:** `0700` / `QLocalServer::UserAccessOption`.
+- **Permissions:** `0700` on the Unix domain socket (owner-only).
 
 ## Handshake
 Client sends:
@@ -45,7 +45,7 @@ it." with both levels. Level 2: everything in this document as of 2026-12-02.
 - `setSetting` (a `call`): `{ "cmd": "call", "method": "setSetting", "args": { "key": "showTrackNumbers", "value": true } }`. Changes one UI setting in `loomd` (see [Settings](#settings)); the new value comes back to every `full` client as a `props` diff.
 - `setPref` (a `call`): `{ "method": "setPref", "args": { "key": "showHidden", "value": true } }`, the older form of `setSetting` with key `prefs.<name>` (no type check).
 - `chooseSort` (a `call`): `{ "method": "chooseSort", "args": { "page": "albums", "key": "title" } }`. Picks a sort option; choosing the selected one flips it, `random` reshuffles. The result is the `sorts` prop.
-- `clearTrackSheet`, `clearDeletePreview` (calls, no args): reset the `trackSheet` / `deletePreview` props to `{}` in `loomd`. Send one when the sheet or dialog closes: the daemon keeps a single copy, and opening the same sheet again only reaches the frontends if the prop changed in between.
+- `clearTrackSheet`, `clearDeletePreview` (calls, no args): reset the `trackSheet` / `deletePreview` props to `{}` in `loomd`. Send one when the sheet or dialog closes: the daemon keeps a single copy, and opening the same sheet again only reaches the frontends if the prop changed in between. `snapshot` always resets transient `trackSheet` and `trackMenu` to `{}` for newly connected clients, and `loomd` also clears them when the last client disconnects.
 - `fetchRows`: `{ "cmd": "fetchRows", "id": "albums", "start": 200, "count": 100 }`
 - `open`: `{ "cmd": "open", "raise": true, "zone": "...", "page": "...", "album": "...", "artist": "...", "search": "..." }`. Goes to every connected `ui` client as an `open` event. With none connected, `loomd` starts a frontend (the one that said hello last, else `loom-kirigami` on KDE or `loom-gtk` on GNOME, else the first installed of `loom-dms`, `loom-kirigami`, `loom-gtk`) and sends it the latest request as an `open` event right after its snapshot. A request older than 60 s is dropped.
 - `quit`: `{ "cmd": "quit" }` (stops `loomd`)
@@ -58,7 +58,7 @@ it." with both levels. Level 2: everything in this document as of 2026-12-02.
 
 ## Settings
 
-The UI settings that `RoonController` keeps in `QSettings` (`~/.config/DuxRoon/DuxRoon.conf`) live in `loomd`. Every one is a prop (present in `snapshot` and in `props` diffs when it changes) and is changed with `call setSetting {key, value}`. `key` is the prop name. `loomd` checks the type, stores the value exactly as the Qt setter does and pushes the diff to all clients, the sender included. There is no reply: a rejected call (unknown key, wrong type, bad enum value) is logged by `loomd` and the current value is sent back as a `props` diff.
+The UI settings live in `loomd`'s INI config (`~/.config/noa.codes/Loom.conf`, migrated from `~/.config/noa.codes/DuxRoon.conf`). Every one is a prop (present in `snapshot` and in `props` diffs when it changes) and is changed with `call setSetting {key, value}`. `key` is the prop name. `loomd` checks the type, stores the value, and pushes the diff to all clients, the sender included. There is no reply: a rejected call (unknown key, wrong type, bad enum value) is logged by `loomd` and the current value is sent back as a `props` diff.
 
 A client should not write a value into its own copy and wait: send `setSetting` and apply the `props` diff that follows. The Qt client (`RemoteSource`) does this in remote mode: it updates its copy at once, sends `setSetting`, and a diff that arrives from the daemon never makes it send anything.
 
@@ -261,7 +261,7 @@ Without the internal link, `group`, `ungroup` and `transfer` go through the exte
 
 ## Extensions
 
-`extensions[]` rows carry `userDisabled`. Button per Roon: `needsAuthorization` -> Enable (`authorizeExtension`); else `needsPairing` -> Pair (`pairExtension`); else (not Loom itself) Disable (`deauthorizeExtension`). Disable is remembered per extension id (QSettings `extensions/userDisabled`) so auto-approve never turns it back on; Enable forgets it. Show `status` (red when `statusIsError`).
+`extensions[]` rows carry `userDisabled`. Button per Roon: `needsAuthorization` -> Enable (`authorizeExtension`); else `needsPairing` -> Pair (`pairExtension`); else (not Loom itself, matched by `extensionId === selfExtensionId`) Disable (`deauthorizeExtension`). Loom's own extension (`selfExtensionId`) cannot be disabled or revoked via IPC and is always kept enabled. Disable for other extensions is remembered per extension id (`extensions/userDisabled` in `Loom.conf`) so auto-approve never turns it back on; Enable forgets it. Show `status` (red when `statusIsError`).
 
 `extensionAuthorizations[]` rows (ST-193, `dialog_extension_authorizations`, settings.broo:4230-4250) also carry `email` (Roon: a link that copies it, alert "Copied to clipboard" / "Failed to copy to clipboard"), `website` ("Website" link), `services` (RoonApiAuthorization.Services) with `servicesText` "Services authorized: <services joined by ", ">", `lastConnectedMs` and `lastSeenText` "Last seen: <when> at <lastIp>". `<when>` is Roon's `format_last_seen` as of the publish: "Just now" under 5 s, "N second(s) ago", "N minute(s) ago", "N hour(s) ago", "N day(s) ago" under 10 days, then "<Mon> <day>" ("Jan 5"; the bytes have "Nov" without its space: "Nov5") under 180 days, and nothing after that (Roon's function returns undefined there). A frontend that keeps the dialog open can recompute `<when>` from `lastConnectedMs` with these rules.
 

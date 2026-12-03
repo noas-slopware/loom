@@ -7,6 +7,7 @@ set_source_files_properties(qml/Ui.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(loom-dms
     URI Loom
     VERSION 1.0
+    NO_CACHEGEN
     SOURCES
         QmlTypes.h
         DmsTheme.h DmsTheme.cpp

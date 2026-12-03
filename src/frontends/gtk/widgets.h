@@ -110,9 +110,9 @@ struct CellOptions {
     bool playable = false;        // a Play button on hover
     std::string kind = "album";   // what the row is: album, artist, playlist, track, ...
     Selection *select = nullptr;  // multi-select: the cell gets a check (shown in select mode) and a click toggles it there
-    std::string selectRole;       // the row's field that names the item in the selection (oid)
-    std::function<void(JsonObject *)> open;   // replaces the default click (open the item); empty: the default
-    std::function<void(JsonObject *)> titleOpen;   // the title is a link that does this (a station tile: a click plays, the name opens its page)
+    std::string selectRole = {};       // the row's field that names the item in the selection (oid)
+    std::function<void(JsonObject *)> open = {};   // replaces the default click (open the item); empty: the default
+    std::function<void(JsonObject *)> titleOpen = {};   // the title is a link that does this (a station tile: a click plays, the name opens its page)
     const char *placeholder = nullptr;   // the empty cover's icon (default: a disc)
 };
 // A grid cell with update(): GridView factories reuse one per slot.

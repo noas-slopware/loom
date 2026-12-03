@@ -1,0 +1,82 @@
+app-id: codes.noa.Loom
+runtime: org.gnome.Platform
+runtime-version: '48'
+sdk: org.gnome.Sdk
+command: loom-flatpak
+
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=xdg-run/pipewire-0
+  - --own-name=org.mpris.MediaPlayer2.loom
+
+modules:
+  - name: nlohmann-json
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DJSON_BuildTests=OFF
+    sources:
+      - type: archive
+        url: https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz
+        sha256: d6c65aca6b1ed68e7a182f4757257b107ae403032760ed6ef121c9d55e81757d
+
+  - name: taglib
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_SHARED_LIBS=ON
+      - -DBUILD_TESTING=OFF
+    sources:
+      - type: archive
+        url: https://github.com/taglib/taglib/releases/download/v2.0.2/taglib-2.0.2.tar.gz
+        sha256: 0de288d7fe34ba133199fd8512f19cc1100196826eafcb67a33b224ec3a59737
+
+  - name: giflib
+    buildsystem: simple
+    build-commands:
+      - make -j${FLATPAK_BUILDER_N_JOBS} libgif.so
+      - install -Dm755 libgif.so /app/lib/libgif.so.7
+      - ln -sf libgif.so.7 /app/lib/libgif.so
+      - install -Dm644 gif_lib.h /app/include/gif_lib.h
+    sources:
+      - type: archive
+        url: https://downloads.sourceforge.net/project/giflib/giflib-5.2.2.tar.gz
+        sha256: be7ffbd057cadebe2aa144542fd90c6838c6a083b5e8a9048b8ee3b66b29d5fb
+
+  - name: raat-endpoint
+    buildsystem: simple
+    build-commands:
+      - make -C src -j${FLATPAK_BUILDER_N_JOBS} lib PIPEWIRE=1 RAATFLECTOR=1
+      - install -Dm755 src/build/host/libraat-endpoint.so /app/lib/libraat-endpoint.so
+      - install -Dm644 src/raat_endpoint.h /app/include/raat_endpoint.h
+    sources:
+      - type: git
+        url: https://github.com/noas-slopware/raat-endpoint.git
+        commit: f8d54bb30507a649eb362e898dabd85d6b75f333
+
+  - name: loom
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DLOOM_BUILD_DAEMON=ON
+      - -DLOOM_BUILD_GTK_FRONTEND=ON
+      - -DLOOM_BUILD_CLI_FRONTEND=ON
+      - -DLOOM_BUILD_DMS_FRONTEND=OFF
+      - -DLOOM_BUILD_KIRIGAMI_FRONTEND=OFF
+      - -DLOOM_BUILD_TUI_FRONTEND=OFF
+      - -DLOOM_BUILD_TOOLS=OFF
+      - -DLOOM_BUILD_TESTS=OFF
+      - -DLOOM_ENABLE_RAAT_ENDPOINT=ON
+      - -DRAAT_ENDPOINT_DIR=/app
+    post-install:
+      - install -Dm755 packaging/flatpak/loom-flatpak-launcher.sh /app/bin/loom-flatpak
+      - install -Dm644 packaging/flatpak/codes.noa.Loom.metainfo.xml /app/share/metainfo/codes.noa.Loom.metainfo.xml
+      - sed 's|^Exec=.*|Exec=loom-flatpak loom-gtk|' codes.noa.LoomGtk.desktop > /app/share/applications/codes.noa.Loom.desktop
+      - rm -f /app/share/applications/codes.noa.LoomGtk.desktop
+    sources:
+      - type: dir
+        path: ../..

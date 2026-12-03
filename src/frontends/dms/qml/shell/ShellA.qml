@@ -572,41 +572,7 @@ Item {
         buttons: [ DButton { variant: "text"; text: "OK"; onClicked: shareError.close() } ]
     }
 
-    // ---- The navigation stack kept per Core (SH-09) ----------------------------------------------
-    // Roon writes its pages to a per-Core file and restores them once the Core is up; Loom keeps the
-    // pages and their args in its settings, by Core id. Test runs never restore.
-    Settings { id: navStore; category: "navigation"; property string json: "{}" }
-    property bool navRestored: false
-    function savable(h) { return h.page !== "homemore" && h.page !== "bookmarkloading" && h.page !== "nowplaying"; }
-    Timer {
-        id: navSave
-        interval: 1000
-        onTriggered: {
-            if (!Roon.coreId || Ui.sandboxed) return;
-            let all = {};
-            try { all = JSON.parse(navStore.json); } catch (e) {}
-            const h = root.win.history.filter(root.savable);
-            all[Roon.coreId] = { version: 1, screens: h.slice(-30), current: Math.max(0, h.indexOf(root.win.current)) };
-            navStore.json = JSON.stringify(all);
-        }
-    }
-    Connections { target: root.win; function onHistoryIndexChanged() { navSave.restart(); } function onHistoryChanged() { navSave.restart(); } }
-    readonly property bool coreUp: Roon.internalLink === "connected" && !!Roon.coreId
-    onCoreUpChanged: {
-        if (!coreUp || navRestored || Ui.sandboxed) return;
-        navRestored = true;
-        let all = {};
-        try { all = JSON.parse(navStore.json); } catch (e) {}
-        const s = all[Roon.coreId];
-        // An unknown version or nothing saved: Roon goes home instead.
-        if (!s || s.version !== 1 || !s.screens || s.screens.length === 0 || root.win.history.length > 1) return;
-        const cur = s.screens[Math.min(s.current, s.screens.length - 1)];
-        // The pages before the current one come back as the history, the current one opens with its data.
-        const prev = s.screens.slice(0, Math.min(s.current, s.screens.length - 1));
-        if (prev.length) root.win.history = prev;
-        root.win.historyIndex = root.win.history.length - 1;
-        root.win.go(cur.page, cur.args || {});
-    }
+    // Always open on Home: do not restore the previous session's navigation stack.
 
     // ---- Type to jump and the scroll bubble on the browser pages (SH-13, LB-09, LB-123) --------------------
     readonly property string browserPage: {

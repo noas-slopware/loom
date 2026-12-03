@@ -37,7 +37,23 @@ cd ../loom-dms && makepkg -si     # or ../loom-qt, ../loom-gtk, ../loom-cli, ../
 ```
 
 The `loomd` package builds and ships `libraat-endpoint.so`, so the built-in audio output works out of
-the box.
+the box. CI builds x86_64 and aarch64 (Arch Linux Ports ARMv8.2) packages alongside Flatpak and
+AppImage bundles (`.github/workflows/ci.yml`).
+
+## Flatpak and AppImage
+
+Manifests live in `packaging/flatpak/` (`codes.noa.Loom.yml` for GTK4/libadwaita,
+`codes.noa.LoomKirigami.yml` for Kirigami), bundling `loomd`, `libraat-endpoint.so` and `loom`:
+
+```sh
+flatpak-builder --user --install --force-clean build-flatpak packaging/flatpak/codes.noa.Loom.yml
+```
+
+For an AppImage (`FRONTEND=gtk|kirigami|dms`):
+
+```sh
+FRONTEND=gtk ./packaging/appimage/build-appimage.sh
+```
 
 ## Running
 

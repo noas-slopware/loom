@@ -777,7 +777,8 @@ void App::openSettingsExtensions()
         for (const auto &e : ex) {
             const Json x = e;
             const std::string id = jstr(e, "extensionId"), oid = jstr(e, "oid");
-            const bool self = id == m_store.propStr("selfExtensionId") || id.rfind(m_store.propStr("selfExtensionId"), 0) == 0;
+            const std::string selfId = m_store.propStr("selfExtensionId");
+            const bool self = !selfId.empty() && id == selfId;
             std::string act = jbool(e, "needsAuthorization") ? "Enable" : jbool(e, "needsPairing") ? "Pair" : self ? "" : "Disable";
             rows.push_back(pItem(s(e, "name") + "  " + s(e, "version"), s(e, "status") + (act.empty() ? "" : "   [" + act + "]"), [this, x, id, act] {
                 if (act == "Enable")

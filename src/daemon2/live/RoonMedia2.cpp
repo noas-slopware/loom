@@ -220,13 +220,12 @@ std::optional<std::pair<int64_t, int64_t>> audioRegion(const Fd &fd, const std::
     if (ext == ".m4a" || ext == ".alac" || ext == ".mp4") {
         int64_t p = 0;
         while (p + 8 <= size && fd.readAt(p, 8, h)) {
-            int64_t len = be32(h, 0), head = 8;
+            int64_t len = be32(h, 0);
             if (len == 1) {
                 std::string l;
                 if (!fd.readAt(p + 8, 8, l))
                     return std::nullopt;
                 len = (int64_t(be32(l, 0)) << 32) | be32(l, 4);
-                head = 16;
             } else if (len == 0) {
                 len = size - p;
             }

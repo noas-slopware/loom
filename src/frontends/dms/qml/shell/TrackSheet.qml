@@ -31,6 +31,7 @@ Popup {
     }
     modal: true
     dim: true
+    onClosed: if (Roon.trackSheet && Roon.trackSheet.kind) Roon.setTrackSheet({})
     x: parent.width - width
     y: 0
     width: Math.min(400, parent.width)

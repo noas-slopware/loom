@@ -138,7 +138,7 @@ SheetDialog {
                     readonly property int cap: 3
                     Layout.fillWidth: true
                     spacing: 0
-                    Kirigami.ListSectionHeader { Layout.fillWidth: true; text: wiz.sectionTitle(grp.modelData) }
+                    Kirigami.ListSectionHeader { Layout.fillWidth: true; leftPadding: 0; rightPadding: 0; text: wiz.sectionTitle(grp.modelData) }
                     Controls.Label {
                         visible: !!grp.modelData.isCore
                         Layout.fillWidth: true
@@ -151,6 +151,8 @@ SheetDialog {
                         delegate: Controls.SwitchDelegate {
                             required property var modelData
                             Layout.fillWidth: true
+                            leftPadding: 0
+                            rightPadding: 0
                             text: modelData.zoneName || modelData.name || ""
                             checked: !!modelData.enabled
                             onToggled: checked ? Roon.enableAudioDevice(modelData.oid, modelData.deviceType)
@@ -159,6 +161,7 @@ SheetDialog {
                     }
                     Kirigami.LinkButton {
                         visible: grp.devs.length > grp.cap
+                        Layout.bottomMargin: Kirigami.Units.smallSpacing
                         text: grp.open ? "Hide " + (grp.devs.length - grp.cap) : "Show " + (grp.devs.length - grp.cap) + " more"
                         onClicked: { const e = Object.assign({}, wiz.expanded); e[grp.index] = !grp.open; wiz.expanded = e; }
                     }
@@ -167,11 +170,15 @@ SheetDialog {
             Kirigami.ListSectionHeader {
                 visible: !!(wiz.setup.squeezebox && wiz.setup.squeezebox.supported)
                 Layout.fillWidth: true
+                leftPadding: 0
+                rightPadding: 0
                 text: "Squeezebox"
             }
             Controls.SwitchDelegate {
                 visible: !!(wiz.setup.squeezebox && wiz.setup.squeezebox.supported)
                 Layout.fillWidth: true
+                leftPadding: 0
+                rightPadding: 0
                 text: "Searching for Squeezebox devices"
                 checked: !!(wiz.setup.squeezebox && wiz.setup.squeezebox.enabled)
                 onToggled: Roon.muse("coreSetEnableSqueezebox", { on: checked })

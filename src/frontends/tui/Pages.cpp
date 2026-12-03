@@ -431,8 +431,10 @@ void App::openWork(const std::string &key)
         }));
         DetailBar bar;
         bar.sortKey = "ordering";
-        bar.sorts = albums ? std::vector<DetailSort>{{"Date", "ReleaseDate", false}, {"Popularity", "Popularity", false}, {"Title", "Title", true}}
-                           : std::vector<DetailSort>{{"Recording date", "Date", false}, {"Release date", "ReleaseDate", false}, {"Popularity", "Popularity", false}, {"Album", "AlbumTitle", true}};
+        if (albums)
+            bar.sorts = {{"Date", "ReleaseDate", false}, {"Popularity", "Popularity", false}, {"Title", "Title", true}};
+        else
+            bar.sorts = {{"Recording date", "Date", false}, {"Release date", "ReleaseDate", false}, {"Popularity", "Popularity", false}, {"Album", "AlbumTitle", true}};
         if (!albums)
             bar.completeLabel = "Only complete recordings";
         bar.viewNow = [this] { return jget(m_store.prop("work"), "view"); };
