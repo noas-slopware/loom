@@ -1,6 +1,6 @@
 # Maintainer: Noa Himesaka <himesaka@noa.codes>
 pkgname=loom-cli
-pkgver=0.1.0
+pkgver=1.0.0beta1
 pkgrel=1
 pkgdesc='Loom Roon remote, command-line client (loom)'
 arch=('x86_64' 'aarch64')
@@ -13,7 +13,7 @@ sha256sums=('SKIP')
 
 pkgver() {
     cd loom
-    printf '0.1.0.r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+    git describe --long --tags --abbrev=7 | sed 's/^v//;s/-beta\./beta/;s/-alpha\./alpha/;s/-rc\./rc/;s/-0-g[0-9a-f]*$//;s/\([^-]*-g\)/r\1/;s/-/./g'
 }
 
 build() {
