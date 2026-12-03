@@ -115,29 +115,33 @@ jobs:
   appimage:
     name: AppImage (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
+    container:
+      image: ${{ matrix.image }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: x86_64
             runner: ubuntu-24.04
+            image: archlinux:base-devel
           - arch: aarch64
             runner: ubuntu-24.04-arm
+            image: lfdevs/archlinux-ports:base-devel
     steps:
+      - name: Install build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            cmake ninja pkgconf git curl file desktop-file-utils \
+            systemd-libs nlohmann-json alsa-lib libpipewire \
+            taglib libjpeg-turbo libpng giflib libtiff libwebp openssl \
+            gtk4 libadwaita json-glib libsoup3 glib2
+
       - name: Checkout Loom
         uses: actions/checkout@v4
 
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            cmake ninja-build pkg-config git curl file \
-            libsystemd-dev nlohmann-json3-dev libasound2-dev libpipewire-0.3-dev \
-            libtag-dev libjpeg-turbo8-dev libpng-dev libgif-dev libtiff-dev libwebp-dev libssl-dev \
-            libgtk-4-dev libadwaita-1-dev libjson-glib-dev libsoup-3.0-dev
-
       - name: Build GTK AppImage
         run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           chmod +x packaging/appimage/build-appimage.sh
           FRONTEND=gtk ARCH="${{ matrix.arch }}" OUTDIR="$GITHUB_WORKSPACE/dist-appimage" ./packaging/appimage/build-appimage.sh
 
