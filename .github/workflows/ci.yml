@@ -79,15 +79,39 @@ jobs:
           path: dist-arch-${{ matrix.arch }}/*.pkg.tar.zst
 
   flatpak:
-    name: Flatpak (${{ matrix.arch }})
+    name: Flatpak ${{ matrix.frontend }} (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - arch: x86_64
+          - frontend: gtk
+            app_id: codes.noa.Loom
+            manifest: packaging/flatpak/codes.noa.Loom.yml
+            runtime: org.gnome.Platform//51
+            sdk: org.gnome.Sdk//51
+            arch: x86_64
             runner: ubuntu-24.04
-          - arch: aarch64
+          - frontend: gtk
+            app_id: codes.noa.Loom
+            manifest: packaging/flatpak/codes.noa.Loom.yml
+            runtime: org.gnome.Platform//51
+            sdk: org.gnome.Sdk//51
+            arch: aarch64
+            runner: ubuntu-24.04-arm
+          - frontend: kirigami
+            app_id: codes.noa.LoomKirigami
+            manifest: packaging/flatpak/codes.noa.LoomKirigami.yml
+            runtime: org.kde.Platform//6.9
+            sdk: org.kde.Sdk//6.9
+            arch: x86_64
+            runner: ubuntu-24.04
+          - frontend: kirigami
+            app_id: codes.noa.LoomKirigami
+            manifest: packaging/flatpak/codes.noa.LoomKirigami.yml
+            runtime: org.kde.Platform//6.9
+            sdk: org.kde.Sdk//6.9
+            arch: aarch64
             runner: ubuntu-24.04-arm
     steps:
       - name: Checkout Loom
@@ -98,22 +122,22 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y flatpak flatpak-builder
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install --user -y flathub org.gnome.Platform//51 org.gnome.Sdk//51
+          flatpak install --user -y flathub "${{ matrix.runtime }}" "${{ matrix.sdk }}"
 
       - name: Build Flatpak bundle
         run: |
           mkdir -p dist-flatpak
-          flatpak-builder --user --force-clean --repo=flatpak-repo build-flatpak packaging/flatpak/codes.noa.Loom.yml
-          flatpak build-bundle flatpak-repo "dist-flatpak/Loom-${{ matrix.arch }}.flatpak" codes.noa.Loom
+          flatpak-builder --user --force-clean --repo=flatpak-repo build-flatpak "${{ matrix.manifest }}"
+          flatpak build-bundle flatpak-repo "dist-flatpak/Loom-${{ matrix.frontend }}-${{ matrix.arch }}.flatpak" "${{ matrix.app_id }}"
 
-      - name: Upload Flatpak (${{ matrix.arch }})
+      - name: Upload Flatpak (${{ matrix.frontend }}-${{ matrix.arch }})
         uses: actions/upload-artifact@v4
         with:
-          name: loom-flatpak-${{ matrix.arch }}
+          name: loom-flatpak-${{ matrix.frontend }}-${{ matrix.arch }}
           path: dist-flatpak/*.flatpak
 
   appimage:
-    name: AppImage (${{ matrix.arch }})
+    name: AppImage ${{ matrix.frontend }} (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     container:
       image: ${{ matrix.image }}
@@ -121,12 +145,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - arch: x86_64
+          - frontend: gtk
+            arch: x86_64
             runner: ubuntu-24.04
             image: archlinux:base-devel
-          - arch: aarch64
+            extra_pkgs: gtk4 libadwaita json-glib libsoup3 glib2
+          - frontend: gtk
+            arch: aarch64
             runner: ubuntu-24.04-arm
             image: lfdevs/archlinux-ports:base-devel
+            extra_pkgs: gtk4 libadwaita json-glib libsoup3 glib2
+          - frontend: kirigami
+            arch: x86_64
+            runner: ubuntu-24.04
+            image: archlinux:base-devel
+            extra_pkgs: qt6-base qt6-declarative qt6-multimedia qt6-wayland kirigami kirigami-addons qqc2-desktop-style kconfig kconfigwidgets kcolorscheme kiconthemes ki18n libglvnd
+          - frontend: kirigami
+            arch: aarch64
+            runner: ubuntu-24.04-arm
+            image: lfdevs/archlinux-ports:base-devel
+            extra_pkgs: qt6-base qt6-declarative qt6-multimedia qt6-wayland kirigami kirigami-addons qqc2-desktop-style kconfig kconfigwidgets kcolorscheme kiconthemes ki18n libglvnd
     steps:
       - name: Install build dependencies
         run: |
@@ -134,21 +172,21 @@ jobs:
             cmake ninja pkgconf git curl file desktop-file-utils \
             systemd-libs nlohmann-json alsa-lib libpipewire \
             taglib libjpeg-turbo libpng giflib libtiff libwebp openssl \
-            gtk4 libadwaita json-glib libsoup3 glib2
+            ${{ matrix.extra_pkgs }}
 
       - name: Checkout Loom
         uses: actions/checkout@v4
 
-      - name: Build GTK AppImage
+      - name: Build ${{ matrix.frontend }} AppImage
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           chmod +x packaging/appimage/build-appimage.sh
-          FRONTEND=gtk ARCH="${{ matrix.arch }}" OUTDIR="$GITHUB_WORKSPACE/dist-appimage" ./packaging/appimage/build-appimage.sh
+          FRONTEND="${{ matrix.frontend }}" ARCH="${{ matrix.arch }}" OUTDIR="$GITHUB_WORKSPACE/dist-appimage" ./packaging/appimage/build-appimage.sh
 
-      - name: Upload AppImage (${{ matrix.arch }})
+      - name: Upload AppImage (${{ matrix.frontend }}-${{ matrix.arch }})
         uses: actions/upload-artifact@v4
         with:
-          name: loom-appimage-${{ matrix.arch }}
+          name: loom-appimage-${{ matrix.frontend }}-${{ matrix.arch }}
           path: dist-appimage/*.AppImage
 
   release:

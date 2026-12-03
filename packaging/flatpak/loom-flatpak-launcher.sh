@@ -1,8 +1,25 @@
 #!/bin/sh
 set -eu
 
-FRONTEND="${1:-loom-gtk}"
-shift 2>/dev/null || true
+# Auto-detect the bundled GUI frontend unless explicitly passed as first arg.
+case "${1:-}" in
+    loom-gtk|loom-dms|loom-kirigami)
+        FRONTEND="$1"
+        shift
+        ;;
+    *)
+        if [ -x /app/bin/loom-gtk ]; then
+            FRONTEND="loom-gtk"
+        elif [ -x /app/bin/loom-dms ]; then
+            FRONTEND="loom-dms"
+        elif [ -x /app/bin/loom-kirigami ]; then
+            FRONTEND="loom-kirigami"
+        else
+            echo "No Loom frontend found in /app/bin" >&2
+            exit 1
+        fi
+        ;;
+esac
 
 SOCK="${LOOM_DAEMON_SOCKET:-/tmp/codes.noa.Loomd-$(id -u)}"
 export LOOM_DAEMON_SOCKET="$SOCK"

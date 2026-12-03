@@ -44,17 +44,17 @@ AppImage bundles (`.github/workflows/ci.yml`).
 
 ### Flatpak
 
-Download `Loom-x86_64.flatpak` or `Loom-aarch64.flatpak` from the [Releases](https://github.com/noas-slopware/loom/releases) page. Make sure Flathub is configured so Flatpak can pull `org.gnome.Platform//51`:
+Download a `.flatpak` bundle (`gtk` or `kirigami`, `x86_64` or `aarch64`) from the [Releases](https://github.com/noas-slopware/loom/releases) page (`loom-dms` stays native/Arch because it reads DMS's host theme files and connects to DMS's runtime socket for Dux Lyrical Engine). Make sure Flathub is configured so Flatpak can pull the runtime (`org.gnome.Platform//51` for GTK, `org.kde.Platform//6.9` for Kirigami):
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user Loom-x86_64.flatpak   # or Loom-aarch64.flatpak
-flatpak run codes.noa.Loom
+flatpak install --user Loom-gtk-x86_64.flatpak        # or Loom-kirigami-x86_64.flatpak
+flatpak run codes.noa.Loom                            # or codes.noa.LoomKirigami
 ```
 
-The bundle ships `loomd`, `libraat-endpoint.so`, `loom-gtk` and `loom` (CLI) together; launching it starts `loomd` inside the sandbox automatically.
+Each bundle ships `loomd`, `libraat-endpoint.so`, its frontend and `loom` (CLI) together; launching it starts `loomd` inside the sandbox automatically.
 
-To build the Flatpak from source instead (manifests live in `packaging/flatpak/`, `codes.noa.Loom.yml` for GTK4/libadwaita and `codes.noa.LoomKirigami.yml` for Kirigami):
+To build from source instead (manifests live in `packaging/flatpak/`: `codes.noa.Loom.yml`, `codes.noa.LoomKirigami.yml`):
 
 ```sh
 flatpak-builder --user --install --force-clean build-flatpak packaging/flatpak/codes.noa.Loom.yml
@@ -62,7 +62,7 @@ flatpak-builder --user --install --force-clean build-flatpak packaging/flatpak/c
 
 ### AppImage
 
-Download `Loom-gtk-x86_64.AppImage` or `Loom-gtk-aarch64.AppImage` from Releases, make it executable and run it:
+Download `Loom-{gtk,kirigami}-{x86_64,aarch64}.AppImage` from Releases, make it executable and run it:
 
 ```sh
 chmod +x Loom-gtk-x86_64.AppImage
