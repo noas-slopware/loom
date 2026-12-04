@@ -969,7 +969,9 @@ int main(int argc, char **argv)
         if (std::strcmp(argv[i], "--screenshot") == 0 || std::strcmp(argv[i], "--dry-run") == 0 || std::strstr(argv[i], "loomd-mock"))
             g_setenv("LOOM_GTK_SANDBOX", "1", TRUE);
 
-    a->gapp = adw_application_new(a->shot.out.empty() ? "codes.noa.LoomGtk" : nullptr,
+    const char *flatpakId = g_getenv("FLATPAK_ID");
+    const char *appId = (flatpakId && *flatpakId) ? flatpakId : "codes.noa.LoomGtk";
+    a->gapp = adw_application_new(a->shot.out.empty() ? appId : nullptr,
                                   a->shot.out.empty() ? G_APPLICATION_DEFAULT_FLAGS : G_APPLICATION_NON_UNIQUE);
     g_signal_connect(a->gapp, "activate", cb(+[](GtkApplication *, gpointer ud) {
         auto *a = static_cast<App *>(ud);

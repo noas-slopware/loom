@@ -1,6 +1,6 @@
 app-id: codes.noa.LoomKirigami
 runtime: org.kde.Platform
-runtime-version: '6.9'
+runtime-version: '6.11'
 sdk: org.kde.Sdk
 command: loom-flatpak
 
@@ -13,6 +13,7 @@ finish-args:
   - --device=dri
   - --filesystem=xdg-run/pipewire-0
   - --own-name=org.mpris.MediaPlayer2.loom
+  - --talk-name=org.kde.StatusNotifierWatcher
 
 modules:
   - name: nlohmann-json
@@ -87,7 +88,7 @@ modules:
       - install -Dm755 packaging/flatpak/loom-flatpak-launcher.sh /app/bin/loom-flatpak
       - install -Dm644 packaging/flatpak/codes.noa.LoomKirigami.metainfo.xml /app/share/metainfo/codes.noa.LoomKirigami.metainfo.xml
       - install -Dm644 assets/icons/codes.noa.Loom.svg /app/share/icons/hicolor/scalable/apps/codes.noa.LoomKirigami.svg
-      - sed -e 's|^Exec=.*|Exec=loom-flatpak loom-kirigami|' -e 's|^Icon=.*|Icon=codes.noa.LoomKirigami|' codes.noa.LoomKirigami.desktop > /app/share/applications/codes.noa.LoomKirigami.desktop
+      - sed -e 's|^Exec=loom-kirigami|Exec=loom-flatpak loom-kirigami|' -e 's|^Icon=.*|Icon=codes.noa.LoomKirigami|' codes.noa.LoomKirigami.desktop > /app/share/applications/codes.noa.LoomKirigami.desktop
     sources:
       - type: dir
         path: ../..

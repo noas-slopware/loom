@@ -86,7 +86,7 @@ modules:
     post-install:
       - install -Dm755 packaging/flatpak/loom-flatpak-launcher.sh /app/bin/loom-flatpak
       - install -Dm644 packaging/flatpak/codes.noa.Loom.metainfo.xml /app/share/metainfo/codes.noa.Loom.metainfo.xml
-      - sed 's|^Exec=.*|Exec=loom-flatpak loom-gtk|' codes.noa.LoomGtk.desktop > /app/share/applications/codes.noa.Loom.desktop
+      - sed -e 's|^Exec=.*|Exec=loom-flatpak loom-gtk|' -e 's|^StartupWMClass=.*|StartupWMClass=codes.noa.Loom|' codes.noa.LoomGtk.desktop > /app/share/applications/codes.noa.Loom.desktop
       - rm -f /app/share/applications/codes.noa.LoomGtk.desktop
     sources:
       - type: dir

@@ -584,7 +584,8 @@ void Store::deriveZone()
         if (jstr(jat(zones, i), "id") == cur)
             zoneNode = json_array_get_element(zones, i);
 
-    auto setDerived = [this](const std::string &name, JsonNode *node) {
+    std::vector<std::string> changed;
+    auto setDerived = [this, &changed](const std::string &name, JsonNode *node) {
         JsonNode *stable = node ? stripPositions(node) : nullptr;
         const std::string text = stable ? jsonText(stable) : "null";
         auto &prev = m_derivedText[name];
@@ -597,11 +598,13 @@ void Store::deriveZone()
         setPropNode(name, stable);
         if (stable)
             json_node_unref(stable);
-        fire(name);
+        changed.push_back(name);
     };
     setDerived("zonesStable", zones ? prop("zones") : nullptr);
     setDerived("currentZone", zoneNode);
     setDerived("nowPlaying", zoneNode ? jmember(jobj(zoneNode), "nowPlaying") : nullptr);
+    for (const auto &name : changed)
+        fire(name);
 }
 
 // --- IPC ---

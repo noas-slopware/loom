@@ -158,16 +158,28 @@ GtkWidget *listenLater()
     gtk_widget_add_css_class(more, "flat");
     onClick(more, [] { app().go("listenlater"); });
     gtk_box_append(GTK_BOX(box), sectionHeader("Listen Later", more));
-    GtkWidget *empty = statusPage(nullptr, "Your musical to do list", "Click the  button on any album, artist or track to add it to your Listen Later");
-    gtk_widget_add_css_class(empty, "card");
-    gtk_widget_add_css_class(empty, "compact");
+    GtkWidget *empty = vbox(0);
+    addClasses(empty, {"card"});
     gtk_widget_set_name(empty, "home-listenlater-empty");
+    GtkWidget *emptyInner = vbox(sp::xs);
+    setMargins(emptyInner, sp::l);
+    gtk_widget_set_hexpand(emptyInner, TRUE);
+    GtkWidget *emptyTitle = label("Your musical to do list", {"title-4"}, 0.5f);
+    gtk_label_set_wrap(GTK_LABEL(emptyTitle), TRUE);
+    gtk_label_set_justify(GTK_LABEL(emptyTitle), GTK_JUSTIFY_CENTER);
+    GtkWidget *emptyDesc = label("", {"dim-label"}, 0.5f);
+    gtk_label_set_wrap(GTK_LABEL(emptyDesc), TRUE);
+    gtk_label_set_justify(GTK_LABEL(emptyDesc), GTK_JUSTIFY_CENTER);
+    gtk_label_set_markup(GTK_LABEL(emptyDesc), "Click the <b>Listen Later</b> button on any album, artist or track to add it to your Listen Later");
+    gtk_box_append(GTK_BOX(emptyInner), emptyTitle);
+    gtk_box_append(GTK_BOX(emptyInner), emptyDesc);
+    gtk_box_append(GTK_BOX(empty), emptyInner);
     Shelf s = shelf("");
     gtk_widget_set_visible(s.header, FALSE);
     g_object_set_data(G_OBJECT(s.header), "header-pinned", GINT_TO_POINTER(1));
     gtk_box_append(GTK_BOX(box), empty);
     gtk_box_append(GTK_BOX(box), s.root);
-    auto update = [s, empty](const ModelChange &) {
+    auto update = [s, empty, emptyTitle, emptyDesc](const ModelChange &) {
         Model *m = S().model("list:listenlater");
         s.clear();
         int unplayed = 0;
@@ -181,13 +193,12 @@ GtkWidget *listenLater()
                 s.add(albumCell(r, o));
             }
         // Empty: "Your musical to do list"; NoUnplayed: "You're all caught up"; HasUnplayed: the pending items
-        AdwStatusPage *sp = ADW_STATUS_PAGE(empty);
         if (m->count() == 0) {
-            adw_status_page_set_title(sp, "Your musical to do list");
-            adw_status_page_set_description(sp, "Click the <b>Listen Later</b> button on any album, artist or track to add it to your Listen Later");
+            gtk_label_set_text(GTK_LABEL(emptyTitle), "Your musical to do list");
+            gtk_label_set_markup(GTK_LABEL(emptyDesc), "Click the <b>Listen Later</b> button on any album, artist or track to add it to your Listen Later");
         } else {
-            adw_status_page_set_title(sp, "You're all caught up");
-            adw_status_page_set_description(sp, "Go find more stuff to add to Listen Later");
+            gtk_label_set_text(GTK_LABEL(emptyTitle), "You're all caught up");
+            gtk_label_set_text(GTK_LABEL(emptyDesc), "Go find more stuff to add to Listen Later");
         }
         gtk_widget_set_visible(empty, m->known && unplayed == 0);
         gtk_widget_set_visible(s.root, unplayed > 0);

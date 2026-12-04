@@ -1,6 +1,6 @@
 # Maintainer: Noa Himesaka <himesaka@noa.codes>
 pkgname=loom-gtk
-pkgver=1.0.0beta1
+pkgver=1.0.0beta2
 pkgrel=1
 pkgdesc='Loom Roon remote, frontend for GNOME (GTK4 / libadwaita)'
 arch=('x86_64' 'aarch64')

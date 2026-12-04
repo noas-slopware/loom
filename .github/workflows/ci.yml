@@ -102,15 +102,15 @@ jobs:
           - frontend: kirigami
             app_id: codes.noa.LoomKirigami
             manifest: packaging/flatpak/codes.noa.LoomKirigami.yml
-            runtime: org.kde.Platform//6.9
-            sdk: org.kde.Sdk//6.9
+            runtime: org.kde.Platform//6.11
+            sdk: org.kde.Sdk//6.11
             arch: x86_64
             runner: ubuntu-24.04
           - frontend: kirigami
             app_id: codes.noa.LoomKirigami
             manifest: packaging/flatpak/codes.noa.LoomKirigami.yml
-            runtime: org.kde.Platform//6.9
-            sdk: org.kde.Sdk//6.9
+            runtime: org.kde.Platform//6.11
+            sdk: org.kde.Sdk//6.11
             arch: aarch64
             runner: ubuntu-24.04-arm
     steps:
