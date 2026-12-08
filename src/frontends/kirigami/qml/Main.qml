@@ -1640,28 +1640,44 @@ Kirigami.ApplicationWindow {
 
     // Only the open page is drawn: the ones behind it stay in the stack (Back keeps their place) but their
     // content, header, footer and Kirigami header row are hidden, so their hundreds of items are not walked on every frame (and their
-    // BusyIndicators, selection-bar shortcuts and the like stay off). The page items themselves stay visible:
-    // Kirigami's ColumnView lays out visible columns only, and a hidden page lost its slot, which left contentX at 0
-    // and Kirigami's Back button (enabled by contentX > 0) dead (issues #3, #7). A page shows while its column is in
-    // the viewport, so a page sliding in or out (push, Back, a finger's swipe) is never blank. Page-level timers and
-    // shortcuts follow Kirigami's isCurrentPage. The hiding goes through Binding elements (restoreMode
-    // RestoreBindingOrValue), so a page's own visible bindings (a header shown only with a selection) come back as
-    // they were.
+    // BusyIndicators, selection-bar shortcuts and the like stay off). The two pages before the open one and the one after it
+    // stay visible: Kirigami's ColumnView lays out visible columns only, and with no column before the open page contentX
+    // stayed 0 and Kirigami's Back button (enabled by contentX > 0) was dead (issues #3, #7). Two, so that after a Back the
+    // page slid to still has one before it and the button stays lit until the layout catches up.
+    // A page shows while its column is in the viewport, so a page sliding in or out (push, Back, a finger's swipe) is
+    // never blank. Pages further away leave the layout (visible: false): every column in it is moved and resized with the
+    // view, and Qt walks all of a moved column's items (hidden ones too), so with ten pages in the layout the queue pane's
+    // slide or a window resize stalled for 250-350 ms a frame. Columns join or leave only while nothing slides (a column
+    // added or taken away on the left shifts the rest, and ColumnView keeps the open page in place once it has settled).
+    // Page-level timers and shortcuts follow Kirigami's isCurrentPage. The hiding goes through Binding elements
+    // (restoreMode RestoreBindingOrValue), so a page's own visible bindings (a header shown only with a selection) come
+    // back as they were.
     component PageHider: QtObject {
         required property Item page
-        property bool hidden: false
+        required property Item stack   // the PageRow
+        property bool inLayout: true   // a column of the ColumnView (false: out of its layout, like any invisible item)
+        // Shown while it is the open page or its column is in the viewport (a binding: a column that has just joined the
+        // layout gets its place in ColumnView's next layout pass).
+        readonly property Item view: stack ? stack.columnView : null
+        readonly property bool hidden: !!page && !!view && page !== stack.currentItem
+            && !(inLayout && page.x < view.contentX + view.width && page.x + page.width > view.contentX)
         // `when` tests the same items `target` names (Binding.target itself has no notify signal: Qt 6.8 warns and never
-        // re-evaluates a `when` that reads it).
+        // re-evaluates a `when` that reads it). The content, header and footer Bindings engage only while the page itself
+        // is visible: a Binding keeps the value it found to restore it later, and reading `visible` under an invisible
+        // page gives false, which would then hide the part for good.
         readonly property Item contentPart: page ? page.contentItem : null
         readonly property Item headerPart: page ? page.header : null
         readonly property Item footerPart: page ? page.footer : null
         readonly property Item toolBarPart: page && page.globalToolBarItem ? page.globalToolBarItem : null
+        readonly property bool hiding: hidden && inLayout && !!page && page.visible
         readonly property list<QtObject> bindings: [
-            Binding { target: contentPart; property: "visible"; value: false; when: hidden && !!contentPart; restoreMode: Binding.RestoreBindingOrValue },
-            Binding { target: headerPart; property: "visible"; value: false; when: hidden && !!headerPart; restoreMode: Binding.RestoreBindingOrValue },
-            Binding { target: footerPart; property: "visible"; value: false; when: hidden && !!footerPart; restoreMode: Binding.RestoreBindingOrValue },
-            // Kirigami's own header row for the page (title, actions, Back): it stays loaded while the page is visible.
-            Binding { target: toolBarPart; property: "visible"; value: false; when: hidden && !!toolBarPart; restoreMode: Binding.RestoreBindingOrValue }
+            Binding { target: contentPart; property: "visible"; value: false; when: hiding && !!contentPart; restoreMode: Binding.RestoreBindingOrValue },
+            Binding { target: headerPart; property: "visible"; value: false; when: hiding && !!headerPart; restoreMode: Binding.RestoreBindingOrValue },
+            Binding { target: footerPart; property: "visible"; value: false; when: hiding && !!footerPart; restoreMode: Binding.RestoreBindingOrValue },
+            // Kirigami's own header row for the page (title, actions, Back): a Loader item, made again each time the page
+            // turns visible, with no visible binding of its own, so it simply follows `hidden`.
+            Binding { target: toolBarPart; property: "visible"; value: !hidden; when: !!toolBarPart; restoreMode: Binding.RestoreNone },
+            Binding { target: page; property: "visible"; value: false; when: !inLayout && !!page; restoreMode: Binding.RestoreBindingOrValue }
         ]
     }
     Component { id: pageHiderComp; PageHider {} }
@@ -1670,7 +1686,7 @@ Kirigami.ApplicationWindow {
         const cv = pageStack.columnView;
         if (!cv)
             return;
-        const left = cv.contentX, right = cv.contentX + cv.width;
+        const ci = pageStack.currentIndex, settled = !cv.moving && !cv.dragging && !pageSettle.running;
         const hiders = root.pageHiders.filter(h => !!h && !!h.page);
         let added = false;
         for (let i = 0; i < pageStack.depth; i++) {
@@ -1679,19 +1695,41 @@ Kirigami.ApplicationWindow {
                 continue;
             let h = hiders.find(x => x.page === pg);
             if (!h) {
-                h = pageHiderComp.createObject(pg, { page: pg });   // a child of the page: it goes with the page
+                h = pageHiderComp.createObject(pg, { page: pg, stack: pageStack });   // a child of the page: it goes with the page
                 hiders.push(h);
                 added = true;
             }
-            h.hidden = !(pg === pageStack.currentItem || (pg.x < right && pg.x + pg.width > left));
+            if (settled)
+                h.inLayout = i >= ci - 2 && i <= ci + 1;
+            else if (pg === pageStack.currentItem)
+                h.inLayout = true;
         }
         if (added || hiders.length !== root.pageHiders.length)
             root.pageHiders = hiders;
+        if (settled)
+            anchorCurrentPage();
+    }
+    // Keeps the open page in view when columns join or leave on its left (ColumnView leaves contentX where it was).
+    function anchorCurrentPage() {
+        const cv = pageStack.columnView, cur = pageStack.currentItem;
+        if (cv && cur && !cv.moving && !cv.dragging && !pageSettle.running && Math.abs(cv.contentX - cur.x) > 0.5)
+            cv.contentX = cur.x;
+    }
+    // A page change: ColumnView slides to the new page (moving turns true a moment later, or never when there is
+    // nothing to slide). The layout changes once the slide has had its time.
+    Timer {
+        id: pageSettle
+        interval: (pageStack.columnView ? pageStack.columnView.scrollDuration : Kirigami.Units.longDuration) + 50
+        onTriggered: root.syncPageVisibility()
+    }
+    Connections {
+        target: pageStack.currentItem
+        function onXChanged() { root.anchorCurrentPage(); }
     }
     Connections {
         target: pageStack.columnView
-        function onContentXChanged() { root.syncPageVisibility(); }
-        function onWidthChanged() { root.syncPageVisibility(); }
+        function onMovingChanged() { root.syncPageVisibility(); }
+        function onDraggingChanged() { root.syncPageVisibility(); }
     }
 
     pageStack.initialPage: homeComp.createObject(pageStack)
@@ -1704,6 +1742,7 @@ Kirigami.ApplicationWindow {
         target: pageStack
         function onCurrentItemChanged() {
             root.decorate(pageStack.currentItem);
+            pageSettle.restart();
             root.syncPageVisibility();
         }
     }
