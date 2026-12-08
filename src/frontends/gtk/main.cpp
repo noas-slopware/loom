@@ -24,6 +24,7 @@
 #include <adwaita.h>
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <cstdlib>
 #include <cstdio>
@@ -914,6 +915,233 @@ void shotNavigate(App &a)
         a.go(p);
 }
 
+// LOOM_GTK_PERF=<page>[+scroll],...: a timed tour for benchmarks (stderr lines "PERF ..."). LOOM_PERF_T0 = CLOCK_MONOTONIC
+// microseconds at exec, for the start time. Every page opens once the previous one has been quiet (no frame) for 700 ms;
+// "+scroll" then scrolls its list 120 px a frame for 240 frames. After the tour, LOOM_GTK_PERF_IDLE=<page> (default: the
+// last one) is shown and nothing is touched for LOOM_GTK_PERF_IDLE_S seconds (default 30): frames, CPU and context switches.
+struct Perf {
+    std::vector<std::string> pages;
+    size_t at = 0;
+    gint64 t0 = 0, navAt = 0, firstPaint = 0, lastPaint = 0, begin = 0;
+    double cpuNav = 0, cpuLast = 0, worst = 0, sum = 0;
+    int frames = 0;
+    bool startup = true, scrolling = false, idle = false;
+    int scrollFrames = 0;
+    std::vector<double> scrollMs, scrollGap;
+    gint64 lastScrollPaint = 0;
+    int idleFrames = 0;
+} g_perf;
+
+double perfCpuMs()
+{
+    timespec ts;
+    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts);
+    return ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6;
+}
+
+long perfCtxSwitches()
+{
+    long total = 0;
+    std::error_code ec;
+    for (const auto &t : std::filesystem::directory_iterator("/proc/self/task", ec)) {
+        FILE *f = std::fopen((t.path() / "status").c_str(), "r");
+        if (!f)
+            continue;
+        char line[256];
+        while (std::fgets(line, sizeof line, f))
+            if (std::strncmp(line, "voluntary_ctxt_switches:", 24) == 0 || std::strncmp(line, "nonvoluntary_ctxt_switches:", 27) == 0)
+                total += std::atol(std::strchr(line, ':') + 1);
+        std::fclose(f);
+    }
+    return total;
+}
+
+std::string perfStatus(const char *key)
+{
+    FILE *f = std::fopen("/proc/self/status", "r");
+    std::string out;
+    char line[256];
+    while (f && std::fgets(line, sizeof line, f))
+        if (std::strncmp(line, key, std::strlen(key)) == 0)
+            out = std::string(line + std::strlen(key) + 1, std::strcspn(line + std::strlen(key) + 1, "\n"));
+    if (f)
+        std::fclose(f);
+    return out;
+}
+
+double perfPct(std::vector<double> v, double p)
+{
+    if (v.empty())
+        return 0;
+    std::sort(v.begin(), v.end());
+    return v[std::min(v.size() - 1, size_t(p * (v.size() - 1) + 0.5))];
+}
+
+GtkScrolledWindow *perfScroller(App &a)
+{
+    GtkWidget *root = adw_bottom_sheet_get_open(a.sheet) ? a.player->sheet() : GTK_WIDGET(adw_navigation_view_get_visible_page(a.nav));
+    if (GtkWidget *dlg = settingsDialogWidget())
+        root = dlg;
+    return findScroller(root);
+}
+
+void perfOpen(App &a, const std::string &page)
+{
+    if (GtkWidget *d = findType(GTK_WIDGET(a.win), ADW_TYPE_DIALOG))
+        adw_dialog_force_close(ADW_DIALOG(d));
+    if (adw_bottom_sheet_get_open(a.sheet))   // a sheet page opens from a closed sheet, as from the bottom bar
+        a.closeNowPlaying();
+    a.shot.page = page;
+    a.shot.key.clear();
+    shotNavigate(a);
+}
+
+gboolean perfTick(gpointer u);
+
+void perfNext(App &a)
+{
+    if (g_perf.at >= g_perf.pages.size()) {
+        if (!g_perf.idle) {
+            g_perf.idle = true;
+            const char *ip = std::getenv("LOOM_GTK_PERF_IDLE");
+            if (ip && *ip)
+                perfOpen(a, ip);
+            // let that page settle, then watch it doing nothing
+            g_timeout_add(3000, +[](gpointer u) -> gboolean {
+                auto *a = static_cast<App *>(u);
+                const char *s = std::getenv("LOOM_GTK_PERF_IDLE_S");
+                const int secs = s ? std::max(1, std::atoi(s)) : 30;
+                struct IdleStart { App *a; double cpu; long ctx; int frames; gint64 t; };
+                auto *st = new IdleStart{a, perfCpuMs(), perfCtxSwitches(), g_perf.idleFrames, g_get_monotonic_time()};
+                g_timeout_add_seconds(guint(secs), +[](gpointer u) -> gboolean {
+                    auto *st = static_cast<IdleStart *>(u);
+                    const double sec = (g_get_monotonic_time() - st->t) / 1e6;
+                    g_printerr("PERF idle secs=%.1f cpu_ms=%.1f frames=%d ctxsw=%ld rss=%s hwm=%s\n", sec, perfCpuMs() - st->cpu, g_perf.idleFrames - st->frames,
+                               perfCtxSwitches() - st->ctx, perfStatus("VmRSS").c_str(), perfStatus("VmHWM").c_str());
+                    g_application_quit(G_APPLICATION(st->a->gapp));
+                    delete st;
+                    return G_SOURCE_REMOVE;
+                }, st);
+                return G_SOURCE_REMOVE;
+            }, &a);
+        }
+        return;
+    }
+    std::string page = g_perf.pages[g_perf.at];
+    const size_t plus = page.find('+');
+    if (plus != std::string::npos)
+        page.resize(plus);
+    g_perf.navAt = g_get_monotonic_time();
+    g_perf.cpuNav = perfCpuMs();
+    g_perf.firstPaint = g_perf.lastPaint = 0;
+    g_perf.frames = 0;
+    g_perf.worst = g_perf.sum = 0;
+    perfOpen(a, page);
+    g_timeout_add(100, perfTick, &a);
+}
+
+gboolean perfTick(gpointer u)
+{
+    auto *a = static_cast<App *>(u);
+    const gint64 now = g_get_monotonic_time();
+    if (g_perf.scrolling)
+        return G_SOURCE_CONTINUE;
+    const gint64 since = g_perf.navAt ? g_perf.navAt : g_perf.t0;
+    if (now - std::max(since, g_perf.lastPaint) < (g_perf.startup ? 1000000 : 700000) && now - since < 20000000)
+        return G_SOURCE_CONTINUE;
+    if (g_perf.startup) {
+        g_printerr("PERF startup first_frame_ms=%.1f settled_ms=%.1f frames=%d cpu_ms=%.1f worst_frame_ms=%.1f rss=%s\n", (g_perf.firstPaint - g_perf.t0) / 1000.0,
+                   (g_perf.lastPaint - g_perf.t0) / 1000.0, g_perf.frames, g_perf.cpuLast, g_perf.worst, perfStatus("VmRSS").c_str());
+        g_perf.startup = false;
+        perfNext(*a);
+        return G_SOURCE_REMOVE;
+    }
+    const std::string &entry = g_perf.pages[g_perf.at];
+    g_printerr("PERF page=%s first_frame_ms=%.1f settled_ms=%.1f frames=%d cpu_ms=%.1f worst_frame_ms=%.1f\n", entry.c_str(),
+               g_perf.firstPaint ? (g_perf.firstPaint - g_perf.navAt) / 1000.0 : -1.0, g_perf.lastPaint ? (g_perf.lastPaint - g_perf.navAt) / 1000.0 : -1.0, g_perf.frames,
+               g_perf.cpuLast - g_perf.cpuNav, g_perf.worst);
+    if (entry.find("+scroll") != std::string::npos && perfScroller(*a)) {
+        g_perf.scrolling = true;
+        g_perf.scrollFrames = 0;
+        g_perf.scrollMs.clear();
+        g_perf.scrollGap.clear();
+        g_perf.lastScrollPaint = 0;
+        gtk_widget_add_tick_callback(GTK_WIDGET(a->win), +[](GtkWidget *, GdkFrameClock *, gpointer u) -> gboolean {
+            auto *a = static_cast<App *>(u);
+            GtkScrolledWindow *sw = perfScroller(*a);
+            if (!sw || ++g_perf.scrollFrames > 240) {
+                g_printerr("PERF scroller=%s child=%s\n", sw ? gtk_widget_get_name(gtk_widget_get_parent(GTK_WIDGET(sw))) : "-",
+                           sw ? G_OBJECT_TYPE_NAME(gtk_scrolled_window_get_child(sw)) : "-");
+                g_printerr("PERF scroll=%s frames=%zu wall_avg_ms=%.2f wall_p95_ms=%.2f wall_worst_ms=%.1f gap_p95_ms=%.1f gap_worst_ms=%.1f over16=%d\n",
+                           g_perf.pages[g_perf.at].c_str(), g_perf.scrollMs.size(),
+                           g_perf.scrollMs.empty() ? 0.0 : [] { double s = 0; for (double v : g_perf.scrollMs) s += v; return s / g_perf.scrollMs.size(); }(),
+                           perfPct(g_perf.scrollMs, 0.95), perfPct(g_perf.scrollMs, 1.0), perfPct(g_perf.scrollGap, 0.95), perfPct(g_perf.scrollGap, 1.0),
+                           int(std::count_if(g_perf.scrollMs.begin(), g_perf.scrollMs.end(), [](double v) { return v > 16; })));
+                g_perf.scrolling = false;
+                ++g_perf.at;
+                g_timeout_add(700, +[](gpointer u) -> gboolean { perfNext(*static_cast<App *>(u)); return G_SOURCE_REMOVE; }, a);
+                return G_SOURCE_REMOVE;
+            }
+            GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(sw);
+            if (g_perf.scrollFrames == 1)
+                g_printerr("PERF scroll_target=%s upper=%.0f page=%.0f\n", G_OBJECT_TYPE_NAME(gtk_scrolled_window_get_child(sw)), gtk_adjustment_get_upper(adj), gtk_adjustment_get_page_size(adj));
+            const double maxV = gtk_adjustment_get_upper(adj) - gtk_adjustment_get_page_size(adj);
+            const int n = g_perf.scrollFrames;
+            // down 120 px a frame, bouncing at either end
+            const double span = std::max(1.0, maxV);
+            const double step = std::getenv("LOOM_GTK_PERF_STEP") ? std::atof(std::getenv("LOOM_GTK_PERF_STEP")) : 120.0;
+            double pos = std::fmod(n * step, 2 * span);
+            if (pos > span)
+                pos = 2 * span - pos;
+            gtk_adjustment_set_value(adj, pos);
+            return G_SOURCE_CONTINUE;
+        }, a, nullptr);
+        return G_SOURCE_REMOVE;
+    }
+    ++g_perf.at;
+    perfNext(*a);
+    return G_SOURCE_REMOVE;
+}
+
+void startPerf(App &a)
+{
+    const char *t0 = std::getenv("LOOM_PERF_T0");
+    g_perf.t0 = t0 ? std::atoll(t0) : g_get_monotonic_time();
+    std::string all = std::getenv("LOOM_GTK_PERF");
+    for (size_t pos = 0; pos <= all.size();) {
+        size_t c = all.find(',', pos);
+        if (c == std::string::npos)
+            c = all.size();
+        if (c > pos)
+            g_perf.pages.push_back(all.substr(pos, c - pos));
+        pos = c + 1;
+    }
+    GdkFrameClock *fc = gtk_widget_get_frame_clock(GTK_WIDGET(a.win));
+    g_signal_connect(fc, "update", cb(+[](GdkFrameClock *, gpointer) { g_perf.begin = g_get_monotonic_time(); }), nullptr);
+    g_signal_connect(fc, "after-paint", cb(+[](GdkFrameClock *, gpointer) {
+        const gint64 now = g_get_monotonic_time();
+        const double ms = (now - g_perf.begin) / 1000.0;
+        if (g_perf.idle) {
+            ++g_perf.idleFrames;
+            return;
+        }
+        if (g_perf.scrolling) {
+            g_perf.scrollMs.push_back(ms);
+            if (g_perf.lastScrollPaint)
+                g_perf.scrollGap.push_back((now - g_perf.lastScrollPaint) / 1000.0);
+            g_perf.lastScrollPaint = now;
+            return;
+        }
+        if (!g_perf.firstPaint)
+            g_perf.firstPaint = now;
+        g_perf.lastPaint = now;
+        g_perf.cpuLast = perfCpuMs();
+        ++g_perf.frames;
+        g_perf.worst = std::max(g_perf.worst, ms);
+    }), nullptr);
+    g_timeout_add(100, perfTick, &a);
+}
+
 } // namespace
 
 
@@ -1004,6 +1232,8 @@ int main(int argc, char **argv)
         gtk_window_present(GTK_WINDOW(a->win));
         if (std::getenv("LOOM_GTK_FRAMES"))
             watchFrames(*a);
+        if (std::getenv("LOOM_GTK_PERF"))
+            startPerf(*a);
         if (!a->shot.page.empty()) {
             g_timeout_add(guint(a->shot.delayMs / 3), +[](gpointer u) -> gboolean {
                 shotNavigate(*static_cast<App *>(u));
