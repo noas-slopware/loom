@@ -35,7 +35,7 @@ Item {
         if (v === "Off") onDemandConfirm.open();
         else Roon.muse("analysisSet", { onDemand: v });
     }
-    function openMode() { mode.pick = an.speed === "Scheduled" ? "Scheduled" : "Unscheduled"; mode.speed = an.speed === "Scheduled" ? "Normal" : an.speed; mode.open(); }
+    function openMode() { mode.pick = an.speed === "Scheduled" ? "Scheduled" : "Unscheduled"; mode.speed = an.speed && an.speed !== "Scheduled" ? an.speed : "Normal"; mode.open(); }
     function openSchedule() { work.seed(); work.open(); }
     // "Fast (N cores)" values for the dropdowns: Roon lists one per core count it allows.
     readonly property var speedOptions: {
