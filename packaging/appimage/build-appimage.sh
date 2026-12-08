@@ -3,6 +3,11 @@ set -euo pipefail
 
 # Build a self-contained Loom AppImage (x86_64 or aarch64).
 # Usage: FRONTEND=gtk|kirigami|dms OUTDIR=dist ./packaging/appimage/build-appimage.sh
+#
+# Build it on the oldest system it should run on: glibc can't be bundled, so the build system's glibc is the floor.
+# CI builds on Debian 13 trixie (glibc 2.41: Debian stable, Raspberry Pi OS, Ubuntu 25.04+); debian-deps.sh installs
+# what it needs there. MAX_GLIBC (default 2.41) is checked at the end: the build fails if any file in the AppImage asks
+# for a newer glibc symbol, so an AppImage that would only start on a rolling distro is never published.
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 FRONTEND="${FRONTEND:-gtk}"
@@ -11,6 +16,17 @@ OUTDIR="${OUTDIR:-$ROOT/dist}"
 WORKDIR="${WORKDIR:-$ROOT/build-appimage-$FRONTEND}"
 APPDIR="$WORKDIR/AppDir"
 RAAT_COMMIT="f8d54bb30507a649eb362e898dabd85d6b75f333"
+MAX_GLIBC="${MAX_GLIBC:-2.41}"
+MAX_GLIBCXX="${MAX_GLIBCXX:-3.4.33}"   # libstdc++ is the system's too (gcc 14 on trixie)
+# Libraries built newer than the build system's own (build-stack.sh: the GTK stack loom-gtk needs).
+STACK_PREFIX="${STACK_PREFIX:-/opt/loom-stack}"
+if [ -d "$STACK_PREFIX/lib" ]; then
+    export PKG_CONFIG_PATH="$STACK_PREFIX/lib/pkgconfig:$STACK_PREFIX/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+    export LD_LIBRARY_PATH="$STACK_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+else
+    STACK_PREFIX=""
+fi
+JOBS="${JOBS:-$(nproc)}"
 
 mkdir -p "$WORKDIR" "$OUTDIR"
 rm -rf "$APPDIR"
@@ -23,7 +39,7 @@ if [ -z "${RAAT_ENDPOINT_DIR:-}" ]; then
     fi
     git -C "$RAAT_SRC" fetch --depth 1 origin "$RAAT_COMMIT" 2>/dev/null || true
     git -C "$RAAT_SRC" checkout "$RAAT_COMMIT"
-    make -C "$RAAT_SRC/src" -j"$(nproc)" lib PIPEWIRE=1 RAATFLECTOR=1
+    make -C "$RAAT_SRC/src" -j"$JOBS" lib PIPEWIRE=1 RAATFLECTOR=1
     RAAT_ENDPOINT_DIR="$RAAT_SRC/src"
 fi
 
@@ -32,6 +48,7 @@ CMAKE_ARGS=(
     -B "$WORKDIR/build" -S "$ROOT" -G Ninja
     -DCMAKE_BUILD_TYPE=Release
     -DCMAKE_INSTALL_PREFIX=/usr
+    -DCMAKE_INSTALL_LIBDIR=lib
     -DLOOM_BUILD_DAEMON=ON
     -DLOOM_BUILD_CLI_FRONTEND=ON
     -DLOOM_BUILD_TUI_FRONTEND=OFF
@@ -72,44 +89,89 @@ case "$FRONTEND" in
 esac
 
 cmake "${CMAKE_ARGS[@]}"
-cmake --build "$WORKDIR/build"
+cmake --build "$WORKDIR/build" -j"$JOBS"
 DESTDIR="$APPDIR" cmake --install "$WORKDIR/build"
 
 # Install libraat-endpoint.so into AppDir
 install -Dm755 "$RAAT_ENDPOINT_DIR/build/host/libraat-endpoint.so" "$APPDIR/usr/lib/libraat-endpoint.so"
 
-# For Qt frontends, bundle Qt6 plugins and required QML modules
+# For Qt frontends, bundle Qt6 plugins and required QML modules. The build system's Qt says where they are
+# (/usr/lib/qt6 on Arch, /usr/lib/<triplet>/qt6 on Debian); the AppImage always keeps them in usr/lib/qt6.
 if [ "$FRONTEND" = "dms" ] || [ "$FRONTEND" = "kirigami" ]; then
-    QT_PLUGINS="/usr/lib/qt6/plugins"
-    QT_QML="/usr/lib/qt6/qml"
+    QTPATHS="$(command -v qtpaths6 || command -v qtpaths || true)"
+    [ -z "$QTPATHS" ] && [ -x /usr/lib/qt6/bin/qtpaths ] && QTPATHS=/usr/lib/qt6/bin/qtpaths
+    if [ -z "$QTPATHS" ]; then
+        echo "qtpaths6 not found: can't locate the Qt plugins and QML modules to bundle" >&2
+        exit 1
+    fi
+    QT_PLUGINS="$("$QTPATHS" --query QT_INSTALL_PLUGINS)"
+    QT_QML="$("$QTPATHS" --query QT_INSTALL_QML)"
+    QT_LIBEXEC="$("$QTPATHS" --query QT_INSTALL_LIBEXECS)"
     mkdir -p "$APPDIR/usr/lib/qt6/plugins" "$APPDIR/usr/lib/qt6/qml"
-    for pdir in platforms wayland-shell-integration wayland-graphics-integration-client wayland-decoration-client imageformats iconengines tls multimedia platformthemes styles; do
+    for pdir in platforms wayland-shell-integration wayland-graphics-integration-client wayland-decoration-client xcbglintegrations imageformats iconengines tls multimedia platformthemes platforminputcontexts styles kf6; do
         if [ -d "$QT_PLUGINS/$pdir" ]; then
             cp -a "$QT_PLUGINS/$pdir" "$APPDIR/usr/lib/qt6/plugins/"
         fi
     done
-    QML_MODS=(Qt QtCore QtQml QtQuick QtMultimedia Qt5Compat)
+    QML_MODS=(QtCore QtQml QtQuick QtMultimedia Qt5Compat)
     if [ "$FRONTEND" = "kirigami" ]; then
-        QML_MODS+=(org/kde/kirigami org/kde/kirigamiaddons org/kde/desktop org/kde/qqc2desktopstyle org/kde/kconfig org/kde/iconthemes org/kde/i18n org/kde/sonnet)
+        QML_MODS+=(org/kde/kirigami org/kde/kirigamiaddons org/kde/desktop org/kde/qqc2desktopstyle org/kde/config org/kde/kconfig org/kde/iconthemes org/kde/i18n org/kde/sonnet)
+        QML_SRC="$ROOT/src/frontends/kirigami/qml"
+    else
+        QML_SRC="$ROOT/src/frontends/dms/qml"
+    fi
+    # Every module the app's QML imports, with the modules those import in turn (what qmlimportscanner resolves).
+    if [ -x "$QT_LIBEXEC/qmlimportscanner" ]; then
+        while IFS= read -r qpath; do
+            case "$qpath" in
+                "$QT_QML"/*) QML_MODS+=("${qpath#"$QT_QML"/}") ;;
+            esac
+        done < <("$QT_LIBEXEC/qmlimportscanner" -rootPath "$QML_SRC" -importPath "$QT_QML" \
+                 | sed -n 's/^ *"path": "\(.*\)",\{0,1\}$/\1/p' | sort -u)
+    else
+        echo "warning: qmlimportscanner not found in $QT_LIBEXEC; bundling the fixed QML module list only" >&2
     fi
     for qm in "${QML_MODS[@]}"; do
-        if [ -d "$QT_QML/$qm" ]; then
+        if [ -d "$QT_QML/$qm" ] && [ ! -e "$APPDIR/usr/lib/qt6/qml/$qm" ]; then
             mkdir -p "$APPDIR/usr/lib/qt6/qml/$(dirname "$qm")"
             cp -a "$QT_QML/$qm" "$APPDIR/usr/lib/qt6/qml/$qm"
         fi
     done
+    # Settings > Setup > Theme lists the KDE colour schemes it finds: off Plasma there are none unless they come along.
+    if [ "$FRONTEND" = "kirigami" ]; then
+        mkdir -p "$APPDIR/usr/share/color-schemes"
+        cp /usr/share/color-schemes/Breeze*.colors "$APPDIR/usr/share/color-schemes/"
+    fi
+    if [ "$FRONTEND" = "kirigami" ] && [ ! -d "$APPDIR/usr/lib/qt6/qml/org/kde/kirigami" ]; then
+        echo "Kirigami QML module missing from the AppDir (looked in $QT_QML)" >&2
+        exit 1
+    fi
 fi
 
 # Bundle non-core shared libraries so the AppImage runs across distros with different
 # OpenSSL / TagLib / libadwaita / GTK4 / Qt6 / KF6 versions (skipping glibc/GPU/audio/Wayland/X11 base libs).
+# loom-gtk's icons are Adwaita's (symbolic) names. GTK falls back to the "Adwaita" theme for a name the desktop's theme
+# lacks (Raspberry Pi OS, KDE, ...), so the theme comes along; its cursors stay the desktop's.
+if [ "$FRONTEND" = "gtk" ] && [ -d /usr/share/icons/Adwaita ]; then
+    mkdir -p "$APPDIR/usr/share/icons/Adwaita"
+    (cd /usr/share/icons/Adwaita && find . -path ./cursors -prune -o -type f -print | cpio -pdm --quiet "$APPDIR/usr/share/icons/Adwaita")
+fi
+
+# The stack's GIO modules (glib-networking's TLS backend): the bundled GLib can't find them at its build prefix.
+if [ -n "$STACK_PREFIX" ] && [ -d "$STACK_PREFIX/lib/gio/modules" ]; then
+    mkdir -p "$APPDIR/usr/lib/gio/modules"
+    cp -L "$STACK_PREFIX"/lib/gio/modules/*.so "$APPDIR/usr/lib/gio/modules/"
+fi
+
 bundle_deps() {
     local exclude_re='^(ld-linux|linux-vdso|libc\.so|libm\.so|libdl\.so|librt\.so|libpthread\.so|libresolv\.so|libutil\.so|libgcc_s\.so|libstdc\+\+\.so|libGL|libEGL|libGLES|libGLX|libGLdispatch|libOpenGL|libdrm|libgbm|libvulkan|libwayland-|libX11|libXext|libXrender|libXfixes|libXdamage|libXrandr|libXi|libXcursor|libXinerama|libxcb|libxkbcommon|libasound\.so|libpipewire-|libspa-|libsystemd\.so|libdbus-1\.so|libfontconfig\.so|libfreetype\.so|libharfbuzz\.so|libfribidi\.so|libexpat\.so|libz\.so)'
     local queue=("$APPDIR/usr/bin/loomd" "$APPDIR/usr/bin/$BIN_NAME" "$APPDIR/usr/bin/loom" "$APPDIR/usr/lib/libraat-endpoint.so")
-    if [ -d "$APPDIR/usr/lib/qt6" ]; then
+    for plugdir in "$APPDIR/usr/lib/qt6" "$APPDIR/usr/lib/gio/modules"; do
+        [ -d "$plugdir" ] || continue
         while IFS= read -r so; do
             queue+=("$so")
-        done < <(find "$APPDIR/usr/lib/qt6" -type f -name '*.so*')
-    fi
+        done < <(find "$plugdir" -type f -name '*.so*')
+    done
     local idx=0
     while [ $idx -lt ${#queue[@]} ]; do
         local bin="${queue[$idx]}"
@@ -118,7 +180,8 @@ bundle_deps() {
             [ -n "$lib" ] && [ -f "$lib" ] || continue
             local base
             base="$(basename "$lib")"
-            if echo "$base" | grep -qE "$exclude_re"; then
+            # System libraries stay the host's; a library from the stack (newer than the build system's) always goes in.
+            if echo "$base" | grep -qE "$exclude_re" && { [ -z "$STACK_PREFIX" ] || [[ "$lib" != "$STACK_PREFIX"/* ]]; }; then
                 continue
             fi
             if [ ! -e "$APPDIR/usr/lib/$base" ]; then
@@ -130,6 +193,13 @@ bundle_deps() {
     done
 }
 bundle_deps
+
+# The stack's GSettings schemas (GTK's file chooser, color chooser...), compiled; AppRun puts usr/share in XDG_DATA_DIRS.
+if [ -n "$STACK_PREFIX" ] && [ -f "$STACK_PREFIX/share/glib-2.0/schemas/gschemas.compiled" ]; then
+    mkdir -p "$APPDIR/usr/share/glib-2.0/schemas"
+    cp "$STACK_PREFIX"/share/glib-2.0/schemas/*.xml "$APPDIR/usr/share/glib-2.0/schemas/" 2>/dev/null || true
+    "$STACK_PREFIX/bin/glib-compile-schemas" "$APPDIR/usr/share/glib-2.0/schemas"
+fi
 
 # Desktop file, icon (PNG for .DirIcon), and AppStream metadata
 install -Dm644 "$ROOT/assets/icons/codes.noa.Loom.png" "$APPDIR/${APP_ID}.png"
@@ -162,6 +232,25 @@ if [ -d "\$HERE/usr/lib/qt6/qml" ]; then
     export QML2_IMPORT_PATH="\$HERE/usr/lib/qt6/qml\${QML2_IMPORT_PATH:+:\$QML2_IMPORT_PATH}"
 fi
 
+# GIO modules: the bundled ones (TLS) first, then the host's own (dconf, gvfs, and its native TLS module, which wins
+# when present). Bundled libraries carry their build system's module and certificate paths, which differ per distro.
+if [ -d "\$HERE/usr/lib/gio/modules" ]; then
+    export GIO_MODULE_DIR="\$HERE/usr/lib/gio/modules"
+    for d in /usr/lib/x86_64-linux-gnu/gio/modules /usr/lib/aarch64-linux-gnu/gio/modules /usr/lib64/gio/modules /usr/lib/gio/modules; do
+        [ -d "\$d" ] && GIO_EXTRA_MODULES="\${GIO_EXTRA_MODULES:+\$GIO_EXTRA_MODULES:}\$d"
+    done
+    [ -n "\${GIO_EXTRA_MODULES:-}" ] && export GIO_EXTRA_MODULES
+fi
+# The host's CA bundle for the bundled OpenSSL (loomd's HTTPS, the TLS module), unless the user set one.
+if [ -z "\${SSL_CERT_FILE:-}" ]; then
+    for f in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/ca-bundle.pem /etc/ssl/cert.pem; do
+        if [ -f "\$f" ]; then
+            export SSL_CERT_FILE="\$f"
+            break
+        fi
+    done
+fi
+
 SOCK="\${LOOM_DAEMON_SOCKET:-/tmp/codes.noa.Loomd-\$(id -u)}"
 export LOOM_DAEMON_SOCKET="\$SOCK"
 
@@ -177,6 +266,28 @@ exec "\$HERE/usr/bin/$BIN_NAME" "\$@"
 EOF
 chmod +x "$APPDIR/AppRun"
 
+# glibc / libstdc++ floor: the newest GLIBC_x.y / GLIBCXX_x.y.z symbol version any ELF file in the AppDir needs must not
+# exceed MAX_GLIBC / MAX_GLIBCXX (neither library can be bundled).
+check_symver() {
+    local tag="$1" max="$2" worst="0" worst_file="" f v
+    while IFS= read -r -d '' f; do
+        file -b "$f" | grep -q '^ELF' || continue
+        v="$(objdump -T "$f" 2>/dev/null | grep -oE "\b${tag}_[0-9][0-9.]*" | sed "s/${tag}_//" | sort -V | tail -1 || true)"
+        [ -n "$v" ] || continue
+        if [ "$v" != "$worst" ] && [ "$(printf '%s\n%s\n' "$worst" "$v" | sort -V | tail -1)" = "$v" ]; then
+            worst="$v"
+            worst_file="$f"
+        fi
+    done < <(find "$APPDIR" -type f -print0)
+    echo "Newest $tag symbol needed: ${tag}_$worst (${worst_file#"$APPDIR"/}); allowed: ${tag}_$max"
+    if [ "$(printf '%s\n%s\n' "$worst" "$max" | sort -V | tail -1)" != "$max" ]; then
+        echo "error: ${worst_file#"$APPDIR"/} needs ${tag}_$worst, newer than $max: build on an older system" >&2
+        exit 1
+    fi
+}
+check_symver GLIBC "$MAX_GLIBC"
+check_symver GLIBCXX "$MAX_GLIBCXX"
+
 # 3. Package with appimagetool
 APPIMAGETOOL="${APPIMAGETOOL:-$(command -v appimagetool || true)}"
 if [ -z "$APPIMAGETOOL" ]; then
@@ -188,5 +299,8 @@ if [ -z "$APPIMAGETOOL" ]; then
 fi
 
 OUTFILE="$OUTDIR/Loom-${FRONTEND}-${ARCH}.AppImage"
-APPIMAGE_EXTRACT_AND_RUN=1 ARCH="$ARCH" "$APPIMAGETOOL" "$APPDIR" "$OUTFILE"
+# APPIMAGE_RUNTIME: a local type2 runtime file for offline builds (appimagetool downloads one otherwise).
+RUNTIME_ARGS=()
+[ -n "${APPIMAGE_RUNTIME:-}" ] && RUNTIME_ARGS=(--runtime-file "$APPIMAGE_RUNTIME")
+APPIMAGE_EXTRACT_AND_RUN=1 ARCH="$ARCH" "$APPIMAGETOOL" "${RUNTIME_ARGS[@]}" "$APPDIR" "$OUTFILE"
 ls -lh "$OUTFILE"
