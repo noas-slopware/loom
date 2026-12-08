@@ -89,7 +89,7 @@ private:
     Entry *entry(const std::string &url);
     const std::string &encoded(const std::string &url, const Pixels &px, int cols, int rows);
     uint32_t kittyImageFor(const std::string &url, const Pixels &px, int pw, int ph, std::string &out);
-    void drawSymbols(Screen &s, const Rect &r, const Pixels &px);
+    void drawSymbols(Screen &s, const Rect &r, const std::string &url, const Pixels &px);
     void touch(const std::string &url);
 
     base::Loop &m_loop;
@@ -103,6 +103,15 @@ private:
     std::list<std::string> m_lru;
     std::map<std::string, std::string> m_encoded;   // url|cols|rows|proto -> sequence
     std::list<std::string> m_encodedLru;
+    // Symbols: libchafa's cells for an image at one size, kept so a redraw only copies them (converting a cover
+    // takes milliseconds and libchafa's worker threads; a frame of an album grid draws twenty of them).
+    struct SymbolCell {
+        char glyph[7];
+        uint8_t len;
+        int32_t fg, bg;   // -1: none
+    };
+    std::map<std::string, std::vector<SymbolCell>> m_symbols;   // url|cols|rows|cell size -> row-major cells
+    std::list<std::string> m_symbolsLru;
     std::map<std::string, uint32_t> m_kittyIds;      // url|pw|ph -> image id
     std::list<std::string> m_kittyLru;
     uint32_t m_nextKittyImage = 1000;

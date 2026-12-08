@@ -13,6 +13,7 @@ namespace {
 constexpr size_t kDecodedMax = 64;   // ~23 MB of 300 px covers
 constexpr size_t kEncodedMax = 96;
 constexpr size_t kKittyMax = 160;
+constexpr size_t kSymbolsMax = 160;
 } // namespace
 
 bool decodeJpeg(const std::string &data, int minW, int minH, Pixels &out)
@@ -136,6 +137,8 @@ void Images::setCellSize(int w, int h)
         m_cellH = h;
         m_encoded.clear();
         m_encodedLru.clear();
+        m_symbols.clear();
+        m_symbolsLru.clear();
     }
 }
 
@@ -213,7 +216,7 @@ bool Images::draw(Screen &s, const Rect &r, const std::string &url)
     if (e->state != Entry::Ready)
         return false;
     if (m_proto == ImageProtocol::Symbols) {
-        drawSymbols(s, r, e->px);
+        drawSymbols(s, r, url, e->px);
         return true;
     }
     Placement p;
@@ -262,36 +265,55 @@ const std::string &Images::encoded(const std::string &url, const Pixels &px, int
     return m_encoded[key] = std::move(seq);
 }
 
-void Images::drawSymbols(Screen &s, const Rect &r, const Pixels &px)
+void Images::drawSymbols(Screen &s, const Rect &r, const std::string &url, const Pixels &px)
 {
-    ChafaSymbolMap *map = chafa_symbol_map_new();
-    chafa_symbol_map_add_by_tags(map, ChafaSymbolTags(CHAFA_SYMBOL_TAG_BLOCK | CHAFA_SYMBOL_TAG_HALF | CHAFA_SYMBOL_TAG_QUAD
-                                                      | CHAFA_SYMBOL_TAG_SEXTANT | CHAFA_SYMBOL_TAG_SPACE));
-    ChafaCanvasConfig *cfg = chafa_canvas_config_new();
-    chafa_canvas_config_set_geometry(cfg, r.w, r.h);
-    chafa_canvas_config_set_cell_geometry(cfg, m_cellW, m_cellH);
-    chafa_canvas_config_set_pixel_mode(cfg, CHAFA_PIXEL_MODE_SYMBOLS);
-    chafa_canvas_config_set_canvas_mode(cfg, CHAFA_CANVAS_MODE_TRUECOLOR);
-    chafa_canvas_config_set_symbol_map(cfg, map);
-    ChafaCanvas *cv = chafa_canvas_new(cfg);
-    chafa_canvas_draw_all_pixels(cv, CHAFA_PIXEL_RGBA8_UNASSOCIATED, px.rgba.data(), px.w, px.h, px.w * 4);
+    const std::string key = url + "|" + std::to_string(r.w) + "x" + std::to_string(r.h) + "|" + std::to_string(m_cellW) + "x" + std::to_string(m_cellH);
+    auto it = m_symbols.find(key);
+    if (it != m_symbols.end()) {
+        m_symbolsLru.remove(key);
+        m_symbolsLru.push_front(key);
+    } else {
+        ChafaSymbolMap *map = chafa_symbol_map_new();
+        chafa_symbol_map_add_by_tags(map, ChafaSymbolTags(CHAFA_SYMBOL_TAG_BLOCK | CHAFA_SYMBOL_TAG_HALF | CHAFA_SYMBOL_TAG_QUAD
+                                                          | CHAFA_SYMBOL_TAG_SEXTANT | CHAFA_SYMBOL_TAG_SPACE));
+        ChafaCanvasConfig *cfg = chafa_canvas_config_new();
+        chafa_canvas_config_set_geometry(cfg, r.w, r.h);
+        chafa_canvas_config_set_cell_geometry(cfg, m_cellW, m_cellH);
+        chafa_canvas_config_set_pixel_mode(cfg, CHAFA_PIXEL_MODE_SYMBOLS);
+        chafa_canvas_config_set_canvas_mode(cfg, CHAFA_CANVAS_MODE_TRUECOLOR);
+        chafa_canvas_config_set_symbol_map(cfg, map);
+        ChafaCanvas *cv = chafa_canvas_new(cfg);
+        chafa_canvas_draw_all_pixels(cv, CHAFA_PIXEL_RGBA8_UNASSOCIATED, px.rgba.data(), px.w, px.h, px.w * 4);
+        std::vector<SymbolCell> cells(size_t(r.w) * size_t(r.h));
+        for (int y = 0; y < r.h; ++y)
+            for (int x = 0; x < r.w; ++x) {
+                SymbolCell &c = cells[size_t(y) * size_t(r.w) + size_t(x)];
+                const gunichar ch = chafa_canvas_get_char_at(cv, x, y);
+                c.len = uint8_t(g_unichar_to_utf8(ch ? ch : ' ', c.glyph));
+                c.fg = c.bg = -1;
+                chafa_canvas_get_colors_at(cv, x, y, &c.fg, &c.bg);
+            }
+        chafa_canvas_unref(cv);
+        chafa_canvas_config_unref(cfg);
+        chafa_symbol_map_unref(map);
+        it = m_symbols.emplace(key, std::move(cells)).first;
+        m_symbolsLru.push_front(key);
+        while (m_symbolsLru.size() > kSymbolsMax) {
+            m_symbols.erase(m_symbolsLru.back());
+            m_symbolsLru.pop_back();
+        }
+    }
+    const std::vector<SymbolCell> &cells = it->second;
     for (int y = 0; y < r.h; ++y)
         for (int x = 0; x < r.w; ++x) {
-            const gunichar ch = chafa_canvas_get_char_at(cv, x, y);
-            gint fg = -1, bg = -1;
-            chafa_canvas_get_colors_at(cv, x, y, &fg, &bg);
-            char buf[8];
-            const int n = g_unichar_to_utf8(ch ? ch : ' ', buf);
+            const SymbolCell &c = cells[size_t(y) * size_t(r.w) + size_t(x)];
             Style st;
-            if (fg >= 0)
-                st.fg = Color::of(uint32_t(fg) & 0xffffff);
-            if (bg >= 0)
-                st.bg = Color::of(uint32_t(bg) & 0xffffff);
-            s.setCell(r.x + x, r.y + y, std::string_view(buf, size_t(n)), st);
+            if (c.fg >= 0)
+                st.fg = Color::of(uint32_t(c.fg) & 0xffffff);
+            if (c.bg >= 0)
+                st.bg = Color::of(uint32_t(c.bg) & 0xffffff);
+            s.setCell(r.x + x, r.y + y, std::string_view(c.glyph, c.len), st);
         }
-    chafa_canvas_unref(cv);
-    chafa_canvas_config_unref(cfg);
-    chafa_symbol_map_unref(map);
 }
 
 uint32_t Images::kittyImageFor(const std::string &url, const Pixels &px, int pw, int ph, std::string &out)
