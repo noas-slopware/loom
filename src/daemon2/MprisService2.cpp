@@ -89,7 +89,7 @@ MprisService2::MprisService2(DaemonState &state, const std::string &busAddress)
     m_conns.push_back(m_state.nowPlayingChanged.scoped([this] { syncPlaybackState(); }));
     m_conns.push_back(m_state.currentZoneChanged.scoped([this] { syncPlaybackState(); }));
     m_conns.push_back(m_state.props.changed.scoped([this](const std::string &name) {
-        if (name == "artBase")
+        if (name == "artBase" || name == "nowPlayingInfo")
             syncPlaybackState();
     }));
     m_conns.push_back(m_state.positionChanged.scoped([this] { emitSeeked(); }));
@@ -301,10 +301,26 @@ MprisService2::Metadata MprisService2::metadata() const
             md["mpris:artUrl"] = MetaValue::text('s', url);
     }
     md["xesam:title"] = MetaValue::text('s', title);
-    const std::string artist = jstr(np, "artist");
-    if (!artist.empty())
-        md["xesam:artist"] = MetaValue::strings({artist});
-    const std::string album = jstr(np, "album");
+    // Roon's names in the user's name language (高木さん, not the extension API's romanized "Takagi-san"), one entry per
+    // performer as xesam:artist intends; the API's joined string only until nowPlayingInfo has arrived.
+    const Json &info = m_state.props.get("nowPlayingInfo");
+    const Json mainPerfs = asArray(jget(info, "mainPerformers"));
+    std::vector<std::string> artists;
+    for (const Json &p : mainPerfs.empty() ? asArray(jget(info, "performedBy")) : mainPerfs) {
+        const std::string name = jstr(p, "name");
+        if (!name.empty())
+            artists.push_back(name);
+    }
+    if (artists.empty()) {
+        const std::string artist = jstr(np, "artist");
+        if (!artist.empty())
+            artists.push_back(artist);
+    }
+    if (!artists.empty())
+        md["xesam:artist"] = MetaValue::strings(artists);
+    std::string album = jstr(info, "albumTitle");
+    if (album.empty())
+        album = jstr(np, "album");
     if (!album.empty())
         md["xesam:album"] = MetaValue::text('s', album);
     return md;

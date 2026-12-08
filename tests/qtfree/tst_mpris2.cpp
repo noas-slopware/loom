@@ -241,6 +241,20 @@ TEST_CASE(mprisOnPrivateBus)
                                  {"xesam:artist", Json::array({"Nanamori"})},
                                  {"xesam:album", "Gorakubu"}}));
 
+    // nowPlayingInfo arriving later brings Roon's names in the user's name language: every main performer, the
+    // album title; the extension API's romanized strings step aside.
+    state.props.set("nowPlayingInfo", Json{{"oid", "901"},
+                                           {"mainPerformers", Json::array({Json{{"name", "高木さん"}, {"key", "a1"}},
+                                                                           Json{{"name", "高橋李依"}, {"key", "a2"}}})},
+                                           {"albumTitle", "からかい上手の高木さん"}});
+    spin(50);
+    const Json loc = client.getAll("org.mpris.MediaPlayer2.Player")["Metadata"];
+    CHECK(loc["xesam:artist"] == Json::array({"高木さん", "高橋李依"}));
+    CHECK_EQ(jstr(loc, "xesam:album"), std::string("からかい上手の高木さん"));
+    CHECK_EQ(jstr(loc, "xesam:title"), std::string("Yuru Yuri"));
+    state.props.set("nowPlayingInfo", Json{{"oid", "901"}});
+    spin(50);
+
     // Methods -> the command bus, as RoonController's transport methods.
     client.player("PlayPause");
     client.player("Play");          // not playing: playpause

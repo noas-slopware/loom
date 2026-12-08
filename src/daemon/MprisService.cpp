@@ -103,6 +103,7 @@ MprisService::MprisService(RoonController *roon, QObject *parent)
     connect(m_roon, &RoonController::nowPlayingChanged, this, &MprisService::syncPlaybackState);
     connect(m_roon, &RoonController::currentZoneChanged, this, &MprisService::syncPlaybackState);
     connect(m_roon, &RoonController::artBaseChanged, this, &MprisService::syncPlaybackState);
+    connect(m_roon, &RoonController::nowPlayingInfoChanged, this, &MprisService::syncPlaybackState);
     connect(m_roon, &RoonController::positionChanged, this, [this] {
         if (m_registered && m_playerAdaptor)
             emit m_playerAdaptor->Seeked(positionUs());
@@ -237,10 +238,28 @@ QVariantMap MprisService::metadata() const
     }
 
     md.insert(QStringLiteral("xesam:title"), title);
-    const QString artist = np.value(QStringLiteral("artist")).toString();
-    if (!artist.isEmpty())
-        md.insert(QStringLiteral("xesam:artist"), QStringList{artist});
-    const QString album = np.value(QStringLiteral("album")).toString();
+    // Roon's names in the user's name language, one entry per performer; the API's joined string until
+    // nowPlayingInfo has arrived (as MprisService2).
+    const QVariantMap info = m_roon->nowPlayingInfo();
+    QVariantList perfs = info.value(QStringLiteral("mainPerformers")).toList();
+    if (perfs.isEmpty())
+        perfs = info.value(QStringLiteral("performedBy")).toList();
+    QStringList artists;
+    for (const QVariant &p : std::as_const(perfs)) {
+        const QString name = p.toMap().value(QStringLiteral("name")).toString();
+        if (!name.isEmpty())
+            artists << name;
+    }
+    if (artists.isEmpty()) {
+        const QString artist = np.value(QStringLiteral("artist")).toString();
+        if (!artist.isEmpty())
+            artists << artist;
+    }
+    if (!artists.isEmpty())
+        md.insert(QStringLiteral("xesam:artist"), artists);
+    QString album = info.value(QStringLiteral("albumTitle")).toString();
+    if (album.isEmpty())
+        album = np.value(QStringLiteral("album")).toString();
     if (!album.isEmpty())
         md.insert(QStringLiteral("xesam:album"), album);
     return md;

@@ -13,6 +13,9 @@ finish-args:
   - --device=dri
   - --filesystem=xdg-run/pipewire-0
   - --own-name=org.mpris.MediaPlayer2.loom
+  # loomd steps its MPRIS player aside while the DMS Roon plugin publishes its own; the bus proxy hides names the
+  # app may not talk to, so without this loomd never sees the plugin's player.
+  - --talk-name=org.mpris.MediaPlayer2.roon
   - --talk-name=org.kde.StatusNotifierWatcher
 
 modules:
