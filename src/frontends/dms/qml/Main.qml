@@ -1522,7 +1522,8 @@ ApplicationWindow {
         anchors.bottomMargin: win.inset
         // M3 side sheet, up to 400; never below the 320 its header needs (compact tabs + 4 actions).
         // Compact: a full-width sheet over the page.
-        width: win.queueOpen ? (win.compact ? win.width - win.inset * 2 : Math.max(320, Math.min(400, win.width * 0.34))) : 0
+        openWidth: win.compact ? win.width - win.inset * 2 : Math.max(320, Math.min(400, win.width * 0.34))
+        width: win.queueOpen ? openWidth : 0
         z: win.compact ? 10 : 0
         visible: width > 0
         Behavior on width { NumberAnimation { duration: Ui.defaultSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultSpatial } }
@@ -1874,6 +1875,7 @@ ApplicationWindow {
     ImportDialogs { id: importDlgs; anchors.fill: parent; z: -1; onAddFolderRequested: win.navigate("settings", { tab: "storage-add" }) }
     PlayerBar {
         id: player
+        snackbar: snackbar
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom

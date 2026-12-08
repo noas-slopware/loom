@@ -509,6 +509,7 @@ int main(int argc, char **argv)
         for (const QString &pr : p.values(QStringLiteral("press"))) {
             const int cut = pr.lastIndexOf(QLatin1Char('@'));
             QTimer::singleShot(pr.mid(cut + 1).toInt(), win, [win, text = pr.left(cut)] {
+                qWarning("loom: press \"%s\" starts", qPrintable(text));
                 QVariant ok;
                 QMetaObject::invokeMethod(win, "pressText", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, text));
                 qWarning("loom: press \"%s\" -> %s", qPrintable(text), ok.toBool() ? "done" : "no such control");

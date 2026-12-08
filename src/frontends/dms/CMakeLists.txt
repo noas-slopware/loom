@@ -108,7 +108,6 @@ qt_add_qml_module(loom-dms
         qml/shell/zones/DevicePickerDialog.qml
         qml/pages/AudioSettings.qml
         qml/shell/VolumeOsd.qml
-        qml/shell/PlayToast.qml
         qml/shell/ShotHooksB.qml
         qml/shell/RadioAlerts.qml
         qml/shell/BeTheDjDialog.qml

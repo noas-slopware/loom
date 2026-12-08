@@ -41,7 +41,7 @@ Rectangle {
         else if (which === "transfer") zonePicker.openIn("transfer");
         else if (which === "zonemenu") root.openZoneMenu(zoneButton.width / 2, 0);
         else if (which === "osd") osd.show("volume");
-        else if (which === "toast") playToast.show({ text: "Playing 12 tracks", undo: true, zone: Roon.currentZoneId, seq: 1 });
+        else if (which === "toast") snackbar.show("Playing 12 tracks", "Undo", () => Roon.muse("undo", { zone: Roon.currentZoneId }), false, 6000);
         else if (which === "nag") zoneDialog.openNag();
     }
     function zoneHook(which) { if (which !== "advanced") { zoneDialog.mode = "settings"; zoneDialog.open(); } zoneDialog.hook(which); }
@@ -148,12 +148,22 @@ Rectangle {
         width: root.compact ? parent.width - Ui.spacingM * 2 : Math.max(transport.implicitWidth, Math.min(parent.width * 0.38, 560))
         spacing: Ui.spacingXS
 
-        Row {
+        // Play sits exactly in the middle of the bar (and of the seek bar under it); Previous on its left, Stop and
+        // Next on its right. Loop is in the queue pane's header, as in Roon (shell/QueuePane.qml).
+        Item {
             id: transport
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: Ui.spacingS
-            // Each button follows the zone's flags (canPrevious, canPlay, canPause, canNext, canSkip).
-            DIconButton { icon: "skip_previous"; iconFilled: true; variant: "tonal"; tooltip: "Previous	Ctrl+J"; enabled: root.zone.canPrevious !== false; anchors.verticalCenter: parent.verticalCenter; onClicked: Roon.previous() }
+            width: parent.width
+            height: 48
+            implicitWidth: play.width + 2 * (Ui.spacingS + Math.max(before.width, after.width))
+            Row {
+                id: before
+                anchors.right: play.left
+                anchors.rightMargin: Ui.spacingS
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Ui.spacingS
+                // Each button follows the zone's flags (canPrevious, canPlay, canPause, canNext, canSkip).
+                DIconButton { icon: "skip_previous"; iconFilled: true; variant: "tonal"; tooltip: "Previous	Ctrl+J"; enabled: root.zone.canPrevious !== false; onClicked: Roon.previous() }
+            }
             // M3E: the key action is bigger and wider, and squares off while playing. A long press on
             // Pause stops the zone (Roon's footer).
             Rectangle {
@@ -161,7 +171,7 @@ Rectangle {
                 readonly property bool can: root.playing ? root.zone.canPause !== false : root.zone.canPlay !== false
                 width: 72
                 height: 48
-                anchors.verticalCenter: parent.verticalCenter
+                anchors.centerIn: parent
                 radius: playMouse.pressed ? Theme.radius("s") : root.playing ? Theme.radius("l") : height / 2
                 color: can ? Theme.primary : Theme.withAlpha(Theme.onSurface, 0.12)
                 Behavior on radius { NumberAnimation { duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastSpatial } }
@@ -183,31 +193,26 @@ Rectangle {
                 Accessible.role: Accessible.Button
                 Accessible.name: root.playing ? "Pause" : "Play"
             }
-            // Roon's Stop: live streams and radio channels (no pause), and audio inputs.
-            DIconButton {
-                visible: root.mode === "Channel" || root.mode.indexOf("AudioInput") === 0 || (root.playing && root.zone.canPause === false)
-                icon: "stop"; iconFilled: true; variant: "tonal"; tooltip: "Stop"
+            Row {
+                id: after
+                anchors.left: play.right
+                anchors.leftMargin: Ui.spacingS
                 anchors.verticalCenter: parent.verticalCenter
-                onClicked: Roon.stop()
-            }
-            // Next; a skip-only stream has Skip instead; with neither, a dead placeholder keeps the layout.
-            DIconButton {
-                readonly property bool skipOnly: root.zone.canNext === false && !!root.zone.canSkip
-                icon: skipOnly ? "fast_forward" : "skip_next"; iconFilled: true; variant: "tonal"
-                tooltip: skipOnly ? "Skip" : "Next	Ctrl+K"
-                enabled: root.zone.canNext !== false || !!root.zone.canSkip
-                anchors.verticalCenter: parent.verticalCenter
-                onClicked: skipOnly ? Roon.muse("skip", { zone: Roon.currentZoneId }) : Roon.next()
-            }
-            DIconButton {
-                id: loopButton
-                icon: root.zone.loop === "loop_one" ? "repeat_one" : "repeat"
-                iconSize: Ui.iconSizeMedium
-                checkable: true
-                checked: !!root.zone.loop && root.zone.loop !== "disabled"
-                tooltip: root.zone.loop === "loop_one" ? "Loop one" : root.zone.loop === "loop" ? "Loop" : "Loop off"
-                anchors.verticalCenter: parent.verticalCenter
-                onClicked: Roon.setLoop(root.zone.loop === "disabled" || !root.zone.loop ? "loop" : root.zone.loop === "loop" ? "loop_one" : "disabled")
+                spacing: Ui.spacingS
+                // Roon's Stop: live streams and radio channels (no pause), and audio inputs.
+                DIconButton {
+                    visible: root.mode === "Channel" || root.mode.indexOf("AudioInput") === 0 || (root.playing && root.zone.canPause === false)
+                    icon: "stop"; iconFilled: true; variant: "tonal"; tooltip: "Stop"
+                    onClicked: Roon.stop()
+                }
+                // Next; a skip-only stream has Skip instead; with neither, a dead placeholder keeps the layout.
+                DIconButton {
+                    readonly property bool skipOnly: root.zone.canNext === false && !!root.zone.canSkip
+                    icon: skipOnly ? "fast_forward" : "skip_next"; iconFilled: true; variant: "tonal"
+                    tooltip: skipOnly ? "Skip" : "Next	Ctrl+K"
+                    enabled: root.zone.canNext !== false || !!root.zone.canSkip
+                    onClicked: skipOnly ? Roon.muse("skip", { zone: Roon.currentZoneId }) : Roon.next()
+                }
             }
         }
         Row {
@@ -455,16 +460,9 @@ Rectangle {
 
     // Roon's volume OSD (volume_feedback_panel) after a volume key or mute.
     VolumeOsd { id: osd; zone: root.zone }
-    // Roon's play toast (alerts_undo_play): the play action's text and "Undo" while the zone can undo.
-    PlayToast {
-        id: playToast
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: -height - Ui.spacingM
-    }
-    Connections {
-        target: Roon
-        function onPlayFeedbackChanged() { if (Roon.playFeedback.text) playToast.show(Roon.playFeedback); }
-    }
+    // The app's one snackbar (Main.qml): Roon's play toast and every other message show there (shell/ShellA.qml),
+    // one at a time. The radio bar below moves up while it shows.
+    property Item snackbar: null
     // Roon Radio's "Coming up in <n> seconds" bar and its popups, above the bar (not over a phone's queue).
     signal openQueuePane
     RadioAlerts {
@@ -473,7 +471,7 @@ Rectangle {
         suppressBar: Ui.compact && root.queueOpen
         width: Math.min(420, root.width)
         anchors.right: parent.right
-        y: -height - Ui.spacingM - (playToast.visible ? playToast.height + Ui.spacingS : 0)
+        y: -height - Ui.spacingM - (root.snackbar && root.snackbar.visible ? root.snackbar.height + Ui.spacingS : 0)
         onOpenQueue: root.openQueuePane()
     }
     ZoneSettingsDialog { id: zoneDialog; parent: Overlay.overlay }

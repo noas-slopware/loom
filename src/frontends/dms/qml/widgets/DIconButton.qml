@@ -79,7 +79,8 @@ Rectangle {
     }
     // Made only while the pointer rests on the button (these sit in long lists).
     Loader {
-        active: root.tooltip !== "" && root.enabled && root.visible && root.opacity > 0 && mouse.containsMouse && !mouse.pressed && !mouse.tipDone
+        // The pointer first: the other terms are only read (and only re-evaluated on change) while it is over the button.
+        active: mouse.containsMouse && !mouse.pressed && !mouse.tipDone && root.tooltip !== "" && root.enabled && root.visible && root.opacity > 0
         sourceComponent: Item { DTooltip { target: root; text: root.tooltip } }
     }
 }

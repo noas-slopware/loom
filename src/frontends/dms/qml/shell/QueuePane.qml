@@ -120,10 +120,17 @@ Rectangle {
     radius: Theme.radius("xl")
     color: Theme.surface
     clip: true
+    // The width the pane opens to (Main animates `width` between 0 and this). The content is always laid out at
+    // this width and slides in with the pane's edge: rows, header and lyrics never re-lay out on each frame of the
+    // open / close animation.
+    property real openWidth: width
 
     Item {
-        anchors.fill: parent
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
         anchors.margins: Ui.spacingM
+        width: Math.max(0, root.openWidth - Ui.spacingM * 2)
 
         // Tabs on the left, actions on the right. When the pane is too narrow for both, the
         // tabs drop their labels (icons + tooltipped names) instead of running under the actions.
@@ -183,19 +190,33 @@ Rectangle {
             spacing: 2
             Row {
                 width: parent.width - Ui.spacingS
+                spacing: Ui.spacingS
                 StyledText {
-                    width: parent.width - sizeChoice.width
+                    width: parent.width - sizeChoice.width - parent.spacing
                     text: "Lyrics for " + (Roon.nowPlaying.title || "")
                     font.pixelSize: Ui.fontSizeLarge
                     font.weight: Ui.fontWeightMedium
                     anchors.verticalCenter: parent.verticalCenter
                 }
-                ChoiceField {
+                // The text size: a tonal dropdown button with its menu, like the pages' sort buttons (widgets/SortButton.qml).
+                DButton {
                     id: sizeChoice
-                    fieldWidth: 170
-                    value: lyricsHead.parent.lyricsSize
-                    options: [{ value: "normal", label: "Normal text size" }, { value: "medium", label: "Large text size" }, { value: "big", label: "Extra-large text size" }]
-                    onChoose: v => lyricsHead.parent.lyricsSize = v
+                    readonly property var sizes: [{ value: "normal", label: "Normal text size" }, { value: "medium", label: "Large text size" }, { value: "big", label: "Extra-large text size" }]
+                    variant: "tonal"
+                    buttonHeight: Ui.buttonHeightXS
+                    iconName: "arrow_drop_down"
+                    iconTrailing: true
+                    text: (sizes.find(o => o.value === lyricsHead.parent.lyricsSize) || sizes[0]).label
+                    anchors.verticalCenter: parent.verticalCenter
+                    onClicked: sizeMenu.open()
+                    DMenu {
+                        id: sizeMenu
+                        x: sizeChoice.width - width
+                        y: sizeChoice.height + Ui.spacingXS
+                        items: sizeChoice.sizes.map(o => ({ text: o.label, action: o.value, checked: o.value === lyricsHead.parent.lyricsSize }))
+                        onTriggered: a => lyricsHead.parent.lyricsSize = a
+                    }
+                    Accessible.role: Accessible.ComboBox
                 }
             }
             LinkText {
@@ -250,15 +271,16 @@ Rectangle {
         // while rows are selected.
         Item {
             id: summary
-            visible: root.tab === "queue" && root.pickedCount === 0
+            readonly property bool shown: root.tab === "queue" && root.pickedCount === 0
+            visible: shown
             anchors.top: head.bottom
             anchors.topMargin: Ui.spacingXS
             width: parent.width
-            height: visible ? 40 : 0
+            height: shown ? 40 : 0
             StyledText {
                 anchors.left: parent.left
                 anchors.leftMargin: Ui.spacingS
-                anchors.right: clearLink.visible ? clearLink.left : parent.right
+                anchors.right: root.qi.clearLabel ? clearLink.left : parent.right
                 anchors.rightMargin: Ui.spacingS
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.headerText
@@ -291,11 +313,12 @@ Rectangle {
         }
         Rectangle {
             id: selectionBar
-            visible: root.tab === "queue" && root.pickedCount > 0
+            readonly property bool shown: root.tab === "queue" && root.pickedCount > 0
+            visible: shown
             anchors.top: head.bottom
             anchors.topMargin: Ui.spacingXS
             width: parent.width
-            height: visible ? selCol.implicitHeight + Ui.spacingS * 2 : 0
+            height: shown ? selCol.implicitHeight + Ui.spacingS * 2 : 0
             radius: Theme.radius("l")
             color: Theme.tertiaryContainer
             Column {
@@ -381,7 +404,7 @@ Rectangle {
         }
         EmptyState {
             visible: root.tab === "queue" && list.count === 0
-            anchors.top: summary.visible ? summary.bottom : selectionBar.bottom
+            anchors.top: summary.shown ? summary.bottom : selectionBar.bottom
             anchors.topMargin: Ui.spacingS
             width: parent.width
             icon: "queue_music"
@@ -391,7 +414,7 @@ Rectangle {
         ListView {
             id: list
             visible: root.tab === "queue" && count > 0
-            anchors.top: summary.visible ? summary.bottom : selectionBar.bottom
+            anchors.top: summary.shown ? summary.bottom : selectionBar.bottom
             anchors.topMargin: Ui.spacingS
             anchors.bottom: radioPanel.top
             anchors.bottomMargin: Ui.spacingS
@@ -466,7 +489,17 @@ Rectangle {
             // didn't make ourselves is the user's.
             onContentYChanged: if (!autoPositioning && visible && count > 0) userScrolled = true
             onNowRowChanged: if (!userScrolled) Qt.callLater(jumpToNow)   // the next track starts
-            onVisibleChanged: if (visible) Qt.callLater(() => { list.jumpToNow(); list.userScrolled = false; })
+            // Reopening the queue shows the playing track again. The list already goes there as it hides, so the rows
+            // the open queue shows are made while nothing animates; on show it only catches up with a track that
+            // started while it was hidden.
+            onVisibleChanged: {
+                if (visible)
+                    Qt.callLater(() => { list.jumpToNow(); list.userScrolled = false; });
+                else {
+                    userScrolled = false;
+                    jumpToNow();
+                }
+            }
 
             // Roon's three blocks: what was played (skipped runs folded inside it), the playing track on its own, what is upcoming.
             function groupOf(r) {
@@ -498,6 +531,13 @@ Rectangle {
                 readonly property string block: list.groupOf(rowData)
                 readonly property bool blockFirst: index === 0 || list.groupOf(prev) !== block
                 readonly property bool blockLast: index === list.count - 1 || list.groupOf(next) !== block
+                // What the row shows. Sizes and anchors use these, never the items' effective `visible`: that is false for
+                // every row while the pane is closed, and rows of no height made the list build every row of the queue
+                // while closed and lay them all out again on each open.
+                readonly property bool foldHead: kind === "skipped" && !!grp && grp.first
+                readonly property bool thumbs: fromRadio && !!root.radio.supportsFeedback
+                readonly property bool lyricsShown: !!rowData.hasLyrics && !thumbs
+                readonly property bool heartShown: !!trackOid
                 width: list.width
                 spacing: 2
                 function shotMenu() { rowMenu.openFor(cell.id, cell.current); }
@@ -507,7 +547,7 @@ Rectangle {
                 StyledText {
                     visible: cell.blockFirst
                     width: parent.width
-                    height: visible ? 36 : 0
+                    height: cell.blockFirst ? 36 : 0
                     text: list.groupTitle(cell.block)
                     leftPadding: Ui.spacingS
                     verticalAlignment: Text.AlignBottom
@@ -519,9 +559,9 @@ Rectangle {
 
                 // The fold: "N skipped items" with Expand / Collapse, above the first skipped row.
                 ListRow {
-                    visible: cell.kind === "skipped" && !!cell.grp && cell.grp.first
+                    visible: cell.foldHead
                     width: parent.width
-                    height: visible ? 48 : 0
+                    height: cell.foldHead ? 48 : 0
                     first: true
                     last: cell.folded
                     restColor: Theme.surfaceContainerLow
@@ -548,7 +588,7 @@ Rectangle {
                     id: row
                     visible: !cell.folded
                     width: parent.width
-                    height: visible ? ((cell.rowData.playedPercent || 0) > 0 && cell.rowData.playedBy ? 78 : 64) : 0
+                    height: !cell.folded ? ((cell.rowData.playedPercent || 0) > 0 && cell.rowData.playedBy ? 78 : 64) : 0
                     first: cell.blockFirst
                     last: cell.blockLast
                     selected: cell.current
@@ -633,14 +673,14 @@ Rectangle {
                     Column {
                         anchors.left: thumb.right
                         anchors.leftMargin: Ui.spacingM
-                        anchors.right: lyricsBtn.visible ? lyricsBtn.left : heart.visible ? heart.left : thumbDownBtn.visible ? thumbDownBtn.left : len.left
+                        anchors.right: cell.lyricsShown ? lyricsBtn.left : cell.heartShown ? heart.left : cell.thumbs ? thumbDownBtn.left : len.left
                         anchors.rightMargin: Ui.spacingS
                         anchors.verticalCenter: parent.verticalCenter
                         // The title, then Roon's red "Unavailable" / "Corrupt" after it.
                         Row {
                             width: parent.width
                             spacing: Ui.spacingXS
-                            StyledText { width: Math.min(implicitWidth, parent.width - (flag.visible ? flag.implicitWidth + Ui.spacingXS : 0)); text: cell.title; font.weight: Ui.fontWeightMedium; color: cell.current ? Theme.onSecondaryContainer : row.picked ? Theme.onTertiaryContainer : Theme.onSurface }
+                            StyledText { width: Math.min(implicitWidth, parent.width - (flag.text !== "" ? flag.implicitWidth + Ui.spacingXS : 0)); text: cell.title; font.weight: Ui.fontWeightMedium; color: cell.current ? Theme.onSecondaryContainer : row.picked ? Theme.onTertiaryContainer : Theme.onSurface }
                             StyledText {
                                 id: flag
                                 visible: text !== ""
@@ -670,7 +710,7 @@ Rectangle {
                     // Roon's "View lyrics" (queue.row_lyrics) and the heart (queue.row_favorite).
                     DIconButton {
                         id: lyricsBtn
-                        visible: !!cell.rowData.hasLyrics && !thumbBtn.visible
+                        visible: cell.lyricsShown
                         anchors.right: heart.left
                         anchors.verticalCenter: parent.verticalCenter
                         icon: "lyrics"
@@ -682,8 +722,8 @@ Rectangle {
                     }
                     DIconButton {
                         id: heart
-                        visible: !!cell.trackOid
-                        anchors.right: thumbDownBtn.visible ? thumbDownBtn.left : len.left
+                        visible: cell.heartShown
+                        anchors.right: cell.thumbs ? thumbDownBtn.left : len.left
                         anchors.verticalCenter: parent.verticalCenter
                         icon: "favorite"
                         iconFilled: !!cell.rowData.favorite
@@ -696,7 +736,7 @@ Rectangle {
                     // Roon Radio's feedback: a thumbs down opens Roon's reasons, a thumbs up is a call per tap (the Core says what is set).
                     DIconButton {
                         id: thumbDownBtn
-                        visible: thumbBtn.visible
+                        visible: cell.thumbs
                         anchors.right: thumbBtn.left
                         anchors.verticalCenter: parent.verticalCenter
                         icon: "thumb_down"
@@ -708,7 +748,7 @@ Rectangle {
                     }
                     DIconButton {
                         id: thumbBtn
-                        visible: cell.fromRadio && !!root.radio.supportsFeedback
+                        visible: cell.thumbs
                         anchors.right: len.left
                         anchors.verticalCenter: parent.verticalCenter
                         icon: "thumb_up"
@@ -824,7 +864,7 @@ Rectangle {
             visible: root.tab === "queue"
             anchors.bottom: parent.bottom
             width: parent.width
-            height: visible ? radioCol.implicitHeight + Ui.spacingM * 2 : 0
+            height: root.tab === "queue" ? radioCol.implicitHeight + Ui.spacingM * 2 : 0
             radius: Theme.radius("l")
             color: Theme.surfaceContainer
             Column {
@@ -841,7 +881,7 @@ Rectangle {
                     StyledText {
                         anchors.left: radioIcon.right
                         anchors.leftMargin: Ui.spacingM
-                        anchors.right: busy.visible ? busy.left : radioMore.left
+                        anchors.right: busy.loading ? busy.left : radioMore.left
                         anchors.rightMargin: Ui.spacingS
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.radio.running ? (root.radio.seed || "Roon Radio") : "Roon Radio"
@@ -851,7 +891,8 @@ Rectangle {
                     }
                     BusyIndicator {
                         id: busy
-                        visible: root.radio.status === "loading" || !!root.radio.recomputing
+                        readonly property bool loading: root.radio.status === "loading" || !!root.radio.recomputing
+                        visible: loading
                         running: visible
                         width: 28
                         height: 28

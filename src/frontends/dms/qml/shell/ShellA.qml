@@ -460,16 +460,27 @@ Item {
     MessageHero { id: hero }
 
     // ---- The play toast and its Undo (SH-61) -----------------------------------------------------
+    // The only place that shows playFeedback (the player bar had a second listener with its own toast, so every
+    // play showed two). Roon's text for 6 s, with "Undo" while the action can be undone and the zone says canUndo.
     property int seenFeedback: -1
+    property var undoAction: null
+    property string undoZone: ""
+    function zoneCanUndo(id) { return !!((Roon.zones || []).find(z => z.id === id) || {}).canUndo; }
     Connections {
         target: Roon
         function onPlayFeedbackChanged() {
             const pf = Roon.playFeedback || {};
             if (!pf.text || pf.seq === root.seenFeedback) return;
             root.seenFeedback = pf.seq;
-            const z = (Roon.zones || []).find(z => z.id === (pf.zone || Roon.currentZoneId)) || {};
-            if (pf.undo && z.canUndo) root.snackbar.show(pf.text, "Undo", () => Roon.muse("undo", { zone: pf.zone || Roon.currentZoneId }));
-            else root.snackbar.show(pf.text);
+            const zone = pf.zone || Roon.currentZoneId;
+            root.undoZone = zone;
+            root.undoAction = pf.undo ? () => Roon.muse("undo", { zone: zone }) : null;
+            root.snackbar.show(pf.text, root.undoAction && root.zoneCanUndo(zone) ? "Undo" : "", root.undoAction, false, 6000);
+        }
+        // While that toast is up, "Undo" follows the zone's canUndo both ways.
+        function onZonesChanged() {
+            if (root.undoAction && root.snackbar.action === root.undoAction && root.snackbar.visible)
+                root.snackbar.actionText = root.zoneCanUndo(root.undoZone) ? "Undo" : "";
         }
     }
 

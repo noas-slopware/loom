@@ -4,8 +4,9 @@ import Loom
 // M3 snackbar: inverse surface, corner XS, 4 s, newest message wins. 16 px padding on both
 // sides; a long message wraps inside a box at most 560 wide (or the area it floats over).
 // Main puts it in the overlay layer, so it shows above dialogs and their scrim.
-// show(message, actionText, action, sticky): an optional text button (Roon's "Undo" on the play
-// toast) and a sticky mode that stays until clicked (Roon's playlist sync errors).
+// show(message, actionText, action, sticky, ms): an optional text button (Roon's "Undo" on the play
+// toast), a sticky mode that stays until clicked (Roon's playlist sync errors) and how long it stays
+// (4 s unless given).
 Rectangle {
     id: root
     property alias text: label.text
@@ -13,12 +14,13 @@ Rectangle {
     property string actionText: ""
     property var action: null
     property bool sticky: false
-    function show(message, actionLabel, actionFn, stay) {
+    function show(message, actionLabel, actionFn, stay, ms) {
         label.text = message;
         root.actionText = actionLabel || "";
         root.action = actionFn || null;
         root.sticky = !!stay;
         opacity = 1;
+        hideTimer.interval = ms > 0 ? ms : 4000;
         if (root.sticky)
             hideTimer.stop();
         else
