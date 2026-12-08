@@ -28,6 +28,34 @@ synced lyrics, Listen Later, favorites and Roon's settings.
 
 ## Install (Arch Linux, x86_64 and aarch64)
 
+### From the package repository
+
+Every release goes into a signed pacman repository for x86_64 and aarch64 (Arch Linux Ports). Add its
+key once:
+
+```sh
+curl -LO https://noas-slopware.github.io/loom/loom-repo.asc
+sudo pacman-key --add loom-repo.asc
+sudo pacman-key --lsign-key 3004F03D4CE518FAE9B05594B1B774756D27AB1D
+```
+
+Then add the repository to `/etc/pacman.conf`:
+
+```ini
+[loom]
+Server = https://noas-slopware.github.io/loom/arch/$arch
+```
+
+And install the backend plus your frontend:
+
+```sh
+sudo pacman -Sy loomd loom-dms     # or loom-qt, loom-gtk, loom-cli, loom-tui
+```
+
+From then on Loom updates with the rest of your system (`sudo pacman -Syu`).
+
+### Building the packages yourself
+
 PKGBUILDs live in `packaging/arch/`. Build the backend first, then your frontend:
 
 ```sh
@@ -42,9 +70,24 @@ AppImage bundles (`.github/workflows/ci.yml`).
 
 ## Flatpak and AppImage
 
+`loom-dms` stays native (Arch) because it reads DMS's host theme files and connects to DMS's runtime socket for Dux
+Lyrical Engine. The GNOME (`loom-gtk`) and KDE (`loom-kirigami`) frontends come as Flatpak and AppImage too.
+
 ### Flatpak
 
-Download a `.flatpak` bundle (`gtk` or `kirigami`, `x86_64` or `aarch64`) from the [Releases](https://github.com/noas-slopware/loom/releases) page (`loom-dms` stays native/Arch because it reads DMS's host theme files and connects to DMS's runtime socket for Dux Lyrical Engine). Make sure Flathub is configured so Flatpak can pull the runtime (`org.gnome.Platform//51` for GTK, `org.kde.Platform//6.9` for Kirigami):
+Every release also goes into a signed Flatpak repository with both apps, for x86_64 and aarch64. Install the one for
+your desktop:
+
+```sh
+flatpak install --user https://noas-slopware.github.io/loom/flatpak/codes.noa.Loom.flatpakref          # GNOME
+flatpak install --user https://noas-slopware.github.io/loom/flatpak/codes.noa.LoomKirigami.flatpakref  # KDE
+```
+
+This adds a `loom` remote, so `flatpak update` keeps Loom up to date. The runtime (`org.gnome.Platform//51` for
+GNOME, `org.kde.Platform//6.11` for KDE) comes from Flathub.
+
+The [Releases](https://github.com/noas-slopware/loom/releases) page also has single-file bundles (`gtk` or
+`kirigami`, `x86_64` or `aarch64`). Those don't update by themselves:
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -52,7 +95,8 @@ flatpak install --user Loom-gtk-x86_64.flatpak        # or Loom-kirigami-x86_64.
 flatpak run codes.noa.Loom                            # or codes.noa.LoomKirigami
 ```
 
-Each bundle ships `loomd`, `libraat-endpoint.so`, its frontend and `loom` (CLI) together; launching it starts `loomd` inside the sandbox automatically.
+Each Flatpak ships `loomd`, `libraat-endpoint.so`, its frontend and `loom` (CLI) together; launching it starts
+`loomd` inside the sandbox automatically.
 
 To build from source instead (manifests live in `packaging/flatpak/`: `codes.noa.Loom.yml`, `codes.noa.LoomKirigami.yml`):
 
@@ -69,9 +113,16 @@ chmod +x Loom-gtk-x86_64.AppImage
 ./Loom-gtk-x86_64.AppImage
 ```
 
-To build an AppImage locally (`FRONTEND=gtk|kirigami|dms`):
+The AppImages are built on Debian 13, so they run on any 64-bit system with glibc 2.41 or newer: Debian 13, Raspberry
+Pi OS (64-bit), Ubuntu 25.04 and newer, and rolling distros like Arch. They use your system's OpenGL (libglvnd) and
+X11 / Wayland client libraries; everything else is inside. They don't update by themselves.
+
+To build one locally, do it on Debian 13 like CI does (`FRONTEND=gtk|kirigami`; only GTK needs `build-stack.sh`,
+which builds the newer GTK and libadwaita it bundles into `/opt/loom-stack`):
 
 ```sh
+sudo FRONTEND=gtk ./packaging/appimage/debian-deps.sh
+sudo ./packaging/appimage/build-stack.sh
 FRONTEND=gtk ./packaging/appimage/build-appimage.sh
 ```
 
