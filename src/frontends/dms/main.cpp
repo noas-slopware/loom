@@ -6,6 +6,8 @@
 #include <string>
 #include <system_error>
 #include <unistd.h>
+#include <sys/resource.h>
+#include <ctime>
 #include "CacheLocation.h"
 #include "base/TestIsolation.h"
 #include "DmsLyrics.h"
@@ -16,6 +18,8 @@
 
 #include <QCommandLineParser>
 #include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
 #include <QFont>
 #include <QFontDatabase>
@@ -263,6 +267,10 @@ int main(int argc, char **argv)
     p.addOption({QStringLiteral("touch-hook"), QStringLiteral("Screenshot hook: let a held mouse press act as a touch long-press.")});
     p.addOption({QStringLiteral("click"), QStringLiteral("Screenshot hook (needs --dry-run or --mock)."), QStringLiteral("spec")});
     p.addOption({QStringLiteral("key"), QStringLiteral("Screenshot hook (needs --dry-run or --mock): press <Key>@<ms>, e.g. Tab@3000, Return@3500, Space@4000, Backtab@4500."), QStringLiteral("spec")});
+    p.addOption({QStringLiteral("perf-mark"), QStringLiteral("Perf hook: log resident memory and CPU time at <ms> (and at the shot)."), QStringLiteral("ms")});
+    p.addOption({QStringLiteral("perf-scroll"), QStringLiteral("Perf hook: scroll the page from 0 to <y> over <duration> ms, one step per frame, from <start> ms."), QStringLiteral("start:duration:y")});
+    p.addOption({QStringLiteral("perf-open"), QStringLiteral("Perf hook: open <page> (or album:<key>, queue, lyrics) at <ms>, logged."), QStringLiteral("what@ms")});
+    p.addOption({QStringLiteral("perf-shots"), QStringLiteral("Perf hook: grab <count> frames every <interval> ms from <start> ms to <prefix>-NN.png."), QStringLiteral("start:interval:count:prefix")});
     p.addOption({QStringLiteral("press"), QStringLiteral("Screenshot hook (needs --dry-run or --mock): press the visible button or menu entry labelled <text>@<ms>."), QStringLiteral("spec")});
     p.process(app);
 
@@ -443,7 +451,10 @@ int main(int argc, char **argv)
         const QStringList wh = p.value(QStringLiteral("size")).split(QLatin1Char('x'));
         win->resize(wh.value(0).toInt(), wh.value(1).toInt());
         QTimer::singleShot(p.isSet(QStringLiteral("mock")) ? 0 : p.value(QStringLiteral("delay")).toInt() / 2, win,
-                           [win, page = parts.value(0)] { QMetaObject::invokeMethod(win, "showPage", Q_ARG(QVariant, page)); });
+                           [win, page = parts.value(0)] {
+                               if (page != QLatin1String("-"))   // "-": stay where the perf hooks go
+                                   QMetaObject::invokeMethod(win, "showPage", Q_ARG(QVariant, page));
+                           });
         if (p.isSet(QStringLiteral("then")))
             QTimer::singleShot(p.value(QStringLiteral("delay")).toInt() - 90, win, [win, page = p.value(QStringLiteral("then"))] {
                 QMetaObject::invokeMethod(win, "showPage", Q_ARG(QVariant, page));
@@ -452,6 +463,92 @@ int main(int argc, char **argv)
             QTimer::singleShot(qMax(0, p.value(QStringLiteral("delay")).toInt() - 1000), win, [win, y = p.value(QStringLiteral("scroll")).toInt()] {
                 QMetaObject::invokeMethod(win, "scrollPage", Q_ARG(QVariant, y));
             });
+        // Perf hooks: --perf-mark logs the resident memory (now and peak) and the CPU time used so far; --perf-scroll
+        // scrolls the page in steps of one frame (the render loop's timing log then shows each frame).
+        auto perfLine = [](const QString &what) {
+            QFile f(QStringLiteral("/proc/self/status"));
+            QByteArray rss, hwm;
+            if (f.open(QIODevice::ReadOnly))
+                for (const QByteArray &l : f.readAll().split('\n')) {
+                    if (l.startsWith("VmRSS:")) rss = l.mid(6).simplified();
+                    if (l.startsWith("VmHWM:")) hwm = l.mid(6).simplified();
+                }
+            rusage ru{};
+            getrusage(RUSAGE_SELF, &ru);
+            const double cpu = (ru.ru_utime.tv_sec + ru.ru_stime.tv_sec) * 1000.0 + (ru.ru_utime.tv_usec + ru.ru_stime.tv_usec) / 1000.0;
+            qWarning("loom: perf %s rss=%s hwm=%s cpu=%.0f ms", qPrintable(what), rss.constData(), hwm.constData(), cpu);
+        };
+        if (p.isSet(QStringLiteral("perf-mark"))) {
+            // Cold start: the first frame on screen, counted from the process's start (/proc/self/stat, clock ticks).
+            auto *first = new QMetaObject::Connection;
+            *first = QObject::connect(win, &QQuickWindow::frameSwapped, win, [first] {
+                QObject::disconnect(*first);
+                delete first;
+                QFile st(QStringLiteral("/proc/self/stat"));
+                if (!st.open(QIODevice::ReadOnly))
+                    return;
+                const QByteArray all = st.readAll();
+                const QList<QByteArray> f = all.mid(all.lastIndexOf(')') + 2).split(' ');
+                timespec now{};
+                clock_gettime(CLOCK_BOOTTIME, &now);
+                const double startMs = f.value(19).toDouble() * 1000.0 / sysconf(_SC_CLK_TCK);
+                qWarning("loom: perf first-frame %.0f ms after process start", now.tv_sec * 1000.0 + now.tv_nsec / 1e6 - startMs);
+            }, Qt::DirectConnection);
+        }
+        for (const QString &m : p.values(QStringLiteral("perf-mark")))
+            QTimer::singleShot(m.toInt(), win, [perfLine, m] { perfLine(QStringLiteral("t=") + m); });
+        if (p.isSet(QStringLiteral("perf-scroll"))) {
+            const QStringList ps = p.value(QStringLiteral("perf-scroll")).split(QLatin1Char(':'));
+            const int dur = qMax(1, ps.value(1).toInt());
+            const double toY = ps.value(2).toDouble();
+            QTimer::singleShot(ps.value(0).toInt(), win, [win, dur, toY] {
+                qWarning("loom: press \"perf-scroll\" starts");
+                auto *clock = new QElapsedTimer;
+                clock->start();
+                auto *conn = new QMetaObject::Connection;
+                auto step = [win, dur, toY, clock, conn] {
+                    const double t = qMin(1.0, clock->elapsed() / double(dur));
+                    QMetaObject::invokeMethod(win, "scrollPage", Q_ARG(QVariant, toY * t));
+                    if (t >= 1.0) {
+                        QObject::disconnect(*conn);
+                        delete conn;
+                        delete clock;
+                        qWarning("loom: press \"perf-scroll\" -> done");
+                        return;
+                    }
+                    win->update();
+                };
+                *conn = QObject::connect(win, &QQuickWindow::frameSwapped, win, step, Qt::QueuedConnection);
+                step();
+            });
+        }
+        if (p.isSet(QStringLiteral("perf-shots"))) {
+            const QStringList ps = p.value(QStringLiteral("perf-shots")).split(QLatin1Char(':'));
+            const int start = ps.value(0).toInt(), every = qMax(1, ps.value(1).toInt()), count = ps.value(2).toInt();
+            for (int i = 0; i < count; ++i)
+                QTimer::singleShot(start + i * every, win, [win, i, prefix = ps.mid(3).join(QLatin1Char(':'))] {
+                    win->grabWindow().save(QStringLiteral("%1-%2.png").arg(prefix).arg(i, 2, 10, QLatin1Char('0')));
+                    qWarning("loom: perf shot %d", i);
+                });
+        }
+        for (const QString &o : p.values(QStringLiteral("perf-open"))) {
+            const int cut = o.lastIndexOf(QLatin1Char('@'));
+            QTimer::singleShot(o.mid(cut + 1).toInt(), win, [win, what = o.left(cut)] {
+                qWarning("loom: press \"%s\" starts", qPrintable(what));
+                if (what.startsWith(QLatin1String("settings:")))   // a deep link into a Settings tab
+                {
+                    const QVariantMap args{{QStringLiteral("tab"), what.mid(9)}};
+                    QMetaObject::invokeMethod(win, "navigate", Q_ARG(QVariant, QStringLiteral("settings")), Q_ARG(QVariant, args));
+                }
+                else if (what.startsWith(QLatin1String("album:")))
+                    QMetaObject::invokeMethod(win, "openAlbum", Q_ARG(QVariant, what.mid(6)));
+                else if (what == QLatin1String("queue") || what == QLatin1String("lyrics"))
+                    QMetaObject::invokeMethod(win, "showPage", Q_ARG(QVariant, what));
+                else
+                    QMetaObject::invokeMethod(win, "navigate", Q_ARG(QVariant, what), Q_ARG(QVariant, QVariantMap()));
+                qWarning("loom: press \"%s\" -> done", qPrintable(what));
+            });
+        }
         auto pointAt = [](const QString &xy) {
             const QStringList c = xy.split(QLatin1Char(','));
             return QPointF(c.value(0).toDouble(), c.value(1).toDouble());
@@ -550,7 +647,9 @@ int main(int argc, char **argv)
         // The shot waits past --delay while a hook is still working (Main.qml hookPending, set by hooks that open a dialog
         // once their page is up) or a popup is still fading in, checked on every rendered frame; 3 x --delay at most.
         // A fixed moment alone shot dialogs half open or not yet open on a loaded machine.
-        auto grab = [win, out = parts.value(1)] {
+        auto grab = [win, out = parts.value(1), perfLine, perf = p.isSet(QStringLiteral("perf-mark")) || p.isSet(QStringLiteral("perf-open")) || p.isSet(QStringLiteral("perf-scroll"))] {
+            if (perf)
+                perfLine(QStringLiteral("shot"));
             // For the layout measurer: every open popup's surface in scene pixels (dialogs, menus, sheets), topmost last.
             for (QQuickItem *o : win->contentItem()->childItems()) {
                 if (!o->inherits("QQuickOverlay"))
