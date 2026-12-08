@@ -521,6 +521,10 @@ Json DaemonServer2::buildMiniState() const
         {"format", jstr(info, "format")},
         {"favorite", jbool(info, "favorite")},
         {"listenLater", jbool(info, "listenLater")},
+        // Roon's names in the user's name language (桃寝ちのい where the extension API says "chinoi momone"): the
+        // DMS plugin shows these instead of the API's while Loom follows its zone.
+        {"mainPerformers", perfs},
+        {"albumTitle", jstr(info, "albumTitle")},
     };
     const Json &dsp = m_state.props.get("zoneDsp");
     return Json{

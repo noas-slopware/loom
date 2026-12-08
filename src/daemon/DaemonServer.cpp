@@ -583,6 +583,9 @@ QJsonObject DaemonServer::buildMiniState() const
         {QStringLiteral("format"), info.value(QStringLiteral("format")).toString()},
         {QStringLiteral("favorite"), info.value(QStringLiteral("favorite")).toBool()},
         {QStringLiteral("listenLater"), info.value(QStringLiteral("listenLater")).toBool()},
+        // Roon's names in the user's name language, for the DMS plugin (as DaemonServer2).
+        {QStringLiteral("mainPerformers"), QJsonArray::fromVariantList(perfs)},
+        {QStringLiteral("albumTitle"), info.value(QStringLiteral("albumTitle")).toString()},
     };
     const QVariantMap dsp = m_roon->zoneDsp();
     return QJsonObject{
