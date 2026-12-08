@@ -372,6 +372,8 @@ Item {
             first: index === 0
             last: index === list.count - 1
             readonly property bool nowPlaying: !!row.model.trackKey && row.model.trackKey === Roon.nowPlayingInfo.trackKey
+            // The row as one object (its list roles, favorite, marks), read once for all its cells.
+            readonly property var rowData: root.rows ? root.rows.get(index) || ({}) : ({})
             readonly property bool ticked: root.selecting && !!root.selectRole && tableSel.ticked(row.model[root.selectRole])
             selectable: !!root.selectRole
             onSelectRequested: { if (!tableSel.active) tableSel.begin(); root.toggleSelected(root.rows.get(index)); }
@@ -393,6 +395,9 @@ Item {
                 spacing: Ui.spacingL
                 Repeater {
                     model: root.activeColumns
+                    // Each cell makes only the one view its column shows (a cover and title, links, a link, a path or plain
+                    // text), and reads the row through the row's one rowData: a row of a long table is made on every
+                    // frame of a fast scroll.
                     delegate: Item {
                         id: cell
                         required property var modelData
@@ -400,110 +405,138 @@ Item {
                         width: list.colWidths[index] || 0
                         height: 44
                         // The names of a links column (artists / composers of the row) as the row's own list.
-                        readonly property var linkList: cell.modelData.linksRole && root.rows ? ((root.rows.get(row.index) || ({}))[cell.modelData.linksRole] || []) : []
+                        readonly property var linkList: cell.modelData.linksRole ? (row.rowData[cell.modelData.linksRole] || []) : []
                         readonly property bool hasLinks: (linkList.length || 0) > 0
-                        Row {
-                            visible: !!cell.modelData.art
+                        Loader {
                             anchors.fill: parent
-                            spacing: Ui.spacingM
-                            Item {
-                                width: 44; height: 44
-                                CoverArt {
-                                    anchors.fill: parent
-                                    visible: !row.nowPlaying
-                                    radius: Theme.radius("s")
-                                    requestSize: 88
-                                    imageKey: row.model.image || ""
-                                    placeholderIcon: root.placeholderIcon
-                                }
-                                Rectangle {
-                                    anchors.fill: parent
-                                    visible: row.nowPlaying
-                                    radius: Theme.radius("s")
-                                    color: Theme.withAlpha(Theme.secondaryContainer, 0.85)
-                                    NowPlayingBars { anchors.centerIn: parent; color: Theme.onSecondaryContainer }
-                                }
-                            }
-                            Column {
-                                width: parent.width - 44 - Ui.spacingM - (heart.visible ? heart.width + Ui.spacingXS : 0)
-                                anchors.verticalCenter: parent.verticalCenter
-                                StyledText {
-                                    width: parent.width
-                                    text: root.cellText(row.model, cell.modelData)
-                                    font.pixelSize: Ui.fontSizeLarge
-                                    maximumLineCount: 2
-                                    wrapMode: Text.Wrap
-                                    elide: Text.ElideRight
-                                }
-                                // Roon's marks on a track row: red "Unavailable" / "Corrupt" / "Live", the lyrics marks, and the
-                                // source ("Local" or the streaming service).
-                                StyledText {
-                                    readonly property var r: root.rows ? root.rows.get(row.index) || ({}) : ({})
-                                    readonly property var marks: [].concat(r.available === false ? ["Unavailable"] : [], r.corrupt ? ["Corrupt"] : [], r.isLive ? ["Live"] : [])
-                                    readonly property var info: [].concat(r.hasLrc ? ["LRC"] : r.hasLyrics ? ["Lyrics"] : [], r.service !== undefined ? [r.service || "Local"] : [])
-                                    visible: marks.length + info.length > 0
-                                    width: parent.width
-                                    textFormat: Text.StyledText
-                                    text: marks.map(m => "<font color=\"" + Theme.error + "\">" + m + "</font>").concat(info).join("  ")
-                                    font.pixelSize: Ui.fontSizeSmall
-                                    color: Theme.onSurfaceVariant
-                                }
-                            }
+                            sourceComponent: cell.modelData.art ? artCell
+                                           : cell.hasLinks ? linksCell
+                                           : cell.modelData.linkKey && row.model[cell.modelData.linkKey] ? linkCell
+                                           : cell.modelData.pathLink ? pathCell : textCell
                         }
                         // Roon's favorite heart: it toggles favorite, and shows a ban.
-                        DIconButton {
-                            id: heart
-                            readonly property var r: root.rows ? root.rows.get(row.index) || ({}) : ({})
-                            visible: !!cell.modelData.heart && (r.favorite !== undefined || r.banned !== undefined || r.kind === "work")
+                        Loader {
+                            id: heartLoader
+                            active: !!cell.modelData.heart && (row.rowData.favorite !== undefined || row.rowData.banned !== undefined || row.rowData.kind === "work")
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
-                            buttonSize: 36; iconSize: Ui.iconSizeMedium
-                            icon: r.banned ? "block" : "favorite"
-                            iconFilled: !!r.favorite
-                            iconColor: r.favorite ? Theme.error : Theme.onSurfaceVariant
-                            tooltip: r.banned ? "Banned" : r.favorite ? "Remove from favorites" : "Add to favorites"
-                            onClicked: root.heartClicked(r)
+                            sourceComponent: DIconButton {
+                                readonly property var r: row.rowData
+                                buttonSize: 36; iconSize: Ui.iconSizeMedium
+                                icon: r.banned ? "block" : "favorite"
+                                iconFilled: !!r.favorite
+                                iconColor: r.favorite ? Theme.error : Theme.onSurfaceVariant
+                                tooltip: r.banned ? "Banned" : r.favorite ? "Remove from favorites" : "Add to favorites"
+                                onClicked: root.heartClicked(r)
+                            }
+                        }
+                        Component {
+                            id: artCell
+                            Row {
+                                spacing: Ui.spacingM
+                                Item {
+                                    width: 44; height: 44
+                                    CoverArt {
+                                        anchors.fill: parent
+                                        visible: !row.nowPlaying
+                                        radius: Theme.radius("s")
+                                        requestSize: 88
+                                        imageKey: row.model.image || ""
+                                        placeholderIcon: root.placeholderIcon
+                                    }
+                                    Loader {
+                                        anchors.fill: parent
+                                        active: row.nowPlaying
+                                        sourceComponent: Rectangle {
+                                            radius: Theme.radius("s")
+                                            color: Theme.withAlpha(Theme.secondaryContainer, 0.85)
+                                            NowPlayingBars { anchors.centerIn: parent; color: Theme.onSecondaryContainer }
+                                        }
+                                    }
+                                }
+                                Column {
+                                    width: cell.width - 44 - Ui.spacingM - (heartLoader.item ? heartLoader.item.width + Ui.spacingXS : 0)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    StyledText {
+                                        width: parent.width
+                                        text: root.cellText(row.model, cell.modelData)
+                                        font.pixelSize: Ui.fontSizeLarge
+                                        maximumLineCount: 2
+                                        wrapMode: Text.Wrap
+                                        elide: Text.ElideRight
+                                    }
+                                    // Roon's marks on a track row: red "Unavailable" / "Corrupt" / "Live", the lyrics marks, and the
+                                    // source ("Local" or the streaming service).
+                                    StyledText {
+                                        readonly property var r: row.rowData
+                                        readonly property var marks: [].concat(r.available === false ? ["Unavailable"] : [], r.corrupt ? ["Corrupt"] : [], r.isLive ? ["Live"] : [])
+                                        readonly property var info: [].concat(r.hasLrc ? ["LRC"] : r.hasLyrics ? ["Lyrics"] : [], r.service !== undefined ? [r.service || "Local"] : [])
+                                        visible: marks.length + info.length > 0
+                                        width: parent.width
+                                        textFormat: Text.StyledText
+                                        text: marks.map(m => "<font color=\"" + Theme.error + "\">" + m + "</font>").concat(info).join("  ")
+                                        font.pixelSize: Ui.fontSizeSmall
+                                        color: Theme.onSurfaceVariant
+                                    }
+                                }
+                            }
                         }
                         // Artist, composer and album names are links (track_browser_track_artists, ..._composers, the album).
-                        LinkLine {
-                            visible: !cell.modelData.art && cell.hasLinks
-                            width: parent.width
-                            anchors.verticalCenter: parent.verticalCenter
-                            links: cell.linkList
-                            separator: " / "
-                            fontSize: Ui.fontSizeMedium
-                            nameColor: Theme.onSurfaceVariant
-                            elide: Text.ElideRight
-                            onActivated: key => root.linkActivated(cell.modelData.linkKind || "artist", key)
+                        Component {
+                            id: linksCell
+                            Item {
+                                LinkLine {
+                                    width: parent.width
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    links: cell.linkList
+                                    separator: " / "
+                                    fontSize: Ui.fontSizeMedium
+                                    nameColor: Theme.onSurfaceVariant
+                                    elide: Text.ElideRight
+                                    onActivated: key => root.linkActivated(cell.modelData.linkKind || "artist", key)
+                                }
+                            }
                         }
-                        LinkText {
-                            visible: !cell.modelData.art && !cell.hasLinks && !!cell.modelData.linkKey && !!row.model[cell.modelData.linkKey]
-                            width: parent.width
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: root.cellText(row.model, cell.modelData)
-                            color: containsHover ? Theme.primary : Theme.onSurfaceVariant
-                            elide: Text.ElideRight
-                            readonly property bool containsHover: font.underline
-                            onActivated: root.linkActivated(cell.modelData.linkKind || "album", String(row.model[cell.modelData.linkKey]))
+                        Component {
+                            id: linkCell
+                            Item {
+                                LinkText {
+                                    width: parent.width
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: root.cellText(row.model, cell.modelData)
+                                    color: containsHover ? Theme.primary : Theme.onSurfaceVariant
+                                    elide: Text.ElideRight
+                                    readonly property bool containsHover: font.underline
+                                    onActivated: root.linkActivated(cell.modelData.linkKind || "album", String(row.model[cell.modelData.linkKey]))
+                                }
+                            }
                         }
                         // Roon's location link (relative_path -> popup_skipped_path_location): the path opens its popup.
-                        LinkText {
-                            visible: !cell.modelData.art && !!cell.modelData.pathLink
-                            width: parent.width
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: root.cellText(row.model, cell.modelData)
-                            color: font.underline ? Theme.primary : Theme.onSurfaceVariant
-                            elide: Text.ElideRight
-                            onActivated: { pathPopup.path = String(row.model[cell.modelData.role] || ""); pathPopup.location = String(row.model.location || ""); pathPopup.open(); }
+                        Component {
+                            id: pathCell
+                            Item {
+                                LinkText {
+                                    width: parent.width
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: root.cellText(row.model, cell.modelData)
+                                    color: font.underline ? Theme.primary : Theme.onSurfaceVariant
+                                    elide: Text.ElideRight
+                                    onActivated: { pathPopup.path = String(row.model[cell.modelData.role] || ""); pathPopup.location = String(row.model.location || ""); pathPopup.open(); }
+                                }
+                            }
                         }
-                        StyledText {
-                            visible: !cell.modelData.art && !cell.hasLinks && !(cell.modelData.linkKey && row.model[cell.modelData.linkKey]) && !cell.modelData.pathLink
-                            width: parent.width
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: root.cellText(row.model, cell.modelData)
-                            color: Theme.onSurfaceVariant
-                            elide: Text.ElideRight
-                            font.features: cell.modelData.tnum ? { "tnum": 1 } : ({})
+                        Component {
+                            id: textCell
+                            Item {
+                                StyledText {
+                                    width: parent.width
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: root.cellText(row.model, cell.modelData)
+                                    color: Theme.onSurfaceVariant
+                                    elide: Text.ElideRight
+                                    font.features: cell.modelData.tnum ? { "tnum": 1 } : ({})
+                                }
+                            }
                         }
                     }
                 }
