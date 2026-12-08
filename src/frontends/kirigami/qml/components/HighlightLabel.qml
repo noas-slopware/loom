@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
+import LoomKirigami
 
 // A label whose text that matches a filter is drawn in the highlight colour (Roon's `color_filter_highlighted`, used by the
 // nugs search tiles and the Live Radio section filter). An empty filter is plain text.

@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick
+import LoomKirigami
 
 // Every link in the app goes through here: loom://<kind>/<key> opens that page in the window,
 // web links go to the browser. Main sets `window` (it has openAlbum, openArtist, ... showPage).

@@ -1,5 +1,6 @@
 import QtQuick
 import org.kde.kirigamiaddons.formcard as FormCard
+import LoomKirigami
 
 // About Loom (the app menu's "About Loom"), the KDE way: Kirigami Addons' FormCard.AboutPage.
 FormCard.AboutPage {

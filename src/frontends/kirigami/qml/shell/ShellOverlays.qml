@@ -219,6 +219,12 @@ Item {
             window.showPassiveNotification("Error loading saved page");
             return;
         }
+        // Roon's GMS_restore_bookmark opens a plain page at once (Home, the browsers, search, a genre, a folder, ...): its
+        // target already says where to go, there is nothing for the Core to look up.
+        if (["album", "artist", "work", "playlist", "mix", "tag"].indexOf(b.target.page) < 0) {
+            openTarget(b.target, b);
+            return;
+        }
         // loomd resolves the page (persistent ids, Sooids) into bookmarkOpen; "Loading..." until it answers.
         pendingBookmark = String(b.id);
         busy("Loading...");

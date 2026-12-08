@@ -6,18 +6,18 @@ QtObject {
     id: fmt
 
     // "N seconds" / "1 second", "N minutes", "N hours", "Xhr Ymin" (short: "N sec", "N min", "N hrs").
-    function length(secs, short) {
+    function length(secs, brief) {
         const s = Math.max(0, Math.round(Number(secs) || 0));
         if (s < 60)
-            return short ? s + " sec" : s + (s === 1 ? " second" : " seconds");
+            return brief ? s + " sec" : s + (s === 1 ? " second" : " seconds");
         if (s < 3600) {
             const m = Math.round(s / 60);
-            return short ? m + " min" : m + (m === 1 ? " minute" : " minutes");
+            return brief ? m + " min" : m + (m === 1 ? " minute" : " minutes");
         }
         const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
         if (m === 0 || m === 60) {
             const hh = h + (m === 60 ? 1 : 0);
-            return short ? hh + " hrs" : hh + (hh === 1 ? " hour" : " hours");
+            return brief ? hh + " hrs" : hh + (hh === 1 ? " hour" : " hours");
         }
         return h + "hr " + m + "min";
     }

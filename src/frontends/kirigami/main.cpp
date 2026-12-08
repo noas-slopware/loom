@@ -50,6 +50,8 @@
 #endif
 #include <QStandardPaths>
 #include <QQmlProperty>
+#include <QQmlExpression>
+#include <QQmlContext>
 #ifdef LOOM_PERF
 #include <QElapsedTimer>
 #include <QQuickItem>
@@ -67,6 +69,10 @@
 #include <memory>
 #include <unistd.h>
 #include "CacheLocation.h"
+
+// QtGui's own hook for synthetic keys (what QTest uses): runs ShortcutOverride and the shortcut map like a real key.
+Q_GUI_EXPORT bool qt_sendShortcutOverrideEvent(QObject *o, ulong timestamp, int k, Qt::KeyboardModifiers mods, const QString &text = QString(),
+                                               bool autorep = false, ushort count = 1);
 
 using namespace loom;
 
@@ -304,6 +310,10 @@ int main(int argc, char **argv)
     p.addOption({QStringLiteral("perf"), QStringLiteral("Profile a page: <page>[,scrollTo]."), QStringLiteral("page")});
 #endif
     p.addOption({QStringLiteral("key"), QStringLiteral("Optional album/artist/work key for screenshot."), QStringLiteral("key"), QString()});
+    p.addOption({QStringLiteral("eval"),
+                 QStringLiteral("Test hook for screenshot / page runs: evaluate a JS expression in the window's scope after ms and print "
+                                "\"eval <ms>: <result>\" on stdout. Repeatable."),
+                 QStringLiteral("ms;expr")});
     // The taskbar entries of codes.noa.LoomKirigami.desktop (Roon's hostlabel__taskbar_*): they talk to the running window.
     p.addOption({QStringLiteral("toggle-fullscreen"), QStringLiteral("Toggle fullscreen mode of the running window, then exit.")});
     p.addOption({QStringLiteral("quit"), QStringLiteral("Quit the running window, then exit.")});
@@ -471,7 +481,7 @@ int main(int argc, char **argv)
             // one key press (QKeySequence text, e.g. Escape).
             const QPointF delta(f.value(4).toDouble(), f.value(5).toDouble());
             const QString keyName = f.value(4);
-            QTimer::singleShot(f.value(2).toInt(), win, [win, pos, kind, delta, keyName] {
+            QTimer::singleShot(f.value(2).toInt(), Qt::PreciseTimer, win, [win, pos, kind, delta, keyName] {
                 if (kind == QLatin1String("d")) {
                     auto ev = [win](QEvent::Type t, QPointF at, Qt::MouseButton b, Qt::MouseButtons bs) {
                         QMouseEvent e(t, at, at, win->mapToGlobal(at), b, bs, Qt::NoModifier);
@@ -489,6 +499,10 @@ int main(int argc, char **argv)
                     if (seq.isEmpty())
                         return;
                     const QKeyCombination kc = seq[0];
+                    // The way a real key press goes: the shortcut map first (a focused text field may claim the key with its
+                    // ShortcutOverride), then the key events.
+                    if (qt_sendShortcutOverrideEvent(win, 0, kc.key(), kc.keyboardModifiers()))
+                        return;
                     QKeyEvent press(QEvent::KeyPress, kc.key(), kc.keyboardModifiers());
                     QCoreApplication::sendEvent(win, &press);
                     QKeyEvent rel(QEvent::KeyRelease, kc.key(), kc.keyboardModifiers());
@@ -530,6 +544,22 @@ int main(int argc, char **argv)
 #else
                 qWarning() << "--tap kind t/s needs -DLOOM_KIRIGAMI_TEST_INPUT=ON";
 #endif
+            });
+        }
+        // Probes and scripted steps (test runs only): the expression runs with the window as its scope (root's ids and functions).
+        for (const QString &spec : p.values(QStringLiteral("eval"))) {
+            const int sep = spec.indexOf(QLatin1Char(';'));
+            if (sep < 0)
+                continue;
+            const int at = spec.left(sep).toInt();
+            const QString expr = spec.mid(sep + 1);
+            QTimer::singleShot(at, Qt::PreciseTimer, win, [win, at, expr] {   // precise: steps keep their order
+                QQmlExpression e(qmlContext(win), win, expr);
+                const QVariant v = e.evaluate();
+                const QString out = e.hasError() ? QStringLiteral("ERROR ") + e.error().toString()
+                                                 : (v.canConvert<QJSValue>() ? v.value<QJSValue>().toString() : v.toString());
+                std::printf("eval %d: %s\n", at, qPrintable(out));
+                std::fflush(stdout);
             });
         }
         if (stay) {

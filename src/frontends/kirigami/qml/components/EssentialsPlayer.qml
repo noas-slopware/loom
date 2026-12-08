@@ -1,5 +1,6 @@
 import QtQuick
 import QtMultimedia
+import LoomKirigami
 
 // Plays one Essentials clip (a plain https audio clip) locally, on this machine's own output: it is
 // not a zone, so nothing in Roon changes. Created through a Loader by EssentialsDeck, which falls

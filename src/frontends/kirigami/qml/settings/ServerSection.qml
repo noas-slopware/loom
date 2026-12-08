@@ -10,6 +10,15 @@ import LoomKirigami
 // for Linn streaming, Add HQPlayer). All of it lives on the Core; loomd follows it (serverSettings).
 ColumnLayout {
     id: root
+
+    // A field's hint line: FormTextFieldDelegate.description (Kirigami Addons 1.12+); older Addons (Debian 13, the AppImage
+    // base) have no description there, so the hint goes into its statusMessage line instead.
+    function fieldHint(field) {
+        if ("description" in field)
+            field.description = Qt.binding(() => field.hint);
+        else
+            field.statusMessage = Qt.binding(() => field.hint);
+    }
     readonly property var ss: Roon.serverSettings || ({})
     readonly property var server: ss.server || ({})
     readonly property var account: ss.account || ({})
@@ -51,7 +60,8 @@ ColumnLayout {
             id: nameField
             label: "Roon Server name"
             text: root.setup.name !== undefined ? root.setup.name : (root.server.name || "")
-            description: root.server.nameDefault ? "Default: " + root.server.nameDefault : ""
+            readonly property string hint: root.server.nameDefault ? "Default: " + root.server.nameDefault : ""
+            Component.onCompleted: root.fieldHint(nameField)
             onAccepted: root.submitName(text)
         }
         FormCard.FormDelegateSeparator {}
@@ -102,10 +112,12 @@ ColumnLayout {
         }
         FormCard.FormDelegateSeparator { visible: !!(root.setup.update && root.setup.update.supported) }
         FormCard.FormTextFieldDelegate {
+            id: subnetField
             visible: !!(root.setup.songcast && root.setup.songcast.supported)
             label: "Subnet for Linn streaming"
             text: root.setup.songcast ? (root.setup.songcast.subnet || "") : ""
-            description: root.setup.songcast && (root.setup.songcast.subnets || []).length > 0 ? "Available: " + root.setup.songcast.subnets.join(", ") : ""
+            readonly property string hint: root.setup.songcast && (root.setup.songcast.subnets || []).length > 0 ? "Available: " + root.setup.songcast.subnets.join(", ") : ""
+            Component.onCompleted: root.fieldHint(subnetField)
             onAccepted: Roon.muse("coreSetSongcastSubnet", { subnet: text.trim() })
         }
         FormCard.FormDelegateSeparator { visible: !!(root.setup.songcast && root.setup.songcast.supported) }

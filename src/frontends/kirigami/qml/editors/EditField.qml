@@ -33,9 +33,9 @@ ColumnLayout {
         const out = [];
         if (isList && !labelsLike || kind === "grouping" || kind === "credits")
             return out;
-        const short = isImage;
-        if (u.hasMeta) out.push({ text: short ? "Prefer Roon" : "Prefer Roon data", pref: "meta" });
-        if (u.hasFile) out.push({ text: short ? "Prefer file" : "Prefer file data", pref: "file" });
+        const brief = isImage;
+        if (u.hasMeta) out.push({ text: brief ? "Prefer Roon" : "Prefer Roon data", pref: "meta" });
+        if (u.hasFile) out.push({ text: brief ? "Prefer file" : "Prefer file data", pref: "file" });
         if (u.canBase) out.push({ text: "Prefer best", pref: "base" });
         if (u.hasEdit && !labelsLike) out.push({ text: "Edit", pref: "edit" });
         return out;

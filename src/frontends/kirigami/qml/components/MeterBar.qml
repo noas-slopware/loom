@@ -1,5 +1,6 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
+import LoomKirigami
 
 // A thin progress bar drawn from Kirigami.Theme colours (the Breeze mobile ProgressBar logs a TypeError
 // per instance, so nothing uses Controls.ProgressBar). `indeterminate` slides a chunk while visible, and

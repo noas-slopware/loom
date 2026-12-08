@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
+import LoomKirigami
 
 // The big editor window of the metadata wizard and the track grouping editor: a Kirigami.Dialog with its own header
 // (title and close button) and footer actions. On a wide window it is a large centred dialog (92 % of the window high,

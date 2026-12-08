@@ -432,7 +432,7 @@ Kirigami.ScrollablePage {
                 onTextEdited: filterTimer.restart()
                 onAccepted: { filterTimer.stop(); page.change({ text: text }); }
                 // work_detail.performances_filter / albums_filter: the "/" key.
-                Shortcut { sequence: "/"; enabled: page.visible && !filter.activeFocus; onActivated: filter.forceActiveFocus() }
+                Shortcut { sequence: "/"; enabled: page.isCurrentPage && !filter.activeFocus; onActivated: filter.forceActiveFocus() }
                 Timer {
                     id: filterTimer
                     interval: 300

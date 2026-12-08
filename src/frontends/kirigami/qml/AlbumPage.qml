@@ -151,7 +151,7 @@ Kirigami.ScrollablePage {
         Router.window.showPassiveNotification("Copied to clipboard");
     }
     TextEdit { id: clip; visible: false }
-    Shortcut { sequence: "Ctrl+G"; enabled: page.visible && page.tab === "tracks" && page.tracks.length > 1; onActivated: page.focusOpen = !page.focusOpen }
+    Shortcut { sequence: "Ctrl+G"; enabled: page.isCurrentPage && page.tab === "tracks" && page.tracks.length > 1; onActivated: page.focusOpen = !page.focusOpen }
 
     // Roon's pinned title bar line (album_detail.scroll_to_top): the name slides in once the header has scrolled away; a click glides to the top.
     titleDelegate: Component { PinnedTitle { flickable: page.flickable; title: page.a.title || "" } }

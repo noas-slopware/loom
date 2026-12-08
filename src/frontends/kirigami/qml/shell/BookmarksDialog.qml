@@ -41,7 +41,7 @@ SheetDialog {
         onTriggered: root.deleteTicked()
     }
     readonly property Kirigami.Action doneAction: Kirigami.Action { text: "Done"; icon.name: "dialog-ok"; onTriggered: root.close() }
-    onAboutToShow: { nameField.text = suggestedName; error = ""; ticked = ({}); }
+    onAboutToShow: { nameField.text = suggestedName; error = ""; ticked = ({}); dragging = false; syncRows(); }
     onOpened: if (mode === "add") { nameField.forceActiveFocus(); nameField.selectAll(); }
 
     function idOf(b, i) { return b.id !== undefined ? String(b.id) : "local:" + i; }
@@ -86,12 +86,33 @@ SheetDialog {
             Roon.muse("bookmarkAdd", { name: name, type: "loom:" + targetPage, data: a });
         close();
     }
-    function move(from, to) {
-        if (from === to || to < 0 || to >= bookmarks.length)
+    // Reordering: the drag handle moves the row in `rows` while the finger moves (Kirigami's ListItemDragHandle wants a
+    // model that moves live, and a delegate whose dragged item is a child of it); the drop sends the new order once.
+    // `src` is the row's place in `bookmarks`, so the order maps back to the bookmarks themselves.
+    property bool dragging: false
+    ListModel { id: rows }
+    function syncRows() {
+        if (dragging)
+            return;   // after the drop
+        const same = rows.count === bookmarks.length && bookmarks.every((b, i) => rows.get(i).rid === idOf(b, i) && rows.get(i).name === (b.name || ""));
+        if (same) {
+            for (let i = 0; i < rows.count; i++)
+                rows.setProperty(i, "src", i);
             return;
-        const l = bookmarks.slice();
-        const b = l.splice(from, 1)[0];
-        l.splice(to, 0, b);
+        }
+        rows.clear();
+        bookmarks.forEach((b, i) => rows.append({ rid: idOf(b, i), name: b.name || "", src: i }));
+    }
+    onBookmarksChanged: syncRows()
+    function commitOrder() {
+        dragging = false;
+        const l = [];
+        for (let i = 0; i < rows.count; i++)
+            l.push(bookmarks[rows.get(i).src]);
+        if (l.length !== bookmarks.length || l.every((b, i) => b === bookmarks[i])) {
+            syncRows();
+            return;
+        }
         if (core)
             Roon.muse("bookmarkMove", { ids: l.map(x => String(x.id)) });
         else
@@ -152,34 +173,43 @@ SheetDialog {
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(contentHeight, Kirigami.Units.gridUnit * 22)
             clip: true
-            model: root.mode === "manage" ? root.bookmarks : []
+            model: root.mode === "manage" ? rows : null
             reuseItems: false
-            delegate: Controls.ItemDelegate {
-                id: row
-                required property var modelData
+            moveDisplaced: Transition { YAnimator { duration: Kirigami.Units.longDuration; easing.type: Easing.InOutQuad } }
+            delegate: Item {
+                id: slot
+                required property string rid
+                required property string name
+                required property int src
                 required property int index
-                readonly property string rid: root.idOf(modelData, index)
                 width: ListView.view.width
-                onClicked: { const t = Object.assign({}, root.ticked); if (t[rid]) delete t[rid]; else t[rid] = true; root.ticked = t; }
-                contentItem: RowLayout {
-                    spacing: Kirigami.Units.smallSpacing
-                    Kirigami.ListItemDragHandle {
-                        listItem: row
-                        listView: list
-                        onMoveRequested: (oldIndex, newIndex) => root.move(oldIndex, newIndex)
-                    }
-                    Controls.CheckBox {
-                        checked: !!root.ticked[row.rid]
-                        onToggled: row.clicked()
-                    }
-                    Controls.Label {
-                        Layout.fillWidth: true
-                        text: row.modelData.name || ""
-                        elide: Text.ElideRight
-                    }
-                    Kirigami.LinkButton {
-                        text: "Rename"
-                        onClicked: { renameDialog.index = row.index; renameDialog.open(); }
+                implicitHeight: row.implicitHeight
+                Controls.ItemDelegate {
+                    id: row
+                    width: slot.width
+                    onClicked: { const t = Object.assign({}, root.ticked); if (t[slot.rid]) delete t[slot.rid]; else t[slot.rid] = true; root.ticked = t; }
+                    contentItem: RowLayout {
+                        spacing: Kirigami.Units.smallSpacing
+                        Kirigami.ListItemDragHandle {
+                            listItem: row
+                            listView: list
+                            onDragActiveChanged: if (dragActive) root.dragging = true
+                            onMoveRequested: (oldIndex, newIndex) => rows.move(oldIndex, newIndex, 1)
+                            onDropped: root.commitOrder()
+                        }
+                        Controls.CheckBox {
+                            checked: !!root.ticked[slot.rid]
+                            onToggled: row.clicked()
+                        }
+                        Controls.Label {
+                            Layout.fillWidth: true
+                            text: slot.name
+                            elide: Text.ElideRight
+                        }
+                        Kirigami.LinkButton {
+                            text: "Rename"
+                            onClicked: { renameDialog.index = slot.src; renameDialog.open(); }
+                        }
                     }
                 }
             }

@@ -46,7 +46,7 @@ ColumnLayout {
                     disabled: !card.up.supported
                     installVisible: !!card.up.installVisible
                     relaunchVisible: !!card.up.relaunchVisible
-                    onInstallClicked: root.act(card.modelData, "downloadAndInstall")
+                    onInstallClicked: root.act(card.modelData, "install")
                     onRelaunchClicked: root.act(card.modelData, "relaunch")
                     onCheckClicked: root.act(card.modelData, "check")
                     onGearClicked: { root.current = card.modelData; modeDialog.mode = card.up.updateMode || ""; modeDialog.open(); }

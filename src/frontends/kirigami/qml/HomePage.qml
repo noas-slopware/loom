@@ -46,7 +46,18 @@ Kirigami.ScrollablePage {
         onTriggered: if (homePrefs.scrollY > 0) page.flickable.contentY = Math.min(homePrefs.scrollY, Math.max(0, page.flickable.contentHeight - page.flickable.height))
     }
     function saveScroll() { homePrefs.scrollY = page.flickable.contentY; }
-    onVisibleChanged: if (!visible) saveScroll()
+    // Left for another page (the page stays visible in the stack, so this is the moment, not visibility). Only after
+    // it has been the current page in the stack: a page being pushed is briefly not current, and saving then would
+    // overwrite the scroll an earlier Home kept with this new page's 0.
+    property bool wasCurrent: false
+    onIsCurrentPageChanged: {
+        if (!Kirigami.ColumnView.view)
+            return;
+        if (isCurrentPage)
+            wasCurrent = true;
+        else if (wasCurrent)
+            saveScroll();
+    }
     Component.onDestruction: saveScroll()
 
     actions: [

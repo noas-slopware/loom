@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
+import LoomKirigami
 
 // An empty page or section, in Roon's own words ("You have no tags", "No playlists in this
 // folder yet."): Kirigami.PlaceholderMessage with an icon, the line, an optional hint and an

@@ -118,9 +118,9 @@ Kirigami.ScrollablePage {
         page: ""
         provider: () => pg.rows.map((r, i) => ({ oid: r.oid, i: i, alt: r.oid, extra: r.key })).filter(x => !!x.oid)
     }
-    Shortcut { sequence: "Ctrl+A"; enabled: pg.selectable && pg.visible && !filter.activeFocus; onActivated: sel.selectAll() }
-    Shortcut { sequence: "Ctrl+D"; enabled: pg.selectable && pg.visible && sel.active; onActivated: sel.end() }
-    Shortcut { sequence: "/"; enabled: pg.visible && !filter.activeFocus; onActivated: filter.forceActiveFocus() }
+    Shortcut { sequence: "Ctrl+A"; enabled: pg.selectable && pg.isCurrentPage && !filter.activeFocus; onActivated: sel.selectAll() }
+    Shortcut { sequence: "Ctrl+D"; enabled: pg.selectable && pg.isCurrentPage && sel.active; onActivated: sel.end() }
+    Shortcut { sequence: "/"; enabled: pg.isCurrentPage && !filter.activeFocus; onActivated: filter.forceActiveFocus() }
     function playAll(how) {
         const oids = rows.map(r => r.oid).filter(x => !!x);
         if (oids.length > 0)

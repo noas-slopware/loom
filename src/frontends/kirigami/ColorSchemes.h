@@ -3,6 +3,7 @@
 #pragma once
 
 #include <KColorSchemeManager>
+#include <kcolorscheme_version.h>
 #include <KColorSchemeModel>
 #include <QAbstractItemModel>
 #include <QObject>
@@ -39,7 +40,14 @@ public:
     QString activeId() const { return KColorSchemeManager::instance()->activeSchemeId(); }
     Q_INVOKABLE void activate(const QString &id)
     {
+#if KCOLORSCHEME_VERSION >= QT_VERSION_CHECK(6, 19, 0)
         KColorSchemeManager::instance()->activateSchemeId(id);
+#else
+        // KColorScheme < 6.19 (Debian 13, the AppImage build base) has no activateSchemeId: the index call is what it
+        // wraps, and an invalid index (empty id) is the system scheme there too.
+        KColorSchemeManager *m = KColorSchemeManager::instance();
+        m->activateScheme(id.isEmpty() ? QModelIndex() : m->indexForSchemeId(id));
+#endif
         emit activeChanged();
     }
 

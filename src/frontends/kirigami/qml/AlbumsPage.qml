@@ -160,7 +160,7 @@ Kirigami.ScrollablePage {
                 subtitle: cell.model.artist || ""
                 detail: cell.model.format || ""
                 compilation: !!cell.model.compilation
-                rating: cell.model.rating === undefined ? -1 : cell.model.rating
+                rating: typeof cell.model.rating === "number" ? cell.model.rating : -1   // a paged model gives "" for a role the row lacks (or a row not fetched yet)
                 isPick: !!cell.model.isPick
                 playable: true
                 menuKind: "album"

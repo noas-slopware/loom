@@ -28,6 +28,7 @@ ColumnLayout {
                 spacing: 0
                 FormCard.FormDelegateSeparator { visible: profWrap.index > 0 }
                 FormCard.FormButtonDelegate {
+                    id: profRow
                     trailingLogo.visible: false
                     text: profWrap.modelData.name
                     description: profWrap.current ? "Library, history and picks are this profile's." : ""
@@ -37,13 +38,23 @@ ColumnLayout {
                         Kirigami.Icon { anchors.fill: parent; source: "checkmark"; visible: profWrap.current }
                     }
                     onClicked: if (!profWrap.current) Roon.chooseProfile(profWrap.modelData.id)
-                    trailing: Controls.ToolButton {
-                        icon.name: "document-edit"
-                        display: Controls.AbstractButton.IconOnly
-                        text: "Edit profile"
-                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
-                        Controls.ToolTip.text: text
-                        onClicked: profileDialog.openEdit(profWrap.modelData)
+                    // "Edit profile": FormButtonDelegate.trailing (Kirigami Addons 1.8+), else the end of its content row.
+                    Component {
+                        id: editButton
+                        Controls.ToolButton {
+                            icon.name: "document-edit"
+                            display: Controls.AbstractButton.IconOnly
+                            text: "Edit profile"
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
+                            Controls.ToolTip.text: text
+                            onClicked: profileDialog.openEdit(profWrap.modelData)
+                        }
+                    }
+                    Component.onCompleted: {
+                        if ("trailing" in profRow)
+                            profRow.trailing = editButton.createObject(profRow);
+                        else
+                            editButton.createObject(profRow.contentItem);
                     }
                 }
             }

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
+import LoomKirigami
 
 // The page heart (album, artist, composition): outline when it isn't a favourite, filled and red
 // when it is. The page owns the state (`on` follows what the Core says); a click only asks (clicked).

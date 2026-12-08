@@ -840,8 +840,10 @@ Kirigami.ApplicationWindow {
     Shortcut { sequence: "Ctrl+Up"; onActivated: root.nudgeVolume(1) }
     Shortcut { sequence: "Ctrl+Down"; onActivated: root.nudgeVolume(-1) }
     // Roon: ^LEFT, ^[ and the browser back key go back; ^RIGHT, ^] and browser forward go forward (popups close first).
-    Shortcut { sequences: ["Ctrl+Left", "Ctrl+[", "Alt+Left", StandardKey.Back]; onActivated: root.goBack() }
-    Shortcut { sequences: ["Ctrl+Right", "Ctrl+]", "Alt+Right", StandardKey.Forward]; onActivated: root.goForward() }
+    // The browser keys (StandardKey.Back / Forward: Alt+Left / Alt+Right and the Back / Forward keys) are the PageRow's own
+    // Shortcuts (pageStack.goBack / goForward). Registering them here too made each key ambiguous, and Qt fires neither.
+    Shortcut { sequences: ["Ctrl+Left", "Ctrl+["]; onActivated: root.goBack() }
+    Shortcut { sequences: ["Ctrl+Right", "Ctrl+]"]; onActivated: root.goForward() }
     Shortcut { sequences: ["Ctrl+,", StandardKey.Preferences]; onActivated: root.showPage("settings") }
     // Roon: ^ENTER toggles full screen (F11 on Windows); both work here.
     Shortcut { sequences: ["F11", "Ctrl+Return", "Ctrl+Enter", StandardKey.FullScreen]; onActivated: root.toggleFullScreen() }
@@ -1513,7 +1515,9 @@ Kirigami.ApplicationWindow {
         modal: false
         enabled: !root.compact
         handleVisible: false
-        drawerOpen: root.queueOpen && !root.compact
+        // Not a property binding: Kirigami's OverlayDrawer assigns drawerOpen itself (onVisibleChanged: drawerOpen = visible),
+        // which drops a binding the first time the drawer shows, so closing the pane left the drawer open with an empty
+        // queue (issue #4). A Binding element sets it again whenever queueOpen changes.
         onDrawerOpenChanged: if (!drawerOpen && root.queueOpen && !root.compact) root.queueOpen = false
         width: Math.max(Kirigami.Units.gridUnit * 20, Math.min(Kirigami.Units.gridUnit * 25, root.width * 0.32))
         leftPadding: 0
@@ -1523,6 +1527,10 @@ Kirigami.ApplicationWindow {
         // Built only while the drawer is open. A closed drawer's queue (tab buttons, list, radio panel) is invisible
         // but alive, and a Breeze TabButton whose opacity animator starts while it is hidden never finishes, which
         // keeps the window rendering a frame per vsync on a static page (the 5% idle CPU of round 2b).
+        Binding on drawerOpen {
+            value: root.queueOpen && !root.compact
+            restoreMode: Binding.RestoreNone
+        }
         contentItem: Loader {
             active: root.queueOpen && !root.compact
             sourceComponent: QueuePane {
@@ -1630,20 +1638,60 @@ Kirigami.ApplicationWindow {
         flickable: pageStack.currentItem && pageStack.currentItem.flickable ? pageStack.currentItem.flickable : null
     }
 
-    // Only the open page is drawn: the ones behind it stay in the stack (Back keeps their place) but are
-    // hidden, so their hundreds of items are not walked on every frame. While a finger drags the page
-    // (swipe back) the neighbours show, so the page sliding in is never blank.
+    // Only the open page is drawn: the ones behind it stay in the stack (Back keeps their place) but their
+    // content, header, footer and Kirigami header row are hidden, so their hundreds of items are not walked on every frame (and their
+    // BusyIndicators, selection-bar shortcuts and the like stay off). The page items themselves stay visible:
+    // Kirigami's ColumnView lays out visible columns only, and a hidden page lost its slot, which left contentX at 0
+    // and Kirigami's Back button (enabled by contentX > 0) dead (issues #3, #7). A page shows while its column is in
+    // the viewport, so a page sliding in or out (push, Back, a finger's swipe) is never blank. Page-level timers and
+    // shortcuts follow Kirigami's isCurrentPage. The hiding goes through Binding elements (restoreMode
+    // RestoreBindingOrValue), so a page's own visible bindings (a header shown only with a selection) come back as
+    // they were.
+    component PageHider: QtObject {
+        required property Item page
+        property bool hidden: false
+        // `when` tests the same items `target` names (Binding.target itself has no notify signal: Qt 6.8 warns and never
+        // re-evaluates a `when` that reads it).
+        readonly property Item contentPart: page ? page.contentItem : null
+        readonly property Item headerPart: page ? page.header : null
+        readonly property Item footerPart: page ? page.footer : null
+        readonly property Item toolBarPart: page && page.globalToolBarItem ? page.globalToolBarItem : null
+        readonly property list<QtObject> bindings: [
+            Binding { target: contentPart; property: "visible"; value: false; when: hidden && !!contentPart; restoreMode: Binding.RestoreBindingOrValue },
+            Binding { target: headerPart; property: "visible"; value: false; when: hidden && !!headerPart; restoreMode: Binding.RestoreBindingOrValue },
+            Binding { target: footerPart; property: "visible"; value: false; when: hidden && !!footerPart; restoreMode: Binding.RestoreBindingOrValue },
+            // Kirigami's own header row for the page (title, actions, Back): it stays loaded while the page is visible.
+            Binding { target: toolBarPart; property: "visible"; value: false; when: hidden && !!toolBarPart; restoreMode: Binding.RestoreBindingOrValue }
+        ]
+    }
+    Component { id: pageHiderComp; PageHider {} }
+    property var pageHiders: []
     function syncPageVisibility() {
-        const cv = pageStack.columnView, swiping = !!cv && cv.dragging;
+        const cv = pageStack.columnView;
+        if (!cv)
+            return;
+        const left = cv.contentX, right = cv.contentX + cv.width;
+        const hiders = root.pageHiders.filter(h => !!h && !!h.page);
+        let added = false;
         for (let i = 0; i < pageStack.depth; i++) {
             const pg = pageStack.get(i);
-            if (pg)
-                pg.visible = swiping || pg === pageStack.currentItem;
+            if (!pg)
+                continue;
+            let h = hiders.find(x => x.page === pg);
+            if (!h) {
+                h = pageHiderComp.createObject(pg, { page: pg });   // a child of the page: it goes with the page
+                hiders.push(h);
+                added = true;
+            }
+            h.hidden = !(pg === pageStack.currentItem || (pg.x < right && pg.x + pg.width > left));
         }
+        if (added || hiders.length !== root.pageHiders.length)
+            root.pageHiders = hiders;
     }
     Connections {
         target: pageStack.columnView
-        function onDraggingChanged() { root.syncPageVisibility(); }
+        function onContentXChanged() { root.syncPageVisibility(); }
+        function onWidthChanged() { root.syncPageVisibility(); }
     }
 
     pageStack.initialPage: homeComp.createObject(pageStack)

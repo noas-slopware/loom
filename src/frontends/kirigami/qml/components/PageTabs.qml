@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
+import LoomKirigami
 
 // In-page tabs (Roon's TRACKS | CREDITS | VERSIONS, OVERVIEW | DISCOGRAPHY | ...): the native
 // Controls.TabBar (Breeze tabs), each tab as wide as its label, start-aligned. When the tabs are

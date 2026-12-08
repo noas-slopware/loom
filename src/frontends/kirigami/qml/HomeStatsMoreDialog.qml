@@ -6,13 +6,23 @@ import LoomKirigami
 
 // Home's "Your top artists", "Your top releases" and "Your top genres": the full ranked list by
 // listening time, with its own period (it is its own query, so the Home card's period doesn't move).
-// Roon.homeStatsMore = { kind, period, periods:[{id,text}], loading, failed, max, rows:[{ key, oid, title,
-// image, minutes, artist }] }. Built when first opened (Main's Loader).
+// Roon.homeStatsMore = { kind, period, periods: ["week", "month", "year", "alltime"] (the Core's ValidPeriods), loading,
+// failed, max, rows:[{ key, oid, title, image, minutes, artist }] }; {} until asked. Built when first opened (Main's Loader).
 SheetDialog {
     id: dlg
     property string kind: "artists"
     readonly property var m: Roon.homeStatsMore || ({})
-    readonly property var periods: m.periods || []
+    // Roon's period dropdown: "Last week", "Last month", "Last year", "All time". Until this kind's answer is there it shows
+    // the period the dialog asked with (no period = the Home card's) and Roon's four.
+    readonly property var periodNames: ({ week: "Last week", month: "Last month", year: "Last year", alltime: "All time" })
+    readonly property bool answered: m.kind === kind
+    readonly property var periods: ((answered && m.periods && m.periods.length > 0) ? m.periods : ["week", "month", "year", "alltime"])
+        .map(p => ({ id: String(p), text: periodNames[p] || String(p) }))
+    // Picked but not answered yet; the Core's answer replaces it.
+    property string pending: ""
+    onMChanged: if (answered && !m.loading) pending = ""
+    readonly property string period: pending || (answered && m.period ? String(m.period) : homePeriod)
+    readonly property string homePeriod: String((Roon.home && Roon.home.stats7 && Roon.home.stats7.period) || Roon.homeStatsPeriod() || "week")
     readonly property var rows: m.kind === kind ? (m.rows || []) : []
     readonly property bool loading: m.kind !== kind || !!m.loading
     title: kind === "artists" ? "Your top artists" : kind === "albums" ? "Your top releases" : "Your top genres"
@@ -23,6 +33,7 @@ SheetDialog {
     footerActions: [ Kirigami.Action { text: "Close"; icon.name: "dialog-close"; onTriggered: dlg.close() } ]
     function openFor(k) {
         kind = k;
+        pending = "";
         Roon.loadHomeStatsMore(k);
         open();
     }
@@ -43,8 +54,13 @@ SheetDialog {
                 textRole: "text"
                 valueRole: "id"
                 model: dlg.periods
-                currentIndex: Math.max(0, dlg.periods.findIndex(p => p.id === dlg.m.period))
-                onActivated: Roon.loadHomeStatsMore(dlg.kind, currentValue)
+                currentIndex: Math.max(0, dlg.periods.findIndex(p => p.id === dlg.period))
+                onActivated: {
+                    if (currentValue === dlg.period)
+                        return;
+                    dlg.pending = currentValue;
+                    Roon.loadHomeStatsMore(dlg.kind, currentValue);
+                }
             }
         }
         Controls.BusyIndicator { visible: dlg.loading; running: visible; Layout.alignment: Qt.AlignHCenter }

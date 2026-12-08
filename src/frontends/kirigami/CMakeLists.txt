@@ -14,6 +14,10 @@ qt_add_executable(loom-kirigami main.cpp)
 
 set_source_files_properties(qml/components/Router.qml qml/components/Ui.qml qml/components/PlayActions.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
+# QTP0004 (on with qt_standard_project_setup(REQUIRES 6.8)) writes a "prefer" qmldir into every QML subdirectory. Qt 6.8
+# (Debian 13, the AppImage base) then sees the module twice in any file that also imports it, and Main.qml fails with
+# '"LoomKirigami" is ambiguous'. Every QML file imports LoomKirigami explicitly, so the redirects aren't needed.
+qt_policy(SET QTP0004 OLD)
 qt_add_qml_module(loom-kirigami
     URI LoomKirigami
     VERSION 1.0

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls as Controls
 import QtCore
 import org.kde.kirigami as Kirigami
+import LoomKirigami
 
 // Roon's "Sort by" dropdown of the Live Radio browser (SV-55): Popular stations sort by Popularity or Name, Local stations by
 // Popularity, Name or Frequency, plus an ascending / descending toggle. The choice is remembered (Roon's settings

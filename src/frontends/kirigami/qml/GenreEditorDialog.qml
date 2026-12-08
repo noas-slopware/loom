@@ -60,7 +60,7 @@ SheetDialog {
         Roon.saveGenreEdit({ parentCustom: parentCustom, parentOid: parentOid, descriptionCustom: descriptionCustom, description: description });
         close();
     }
-    function short(t) { return t.length > 220 ? t.substring(0, 220).replace(/\s+\S*$/, "") + " (...)" : t; }
+    function shortText(t) { return t.length > 220 ? t.substring(0, 220).replace(/\s+\S*$/, "") + " (...)" : t; }
     function copyDescription() {
         clip.text = shownDescription;
         clip.selectAll();
@@ -146,7 +146,7 @@ SheetDialog {
             }
             Controls.Label {
                 Layout.fillWidth: true
-                text: dialog.shownDescription === "" ? "No value" : dialog.short(dialog.shownDescription)
+                text: dialog.shownDescription === "" ? "No value" : dialog.shortText(dialog.shownDescription)
                 wrapMode: Text.Wrap
                 color: dialog.shownDescription === "" ? Kirigami.Theme.disabledTextColor : Kirigami.Theme.textColor
             }

@@ -173,7 +173,7 @@ Kirigami.Page {
     function hasPage(type) { return pages.indexOf(type) >= 0; }
     function step(d) { selectPage(pages[Math.max(0, Math.min(pages.length - 1, currentIndex + d))]); }
     // Roon's keys: PageDown next, PageUp previous, Home first, End last (←/→ and Esc live in Main); ↑/↓ scroll a text page.
-    readonly property bool keysOn: !!Router.window && Router.window.npKeys && page.visible
+    readonly property bool keysOn: !!Router.window && Router.window.npKeys && page.isCurrentPage
     Shortcut { sequence: "PgDown"; enabled: page.keysOn; onActivated: page.step(1) }
     Shortcut { sequence: "PgUp"; enabled: page.keysOn; onActivated: page.step(-1) }
     Shortcut { sequence: "Home"; enabled: page.keysOn; onActivated: page.selectPage(page.pages[0]) }
@@ -207,7 +207,7 @@ Kirigami.Page {
     readonly property bool rotating: !!Roon.prefs.nowPlayingRotateArt && images.length > 1 && !rotateOff && current === "Nowplaying" && !special
     Timer {
         interval: Math.max(3000, Number(Roon.prefs.nowPlayingRotateArtSpeed) || 22000)
-        running: page.rotating && page.visible
+        running: page.rotating && page.isCurrentPage
         repeat: true
         onTriggered: page.shownImage = (page.shownImage + 1) % page.images.length
     }
@@ -219,7 +219,7 @@ Kirigami.Page {
     readonly property var cleanPeople: file.performers || []
     Timer {
         interval: 9000
-        running: page.current === "Clean" && page.cleanPeople.length > 1 && page.visible
+        running: page.current === "Clean" && page.cleanPeople.length > 1 && page.isCurrentPage
         repeat: true
         onTriggered: page.cleanIndex = (page.cleanIndex + 1) % page.cleanPeople.length
     }

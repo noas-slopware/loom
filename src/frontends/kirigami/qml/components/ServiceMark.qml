@@ -1,5 +1,6 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
+import LoomKirigami
 
 // The mark Roon puts on a streaming service's page title and items (TIDAL: three diamonds in a
 // row and one under the middle one). Drawn, so it takes any colour. Other services show no mark.

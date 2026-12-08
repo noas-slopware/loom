@@ -30,13 +30,21 @@ ColumnLayout {
         FormCard.FormDelegateSeparator {}
         // Roon's row "Authorizations" with "View".
         FormCard.FormButtonDelegate {
+            id: authRow
             text: "Authorizations"
             description: {
                 const n = (Roon.extensionAuthorizations || []).length;
                 return n === 0 ? "No saved authorizations." : n === 1 ? "1 authorized extension" : n + " authorized extensions";
             }
             icon.name: "dialog-password"
-            trailing: Controls.Button { text: "View"; onClicked: authDialog.open() }
+            // The row's "View" button: FormButtonDelegate.trailing (Kirigami Addons 1.8+), else the end of its content row.
+            Component { id: viewButton; Controls.Button { text: "View"; onClicked: authDialog.open() } }
+            Component.onCompleted: {
+                if ("trailing" in authRow)
+                    authRow.trailing = viewButton.createObject(authRow);
+                else
+                    viewButton.createObject(authRow.contentItem);
+            }
             onClicked: authDialog.open()
         }
     }

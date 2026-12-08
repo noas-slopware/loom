@@ -13,6 +13,8 @@ Kirigami.ScrollablePage {
     title: "Listen Later"
     property var navArgs: ({})
     function reload() { Roon.loadList("listenlater"); }
+    // The list's load failed (modelStatus "list:listenlater"): the alert bar shows Roon's page_reload with Reload page.
+    readonly property bool loadFailed: !!(Roon.modelStatus && Roon.modelStatus["list:listenlater"] && Roon.modelStatus["list:listenlater"].failed)
 
     readonly property var rows: Roon.list("listenlater")
     RowSnapshot { id: snap; rows: pg.rows; filter: filterField.text }

@@ -1,4 +1,5 @@
 import QtQuick
+import LoomKirigami
 
 // Turns loomd's focusColumns into the columns Roon draws (shared by the Focus panel and the mini-focus dialog):
 //  - pinned columns first, in the order they were pinned;

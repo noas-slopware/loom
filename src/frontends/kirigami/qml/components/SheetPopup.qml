@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls as Controls
+import LoomKirigami
 
 // Controls.Popup that becomes a bottom sheet on phone widths (window under 600 px): full width,
 // docked to the bottom edge, dimmed behind. Wide windows keep the x and y the user of the popup sets.

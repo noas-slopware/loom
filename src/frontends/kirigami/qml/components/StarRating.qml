@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import LoomKirigami
 
 // Roon's rating: five stars in half steps, value 0..10 (0 = no rating). Click the left half of a
 // star for a half, the right half for a whole one; clicking the rating you already have clears it.

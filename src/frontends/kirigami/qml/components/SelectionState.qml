@@ -1,4 +1,5 @@
 import QtQuick
+import LoomKirigami
 
 // What a page has ticked for Roon's selection bar. A page owns one, draws its rows from isPicked() and hands it to its
 // SelectionBar, which sends the selection to loomd and draws what the Core says.

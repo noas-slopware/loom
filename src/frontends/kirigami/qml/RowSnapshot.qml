@@ -1,4 +1,5 @@
 import QtQuick
+import LoomKirigami
 
 // A plain JS array of a (small) row model's rows, filtered by text, for pages that sort or
 // filter on the client (Listen Later, stations, genres). `items` follows the model: it is rebuilt

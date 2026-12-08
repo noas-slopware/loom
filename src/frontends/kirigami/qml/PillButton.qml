@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls as Controls
+import LoomKirigami
 
 // Compatibility shim: the old custom pill is now the native button (Breeze or whatever QStyle is
 // active). primary = highlighted (Roon's main action), subtle = flat. New code: use

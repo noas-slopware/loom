@@ -177,7 +177,7 @@ Kirigami.ScrollablePage {
 
     // Relative play times (History): "Just now", "N minutes ago", ... "N days ago", then a date.
     property real nowMs: Date.now()
-    Timer { interval: 30000; running: pg.visible; repeat: true; onTriggered: pg.nowMs = Date.now() }
+    Timer { interval: 30000; running: pg.isCurrentPage; repeat: true; onTriggered: pg.nowMs = Date.now() }
     function agoText(iso) {
         if (!iso)
             return "";

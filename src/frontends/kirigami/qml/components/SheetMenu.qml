@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
+import LoomKirigami
 
 // Controls.Menu that opens as a bottom sheet on phone widths (window under 600 px): full width,
 // docked to the bottom edge, dimmed behind, scrolling past 70 % of the window. Wide windows get the

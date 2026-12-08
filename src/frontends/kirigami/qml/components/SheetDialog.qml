@@ -3,6 +3,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import QtQuick.Templates as T
 import org.kde.kirigami as Kirigami
+import LoomKirigami
 
 // Kirigami.Dialog that becomes a bottom sheet on phone widths (the window under 600 px, the same
 // line the shell uses for "compact"): full width, docked to the bottom edge, at most 85 % of the

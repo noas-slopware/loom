@@ -1,5 +1,6 @@
 import QtQuick
 import "EditUtil.js" as U
+import LoomKirigami
 
 // The state of one open single editor (album, track, artist, composer, composition): what the Core sent (`info`, Roon.editInfo)
 // and what the user changed so far (`edits`: key -> the shape editSave takes). Only what differs from what was loaded is kept,
