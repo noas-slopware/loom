@@ -13,6 +13,8 @@ Item {
     property string placeholderIcon: "album"
     // Shown instead of the icon when there's no picture (Roon draws artists' initials).
     property string placeholderText: ""
+    // The picture has loaded (DIconButton shows its icon until then).
+    readonly property bool ready: img.status === Image.Ready
 
     Rectangle {
         id: placeholder

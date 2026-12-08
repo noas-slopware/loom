@@ -17,6 +17,9 @@ Rectangle {
     property color iconColor: filled ? (variant === "filled" ? Theme.onPrimary : Theme.onSecondaryContainer)
                                      : (checked ? Theme.primary : Theme.onSurfaceVariant)
     property string tooltip
+    // A round Core picture in place of the icon (the profile button): drawn in the icon's place, the icon's size plus
+    // 4 px, inside the same button box as every other icon button; the icon shows until the picture has loaded.
+    property string imageKey: ""
     readonly property bool filled: variant === "filled" || variant === "tonal"
     readonly property bool hovered: mouse.containsMouse
     signal clicked
@@ -42,10 +45,26 @@ Rectangle {
 
     DIcon {
         anchors.centerIn: parent
+        visible: !picture.item || !picture.item.ready
         name: root.icon
         size: root.iconSize
         filled: root.iconFilled
         color: root.enabled ? root.iconColor : Theme.withAlpha(Theme.onSurface, 0.38)
+    }
+    Loader {
+        id: picture
+        active: root.imageKey !== ""
+        visible: !!item && item.ready
+        anchors.centerIn: parent
+        width: root.iconSize + 4
+        height: width
+        sourceComponent: CoverArt {
+            circle: true
+            requestSize: 64
+            imageKey: root.imageKey
+            placeholderIcon: root.icon
+            opacity: root.enabled ? 1 : 0.38
+        }
     }
     StateLayer {
         stateColor: root.iconColor

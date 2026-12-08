@@ -113,11 +113,11 @@ Item {
         Item {
             id: bell
             visible: !!Roon.coreMessages.hasMessages && !root.bottomBarShown
-            width: visible ? 48 : 0
-            height: 48
+            width: visible ? Ui.buttonHeightS : 0
+            height: Ui.buttonHeightS
             anchors.verticalCenter: parent.verticalCenter
             DIconButton { anchors.centerIn: parent; icon: "notifications"; tooltip: "Notifications"; onClicked: notifications.opened ? notifications.close() : notifications.open() }
-            Rectangle { visible: root.unreadMessages; x: parent.width - 16; y: 10; width: 8; height: 8; radius: 4; color: Theme.error }
+            Rectangle { visible: root.unreadMessages; x: parent.width - 12; y: 6; width: 8; height: 8; radius: 4; color: Theme.error }
             NotificationsPopup { id: notifications; anchorItem: bell }
         }
         // Roon's background work icon (docs: Alerts): the spinner while work runs, the red warning when
@@ -125,8 +125,8 @@ Item {
         Item {
             id: alertButton
             visible: ((Roon.alerts.total || 0) > 0 || root.working || root.completed) && !root.bottomBarShown
-            width: visible ? 48 : 0
-            height: 48
+            width: visible ? Ui.buttonHeightS : 0
+            height: Ui.buttonHeightS
             anchors.verticalCenter: parent.verticalCenter
             readonly property int attention: Roon.alerts.count || 0
             DIconButton {
@@ -145,8 +145,8 @@ Item {
             }
             Rectangle {
                 visible: alertButton.attention > 0
-                x: parent.width - width - 4
-                y: 4
+                x: parent.width - width
+                y: 0
                 width: Math.max(18, badgeText.implicitWidth + 8)
                 height: 18
                 radius: 9
@@ -157,6 +157,7 @@ Item {
         // Roon's ⋯: About, Keyboard shortcuts, Enter / Exit full screen.
         DIconButton {
             id: moreButton
+            anchors.verticalCenter: parent.verticalCenter
             visible: !root.bottomBarShown
             icon: "more_horiz"
             tooltip: "More"
@@ -181,6 +182,7 @@ Item {
         // Roon's bookmarks: Add bookmark…, the saved ones (open that page), Manage bookmarks.
         DIconButton {
             id: bookmarkButton
+            anchors.verticalCenter: parent.verticalCenter
             visible: !root.bottomBarShown
             icon: "bookmark"
             tooltip: "Bookmarks\tCtrl+B"
@@ -200,34 +202,16 @@ Item {
                 }
             }
         }
-        Item {
+        // The profile: the profile's picture in an icon button's box, on the row's centre line like the buttons beside it.
+        DIconButton {
             id: avatar
             visible: !root.bottomBarShown
-            width: visible ? 40 : 0
-            height: 40
             anchors.verticalCenter: parent.verticalCenter
             readonly property var me: (Roon.profiles || []).find(p => p.id === Roon.profileId) || null
-            CoverArt {
-                anchors.fill: parent
-                circle: true
-                requestSize: 80
-                imageKey: avatar.me ? avatar.me.image || "" : ""
-                placeholderIcon: "person"
-            }
-            StateLayer { radius: width / 2; hovered: avatarArea.containsMouse; pressed: avatarArea.pressed }
-            Loader {
-                active: avatarArea.containsMouse && !avatarArea.pressed
-                sourceComponent: Item { DTooltip { target: avatar; text: avatar.me ? avatar.me.name : "Profile" } }
-            }
-            MouseArea {
-                id: avatarArea
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: profileMenu.opened ? profileMenu.close() : profileMenu.open()
-            }
-            Accessible.role: Accessible.Button
-            Accessible.name: avatar.me ? avatar.me.name : "Profile"
+            icon: "account_circle"
+            imageKey: me ? me.image || "" : ""
+            tooltip: me ? me.name : "Profile"
+            onClicked: profileMenu.opened ? profileMenu.close() : profileMenu.open()
             ProfileMenu {
                 id: profileMenu
                 x: avatar.width - width

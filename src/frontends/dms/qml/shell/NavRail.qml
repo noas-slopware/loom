@@ -307,7 +307,14 @@ Item {
             DIconButton { visible: !!Roon.coreMessages.hasMessages; icon: "notifications"; tooltip: "Notifications"; buttonSize: 36; iconSize: Ui.iconSizeMedium; onClicked: root.openNotifications() }
             DIconButton { id: bbBookmarks; icon: "bookmark"; tooltip: "Bookmarks"; buttonSize: 36; iconSize: Ui.iconSizeMedium; onClicked: root.showMenu("bookmarks", bbBookmarks) }
             DIconButton { icon: "settings"; tooltip: "Settings"; buttonSize: 36; iconSize: Ui.iconSizeMedium; onClicked: root.openSettings() }
-            DIconButton { id: bbProfile; icon: "account_circle"; tooltip: "Profile"; buttonSize: 36; iconSize: Ui.iconSizeMedium; onClicked: root.showMenu("profile", bbProfile) }
+            // The profile's picture (Roon's sidebar avatar), in the same box as the buttons beside it.
+            DIconButton {
+                id: bbProfile
+                readonly property var me: (Roon.profiles || []).find(p => p.id === Roon.profileId) || null
+                icon: "account_circle"; imageKey: me ? me.image || "" : ""; tooltip: me ? me.name : "Profile"
+                buttonSize: 36; iconSize: Ui.iconSizeMedium
+                onClicked: root.showMenu("profile", bbProfile)
+            }
             DIconButton { id: bbMore; icon: "more_horiz"; tooltip: "More"; buttonSize: 36; iconSize: Ui.iconSizeMedium; onClicked: root.showMenu("more", bbMore) }
         }
     }
