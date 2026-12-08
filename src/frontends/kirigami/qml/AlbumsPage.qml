@@ -140,6 +140,7 @@ Kirigami.ScrollablePage {
                     id: browserBar
                     Layout.fillWidth: true
                     page: "albums"
+                    pageCurrent: pg.isCurrentPage
                     editSmart: pg.navArgs && pg.navArgs.editSmart ? pg.navArgs.editSmart : ({})
                     Component.onCompleted: pg.bar = browserBar
                 }

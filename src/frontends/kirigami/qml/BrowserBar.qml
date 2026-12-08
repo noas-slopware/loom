@@ -21,6 +21,9 @@ ColumnLayout {
     property bool focusOpen: false
     property var editSmart: ({})            // {oid, name} while the browser edits a smart playlist's Focus (LB-109)
     property bool filterOpen: false         // Roon's "Filter" link expanded into the input
+    // The page holding the bar is the open one (its Kirigami isCurrentPage). A page behind stays visible while its column
+    // slides out (Main's PageHider), so bar.visible alone does not say the page is still in front.
+    property bool pageCurrent: true
     // The "/" key (Main.qml calls the page's activateFilter(), which calls this): open the input and focus it.
     function activateFilter() {
         if (!showFilter)
@@ -273,9 +276,11 @@ ColumnLayout {
         property bool randomSortAlbums: false
     }
     function dismissTip() { if (randomTip.opened) randomTip.close(); }
+    // The tip is a Popup: it shows in the window's overlay whatever its page does, so it goes when another page opens.
+    onPageCurrentChanged: if (!pageCurrent) dismissTip()
     Timer {
         interval: 1500
-        running: bar.isAlbums && bar.visible && sortButton.visible && !tips.randomSortAlbums
+        running: bar.isAlbums && bar.visible && bar.pageCurrent && sortButton.visible && !tips.randomSortAlbums
         onTriggered: {
             randomTip.open();
             tips.randomSortAlbums = true;
