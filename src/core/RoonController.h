@@ -562,7 +562,8 @@ public:
     // A bookmark resolved for opening (SH-45): {id, page, oid, key, terms, ...}.
     Q_PROPERTY(QVariantMap bookmarkOpen READ bookmarkOpen NOTIFY bookmarkOpenChanged)
     QVariantMap bookmarkOpen() const { return m_bookmarkOpen; }
-    void setBookmarkOpen(const QVariantMap &m) { if (m != m_bookmarkOpen) { m_bookmarkOpen = m; emit bookmarkOpenChanged(); } }
+    // An answer per bookmarkOpen call: always emitted, an equal one too (reopening the same bookmark).
+    void setBookmarkOpen(const QVariantMap &m) { m_bookmarkOpen = m; emit bookmarkOpenChanged(); }
     // Album gallery (item menus): {oid, album, loading, supportsSetMain, images:[{id, auxFileId, url, title, subtitle, width, height}]}.
     // loomd2 only (docs "Item menus", albumImages {oid}); empty until first asked for.
     Q_PROPERTY(QVariantMap albumImages READ albumImages NOTIFY albumImagesChanged)

@@ -1543,7 +1543,17 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
             return;
         Call c;
         if (itemOid) {
-            c = calls::setListenLaterItems(m_session->profileId(), {itemOid}, 0);
+            // A Listen Later row's id is the album / track / artist its item points at (ListenLaterItem is by value, it
+            // has no oid to send back): the typed overload for that item's kind, as the bulk actions do.
+            const auto rootIt = m_listRoots.find("listenlater");
+            const RoonObject *root = rootIt == m_listRoots.end() ? nullptr : m_session->graph().object(rootIt->second);
+            std::string itemBase;
+            for (const ListenLaterEntry &e : listenLaterEntries(m_session->graph(), root))
+                if (e.target == itemOid)
+                    itemBase = e.base;
+            if (itemBase.empty())
+                return;
+            c = calls::setListenLater(m_session->profileId(), itemBase, itemOid, 0);
         } else if (targetOid) {
             const std::string base = kind == "album" ? "AlbumBase"
                                    : kind == "artist" ? "PerformerBase"

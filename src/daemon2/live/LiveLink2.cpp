@@ -24,6 +24,7 @@
 #include "roon2/intern/Connection.h"
 #include "roon2/intern/Session.h"
 
+#include "base/Log.h"
 #include "base/Strings.h"
 
 #include <algorithm>
@@ -570,16 +571,29 @@ bool LiveSource2::handleLinkCommand(const std::string &command, const Json &args
             return true;
         const std::string action = jstr(jget(args, "action"));
         // RoonBridgeUpdates: check_for_updates, download_and_install, download_and_install_and_relaunch
-        // ("Click here to install" / "Click here to relaunch"), relaunch, set_update_mode.
+        // ("Click here to install" and "Click here to relaunch" both send it), set_update_mode.
+        // "relaunch" is NOT a request the Bridge knows: Roon's client class sends that name, but the Bridge's
+        // RoonBridgeHelperServer only has "updates_relaunch" and answers anything else "InvalidRequest", which
+        // left Bridges pending forever (issue #2). Its Updates.Relaunch() is DownloadAndInstallAndRelaunch(), and
+        // updates_download_and_install_and_relaunch is the name Roon's own card links use and old Bridges know too.
         static const std::map<std::string, std::string> requests{{"check", "updates_check_for_updates"},
                                                                  {"downloadAndInstall", "updates_download_and_install"},
                                                                  {"install", "updates_download_and_install_and_relaunch"},
-                                                                 {"relaunch", "relaunch"}};
-        if (action == "setUpdateMode") {
-            it->second->client->request(Json{{"request", "set_update_mode"}, {"mode", jstr(jget(args, "mode"))}});
-        } else if (const auto r = requests.find(action); r != requests.end()) {
-            it->second->client->request(Json{{"request", r->second}});
-        }
+                                                                 {"relaunch", "updates_download_and_install_and_relaunch"}};
+        Json req;
+        if (action == "setUpdateMode")
+            req = Json{{"request", "set_update_mode"}, {"mode", jstr(jget(args, "mode"))}};
+        else if (const auto r = requests.find(action); r != requests.end())
+            req = Json{{"request", r->second}};
+        else
+            return true;
+        const std::string name = jstr(req["request"]), bridge = it->first;
+        // The Bridge answers {"status": "Success" | "NotSupported" | "InvalidRequest"}: say when it refused.
+        it->second->client->request(req, [name, bridge](const Json &reply, bool) {
+            const std::string status = jstr(jget(reply, "status"));
+            if (!status.empty() && status != "Success")
+                loom::base::logWarning("loomd: Roon Bridge {} refused {}: {}", bridge, name, status);
+        });
         return true;
     }
     return false;

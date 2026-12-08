@@ -245,6 +245,7 @@ TEST_CASE(loomd2ImportAndDevices)
         {"bridges", callArgs("roonBridgesRefresh", Json::object())},                                                                // 4
         {"bridge up", nullptr, waitFor([](const View &v) { return !jget(jget(v.props, "roonBridges"), "items").empty(); })},          // 5
         {"bridge install", callArgs("roonBridgeUpdate", Json{{"uniqueId", "bridge-1"}, {"action", "install"}})},                     // 6
+        {"bridge relaunch", callArgs("roonBridgeUpdate", Json{{"uniqueId", "bridge-1"}, {"action", "relaunch"}})},                   // 7
     };
     std::string log;
     const Json rec = record(LOOMD2_PATH, &log, steps, extend);
@@ -293,9 +294,13 @@ TEST_CASE(loomd2ImportAndDevices)
     CHECK_EQ(jstr(jget(b0, "updates"), "status"), std::string("available"));
     CHECK_EQ(jbool(jget(b0, "updates"), "installVisible"), true);
     CHECK_EQ(jstr(jget(jget(b0, "updates"), "currentVersion"), "displayValue"), std::string("1.8 (build 100)"));
-    REQUIRE(bridge->requests.size() >= 2);
+    REQUIRE(bridge->requests.size() >= 3);
     CHECK_EQ(jstr(bridge->requests.front(), "request"), std::string("updates_subscribe"));
-    CHECK_EQ(jstr(bridge->requests.back(), "request"), std::string("updates_download_and_install_and_relaunch"));
+    // Both card links ("Click here to install", "Click here to relaunch") send what Roon's links send; a bare "relaunch"
+    // is not a request the Bridge knows (RoonBridgeHelperServer answers it "InvalidRequest", issue #2).
+    const size_t nreq = bridge->requests.size();
+    CHECK_EQ(jstr(bridge->requests[nreq - 2], "request"), std::string("updates_download_and_install_and_relaunch"));
+    CHECK_EQ(jstr(bridge->requests[nreq - 1], "request"), std::string("updates_download_and_install_and_relaunch"));
     std::filesystem::remove_all(dir);
 }
 

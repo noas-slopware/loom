@@ -647,11 +647,14 @@ static void addLists(FakeCore &core, const std::shared_ptr<Br> &b)
                                         {"PerformedBy", "Marlow Quintet"}, {"Source", 1}});
         o += b->obj(5523, "PerformerLite", {{"PerformerId", Value(uint64_t(32))}, {"Name", "Dana Whitcomb"}});
         const uint64_t base = dotnetUtc(4102444800);
-        o += b->obj(5524, "ListenLaterItem", {{"State", 1}, {"Timestamp", Value(base + 1 * 600000000ULL)}, {"Album", ObjRef{5521}}});
-        o += b->obj(5525, "ListenLaterItem", {{"State", 1}, {"Timestamp", Value(base + 2 * 600000000ULL)}, {"Track", ObjRef{5522}}});
-        o += b->obj(5526, "ListenLaterItem", {{"State", 2}, {"Timestamp", Value(base + 3 * 600000000ULL)}, {"Performer", ObjRef{5523}}});
-        o += b->obj(5527, "ListenLaterItem", {{"State", 3}, {"Timestamp", Value(base)}});   // neither waiting nor played: not shown
-        o += b->refs(5520, "ListenLaterItem", {5524, 5525, 5526, 5527});
+        // ListenLaterItem is [ByVal]: the real Core sends the items inline in the list (verified against a Core
+        // 2.75 build 1728, issue #9), never as references.
+        o += b->inlineList(5520, "ListenLaterItem",
+                           {b->inl("ListenLaterItem", {{"State", 1}, {"Timestamp", Value(base + 1 * 600000000ULL)}, {"Album", ObjRef{5521}}}),
+                            b->inl("ListenLaterItem", {{"State", 1}, {"Timestamp", Value(base + 2 * 600000000ULL)}, {"Track", ObjRef{5522}}}),
+                            b->inl("ListenLaterItem", {{"State", 2}, {"Timestamp", Value(base + 3 * 600000000ULL)}, {"Performer", ObjRef{5523}}}),
+                            // neither waiting nor played: not shown
+                            b->inl("ListenLaterItem", {{"State", 3}, {"Timestamp", Value(base)}})});
         return Br::answer(std::move(o), 5520);
     });
 

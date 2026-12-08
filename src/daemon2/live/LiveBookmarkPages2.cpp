@@ -101,6 +101,12 @@ bool LiveSource2::handleBookmarkPageCommand(const std::string &command, const Js
         return 0;
     };
 
+    // bookmarkOpen answers each call: opening the same bookmark again (or the one an earlier session opened last) gives an
+    // answer equal to the prop's value, which PropStore would not send, and the frontend waited on "Loading..." forever.
+    auto answerBookmarkOpen = [this](const Json &target) {
+        m_roon.props().set("bookmarkOpen", target);
+        m_roon.props().resend("bookmarkOpen");
+    };
     if (command == "bookmarkOpen") {
         const std::string id = jstr(jget(args, "id"));
         Json target;
@@ -117,7 +123,7 @@ bool LiveSource2::handleBookmarkPageCommand(const std::string &command, const Js
             const std::string ret = page == "album" ? "AlbumLite" : page == "artist" ? "PerformerLite" : "Work";
             m_session->call(library, "Library", method, {persistentStruct(type), "ResultCallback<" + ret + ">"},
                             Args().raw(persistentStructArg(m_session->remoting(), target["persistentId"])).data(),
-                            [this, alive, target, page](const CallResult &r) mutable {
+                            [this, alive, target, page, answerBookmarkOpen](const CallResult &r) mutable {
                                 if (!alive || !m_session)
                                     return;
                                 const ObjectGraph &g = m_session->graph();
@@ -136,14 +142,14 @@ bool LiveSource2::handleBookmarkPageCommand(const std::string &command, const Js
                                         target["key"] = std::to_string(o->field("WorkId").toULongLong());
                                     target["title"] = o->str(page == "artist" ? "Name" : "Title");
                                 }
-                                m_roon.props().set("bookmarkOpen", target);
+                                answerBookmarkOpen(target);
                             });
             return true;
         }
         if (target.contains("sooid"))
             if (const uint64_t oid = findBySooid(page, loom::base::fromHex(jstr(target["sooid"]))))
                 target["oid"] = std::to_string(oid);
-        m_roon.props().set("bookmarkOpen", target);
+        answerBookmarkOpen(target);
         return true;
     }
 

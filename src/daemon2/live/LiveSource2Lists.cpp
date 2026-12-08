@@ -1178,13 +1178,52 @@ void LiveSource2::fillList(const std::string &name, uint64_t retainRoot, std::fu
     };
     if (!fill()) {
         auto tries = std::make_shared<int>(0);
-        untilFlushDone(m_session->graph(), life, [fill, tries] {
-            return fill() || ++*tries > 20;   // give up refilling after 20 batches
+        untilFlushDone(m_session->graph(), life, [fill, tries, name] {
+            if (fill())
+                return true;
+            if (++*tries <= 20)
+                return false;
+            // Give up refilling after 20 batches; rows whose objects never arrived stay out of the list.
+            loom::base::logWarning("loomd: list {} still incomplete after 20 batches", name);
+            return true;
         });
     }
 }
 
 namespace live {
+
+std::vector<ListenLaterEntry> listenLaterEntries(const ObjectGraph &g, const RoonObject *list)
+{
+    std::vector<ListenLaterEntry> out;
+    if (!list)
+        return out;
+    static const Value none;
+    for (const Value &v : list->items) {
+        // Inline by-value items (what the Core sends), or a reference (an older Core, the fake Core).
+        const RoonObject *obj = v.isRef() ? g.object(v.refOid()) : nullptr;
+        if (!obj && !v.isMap())
+            continue;
+        auto get = [&](const char *name) -> const Value & {
+            if (obj)
+                return obj->field(name);
+            const ValueMap &m = v.mapRef();
+            const auto it = m.find(name);
+            return it == m.end() ? none : it->second;
+        };
+        ListenLaterEntry e;
+        e.state = get("State").toInt();
+        e.ticks = get("Timestamp").toLongLong() & ((int64_t(1) << 62) - 1);
+        for (const auto &[field, base] : {std::pair{"Album", "AlbumBase"}, std::pair{"Track", "TrackBase"}, std::pair{"Performer", "PerformerBase"}})
+            if (const uint64_t t = get(field).refOid()) {
+                e.target = t;
+                e.field = field;
+                e.base = base;
+                break;
+            }
+        out.push_back(e);
+    }
+    return out;
+}
 
 // A station row (deep-roon radio.ts stationRow).
 Json stationRow(const ObjectGraph &g, const RoonObject &c)
@@ -1248,44 +1287,54 @@ void LiveSource2::loadList(const std::string &name, const Json &args)
                         Args().ref(profileObjectOid()).collection({Args().str("en").data()}).data(),
                         [this, life, refOf, name](const CallResult &r) {
             const uint64_t list = refOf(r);
-            if (!list)
+            if (!list) {
+                // Was silent: the page just stayed at "No items" (issue #9). Say why, where the page can show it.
+                if (life) {
+                    const std::string status = r.success ? std::string("NoList") : r.status;
+                    loom::base::logWarning("loomd: GetListenLater failed: {}", status);
+                    setModelStatus("list:" + name, status, "");
+                }
                 return;
+            }
+            clearModelStatus("list:" + name);
             fillList(name, list, [list](const ObjectGraph &g, bool *complete) {
                 std::vector<std::pair<int64_t, Json>> rows;
-                for (const RoonObject *it : g.resolveItems(g.object(list))) {
-                    const int state = it->field("State").toInt();   // 1 waiting, 2 played
-                    if (state != 1 && state != 2)
+                for (const ListenLaterEntry &e : listenLaterEntries(g, g.object(list))) {
+                    if (e.state != 1 && e.state != 2)
                         continue;
-                    const int64_t ticks = it->field("Timestamp").toLongLong() & ((int64_t(1) << 62) - 1);
-                    const loom::base::DateTime at = loom::base::DateTime::fromMSecsSinceEpoch((ticks - 621355968000000000LL) / 10000);
+                    const loom::base::DateTime at = loom::base::DateTime::fromMSecsSinceEpoch((e.ticks - 621355968000000000LL) / 10000);
+                    const RoonObject *o = e.target ? g.object(e.target) : nullptr;
                     Json row;
-                    if (const RoonObject *al = g.object(it->ref("Album"))) {
-                        if (al->str("Title").empty()) { *complete = false; continue; }
-                        row = albumRow(g, *al);
+                    if (!o) {
+                        *complete = false;
+                        continue;
+                    }
+                    if (std::string(e.field) == "Album") {
+                        if (o->str("Title").empty()) { *complete = false; continue; }
+                        row = albumRow(g, *o);
                         row["kind"] = "album";
                         const Json artist = jget(row, "artist");
                         row["subtitle"] = artist;
                         row["detail"] = "Album";
-                    } else if (const RoonObject *t = g.object(it->ref("Track"))) {
-                        if (t->str("Title").empty()) { *complete = false; continue; }
-                        row = trackRow(g, *t);
+                    } else if (std::string(e.field) == "Track") {
+                        if (o->str("Title").empty()) { *complete = false; continue; }
+                        row = trackRow(g, *o);
                         row.erase("_incomplete");
                         row["detail"] = "Track";
-                    } else if (const RoonObject *p = g.object(it->ref("Performer"))) {
-                        if (p->str("Name").empty()) { *complete = false; continue; }
-                        row = artistRow(g, *p);
+                    } else {
+                        if (o->str("Name").empty()) { *complete = false; continue; }
+                        row = artistRow(g, *o);
                         row["kind"] = "artist";
                         const Json name = jget(row, "name");
                         row["title"] = name;
                         row["detail"] = "Artist";
-                    } else {
-                        *complete = false;
-                        continue;
                     }
-                    row["listenLaterOid"] = std::to_string(it->oid);
+                    // The row's Listen Later id: the album / track / artist it points at (by-value items have no oid of
+                    // their own); removeListenLater and listenLaterSetState take it.
+                    row["listenLaterOid"] = std::to_string(e.target);
                     row["trailing"] = "Added " + relativeDay(at);
-                    row["played"] = state == 2;
-                    rows.emplace_back(ticks, row);
+                    row["played"] = e.state == 2;
+                    rows.emplace_back(e.ticks, row);
                 }
                 // Roon: waiting items first (newest first), then "N played items".
                 std::sort(rows.begin(), rows.end(), [](const auto &a, const auto &b) {

@@ -305,15 +305,12 @@ bool LiveSource2::handleEditCommand(const std::string &command, const Json &args
             if (only.empty())
                 return true;
         }
+        // Items are by value (listenLaterEntries); `items` are the rows' ids, the album / track / artist each points at.
         std::map<std::string, std::vector<uint64_t>> groups;
-        for (const RoonObject *row : g.resolveItems(root)) {
-            if ((from >= 0 && row->field("State").toInt() != from) || (!only.empty() && !only.contains(row->oid)))
+        for (const ListenLaterEntry &e : listenLaterEntries(g, root)) {
+            if (!e.target || (from >= 0 && e.state != from) || (!only.empty() && !only.contains(e.target)))
                 continue;
-            for (const auto &[field, type] : {std::pair{"Album", "AlbumBase"}, std::pair{"Track", "TrackBase"}, std::pair{"Performer", "PerformerBase"}})
-                if (const uint64_t t = row->ref(field)) {
-                    groups[type].push_back(t);
-                    break;
-                }
+            groups[e.base].push_back(e.target);
         }
         std::vector<Call> cs;
         for (const auto &[type, oids] : groups)

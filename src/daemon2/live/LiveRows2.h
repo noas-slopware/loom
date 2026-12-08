@@ -169,4 +169,17 @@ struct AirPlayAlertDevice {
 };
 std::string alertToastText(const std::string &textKey, const Json &parameters, const AirPlayAlertDevice &device = {});
 
+// One entry of Library::GetListenLater's DataList<ListenLaterItem>. ListenLaterItem is [ByVal]: the Core sends the items
+// inline (RemotingUtils GetObject), not as references, so they are read from the list's own items, never resolveItems
+// (which keeps references only and dropped every item: issue #9). `target` is the Album, Track or Performer it points at
+// (the typed SetListenLaterState overloads take that), `base` its API type.
+struct ListenLaterEntry {
+    int state = 0;            // ListenLaterState: 0 None, 1 Pending, 2 Played
+    int64_t ticks = 0;        // Timestamp (.NET ticks, kind bits masked)
+    uint64_t target = 0;
+    const char *field = "";   // "Album" | "Track" | "Performer"
+    const char *base = "";    // "AlbumBase" | "TrackBase" | "PerformerBase"
+};
+std::vector<ListenLaterEntry> listenLaterEntries(const ObjectGraph &g, const RoonObject *list);
+
 } // namespace loom::daemon2::live
