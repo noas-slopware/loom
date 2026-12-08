@@ -417,16 +417,18 @@ std::vector<BarItem> barItems()
                                app().saveState();
                            }});
     }
-    // page_reload: the load of the page on screen failed (its shelves on a streaming page, its lists on a Live Radio page)
+    // page_reload: the load of the page on screen failed (its shelves on a streaming page, its lists on a Live Radio page,
+    // the Listen Later list)
     const std::string cur = app().current().page;
     const bool shelfPage = app().isServicePage(cur);
     const bool radioPage = cur == "liveradio" || cur == "radiocategory" || cur == "radioall" || cur == "myliveradio";
-    if (JsonObject *ms = S().propObj("modelStatus"); ms && (shelfPage || radioPage)) {
+    const bool laterPage = cur == "listenlater";
+    if (JsonObject *ms = S().propObj("modelStatus"); ms && (shelfPage || radioPage || laterPage)) {
         GList *keys = json_object_get_members(ms);
         bool any = false;
         for (GList *k = keys; k; k = k->next) {
             const std::string id = static_cast<const char *>(k->data);
-            if ((shelfPage && hasPrefix(id, "shelf:")) || (radioPage && hasPrefix(id, "list:")))
+            if ((shelfPage && hasPrefix(id, "shelf:")) || (radioPage && hasPrefix(id, "list:")) || (laterPage && id == "list:listenlater"))
                 any = any || jbool(jobj(ms, id.c_str()), "failed");
         }
         g_list_free(keys);
