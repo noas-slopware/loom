@@ -72,12 +72,9 @@ AdwNavigationPage *pageAlbums(const NavArgs &args)
     cellOpts.select = sel;
     cellOpts.selectRole = "oid";
     GtkWidget *grid = cellGrid("albums", cellOpts);
-    GtkWidget *sw = gtk_scrolled_window_new();
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), grid);
-    gtk_widget_set_vexpand(sw, TRUE);
-    GtkWidget *stack = stateStack(sw, empty);
-    p.setContent(stack, GTK_SCROLLED_WINDOW(sw));
+    GtkWidget *scroller = gridScroller(grid);
+    GtkWidget *stack = stateStack(scroller, empty);
+    p.setContent(stack, gridScrollerWindow(scroller));
 
     // "777 albums" / "25 of 777 albums": the library's count (home stats or the last unnarrowed total).
     auto *libraryTotal = new int(0);

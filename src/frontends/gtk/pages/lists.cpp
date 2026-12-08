@@ -177,18 +177,24 @@ static Page browserPage(const NavArgs &args, const std::string &title, const std
     Page p = makePage(args, title, {false, 0});
     if (topBar)
         adw_toolbar_view_add_top_bar(p.toolbar, topBar);
-    GtkWidget *sw = gtk_scrolled_window_new();
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    gtk_widget_set_vexpand(sw, TRUE);
-    if (GTK_IS_LIST_VIEW(view)) {
-        GtkWidget *clamp = adw_clamp_scrollable_new();
-        adw_clamp_scrollable_set_maximum_size(ADW_CLAMP_SCROLLABLE(clamp), 1100);
-        adw_clamp_scrollable_set_child(ADW_CLAMP_SCROLLABLE(clamp), view);
-        gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), clamp);
+    GtkWidget *sw = nullptr, *content = nullptr;
+    if (GTK_IS_GRID_VIEW(view)) {
+        content = gridScroller(view);
+        sw = GTK_WIDGET(gridScrollerWindow(content));
     } else {
-        gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), view);
+        sw = content = gtk_scrolled_window_new();
+        gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+        gtk_widget_set_vexpand(sw, TRUE);
+        if (GTK_IS_LIST_VIEW(view)) {
+            GtkWidget *clamp = adw_clamp_scrollable_new();
+            adw_clamp_scrollable_set_maximum_size(ADW_CLAMP_SCROLLABLE(clamp), 1100);
+            adw_clamp_scrollable_set_child(ADW_CLAMP_SCROLLABLE(clamp), view);
+            gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), clamp);
+        } else {
+            gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), view);
+        }
     }
-    GtkWidget *stack = stateStack(sw, empty);
+    GtkWidget *stack = stateStack(content, empty);
     p.setContent(stack, GTK_SCROLLED_WINDOW(sw));
     auto update = [p, stack, modelId, title, noun](const ModelChange &) {
         Model *m = S().model(modelId);

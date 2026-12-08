@@ -206,7 +206,7 @@ GtkWidget *cellGrid(const std::string &modelId, const CellOptions &opts, std::fu
         }
         g_object_unref(item);
     }), gd);
-    gtk_grid_view_set_max_columns(GTK_GRID_VIEW(grid), 14);
+    gtk_grid_view_set_max_columns(GTK_GRID_VIEW(grid), 14);   // the most: gridScroller() keeps it at what the width holds
     gtk_grid_view_set_min_columns(GTK_GRID_VIEW(grid), 2);
     gtk_widget_add_css_class(grid, "cell-grid");
     g_object_set_data_full(G_OBJECT(grid), "grid-data", gd, +[](gpointer p) { delete static_cast<GridData *>(p); });

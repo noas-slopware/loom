@@ -235,5 +235,9 @@ bool runStepAction(GtkWidget *w, const std::string &arg);
 // --- scrolling -------------------------------------------------------------------------------
 void scrollTo(GtkAdjustment *adj, GtkWidget *owner, double value, guint durationMs = 300);
 GtkWidget *hscroller(GtkWidget *child);
+// A grid view in its scrolled window, held by a widget that keeps the grid's max-columns at what its width holds (GtkGridView
+// keeps max-columns x 30 rows of cells alive). The grid's max-columns when it comes in is the most it may have.
+GtkWidget *gridScroller(GtkWidget *grid);
+GtkScrolledWindow *gridScrollerWindow(GtkWidget *gridScroller);
 
 } // namespace loom::gtk

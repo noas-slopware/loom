@@ -122,6 +122,69 @@ static GtkWidget *loomSquareNew(GtkWidget *child)
     return GTK_WIDGET(sq);
 }
 
+// A GtkGridView keeps a widget for max-columns x 30 rows of items around what is on screen (GtkGridView's
+// GTK_GRID_VIEW_MAX_VISIBLE_ROWS), whatever number of columns the width actually holds. A grid that allows up to 14
+// columns but shows 6 built and bound 449 cells when it opened and rebound up to 130 cells in one frame while scrolling.
+// This holds the scrolled window of a grid view and, before allocating it, sets the grid's max-columns to the number of
+// columns its width can hold: GtkGridView fits (width + spacing) / (cell min + spacing) columns, never more than
+// width / cell min, so that bound leaves the layout as it was and only drops the widgets for columns that never show.
+struct LoomGridFit {
+    GtkWidget parent;
+    GtkWidget *child;      // the GtkScrolledWindow
+    GtkGridView *grid;     // its child
+    guint cap;             // the most columns the grid may have (its max-columns when it was wrapped)
+};
+struct LoomGridFitClass {
+    GtkWidgetClass parent_class;
+};
+G_DEFINE_TYPE(LoomGridFit, loom_grid_fit, GTK_TYPE_WIDGET)
+static void loom_grid_fit_measure(GtkWidget *w, GtkOrientation o, int forSize, int *min, int *nat, int *minBase, int *natBase)
+{
+    auto *self = reinterpret_cast<LoomGridFit *>(w);
+    *min = *nat = 0;
+    *minBase = *natBase = -1;
+    if (self->child)
+        gtk_widget_measure(self->child, o, forSize, min, nat, minBase, natBase);
+}
+static void loom_grid_fit_allocate(GtkWidget *w, int width, int height, int baseline)
+{
+    auto *self = reinterpret_cast<LoomGridFit *>(w);
+    if (!self->child)
+        return;
+    // The narrowest a cell can be: one cell's minimum width (GtkGridView's column minimum is the largest of them, so this
+    // can only overestimate the columns). No cell yet: the grid keeps what it has until its items come.
+    GtkWidget *cell = self->grid ? gtk_widget_get_first_child(GTK_WIDGET(self->grid)) : nullptr;
+    while (cell && !gtk_widget_get_visible(cell))
+        cell = gtk_widget_get_next_sibling(cell);
+    if (cell && width > 0) {
+        int cmin = 0;
+        gtk_widget_measure(cell, GTK_ORIENTATION_HORIZONTAL, -1, &cmin, nullptr, nullptr, nullptr);
+        if (cmin > 0) {
+            const guint fit = std::clamp(guint(width / cmin), std::max(1u, gtk_grid_view_get_min_columns(self->grid)), self->cap);
+            if (fit != gtk_grid_view_get_max_columns(self->grid))
+                gtk_grid_view_set_max_columns(self->grid, fit);
+        }
+    }
+    gtk_widget_allocate(self->child, width, height, baseline, nullptr);
+}
+static void loom_grid_fit_dispose(GObject *o)
+{
+    auto *self = reinterpret_cast<LoomGridFit *>(o);
+    if (self->child) {
+        gtk_widget_unparent(self->child);
+        self->child = nullptr;
+        self->grid = nullptr;
+    }
+    G_OBJECT_CLASS(loom_grid_fit_parent_class)->dispose(o);
+}
+static void loom_grid_fit_class_init(LoomGridFitClass *k)
+{
+    GTK_WIDGET_CLASS(k)->measure = loom_grid_fit_measure;
+    GTK_WIDGET_CLASS(k)->size_allocate = loom_grid_fit_allocate;
+    G_OBJECT_CLASS(k)->dispose = loom_grid_fit_dispose;
+}
+static void loom_grid_fit_init(LoomGridFit *) {}
+
 namespace loom::gtk {
 
 // ============================================================================================
@@ -1242,6 +1305,25 @@ void scrollTo(GtkAdjustment *adj, GtkWidget *owner, double value, guint duration
     g_object_set_data_full(G_OBJECT(owner), "scroll-anim", anim, g_object_unref);
     adw_animation_play(anim);
 }
+
+GtkWidget *gridScroller(GtkWidget *grid)
+{
+    GtkWidget *sw = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), grid);
+    gtk_widget_set_vexpand(sw, TRUE);
+    auto *fit = reinterpret_cast<LoomGridFit *>(g_object_new(loom_grid_fit_get_type(), nullptr));
+    fit->child = sw;
+    fit->grid = GTK_GRID_VIEW(grid);
+    fit->cap = gtk_grid_view_get_max_columns(GTK_GRID_VIEW(grid));
+    // Until the first allocation says how many columns fit, the grid builds the fewest (it builds its cells as soon as it has items).
+    gtk_grid_view_set_max_columns(GTK_GRID_VIEW(grid), std::max(1u, gtk_grid_view_get_min_columns(GTK_GRID_VIEW(grid))));
+    gtk_widget_set_parent(sw, GTK_WIDGET(fit));
+    gtk_widget_set_vexpand(GTK_WIDGET(fit), TRUE);
+    return GTK_WIDGET(fit);
+}
+
+GtkScrolledWindow *gridScrollerWindow(GtkWidget *fit) { return GTK_SCROLLED_WINDOW(reinterpret_cast<LoomGridFit *>(fit)->child); }
 
 GtkWidget *hscroller(GtkWidget *child)
 {

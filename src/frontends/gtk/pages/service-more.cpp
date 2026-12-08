@@ -183,7 +183,7 @@ AdwNavigationPage *pageServiceMore(const NavArgs &args)
     Page p = makePage(args, spec.title, {false, 0});
     svc::markTitle(p, spec.service);
 
-    GtkWidget *scroller = nullptr;
+    GtkWidget *scroller = nullptr, *holder = nullptr;   // holder: a grid's gridScroller()
     GtkWidget *view = nullptr;
     auto narrow = std::make_shared<bool>(false);
     // SV-18: Select (header toggle), Ctrl+click, Ctrl+A / Ctrl+D; genres, moods and mixes have nothing to select.
@@ -232,12 +232,10 @@ AdwNavigationPage *pageServiceMore(const NavArgs &args)
         view = table.view;
     } else {
         view = serviceGrid(id, spec.service, kind, sel);
-        scroller = gtk_scrolled_window_new();
-        gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroller), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-        gtk_widget_set_vexpand(scroller, TRUE);
-        gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroller), view);
+        holder = gridScroller(view);
+        scroller = GTK_WIDGET(gridScrollerWindow(holder));
     }
-    GtkWidget *stack = stateStack(scroller, statusPage("loom-stream-symbolic", "Nothing here"));
+    GtkWidget *stack = stateStack(holder ? holder : scroller, statusPage("loom-stream-symbolic", "Nothing here"));
     GtkWidget *root = vbox(0);
     if (tracks) {
         GtkWidget *bar = hbox(sp::s);
