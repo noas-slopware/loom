@@ -40,6 +40,9 @@ qt_add_qml_module(loom-dms
         qml/widgets/ListRow.qml
         qml/widgets/Carousel.qml
         qml/widgets/LyricsView.qml
+        qml/widgets/LyricsLine.qml
+        qml/widgets/LyricsModel.js
+        qml/widgets/CircularWavyProgress.qml
         qml/widgets/SmoothWheel.qml
         qml/widgets/Snackbar.qml
         qml/widgets/CreditLine.qml
@@ -248,6 +251,8 @@ find_package(Qt6 REQUIRED COMPONENTS ShaderTools)
 qt_add_shaders(loom-dms "shaders"
     PREFIX "/loom"
     FILES shaders/wave_progress.frag
+          shaders/lyrics_fill.frag
+          shaders/circular_wavy_progress.frag
 )
 
 # DmsTheme reads the fallback palette from here.

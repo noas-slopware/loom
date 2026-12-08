@@ -79,6 +79,8 @@ class DmsTheme : public QObject {
     Q_PROPERTY(qreal shapeScale READ shapeScale NOTIFY shapeChanged)
     Q_PROPERTY(qreal fixedRadius READ fixedRadius NOTIFY shapeChanged)
     Q_PROPERTY(qreal popupTransparency READ popupTransparency NOTIFY shapeChanged)
+    // The shell's Theme.reduceMotion: settings.json reduceMotion, or motion turned off (motionDuration < 0).
+    Q_PROPERTY(bool reduceMotion READ reduceMotion NOTIFY shapeChanged)
 
 public:
     explicit DmsTheme(QObject *parent = nullptr);
@@ -134,6 +136,7 @@ public:
     qreal shapeScale() const { return m_shapeScale; }
     qreal fixedRadius() const { return m_fixedRadius; }
     qreal popupTransparency() const { return m_popupTransparency; }
+    bool reduceMotion() const { return m_reduceMotion; }
 
     // Shape.js radius(token): xxs 2, xs 4, s 8, m 12, l 16, lIncreased 20, xl 28, xlIncreased 32, xxl 48.
     Q_INVOKABLE qreal radius(const QString &token) const;
@@ -178,6 +181,7 @@ private:
     qreal m_shapeScale = 1.0;
     qreal m_fixedRadius = -1;
     qreal m_popupTransparency = 1.0;
+    bool m_reduceMotion = false;
 };
 
 } // namespace loom

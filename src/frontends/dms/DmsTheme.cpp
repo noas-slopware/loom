@@ -158,6 +158,7 @@ void DmsTheme::loadShape()
     const qreal strength = qBound(0.0, s.value(QStringLiteral("radiusStrength")).toDouble(50), 100.0);
     m_shapeScale = m_fixedRadius >= 0 ? m_fixedRadius / 12.0 : qRound(strength) / 50.0;
     m_popupTransparency = s.value(QStringLiteral("popupTransparency")).toDouble(1.0);
+    m_reduceMotion = s.value(QStringLiteral("reduceMotion")).toBool(false) || s.value(QStringLiteral("motionDuration")).toDouble(0) < 0;
 }
 
 QColor DmsTheme::color(const QString &role) const
