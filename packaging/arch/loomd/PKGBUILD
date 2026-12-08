@@ -1,6 +1,6 @@
 # Maintainer: Noa Himesaka <himesaka@noa.codes>
 pkgname=loomd
-pkgver=1.0.0beta2
+pkgver=1.0.0beta3
 pkgrel=1
 pkgdesc='Loom Roon remote backend daemon (loomd) with built-in RAAT audio output'
 arch=('x86_64' 'aarch64')
