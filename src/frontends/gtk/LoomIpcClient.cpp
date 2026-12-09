@@ -1,5 +1,7 @@
 #include "LoomIpcClient.h"
 
+#include "base/PeerExe.h"
+
 #include <gio/gunixsocketaddress.h>
 #include <unistd.h>
 
@@ -100,7 +102,7 @@ gboolean LoomIpcClient::onRetryTimer(gpointer userData)
     return G_SOURCE_REMOVE;
 }
 
-bool LoomIpcClient::trySpawnDaemon()
+bool LoomIpcClient::trySpawnDaemon(bool replace)
 {
     const std::string bin = findDaemonBinary();
     std::vector<std::string> args = {bin};
@@ -110,6 +112,8 @@ bool LoomIpcClient::trySpawnDaemon()
     }
     if (m_dryRun)
         args.push_back("--dry-run");
+    if (replace)
+        args.push_back("--replace");
     std::vector<char *> argv;
     for (auto &a : args)
         argv.push_back(a.data());
@@ -162,6 +166,15 @@ void LoomIpcClient::tryConnect()
     m_out = g_io_stream_get_output_stream(G_IO_STREAM(m_conn));
 
     sendJson(R"({"v":1,"cmd":"hello","client":"loom-gtk","role":"ui","subscribe":"full"})");
+    // The user's own loomd running a program that was replaced on disk (a package upgrade; base/PeerExe.h): start the
+    // installed one with --replace, which stops this one and takes over; the retry below reconnects to it.
+    if (m_socketName == defaultSocketName()) {
+        GSocket *sock = g_socket_connection_get_socket(m_conn);
+        if (sock && loom::base::peerExecutableReplaced(g_socket_get_fd(sock))) {
+            g_message("loom-gtk: loomd runs a program that was replaced on disk; starting the installed one");
+            trySpawnDaemon(true);
+        }
+    }
     if (m_onConn)
         m_onConn(true);
     readNextLine();

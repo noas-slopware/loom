@@ -39,7 +39,7 @@ signals:
 
 private:
     void connectToDaemon();
-    bool trySpawnDaemon();
+    bool trySpawnDaemon(bool replace = false);   // replace: `loomd --replace` (base/PeerExe.h)
     void onConnected();
     void onReadyRead();
     void onDisconnected();

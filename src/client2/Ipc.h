@@ -27,8 +27,8 @@ std::string socketPath(const std::string &name);
 // The loomd binary to start: $LOOM_DAEMON_BINARY, ~/.local/bin/loomd, /usr/local/bin/loomd,
 // /usr/bin/loomd, else "loomd" on $PATH.
 std::string findDaemonBinary();
-// Start `binary [--socket name]` detached with stdio on /dev/null. False when it can't be started.
-bool spawnDaemon(const std::string &binary, const std::string &socketName, bool passSocket);
+// Start `binary [--socket name] [--replace]` detached with stdio on /dev/null. False when it can't be started.
+bool spawnDaemon(const std::string &binary, const std::string &socketName, bool passSocket, bool replace = false);
 
 struct ConnectOptions {
     std::string socketName;           // empty = defaultSocketName()

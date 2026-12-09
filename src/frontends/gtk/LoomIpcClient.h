@@ -36,7 +36,7 @@ public:
 
 private:
     void tryConnect();
-    bool trySpawnDaemon();
+    bool trySpawnDaemon(bool replace = false);   // replace: `loomd --replace` (base/PeerExe.h)
     void readNextLine();
     void handleDisconnect();
     void scheduleRetry(guint ms);

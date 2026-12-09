@@ -1,5 +1,5 @@
 // loomd's main without Qt (src/daemon/main.cpp): the same command line (--socket <name>,
-// --dry-run, --quit, -h/--help, --help-all, -v/--version), the DuxRoon -> Loom settings
+// --dry-run, --quit, --replace, -h/--help, --help-all, -v/--version), the DuxRoon -> Loom settings
 // migration, one instance per socket (a QLockFile-compatible "<socket>.lock" plus a probe
 // connect), SIGINT/SIGTERM quit, and the services wired around a DaemonSource.
 #pragma once
@@ -19,6 +19,7 @@ struct Options {
     std::string socket;   // as given; "" = default
     bool dryRun = false;
     bool quit = false;
+    bool replace = false;   // stop the loomd on this socket, wait for it to exit, then start (a frontend's upgrade restart)
     bool help = false, helpAll = false, version = false;
     std::string error;    // QCommandLineParser's message for a bad command line
 };

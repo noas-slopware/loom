@@ -731,6 +731,8 @@ TEST_CASE(commandLineLikeQCommandLineParser)
     CHECK_EQ(parseOptions({"--socket=y", "--dry-run"}).socket, std::string("y"));
     CHECK(parseOptions({"--dry-run", "--quit"}).dryRun);
     CHECK(parseOptions({"--quit"}).quit);
+    CHECK(parseOptions({"--replace"}).replace);
+    CHECK(!parseOptions({"--replace=1"}).error.empty());
     CHECK(parseOptions({"-h"}).help);
     CHECK(parseOptions({"-v"}).version);
     CHECK(parseOptions({"--help-all"}).helpAll);
@@ -747,7 +749,8 @@ TEST_CASE(commandLineLikeQCommandLineParser)
                          "  --socket <name>  IPC socket name (default: codes.noa.Loomd-<uid>).\n"
                          "  --dry-run        Read-only mode: log mutating Core calls instead of sending\n"
                          "                   them.\n"
-                         "  --quit           Stop a running loomd instance.\n"));
+                         "  --quit           Stop a running loomd instance.\n"
+                         "  --replace        Stop a running loomd instance, then start in its place.\n"));
 }
 
 TEST_CASE(instanceLockLikeQLockFile)

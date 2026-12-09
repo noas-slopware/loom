@@ -26,6 +26,13 @@ on; `protocol` only changes when the wire format itself does. A frontend built f
 reaches (a loomd without `apiLevel` counts as 1) warns: "loomd is older than this app expects. Update loomd and restart
 it." with both levels. Level 2: everything in this document as of 2026-12-02.
 
+An upgrade replaces loomd's file on disk while the loomd a frontend started keeps running (it outlives its clients), so
+the old program would keep serving the new frontends until logout. A frontend that may start the user's own loomd (the
+default socket; the GTK and Qt frontends and the TUI, not the one-shot CLI) checks its peer when it connects
+(src/base/PeerExe.h: SO_PEERCRED, then `/proc/<pid>/exe` against the file at that path). When that file was replaced or
+is gone, it starts the installed loomd with `--replace`, which sends the running one `quit`, waits for it to exit (a pidfd,
+at most 15 s) and takes over its socket; the frontend reconnects to it.
+
 ## Server -> Client Events (`subscribe: "full"`)
 - `snapshot`: `{ "event": "snapshot", "props": {...}, "models": { "<id>": {...} }, "position": {"sec": 12.3, "playing": true}, "lyrics": {"lrc": "...", "plain": "...", "source": "Roon"} }`
 - `props`: `{ "event": "props", "changes": { "<propName>": <value>, ... } }`

@@ -1,6 +1,7 @@
 #include "Ipc.h"
 
 #include "base/Paths.h"
+#include "base/PeerExe.h"
 #include "base/System.h"
 
 #include <cerrno>
@@ -45,13 +46,15 @@ std::string findDaemonBinary()
     return onPath.empty() ? std::string("loomd") : onPath;
 }
 
-bool spawnDaemon(const std::string &binary, const std::string &socketName, bool passSocket)
+bool spawnDaemon(const std::string &binary, const std::string &socketName, bool passSocket, bool replace)
 {
     std::vector<std::string> args{binary};
     if (passSocket) {
         args.push_back("--socket");
         args.push_back(socketName);
     }
+    if (replace)
+        args.push_back("--replace");
     std::vector<char *> argv;
     for (auto &a : args)
         argv.push_back(a.data());
@@ -281,6 +284,13 @@ void IpcClient::onData(const std::string &chunk)
             m_ready = true;
             m_deadline.stop();
             m_daemonVersion = base::jstr(msg, "version");
+            // A long-lived frontend (it reconnects) that may start loomd replaces one whose program was upgraded on disk
+            // (base/PeerExe.h): `loomd --replace` stops it and takes over, and this client reconnects to the new one.
+            if (m_opts.reconnect && m_opts.spawn && m_opts.socketName.empty() && m_name == defaultSocketName() && m_conn
+                && base::peerExecutableReplaced(m_conn->fd())) {
+                const std::string bin = m_opts.daemonBinary.empty() ? findDaemonBinary() : m_opts.daemonBinary;
+                spawnDaemon(bin, m_name, false, true);
+            }
             m_daemonApiLevel = msg.contains("apiLevel") ? base::jint(msg.at("apiLevel")) : 1;
             if (onEvent)
                 onEvent(ev, msg);

@@ -1,6 +1,8 @@
 #include "base/ApiLevel.h"
 #include "RemoteSource.h"
 
+#include "base/PeerExe.h"
+
 #include "IpcProtocol.h"
 #include "ListModels.h"
 #include "RoonController.h"
@@ -133,12 +135,14 @@ void RemoteSource::connectToDaemon()
     m_sock.connectToServer(m_socketName);
 }
 
-bool RemoteSource::trySpawnDaemon()
+bool RemoteSource::trySpawnDaemon(bool replace)
 {
     const QString bin = findDaemonBinary();
     QStringList args = m_spawnArgs;
     if (m_socketName != ipc::daemonSocketName())
         args << QStringLiteral("--socket") << m_socketName;
+    if (replace)
+        args << QStringLiteral("--replace");
     const bool ok = QProcess::startDetached(bin, args);
     if (!ok)
         qWarning("loom: failed to spawn daemon %s", qPrintable(bin));
@@ -158,6 +162,12 @@ void RemoteSource::onConnected()
         {QStringLiteral("role"), QStringLiteral("ui")},
         {QStringLiteral("subscribe"), QStringLiteral("full")},
     });
+    // The user's own loomd running a program that was replaced on disk (a package upgrade; base/PeerExe.h): start the
+    // installed one with --replace, which stops this one and takes over; the retry after the drop reconnects to it.
+    if (m_autoSpawn && m_socketName == ipc::daemonSocketName() && loom::base::peerExecutableReplaced(int(m_sock.socketDescriptor()))) {
+        qInfo("loom: loomd runs a program that was replaced on disk; starting the installed one");
+        trySpawnDaemon(true);
+    }
     emit connected();
 }
 

@@ -9,17 +9,21 @@
 #include "base/Log.h"
 #include "base/Loop.h"
 #include "base/Paths.h"
+#include "base/PeerExe.h"
 #include "base/Socket.h"
 #include "base/Strings.h"
 #include "base/System.h"
 
+#include <cerrno>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <fcntl.h>
 #include <format>
+#include <poll.h>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 namespace loom::daemon2 {
@@ -53,7 +57,7 @@ Options parseOptions(const std::vector<std::string> &args)
                     value = args[++i];
                 }
                 o.socket = value;
-            } else if (hasValue && (name == "help" || name == "help-all" || name == "version" || name == "dry-run" || name == "quit")) {
+            } else if (hasValue && (name == "help" || name == "help-all" || name == "version" || name == "dry-run" || name == "quit" || name == "replace")) {
                 o.error = std::format("Unexpected value after '--{}'.", name);
                 return o;
             } else if (name == "help") {
@@ -66,6 +70,8 @@ Options parseOptions(const std::vector<std::string> &args)
                 o.dryRun = true;
             } else if (name == "quit") {
                 o.quit = true;
+            } else if (name == "replace") {
+                o.replace = true;
             } else {
                 unknown.push_back(name);
             }
@@ -101,7 +107,8 @@ std::string helpText(const std::string &program, bool)
            "  --socket <name>  IPC socket name (default: codes.noa.Loomd-<uid>).\n"
            "  --dry-run        Read-only mode: log mutating Core calls instead of sending\n"
            "                   them.\n"
-           "  --quit           Stop a running loomd instance.\n";
+           "  --quit           Stop a running loomd instance.\n"
+           "  --replace        Stop a running loomd instance, then start in its place.\n";
 }
 
 // ---- migration -----------------------------------------------------------------------------------
@@ -270,9 +277,28 @@ int runDaemon(int argc, char **argv, const std::string &version, const SourceFac
 
     // Single instance per socket. The lock closes the race where several frontends spawn loomd at
     // once; the probe handles --quit and an instance that predates the lock.
+    Loop &loop = Loop::instance();
+    // --replace (a frontend found the running loomd's program replaced on disk, base/PeerExe.h): ask it to quit and wait
+    // for it to exit, which frees its lock and socket, then start as usual. The wait is on a pidfd, capped at 15 s.
+    if (opt.replace && !opt.quit) {
+        UnixConnection probe(loop);
+        if (probe.connectToPath(sockName)) {
+            const pid_t old = loom::base::peerPid(probe.fd());
+            const int pidfd = old > 0 ? int(::syscall(SYS_pidfd_open, old, 0)) : -1;
+            probe.write(dumpJsonQtCompact(Json{{"cmd", "quit"}}) + "\n");
+            const int64_t until = Loop::nowMs() + 300;
+            while (probe.bytesToWrite() > 0 && Loop::nowMs() < until)
+                loop.processEvents(10);
+            if (pidfd >= 0) {
+                pollfd p{pidfd, POLLIN, 0};
+                while (::poll(&p, 1, 15000) < 0 && errno == EINTR) {
+                }
+                ::close(pidfd);
+            }
+        }
+    }
     InstanceLock instanceLock(sockName + ".lock");
     const bool haveLock = instanceLock.tryLock();
-    Loop &loop = Loop::instance();
     {
         UnixConnection probe(loop);
         if (probe.connectToPath(sockName)) {
