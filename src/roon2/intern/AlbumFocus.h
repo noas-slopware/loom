@@ -12,6 +12,7 @@
 
 #include <functional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -60,6 +61,13 @@ Bytes trackSmartPlaylistArgs(Remoting &rem, uint64_t profileOid, const std::stri
 
 // The object oids a filter list points at (performers, storage locations): keep them alive.
 std::vector<uint64_t> focusFilterOids(const loom::base::Json &filters);
+
+// Members of a criteria struct the Core returns (IList<string> / IList<int> / IList<object> as propType 24 bytes, a
+// Sooloos.NullDate as {year, month, day}, year 0 for none); empty when the bytes don't read as such.
+std::vector<std::string> criteriaStrings(const Value &member);
+std::vector<int> criteriaInts(const Value &member);
+std::vector<uint64_t> criteriaRefs(const Value &member);
+std::tuple<int, int, int> criteriaDate(const Value &member);
 
 // The inverse of focusCriteria / trackFocusCriteria, for the criteria a browser bookmark carries (Roon's
 // AlbumFocus.save_for_bookmark: Library::SerializeAlbumQuery / SerializeTrackQuery, Base64 in `focusdata`; restore_from_bookmark

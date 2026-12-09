@@ -221,8 +221,8 @@ Item {
         }
         // Roon's GMS_restore_bookmark opens a plain page at once (Home, the browsers, search, a genre, a folder, ...): its
         // target already says where to go, there is nothing for the Core to look up.
-        // The album / track browser with a saved Focus goes through loomd too: it puts the Focus back into the view first.
-        const withFocus = (b.target.page === "albums" || b.target.page === "tracks") && !!b.target.focus;
+        // A library browser with a saved Focus goes through loomd too: it puts the Focus back into the view first.
+        const withFocus = ["albums", "tracks", "artists", "composers", "works"].indexOf(b.target.page) >= 0 && !!b.target.focus;
         if (!withFocus && ["album", "artist", "work", "playlist", "mix", "tag"].indexOf(b.target.page) < 0) {
             openTarget(b.target, b);
             return;

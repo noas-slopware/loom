@@ -498,4 +498,70 @@ std::vector<uint64_t> browserFocusFilterOids(const Json &filters)
     return out;
 }
 
+Json browserFocusFromCriteria(const std::string &page, const Value &c, const ObjectGraph &g, const NameFn &name, bool *complete)
+{
+    const bool works = page == "works";
+    const bool composer = page == "composers";
+    Json focus = Json::array();
+    auto add = [&focus](const std::string &column, const std::string &id, const std::string &text, bool exclude) -> Json & {
+        focus.push_back(Json{{"column", column}, {"id", id}, {"text", text}, {"exclude", exclude}});
+        return focus.back();
+    };
+    auto optInt = [&c](const std::string &member) { return c.get(member).isValid() ? c.get(member).toInt() : 0; };
+    const std::vector<ColSpec> specs = works ? workCriteriaSpecs() : performerCriteriaSpecs(composer);
+    for (const bool ex : {false, true}) {
+        for (const ColSpec &sp : specs) {
+            const Value &m = c.get(pm(ex, sp.member));
+            switch (sp.valueType) {
+            case Vt::Genre:
+            case Vt::String:
+                for (const std::string &x : criteriaStrings(m))
+                    add(sp.id, x, x, ex);
+                break;
+            case Vt::Int:
+                for (const int x : criteriaInts(m))
+                    add(sp.id, std::to_string(x), typeName(x), ex);
+                break;
+            case Vt::Object:
+                for (const uint64_t oid : criteriaRefs(m))
+                    add(sp.id, std::to_string(oid), objectText(g, Value(ObjRef{oid}), name, sp.id, complete), ex);
+                break;
+            }
+        }
+        if (works) {
+            if (c.get(pm(ex, "IsBanned")).toBool())
+                add("flags", "banned", "Banned (in library)", ex);
+        } else {
+            if (c.get(pm(ex, composer ? "IsComposerExportSupported" : "IsExportSupported")).toBool())
+                add("flags", "exportable", "Export supported", ex);
+            if (c.get(pm(ex, "IsBanned")).toBool())
+                add("flags", "banned", "Banned (in library)", ex);
+            if (c.get(pm(ex, "HasGenres")).toBool())
+                add("flags", "hasgenres", "Has genres", ex);
+        }
+    }
+    auto range = [&](const char *column, const char *member, const char *unit) {
+        const int lo = optInt(std::string("Min") + member), hi = optInt(std::string("Max") + member);
+        if (lo > 0 || hi > 0) {
+            Json &f = add(column, std::format("{}-{}", lo, hi), std::format("{}: {}–{}", unit, lo, hi), false);
+            f["min"] = lo;
+            f["max"] = hi;
+        }
+    };
+    if (works) {
+        range("performancecount", "PerformanceCount", "Recordings");
+        const auto [y0, m0, d0] = criteriaDate(c.get("MinCompositionDate"));
+        if (y0 > 0)
+            add("compositiondate", std::to_string(y0), std::format("{}s", y0), c.get("InvertCompositionDateRange").toBool());
+    } else {
+        range("albumcount", "AlbumCount", "Albums");
+    }
+    Json modes = Json::object();
+    for (const ColSpec &sp : specs)
+        if (sp.modeMember && c.get(sp.modeMember).isValid())
+            modes[sp.modeId] = c.get(sp.modeMember).toInt() == 1 ? "any" : "all";
+    return Json{{"focus", focus}, {"modes", modes}, {"filter", c.get("TextFilter").toString()},
+                {"favorites", c.get("RequireIsFavorite").toBool()}};
+}
+
 } // namespace loom::intern2

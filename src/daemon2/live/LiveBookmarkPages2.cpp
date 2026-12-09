@@ -7,6 +7,7 @@
 #include "LiveSource2.h"
 
 #include "roon2/intern/AlbumFocus.h"
+#include "roon2/intern/BrowserFocus.h"
 #include "roon2/intern/Args.h"
 #include "roon2/intern/Session.h"
 #include "roon2/intern/Wire.h"
@@ -14,6 +15,8 @@
 #include "base/Log.h"
 #include "base/Strings.h"
 
+#include <algorithm>
+#include <cctype>
 #include <format>
 #include <map>
 
@@ -28,6 +31,12 @@ using loom::base::jstr;
 namespace {
 const char *persistentStruct(int type) { return type == 2 ? "PersistentAlbumId" : type == 1 ? "PersistentPerformerId" : "PersistentWorkId"; }
 const char *persistentMember(int type) { return type == 2 ? "Album" : type == 1 ? "Performer" : "Work"; }
+// The Focus kind of a library browser's bookmark (Library::Serialize<kind>Query), empty for other pages.
+std::string browserFocusKind(const std::string &page)
+{
+    return page == "albums" ? "Album" : page == "tracks" ? "Track" : page == "artists" || page == "composers" ? "Performer"
+         : page == "works" ? "Work" : std::string();
+}
 } // namespace
 
 // The remoting struct of a persistent id (Roon_Broker_Api_PersistentAlbumId_Adapter.Serialize): BrokerId, Library<X>Id,
@@ -148,38 +157,41 @@ bool LiveSource2::handleBookmarkPageCommand(const std::string &command, const Js
                             });
             return true;
         }
-        // The album / track browser with its saved Focus (restore_from_bookmark: Library::Deserialize<X>Query): the view
-        // gets the Focus values, modes, text filter and heart, then the frontend opens the page (issue #14).
-        if ((page == "albums" || page == "tracks") && !jstr(jget(jget(target, "focus"), "focusdata")).empty()) {
-            const bool track = page == "tracks";
+        // A library browser with its saved Focus (restore_from_bookmark: Library::Deserialize<X>Query): the view gets the
+        // Focus values, modes, text filter and heart, then the frontend opens the page (issue #14).
+        if (!browserFocusKind(page).empty() && !jstr(jget(jget(target, "focus"), "focusdata")).empty()) {
             const auto bytes = bookmarkBase64Decode(jstr(jget(jget(target, "focus"), "focusdata")));
             if (!bytes) {
                 answerBookmarkOpen(target);
                 return true;
             }
-            const std::string kind = track ? "Track" : "Album";
+            const std::string kind = browserFocusKind(page);
             m_session->call(library, "Library", "Deserialize" + kind + "Query", {"byte[]", "ResultCallback<" + kind + "QueryCriteria>"},
-                            Args().bytes(*bytes).data(), [this, alive, target, track, answerBookmarkOpen](const CallResult &r) mutable {
+                            Args().bytes(*bytes).data(), [this, alive, target, page, kind, answerBookmarkOpen](const CallResult &r) mutable {
                 if (!alive || !m_session)
                     return;
                 const Value criteria = r.success ? m_session->graph().decodeReturnValue(r.payload) : Value();
                 if (!criteria.isValid()) {
-                    loom::base::logWarning("loomd: Deserialize{}Query failed: {}", track ? "Track" : "Album", r.status);
+                    loom::base::logWarning("loomd: Deserialize{}Query failed: {}", kind, r.status);
                     answerBookmarkOpen(target);   // the page without its Focus, as Roon's restore does (cb(null))
                     return;
                 }
                 bool complete = true;
-                const Json restored = focusFromCriteria(track, criteria, m_session->graph(),
-                                                        [this](const RoonObject &o) { return displayName(o); }, &complete);
-                Json view = track ? m_roon.browserView("tracks") : m_roon.albumsView();
+                const NameFn name = [this](const RoonObject &o) { return displayName(o); };
+                const Json restored = page == "albums" || page == "tracks"
+                                          ? focusFromCriteria(page == "tracks", criteria, m_session->graph(), name, &complete)
+                                          : browserFocusFromCriteria(page, criteria, m_session->graph(), name, &complete);
+                Json view = page == "albums" ? m_roon.albumsView() : m_roon.browserView(page);
                 if (!view.is_object())
                     view = Json::object();
                 for (const char *k : {"focus", "modes", "filter", "favorites"})
                     view[k] = restored[k];
-                if (track)
-                    m_roon.setBrowserView("tracks", view);
-                else
+                if (page == "works")   // WorkFocus' classical toggle ("My Classical Compositions")
+                    view["classical"] = criteria.get("RequireHasClassicalComposer").toBool();
+                if (page == "albums")
                     m_roon.setAlbumsView(view);
+                else
+                    m_roon.setBrowserView(page, view);
                 target["focusApplied"] = true;
                 answerBookmarkOpen(target);
             });
@@ -204,26 +216,31 @@ bool LiveSource2::handleBookmarkPageCommand(const std::string &command, const Js
         {"composers", "composerbrowser"}, {"works", "workbrowser"}, {"tracks", "trackbrowser"}, {"tags", "tagbrowser"},
         {"history", "historybrowser"}, {"radio", "internetradiobrowser"}, {"radioLibrary", "internetradiolibrary"},
         {"folders", "folderbrowsertoplevel"}, {"genres", "genrebrowser"}, {"playlists", "playlistbrowser"}};
-    if (page == "albums" || page == "tracks") {
-        // Roon's album / track browser saves its Focus with the bookmark (AlbumFocus / TrackFocus.save_for_bookmark): the
-        // focus criteria (Focus values, text filter, heart) through Library::Serialize<X>Query, Base64 in
+    if (page == "albums" || page == "tracks" || page == "artists" || page == "composers" || page == "works") {
+        // Roon's library browsers save their Focus with the bookmark (Album / Track / Performer / WorkFocus.save_for_bookmark):
+        // the page's criteria (Focus values, text filter, heart, sort) through Library::Serialize<X>Query, Base64 in
         // {focus: {type, focusdata}}; bookmarkOpen gives it back (issue #14). A failed serialize keeps the plain bookmark.
-        const bool track = page == "tracks";
-        const Json v = track ? m_roon.browserView("tracks") : m_roon.albumsView();
-        Fields c;
-        if (const std::string f = loom::base::trimmed(jstr(jget(v, "filter"))); !f.empty())
-            c.emplace_back("TextFilter", Value(f));
-        if (loom::base::jbool(jget(v, "favorites")))
-            c.emplace_back("RequireIsFavorite", Value(true));
-        const Json focus = jget(v, "focus").is_array() ? jget(v, "focus") : Json::array();
-        const Json modes = jget(v, "modes").is_object() ? jget(v, "modes") : Json::object();
-        const Fields more = track ? trackFocusCriteria(focus, modes) : focusCriteria(focus, modes);
-        c.insert(c.end(), more.begin(), more.end());
-        const std::string kind = track ? "Track" : "Album";
-        const std::string type = track ? "trackbrowser" : "albumbrowser";
+        // The page's own query criteria (its sort and prefs too): Roon's <X>Focus.ToQueryCriteria always fills Ordering, and
+        // the Core's SerializeWorkQuery never answers a criteria without one.
+        Fields c = browserCriteria(page);
+        // Roon's ToQueryCriteria builds every IList member, empty when unused; the Core's serializers run LINQ over them
+        // (WorkQueryCriteriaSerializer: RequireComposers.ToQueryPerformerList, ...) and never answer a criteria with a null
+        // list. Fill the lists this one leaves out with empty ones.
+        if (const auto *members = structSchema("Sooloos.Broker.Api." + browserFocusKind(page) + "QueryCriteria")) {
+            BinaryWriter none;
+            none.integer(1).flexInt(0);   // integer(bodyLength) + flexInt(count 0)
+            for (const StructMember &m : *members) {
+                if (m.fullName.rfind("System.Collections.Generic.IList<", 0) != 0)
+                    continue;
+                if (std::ranges::none_of(c, [&m](const auto &f) { return f.first == m.shortName; }))
+                    c.emplace_back(m.shortName, Value(none.data()));
+            }
+        }
+        const std::string kind = browserFocusKind(page);
+        const std::string type = plainBack.at(page);
         m_session->call(library, "Library", "Serialize" + kind + "Query", {kind + "QueryCriteria", "ResultCallback<byte[]>"},
                         Args().raw(buildStruct(m_session->remoting(), "Sooloos.Broker.Api." + kind + "QueryCriteria", c)).data(),
-                        [this, alive, add, name, type, track](const CallResult &r) {
+                        [this, alive, add, name, type, kind](const CallResult &r) {
                             if (!alive || !m_session)
                                 return;
                             // ResultCallback<byte[]>: the payload is the byte array itself.
@@ -234,12 +251,13 @@ bool LiveSource2::handleBookmarkPageCommand(const std::string &command, const Js
                                     bytes = *b;
                             }
                             if (bytes.empty()) {
-                                loom::base::logWarning("loomd: Serialize{}Query failed: {} ({})", track ? "Track" : "Album", r.status,
-                                                       loom::base::toHex(r.payload).substr(0, 80));
+                                loom::base::logWarning("loomd: Serialize{}Query failed: {}", kind, r.status);
                                 add(name, type, Json::object());
                                 return;
                             }
-                            add(name, type, Json{{"focus", Json{{"type", track ? "track" : "album"}, {"focusdata", bookmarkBase64Encode(bytes)}}}});
+                            std::string focusType = kind;
+                            focusType[0] = char(std::tolower(static_cast<unsigned char>(focusType[0])));   // "album", "performer", ...
+                            add(name, type, Json{{"focus", Json{{"type", focusType}, {"focusdata", bookmarkBase64Encode(bytes)}}}});
                         });
         return true;
     }

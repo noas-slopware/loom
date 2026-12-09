@@ -796,26 +796,28 @@ bool readListMember(const Bytes &raw, const std::function<T(BinaryReader &)> &it
     return false;
 }
 
-std::vector<std::string> stringsOf(const Value &v)
+} // namespace
+
+std::vector<std::string> criteriaStrings(const Value &v)
 {
     std::vector<std::string> out;
     readListMember<std::string>(v.toByteArray(), [](BinaryReader &r) { return r.string().value_or(std::string()); }, &out);
     return out;
 }
-std::vector<int> intsOf(const Value &v)
+std::vector<int> criteriaInts(const Value &v)
 {
     std::vector<int> out;
     readListMember<int>(v.toByteArray(), [](BinaryReader &r) { return int(r.integer()); }, &out);
     return out;
 }
-std::vector<uint64_t> refsOf(const Value &v)
+std::vector<uint64_t> criteriaRefs(const Value &v)
 {
     std::vector<uint64_t> out;
     readListMember<uint64_t>(v.toByteArray(), [](BinaryReader &r) { return uint64_t(r.flexLong()); }, &out);
     return out;
 }
 // Sooloos.NullDate (nullDate's layout, with or without the length prefix): {year, month, day}; year 0 = none.
-std::tuple<int, int, int> nullDateOf(const Value &v)
+std::tuple<int, int, int> criteriaDate(const Value &v)
 {
     const Bytes raw = v.toByteArray();
     for (int prefixed = 1; prefixed >= 0; --prefixed) {
@@ -828,8 +830,6 @@ std::tuple<int, int, int> nullDateOf(const Value &v)
     }
     return {0, 0, 0};
 }
-
-} // namespace
 
 Json focusFromCriteria(bool track, const Value &c, const ObjectGraph &g, const NameFn &name, bool *complete)
 {
@@ -847,28 +847,28 @@ Json focusFromCriteria(bool track, const Value &c, const ObjectGraph &g, const N
         return v.toInt();
     };
     for (const bool ex : {false, true}) {
-        for (const std::string &x : stringsOf(c.get(pm(ex, "Genres"))))
+        for (const std::string &x : criteriaStrings(c.get(pm(ex, "Genres"))))
             add("genres", x, x, ex);
-        for (const std::string &x : stringsOf(c.get(pm(ex, "Labels"))))
+        for (const std::string &x : criteriaStrings(c.get(pm(ex, "Labels"))))
             add("labels", x, x, ex);
-        for (const std::string &x : stringsOf(c.get(pm(ex, "ChannelLayout"))))
+        for (const std::string &x : criteriaStrings(c.get(pm(ex, "ChannelLayout"))))
             add("channels", x, x.empty() ? std::string("Other") : x, ex);
         for (const auto &[member, column] : std::vector<std::pair<const char *, const char *>>{
                  {"Performers", "performers"}, {"Composers", "composers"}, {"Production", "production"}, {"Locations", "storage"},
                  {"Tags", "tags"}}) {
-            for (const uint64_t oid : refsOf(c.get(pm(ex, member)))) {
+            for (const uint64_t oid : criteriaRefs(c.get(pm(ex, member)))) {
                 const std::string text = objectName(g, Value(ObjRef{oid}), name, column, complete);
                 add(column, std::to_string(oid), text, ex);
             }
         }
         if (!track)
-            for (const int t : intsOf(c.get(pm(ex, "Types"))))
+            for (const int t : criteriaInts(c.get(pm(ex, "Types"))))
                 add("types", std::to_string(t), albumTypeName(t), ex);
-        for (const int f : intsOf(c.get(pm(ex, "FileFormats"))))
+        for (const int f : criteriaInts(c.get(pm(ex, "FileFormats"))))
             add("format", std::to_string(f), fileFormatName(f), ex);
-        for (const int hz : intsOf(c.get(pm(ex, "SampleRates"))))
+        for (const int hz : criteriaInts(c.get(pm(ex, "SampleRates"))))
             add("samplerate", std::to_string(hz), sampleRateName(hz), ex);
-        for (const int b : intsOf(c.get(pm(ex, "BitsPerSample"))))
+        for (const int b : criteriaInts(c.get(pm(ex, "BitsPerSample"))))
             add("bitdepth", std::to_string(b), std::format("{}bit", b), ex);
         if (const auto n = optInt(pm(ex, "InTheMostPlayedN")); n && *n > 0)
             add("mostplayed", std::to_string(*n), std::format("{} Most played", *n), ex);
@@ -880,7 +880,7 @@ Json focusFromCriteria(bool track, const Value &c, const ObjectGraph &g, const N
         if (const auto d = optInt(pm(ex, "ImportedInLastNDays")); d && *d > 0)
             add("added", std::to_string(*d), "Added in the last " + span(*d), ex);
         // RatingFocusUnit: a rating and everything above it.
-        if (const std::vector<int> r = intsOf(c.get(pm(ex, "Ratings"))); !r.empty()) {
+        if (const std::vector<int> r = criteriaInts(c.get(pm(ex, "Ratings"))); !r.empty()) {
             const int lo = *std::ranges::min_element(r);
             static const std::map<int, const char *> stars = {{1, "1+ stars"}, {4, "2+ stars"}, {6, "3+ stars"}, {8, "4+ stars"}, {10, "5 stars"}};
             const auto it = stars.find(lo);
@@ -919,7 +919,7 @@ Json focusFromCriteria(bool track, const Value &c, const ObjectGraph &g, const N
                 }
             static const std::pair<int, std::pair<const char *, const char *>> sizes[] = {
                 {0, {"small", "Small Cover"}}, {1, {"medium", "Medium Cover"}}, {2, {"large", "Large Cover"}}};
-            for (const int sz : intsOf(c.get(pm(ex, "MainImageSizes"))))
+            for (const int sz : criteriaInts(c.get(pm(ex, "MainImageSizes"))))
                 for (const auto &[n, idText] : sizes)
                     if (n == sz)
                         add("inspector2", idText.first, idText.second, ex);
@@ -942,8 +942,8 @@ Json focusFromCriteria(bool track, const Value &c, const ObjectGraph &g, const N
     }
     // Release date: a decade row (its first and last year) or the Year dialog's range.
     {
-        const auto [y0, m0, d0] = nullDateOf(c.get("MinDate"));
-        const auto [y1, m1, d1] = nullDateOf(c.get("MaxDate"));
+        const auto [y0, m0, d0] = criteriaDate(c.get("MinDate"));
+        const auto [y1, m1, d1] = criteriaDate(c.get("MaxDate"));
         if (y0 > 0 && y1 > 0) {
             const bool ex = flag("InvertDateRange");
             if (y0 % 10 == 0 && y1 == y0 + 9) {
@@ -957,8 +957,8 @@ Json focusFromCriteria(bool track, const Value &c, const ObjectGraph &g, const N
     }
     // Import date range ("Added <from> to <to>").
     {
-        const auto [y0, m0, d0] = nullDateOf(c.get("MinImportDate"));
-        const auto [y1, m1, d1] = nullDateOf(c.get("MaxImportDate"));
+        const auto [y0, m0, d0] = criteriaDate(c.get("MinImportDate"));
+        const auto [y1, m1, d1] = criteriaDate(c.get("MaxImportDate"));
         if (y0 > 0 || y1 > 0) {
             const std::string from = y0 > 0 ? std::format("{:04}-{:02}-{:02}", y0, m0, d0) : std::string();
             const std::string to = y1 > 0 ? std::format("{:04}-{:02}-{:02}", y1, m1, d1) : std::string();

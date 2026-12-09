@@ -23,6 +23,12 @@ loom::base::Json workFocusColumns(const ObjectGraph &g, const RoonObject &info, 
                                   bool *complete);
 FocusMore workFocusMoreMethod(const std::string &column);
 
+// The inverse of performerFocusCriteria / workFocusCriteria for a browser bookmark's Focus (PerformerFocus / WorkFocus
+// .restore_from_bookmark: Library::DeserializePerformerQuery / DeserializeWorkQuery): {focus, modes, filter, favorites} for
+// page "artists", "composers" or "works", chip texts as the panel shows them.
+loom::base::Json browserFocusFromCriteria(const std::string &page, const Value &criteria, const ObjectGraph &g, const NameFn &name,
+                                          bool *complete);
+
 // The object oids a filter list points at (performers, tags, storage locations): keep them alive while applied.
 std::vector<uint64_t> browserFocusFilterOids(const loom::base::Json &filters);
 
