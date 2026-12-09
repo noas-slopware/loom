@@ -89,7 +89,7 @@ Kirigami.ScrollablePage {
             required property string format
             required property string oid
             required property var rating
-            required property var ratingMine
+            required property var model   // optional roles (ratingMine) through the model: an older loomd lacks them
             required property var isPick
             width: grid.cellWidth
             height: grid.cellHeight
@@ -102,7 +102,7 @@ Kirigami.ScrollablePage {
                 subtitle: cell.artist
                 detail: cell.format
                 rating: typeof cell.rating === "number" ? cell.rating : -1   // a paged model gives "" for a role the row lacks (or a row not fetched yet)
-                ratingMine: cell.ratingMine !== false
+                ratingMine: cell.model.ratingMine !== false
                 isPick: !!cell.isPick
                 playable: true
                 menuKind: "album"
