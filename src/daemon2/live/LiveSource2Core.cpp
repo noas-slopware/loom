@@ -105,7 +105,7 @@ std::string brokerImageKey(const std::string &url)
 } // namespace
 
 const std::vector<std::string> kAlbumRoles = {"key", "oid", "title", "artist", "format", "image", "subtitle", "badge", "compilation",
-                                               "rating", "isPick", "favorite", "banned", "listenLater", "isTidal", "isQobuz",
+                                               "rating", "ratingMine", "isPick", "favorite", "banned", "listenLater", "isTidal", "isQobuz",
                                                "isKkbox", "isShow", "isMqa", "isLive", "isBootleg", "explicit", "inLibrary", "version"};
 const std::vector<std::string> kArtistRoles = {"key", "oid", "name", "image", "subtitle"};
 
@@ -263,12 +263,19 @@ Json albumRow(const ObjectGraph &g, const RoonObject &a)
         {"formatString", fmt ? fmt->str("FormatString") : std::string()},
         {"compilation", a.field("IsCompilation").toBool()},
         {"image", imageKeyOf(g, a)},
-        // The album cell's stars and pick badge (Settings > Customize album display: prefs albumRating / albumPick):
-        // AlbumLite.ProfileRating for this profile (brooexposure_BROKERAlbumLite property_get_profile_rating; the cell
-        // draws stars_<n> when > 0), half stars 0..10, -1 for none; and AlbumLite.IsPick (is_pick).
-        {"rating", profileRatingFor(a.field("ProfileRating").toByteArray(), g_profileId)},
-        {"isPick", a.field("IsPick").toBool()},
+        {"isPick", a.field("IsPick").toBool()},   // the cell's pick badge (prefs albumPick)
     });
+    // The cell's stars (Settings > Customize album display > Show album rating, prefs albumRating): Roon's AlbumLite
+    // `rating` (brooexposure_BROKERAlbumLite property_get_rating), this profile's rating or else the editorial one, in half
+    // stars 0..10, -1 for none (issue #15: the editorial fallback was missing, so albums she never rated showed nothing).
+    // `ratingMine` says it is the profile's own: Roon draws those stars in the accent and editorial ones in grey.
+    {
+        const int mine = profileRatingFor(a.field("ProfileRating").toByteArray(), g_profileId);
+        const Value &ed = a.field("Rating");
+        const int editorial = ed.isValid() && ed.toInt() >= 0 && ed.toInt() <= 10 ? ed.toInt() : -1;   // property_get_editorial_rating
+        row["rating"] = mine >= 0 ? mine : editorial;
+        row["ratingMine"] = mine >= 0;
+    }
     addAlbumBadges(row, g, a, g_profileId);   // the cell's badges (Customize album display)
     return row;
 }

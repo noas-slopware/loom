@@ -599,6 +599,7 @@ Kirigami.ScrollablePage {
                         detail: picks.people ? "" : (modelData.format || "")
                         compilation: !!modelData.compilation
                         rating: modelData.rating === undefined ? -1 : modelData.rating
+                        ratingMine: modelData.ratingMine !== false
                         isPick: !!modelData.isPick
                         playable: !picks.people && !!modelData.key
                         menuKind: picks.people ? "artist" : "album"

@@ -194,7 +194,8 @@ SceneMembers extraMembers(const std::string &t)
                 {"ListenBrainzUsername", PT::String}};
     if (t == "AlbumLite")
         return {{"Source", PT::Int}, {"Type", PT::Int}, {"MainPerformers", PT::Object}, {"ContentSource", PT::Int}, {"ContainsExplicitContent", PT::Bool},
-                {"LocalizedTitle", PT::Object}, {"LocalizedPerformedBy", PT::Object}, {"ProfileRating", PT::ByteArray}, {"IsPick", PT::Bool}};
+                {"LocalizedTitle", PT::Object}, {"LocalizedPerformedBy", PT::Object}, {"Rating", PT::NullableInt}, {"ProfileRating", PT::ByteArray},
+                {"IsPick", PT::Bool}};
     if (t == "PerformerLite")
         return {{"Avatar", PT::Object}, {"Photo", PT::Object}, {"AvatarCount", PT::Int}, {"PhotoCount", PT::Int}, {"Source", PT::Int},
                 {"IsClassicalComposer", PT::Bool}, {"Classicalness", PT::Double}, {"LocalizedName", PT::Object}, {"IsFavorite", PT::ByteArray},

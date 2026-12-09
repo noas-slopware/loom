@@ -349,6 +349,7 @@ Kirigami.ScrollablePage {
                     menuKey: modelData.key || ""
                     menuContext: "search"
                     rating: modelData.kind === "album" && modelData.rating !== undefined ? modelData.rating : -1
+                    ratingMine: modelData.ratingMine !== false
                     isPick: modelData.kind === "album" && !!modelData.isPick
                     onClicked: pg.activate(modelData, index)
                 }

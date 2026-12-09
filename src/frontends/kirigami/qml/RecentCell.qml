@@ -29,6 +29,7 @@ AlbumCell {
     detail: k === "track" ? "by " + (row.subtitle || "") : k === "album" ? (row.when || row.format || "") : (row.when || "")
     compilation: !!row.compilation
     rating: row.rating === undefined ? -1 : row.rating
+    ratingMine: row.ratingMine !== false
     isPick: !!row.isPick
     fallbackIcon: k === "station" ? "radio" : k === "playlist" ? "media-playlist-audio" : k === "tag" ? "tag"
                 : k === "genre" ? "view-media-genre" : k === "work" ? "view-media-playlist" : "media-optical-audio"

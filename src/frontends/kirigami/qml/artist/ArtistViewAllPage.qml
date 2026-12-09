@@ -173,6 +173,7 @@ Kirigami.ScrollablePage {
                 explicitContent: !!modelData.explicit
                 inLibrary: !!modelData.inLibrary
                 rating: modelData.rating === undefined ? -1 : modelData.rating
+                ratingMine: modelData.ratingMine !== false
                 circle: grid.people
                 playable: !grid.people
                 menuKind: grid.people ? "artist" : "album"

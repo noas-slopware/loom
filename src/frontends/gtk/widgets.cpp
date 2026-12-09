@@ -1267,8 +1267,15 @@ void AlbumCell::set(JsonObject *row)
     const bool showStars = !m_opts.round && row && rating > 0 && s.pref("albumRating", false);
     gtk_widget_set_visible(m_stars, showStars);
     gtk_widget_set_visible(m_ghostStars, showStars);
-    if (showStars)
+    if (showStars) {
         starRatingSet(m_stars, rating);
+        // Roon's cell: the profile's own stars in the accent, an editorial rating (ratingMine false) in grey.
+        const bool mine = !jhas(row, "ratingMine") || jbool(row, "ratingMine");
+        if (mine)
+            gtk_widget_remove_css_class(m_stars, "editorial-stars");
+        else
+            gtk_widget_add_css_class(m_stars, "editorial-stars");
+    }
 }
 
 void AlbumCell::setLines(const std::string &sub, const std::string &detail)
@@ -2400,7 +2407,7 @@ GtkWidget *starRating(int value, std::function<void(int)> rate, int starSize)
             cairo_rectangle(cr, cx - cell / 2.0, 0, fill == 2 ? cell : cell / 2.0, h);
             cairo_clip(cr);
             starPath(cr, cx, cy, r);
-            cairo_set_source_rgba(cr, accent.red, accent.green, accent.blue, st->hover > 0 ? 0.65 : 1.0);
+            cairo_set_source_rgba(cr, accent.red, accent.green, accent.blue, accent.alpha * (st->hover > 0 ? 0.65 : 1.0));   // the CSS colour's own alpha too (.editorial-stars)
             cairo_fill(cr);
             cairo_restore(cr);
         }

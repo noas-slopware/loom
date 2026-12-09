@@ -14,6 +14,7 @@ Row {
     property int hovered: 0
     property real starSize: Kirigami.Units.iconSizes.smallMedium
     property color emptyColor: Kirigami.Theme.disabledTextColor
+    property color fillColor: Kirigami.Theme.neutralTextColor
     signal rated(int stars)
 
     spacing: 0
@@ -39,7 +40,7 @@ Row {
                     width: star.width
                     height: star.height
                     source: "starred-symbolic"
-                    color: Kirigami.Theme.neutralTextColor
+                    color: root.fillColor
                 }
             }
             MouseArea {

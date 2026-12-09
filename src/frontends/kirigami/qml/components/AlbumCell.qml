@@ -26,7 +26,8 @@ Item {
     property bool explicitContent: false
     property bool tidal: false
     property bool inLibrary: false
-    property int rating: -1             // this profile's rating, half stars 0..10 (-1 = none); shown per prefs.albumRating
+    property int rating: -1             // Roon's album rating (this profile's, else the editorial one), half stars 0..10 (-1 = none); shown per prefs.albumRating
+    property bool ratingMine: true      // the profile's own: accent stars; an editorial rating is drawn in grey, as in Roon's cell
     property bool isPick: false         // Roon's "Pick" badge; shown per prefs.albumPick
     property bool playable: false
     property string fallbackIcon: "media-optical-audio"   // stations: "radio", playlists...
@@ -207,6 +208,7 @@ Item {
                             value: Math.max(0, root.rating)
                             starSize: Kirigami.Units.iconSizes.small - 4
                             emptyColor: Qt.rgba(1, 1, 1, 0.45)
+                            fillColor: root.ratingMine ? Kirigami.Theme.neutralTextColor : Qt.rgba(1, 1, 1, 0.85)   // editorial: grey on the dark pill
                         }
                     }
                 }

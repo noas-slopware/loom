@@ -172,6 +172,7 @@ Kirigami.ScrollablePage {
                           : rk === "album" ? (modelData.decade || modelData.label || modelData.genre || modelData.style || modelData.format || "") : ""
                     fallbackIcon: rk === "genre" ? "view-media-genre" : rk === "decade" ? "view-calendar" : "media-optical-audio"
                     rating: rk === "album" && modelData.rating !== undefined ? modelData.rating : -1
+                    ratingMine: modelData.ratingMine !== false
                     isPick: rk === "album" && !!modelData.isPick
                     playable: (rk === "album" && !!modelData.key) || (rk === "track" && !!modelData.oid)
                     menuKind: rk === "artist" ? "artist" : rk === "work" ? "work" : rk === "track" ? "track" : rk === "album" ? "album" : ""

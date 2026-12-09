@@ -35,6 +35,7 @@ ColumnLayout {
             overline: modelData.overline || ""
             compilation: !!modelData.compilation
             rating: modelData.rating === undefined ? -1 : modelData.rating
+            ratingMine: modelData.ratingMine !== false
             isPick: !!modelData.isPick
             playable: true
             menuKind: "album"

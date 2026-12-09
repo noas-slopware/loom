@@ -162,6 +162,7 @@ Kirigami.ScrollablePage {
                 detail: cell.model.format || ""
                 compilation: !!cell.model.compilation
                 rating: typeof cell.model.rating === "number" ? cell.model.rating : -1   // a paged model gives "" for a role the row lacks (or a row not fetched yet)
+                ratingMine: cell.model.ratingMine !== false
                 isPick: !!cell.model.isPick
                 playable: true
                 menuKind: "album"

@@ -33,9 +33,11 @@ Item {
     readonly property bool rowExplicit: plain && badgeRow.explicit === true && Roon.prefs.albumExplicit !== false
     // "Show album version": the version text follows the format line.
     readonly property string detailText: root.detail + (plain && !!Roon.prefs.albumVersion && !!badgeRow.version ? (root.detail !== "" ? " | " : "") + badgeRow.version : "")
-    // This profile's rating (half stars 0..10, -1 none) and the album Pick: drawn when Customize album
-    // display has "Show album rating" / "Show album pick badge" on (both off by default, like Roon).
+    // Roon's album rating (this profile's, else the editorial one; half stars 0..10, -1 none) and the album Pick: drawn
+    // when Customize album display has "Show album rating" / "Show album pick badge" on (both off by default, like Roon).
+    // The profile's own stars take the accent, editorial ones stay grey (the row's ratingMine), as in Roon's cell.
     property int rating: -1
+    readonly property bool ratingMine: badgeRow.ratingMine !== false
     property bool isPick: false
     readonly property bool showRating: rating > 0 && !!Roon.prefs.albumRating && !circle
     readonly property bool showPick: isPick && !!Roon.prefs.albumPick && !circle
@@ -252,6 +254,7 @@ Item {
             height: visible ? implicitHeight : 0
             value: root.rating
             editable: false
+            muted: !root.ratingMine
             starSize: 14
         }
     }

@@ -294,6 +294,7 @@ Kirigami.ScrollablePage {
                     subtitle: albumItem.artist
                     detail: albumItem.format
                     rating: albumItem.rating === undefined || albumItem.rating === null ? -1 : albumItem.rating
+                    ratingMine: albumItem.ratingMine !== false
                     isPick: !!albumItem.isPick
                     playable: true
                     menuKind: "album"

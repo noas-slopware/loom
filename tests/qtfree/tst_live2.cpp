@@ -195,11 +195,17 @@ void setupScenario(FakeCore &core)
                                                                          {"Image", ObjRef{img}}, {"AlbumFormat", ObjRef{fmt}}};
                         if (rows[i].dr > 0)
                             f.emplace_back("LoudnessRange", rows[i].dr);
-                        // Customize album display: this profile's rating on the first album, a pick on the second.
-                        if (i == 0)
+                        // Customize album display: this profile's rating on the first album, a pick on the second, an
+                        // editorial rating alone on the third (Roon's cell falls back to it, issue #15); the first one's
+                        // editorial rating loses to the profile's.
+                        if (i == 0) {
                             f.emplace_back("ProfileRating", profileRating(8));
+                            f.emplace_back("Rating", 4);
+                        }
                         if (i == 1)
                             f.emplace_back("IsPick", true);
+                        if (i == 2)
+                            f.emplace_back("Rating", 7);
                         r.before += core.pushObject(obj, api + "AlbumLite", f);
                     } else {
                         r.before += core.pushObject(obj, api + "PerformerLite", {{"PerformerId", Value(uint64_t(rows[i].id))}, {"Name", rows[i].title}});
@@ -723,7 +729,8 @@ void diff(const Json &a, const Json &b, const std::string &path, std::vector<std
 // What loomd2 sends that the Qt loomd (frozen, the oracle) never will: docs/ipc-protocol.md documents each. A name
 // listed here is dropped from loomd2's recording only where the oracle has nothing at the same path, so wherever the
 // oracle does have it (the album prop's editorial `rating` and `isPick`, for one) it is still compared.
-//   rating, isPick           album rows: AlbumLite.ProfileRating for this profile and IsPick (Customize album display)
+//   rating, ratingMine, isPick   album rows: Roon's AlbumLite rating (this profile's, else the editorial one), whether it
+//                            is the profile's own, and IsPick (Customize album display)
 //   text                     alerts.toasts rows: Roon's words for TextKey + TextParameters
 //   year                     Discover performer rows: PerformerLite.BirthDate's year
 //   albumPick, albumRating   props.prefs ("Show album pick badge" / "Show album rating")
@@ -748,7 +755,7 @@ void diff(const Json &a, const Json &b, const std::string &path, std::vector<std
 //     props and the home, genre and history keys listed below
 const std::set<std::string> &loomd2Additions()
 {
-    static const std::set<std::string> names{"rating", "isPick", "text", "year", "albumPick", "albumRating", "prefs/albumPick",
+    static const std::set<std::string> names{"rating", "ratingMine", "isPick", "text", "year", "albumPick", "albumRating", "prefs/albumPick",
                                              "prefs/albumRating", "libraryObject", "localFiles", "contentService", "identified",
                                              "exportSupported", "libraryCopy", "roonPerformerId", "readOnly",
                                              "playlistType", "menu", "partCount", "viewParts", "oid",
@@ -1052,11 +1059,16 @@ TEST_CASE(loomd2AgainstQtLoomd)
     const Json &albums = jget(jget(jget(jat(mine, 1), "state"), "models"), "albums");
     CHECK_EQ(jint(jget(albums, "meta"), "total"), 3);
     CHECK_EQ(jstr(jget(jget(albums, "rows"), "0"), "title"), std::string("Blue Train"));
-    // Customize album display: this profile's half stars (-1 for none) and the pick flag on every album row.
+    // Customize album display: the profile's half stars or else the editorial ones (-1 for none), whose they are, and the
+    // pick flag on every album row.
     CHECK_EQ(jint(jget(jget(albums, "rows"), "0"), "rating"), 8);
+    CHECK(jbool(jget(jget(albums, "rows"), "0"), "ratingMine"));
     CHECK(!jbool(jget(jget(albums, "rows"), "0"), "isPick"));
     CHECK_EQ(jint(jget(jget(albums, "rows"), "1"), "rating"), -1);
+    CHECK(!jbool(jget(jget(albums, "rows"), "1"), "ratingMine"));
     CHECK(jbool(jget(jget(albums, "rows"), "1"), "isPick"));
+    CHECK_EQ(jint(jget(jget(albums, "rows"), "2"), "rating"), 7);
+    CHECK(!jbool(jget(jget(albums, "rows"), "2"), "ratingMine"));
     CHECK(jbool(jget(jat(mine, script().size()), "state"), "version"));
     // Two readers far apart in My Tracks: both regions arrive, then the list is quiet.
     for (const Json &step : mine) {

@@ -178,6 +178,7 @@ Kirigami.ScrollablePage {
                 detail: cell.modelData.format || ""
                 compilation: !!cell.modelData.compilation
                 rating: cell.modelData.rating === undefined ? -1 : cell.modelData.rating
+                ratingMine: cell.modelData.ratingMine !== false
                 isPick: !!cell.modelData.isPick
                 playable: !!cell.modelData.key
                 menuKind: "album"

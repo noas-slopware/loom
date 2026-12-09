@@ -48,6 +48,7 @@ gridview.cell-grid > child:hover, gridview.cell-grid > child:focus-within { back
 .track-row .track-play { color: @accent_color; }
 .track-row.track-hidden .track-title { opacity: 0.5; }
 .star-rating { color: @accent_bg_color; }
+.star-rating.editorial-stars { color: alpha(currentColor, 0.5); }   /* an album's editorial rating: grey, as in Roon's cell */
 .np-wave { color: @accent_bg_color; }
 .genre-edit-chip { background: alpha(currentColor, 0.10); border-radius: 999px; padding: 0 2px 0 12px; }
 .track-row.now-playing .track-title { color: @accent_color; font-weight: 600; }

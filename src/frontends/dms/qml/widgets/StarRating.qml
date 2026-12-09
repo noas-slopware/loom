@@ -9,6 +9,8 @@ Item {
     property int value: -1
     property bool editable: true
     property real starSize: 22
+    // Someone else's stars (an album's editorial rating): grey instead of the accent.
+    property bool muted: false
     signal rated(int stars)
     readonly property int shown: hoverHalf > 0 ? hoverHalf : Math.max(0, value)
     property int hoverHalf: 0
@@ -32,7 +34,7 @@ Item {
                     size: root.starSize
                     name: root.shown >= star.full ? "star" : root.shown === star.full - 1 ? "star_half" : "star"
                     filled: root.shown >= star.full - 1
-                    color: root.shown >= star.full - 1 ? (root.hoverHalf > 0 ? Theme.primary : Theme.tertiary) : Theme.outlineVariant
+                    color: root.shown >= star.full - 1 ? (root.hoverHalf > 0 ? Theme.primary : root.muted ? Theme.outline : Theme.tertiary) : Theme.outlineVariant
                 }
             }
         }
