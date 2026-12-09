@@ -1,6 +1,6 @@
 # Maintainer: Noa Himesaka <himesaka@noa.codes>
 pkgname=loom-qt
-pkgver=1.0.0beta3
+pkgver=1.0.0beta4
 pkgrel=1
 pkgdesc='Loom Roon remote, frontend for KDE Plasma and Plasma Mobile (Kirigami)'
 arch=('x86_64' 'aarch64')
