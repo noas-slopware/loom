@@ -73,9 +73,9 @@ Item {
         if (coreBookmarks) { Roon.muse("bookmarkMove", { ids: ids }); return; }
         localStore.json = JSON.stringify(ids.map(i => localList[Number(i)]));
     }
-    // Roon's GMS_restore_bookmark: plain pages open at once; album / artist / work / playlist / tag ask
-    // the Core first (bookmarkOpen) and show "Loading..." until it answers, "Error loading saved page"
-    // when it can't.
+    // Roon's GMS_restore_bookmark: plain pages open at once; album / artist / work / playlist / tag, and the
+    // album / track browsers with a saved Focus, ask the Core first (bookmarkOpen) and show "Loading..." until it
+    // answers, "Error loading saved page" when it can't.
     property string pendingBookmark: ""
     function openBookmark(i) {
         const b = bookmarks[i];
@@ -93,6 +93,13 @@ Item {
         case "folder": win.navigate("folders", {}); return;
         case "radioStation": win.navigate("radiostation", { key: t.channelId || "" }); return;
         case "radioCategory": win.navigate("radiocategory", { key: t.categoryId || "" }); return;
+        case "albums": case "tracks":
+            // Roon's album / track browser bookmark with its Focus: loomd puts the Focus back into the view first.
+            if (!t.focus) { win.navigate(t.page, {}); return; }
+            pendingBookmark = b.id;
+            win.navigate("bookmarkloading", { id: b.id });
+            Roon.muse("bookmarkOpen", { id: b.id });
+            return;
         case "album": case "artist": case "work": case "playlist": case "tag": case "mix":
             pendingBookmark = b.id;
             win.navigate("bookmarkloading", { id: b.id });
@@ -112,6 +119,7 @@ Item {
             root.pendingBookmark = "";
             if (root.win.current.page !== "bookmarkloading") return;
             const replace = (page, args) => { root.win.back(); root.win.go(page, args); };
+            if (o.page === "albums" || o.page === "tracks") { root.win.back(); root.win.navigate(o.page, {}); return; }
             if (o.failed || !o.oid) { root.win.setArgs({ id: String(o.id), failed: true }); return; }
             if (o.page === "album" && o.key) replace("album", { key: String(o.key) });
             else if (o.page === "artist" && o.key) { root.win.back(); root.win.openArtist(String(o.key)); }

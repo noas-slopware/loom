@@ -61,4 +61,11 @@ Bytes trackSmartPlaylistArgs(Remoting &rem, uint64_t profileOid, const std::stri
 // The object oids a filter list points at (performers, storage locations): keep them alive.
 std::vector<uint64_t> focusFilterOids(const loom::base::Json &filters);
 
+// The inverse of focusCriteria / trackFocusCriteria, for the criteria a browser bookmark carries (Roon's
+// AlbumFocus.save_for_bookmark: Library::SerializeAlbumQuery / SerializeTrackQuery, Base64 in `focusdata`; restore_from_bookmark
+// gives it back through DeserializeAlbumQuery / DeserializeTrackQuery): the struct the Core returns as Loom's view,
+// {focus: [filters], modes, filter, favorites}. Chip texts are the frontends' (the panel's value texts, chipText). The
+// performers, tags and storage locations it points at are named from the graph; *complete turns false while one is missing.
+loom::base::Json focusFromCriteria(bool track, const Value &criteria, const ObjectGraph &g, const NameFn &name, bool *complete);
+
 } // namespace loom::intern2

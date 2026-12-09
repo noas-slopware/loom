@@ -14,6 +14,9 @@
 #include "base/Json.h"
 #include "base/Strings.h"
 
+#include <map>
+#include <set>
+
 using namespace loom::intern2;
 using loom::base::fromHex;
 using loom::base::Json;
@@ -446,6 +449,76 @@ TEST_CASE(browserAndTrackColumns)
     CHECK_EQ(member(workFocusCriteria(Json::array({f("flags", "banned")}), Json::object()), "RequireIsBanned").toBool(), true);
     CHECK_EQ(loom::base::jstr(*column(works, "composers"), "more"), "remote");
     CHECK_EQ(loom::base::jstr(*column(works, "periods"), "more"), "");
+}
+
+// A browser bookmark's focus comes back from the Core as the criteria struct (DeserializeAlbumQuery): focusFromCriteria is
+// focusCriteria's inverse, so every filter the panel can apply survives the round trip with its chip text.
+TEST_CASE(criteriaBackToFilters)
+{
+    const Json in = Json::array({f("genres", "Pop/Rock"), f("genres", "Jazz", true), f("labels", "PONY CANYON"), f("types", "1"),
+                                 f("format", "1"), f("samplerate", "96000"), f("bitdepth", "24", true), f("mostplayed", "25"),
+                                 f("played", "31"), f("added", "7", true), f("rating", "6"), f("rating", "picks", true),
+                                 f("other", "live"), f("inspector", "identified"), f("inspector2", "backcover", true),
+                                 f("inspector2", "large"), f("inspector", "hidden"), f("decade", "1990"), f("channels", "5.1"),
+                                 f("performers", "4242")});
+    Json year = f("decade", "2001");
+    year["min"] = 2001;
+    year["max"] = 2004;
+    Json tc = f("trackcount", "3-12");
+    tc["min"] = 3;
+    tc["max"] = 12;
+    const Fields c = focusCriteria(in, Json{{"genres", "any"}});
+    ValueMap m;
+    for (const auto &[k, v] : c)
+        m[k] = v;
+    m["TextFilter"] = Value(std::string("haruhi"));
+    m["RequireIsFavorite"] = Value(true);
+    ObjectGraph g;
+    bool complete = true;
+    const Json out = focusFromCriteria(false, Value(m), g, [](const RoonObject &o) { return o.str("Name"); }, &complete);
+    CHECK(!complete);   // the performer object isn't in this graph
+    CHECK_EQ(loom::base::jstr(out, "filter"), std::string("haruhi"));
+    CHECK(loom::base::jbool(out, "favorites"));
+    CHECK_EQ(loom::base::jstr(loom::base::jget(out, "modes"), "genres"), std::string("any"));
+    CHECK_EQ(loom::base::jstr(loom::base::jget(out, "modes"), "labels"), std::string("any"));   // Roon starts labels on any
+    std::set<std::string> want, got;
+    std::map<std::string, std::string> text;
+    for (const Json &x : in)
+        want.insert(loom::base::jstr(x, "column") + "/" + loom::base::jstr(x, "id") + (loom::base::jbool(x, "exclude") ? "-" : "+"));
+    for (const Json &x : loom::base::jget(out, "focus")) {
+        const std::string k = loom::base::jstr(x, "column") + "/" + loom::base::jstr(x, "id") + (loom::base::jbool(x, "exclude") ? "-" : "+");
+        got.insert(k);
+        text[k] = loom::base::jstr(x, "text");
+    }
+    CHECK(want == got);
+    CHECK_EQ(text["genres/Pop/Rock+"], std::string("Pop/Rock"));
+    CHECK_EQ(text["types/1+"], std::string("Single"));
+    CHECK_EQ(text["format/1+"], std::string("FLAC"));
+    CHECK_EQ(text["samplerate/96000+"], std::string("96kHz"));
+    CHECK_EQ(text["bitdepth/24-"], std::string("24bit"));
+    CHECK_EQ(text["mostplayed/25+"], std::string("25 Most played"));
+    CHECK_EQ(text["played/31+"], std::string("Played in the last month"));
+    CHECK_EQ(text["added/7-"], std::string("Added in the last week"));
+    CHECK_EQ(text["rating/6+"], std::string("3+ stars"));
+    CHECK_EQ(text["decade/1990+"], std::string("1990s"));
+    CHECK_EQ(text["inspector2/large+"], std::string("Large Cover"));
+
+    // The Year dialog's range and a track count range come back with their bounds.
+    const Fields c2 = focusCriteria(Json::array({year, tc}), Json::object());
+    ValueMap m2;
+    for (const auto &[k, v] : c2)
+        m2[k] = v;
+    const Json out2 = focusFromCriteria(false, Value(m2), g, [](const RoonObject &o) { return o.str("Name"); }, &complete);
+    const Json &fs = loom::base::jget(out2, "focus");
+    REQUIRE(fs.size() == 2);
+    CHECK_EQ(loom::base::jstr(fs[0], "text"), std::string("Year: 2001–2004"));
+    CHECK_EQ(loom::base::jint(fs[0], "min"), 2001);
+    CHECK_EQ(loom::base::jstr(fs[1], "column"), std::string("trackcount"));
+    CHECK_EQ(loom::base::jint(fs[1], "max"), 12);
+    // and they give the same criteria again
+    const Fields again = focusCriteria(fs, Json::object());
+    CHECK_EQ(hex(member(again, "MinDate")), hex(member(c2, "MinDate")));
+    CHECK_EQ(member(again, "MaxTrackCount").toInt(), 12);
 }
 
 HARNESS_MAIN()

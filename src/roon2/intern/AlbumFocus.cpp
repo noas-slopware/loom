@@ -773,4 +773,216 @@ Json focusMoreRows(const ObjectGraph &g, const std::string &column, const ValueL
     return byCount(rows);
 }
 
+namespace {
+
+// An IList<T> member as the Core sends it back (propType 24): the items, read by `item`, with or without the integer(length)
+// prefix our writer puts in front (listMember); false when neither reading uses the bytes up exactly.
+template <class T>
+bool readListMember(const Bytes &raw, const std::function<T(BinaryReader &)> &item, std::vector<T> *out)
+{
+    for (int prefixed = 1; prefixed >= 0; --prefixed) {
+        BinaryReader r(raw);
+        if (prefixed)
+            r.integer();
+        const int32_t n = r.integer();
+        std::vector<T> got;
+        for (int32_t i = 0; i < n && r.ok(); ++i)
+            got.push_back(item(r));
+        if (r.ok() && r.atEnd() && n >= 0) {
+            *out = std::move(got);
+            return true;
+        }
+    }
+    return false;
+}
+
+std::vector<std::string> stringsOf(const Value &v)
+{
+    std::vector<std::string> out;
+    readListMember<std::string>(v.toByteArray(), [](BinaryReader &r) { return r.string().value_or(std::string()); }, &out);
+    return out;
+}
+std::vector<int> intsOf(const Value &v)
+{
+    std::vector<int> out;
+    readListMember<int>(v.toByteArray(), [](BinaryReader &r) { return int(r.integer()); }, &out);
+    return out;
+}
+std::vector<uint64_t> refsOf(const Value &v)
+{
+    std::vector<uint64_t> out;
+    readListMember<uint64_t>(v.toByteArray(), [](BinaryReader &r) { return uint64_t(r.flexLong()); }, &out);
+    return out;
+}
+// Sooloos.NullDate (nullDate's layout, with or without the length prefix): {year, month, day}; year 0 = none.
+std::tuple<int, int, int> nullDateOf(const Value &v)
+{
+    const Bytes raw = v.toByteArray();
+    for (int prefixed = 1; prefixed >= 0; --prefixed) {
+        BinaryReader r(raw);
+        if (prefixed)
+            r.integer();
+        const uint32_t packed = r.flexInt();
+        if (r.ok() && r.atEnd())
+            return {int(packed >> 16), int((packed >> 8) & 0xff), int(packed & 0xff)};
+    }
+    return {0, 0, 0};
+}
+
+} // namespace
+
+Json focusFromCriteria(bool track, const Value &c, const ObjectGraph &g, const NameFn &name, bool *complete)
+{
+    Json focus = Json::array();
+    auto add = [&focus](const std::string &column, const std::string &id, const std::string &text, bool exclude) -> Json & {
+        focus.push_back(Json{{"column", column}, {"id", id}, {"text", text}, {"exclude", exclude}});
+        return focus.back();
+    };
+    auto has = [&c](const std::string &member) { return c.get(member).isValid(); };
+    auto flag = [&c](const std::string &member) { return c.get(member).toBool(); };
+    auto optInt = [&c](const std::string &member) -> std::optional<int> {
+        const Value &v = c.get(member);
+        if (!v.isValid())
+            return std::nullopt;
+        return v.toInt();
+    };
+    for (const bool ex : {false, true}) {
+        for (const std::string &x : stringsOf(c.get(pm(ex, "Genres"))))
+            add("genres", x, x, ex);
+        for (const std::string &x : stringsOf(c.get(pm(ex, "Labels"))))
+            add("labels", x, x, ex);
+        for (const std::string &x : stringsOf(c.get(pm(ex, "ChannelLayout"))))
+            add("channels", x, x.empty() ? std::string("Other") : x, ex);
+        for (const auto &[member, column] : std::vector<std::pair<const char *, const char *>>{
+                 {"Performers", "performers"}, {"Composers", "composers"}, {"Production", "production"}, {"Locations", "storage"},
+                 {"Tags", "tags"}}) {
+            for (const uint64_t oid : refsOf(c.get(pm(ex, member)))) {
+                const std::string text = objectName(g, Value(ObjRef{oid}), name, column, complete);
+                add(column, std::to_string(oid), text, ex);
+            }
+        }
+        if (!track)
+            for (const int t : intsOf(c.get(pm(ex, "Types"))))
+                add("types", std::to_string(t), albumTypeName(t), ex);
+        for (const int f : intsOf(c.get(pm(ex, "FileFormats"))))
+            add("format", std::to_string(f), fileFormatName(f), ex);
+        for (const int hz : intsOf(c.get(pm(ex, "SampleRates"))))
+            add("samplerate", std::to_string(hz), sampleRateName(hz), ex);
+        for (const int b : intsOf(c.get(pm(ex, "BitsPerSample"))))
+            add("bitdepth", std::to_string(b), std::format("{}bit", b), ex);
+        if (const auto n = optInt(pm(ex, "InTheMostPlayedN")); n && *n > 0)
+            add("mostplayed", std::to_string(*n), std::format("{} Most played", *n), ex);
+        static const std::map<int, std::string> spans = {{1, "day"}, {7, "week"}, {31, "month"}, {93, "3 months"},
+                                                         {182, "6 months"}, {365, "year"}};
+        auto span = [](int d) { const auto it = spans.find(d); return it == spans.end() ? std::format("{} days", d) : it->second; };
+        if (const auto d = optInt(pm(ex, "PlayedInLastNDays")); d && *d > 0)
+            add("played", std::to_string(*d), *d == 7300 ? std::string("Played") : "Played in the last " + span(*d), ex);
+        if (const auto d = optInt(pm(ex, "ImportedInLastNDays")); d && *d > 0)
+            add("added", std::to_string(*d), "Added in the last " + span(*d), ex);
+        // RatingFocusUnit: a rating and everything above it.
+        if (const std::vector<int> r = intsOf(c.get(pm(ex, "Ratings"))); !r.empty()) {
+            const int lo = *std::ranges::min_element(r);
+            static const std::map<int, const char *> stars = {{1, "1+ stars"}, {4, "2+ stars"}, {6, "3+ stars"}, {8, "4+ stars"}, {10, "5 stars"}};
+            const auto it = stars.find(lo);
+            add("rating", std::to_string(lo), it == stars.end() ? std::format("{}+ stars", (lo + 1) / 2) : std::string(it->second), ex);
+        }
+        if (flag(pm(ex, "IsPick")))
+            add(track ? "other" : "rating", "picks", "Picks", ex);
+        for (const auto &[id, member] : kOtherFlags)
+            if ((!track || id == "mqa" || id == "live") && flag(pm(ex, member))) {
+                static const std::map<std::string, std::string> texts = {{"mqa", "MQA"}, {"live", "Live"}, {"compilation", "Compilation"},
+                                                                         {"bootleg", "Bootleg"}};
+                add("other", id, texts.at(id), ex);
+            }
+        if (track) {
+            if (flag(pm(ex, "HasLyrics")))
+                add("other", "lyrics", "Lyrics", ex);
+            for (const auto &[id, member, text] : std::vector<std::tuple<const char *, const char *, const char *>>{
+                     {"exportable", "IsExportSupported", "Exportable"}, {"banned", "IsBanned", "Banned (in library)"},
+                     {"identified", "IsIdentified", "Identified"}, {"corrupt", "IsCorrupt", "Corrupt"},
+                     {"available", "IsAvailable", "Available"}})
+                if (flag(pm(ex, member)))
+                    add("inspector", id, text, ex);
+        } else {
+            static const std::map<std::string, std::pair<std::string, std::string>> inspector = {
+                {"exportable", {"inspector", "Exportable"}}, {"banned", {"inspector", "Banned (in library)"}},
+                {"identified", {"inspector", "Identified"}}, {"corrupt", {"inspector", "Corrupt"}},
+                {"available", {"inspector", "Available"}}, {"multiformat", {"inspector", "Multiple audio formats"}},
+                {"contiguous", {"inspector", "Contiguous tracks"}}, {"hasgenres", {"inspector", "Has genres"}},
+                {"hascover", {"inspector", "Has cover"}}, {"hasdate", {"inspector", "Has date"}},
+                {"backcover", {"inspector2", "Has back cover"}}, {"linernotes", {"inspector2", "Has liner notes"}},
+                {"pdf", {"inspector2", "Has PDF"}}, {"images", {"inspector2", "Has additional images"}}};
+            for (const auto &[id, member] : kInspectorFlags)
+                if (flag(pm(ex, member))) {
+                    const auto &[column, text] = inspector.at(id);
+                    add(column, id, text, ex);
+                }
+            static const std::pair<int, std::pair<const char *, const char *>> sizes[] = {
+                {0, {"small", "Small Cover"}}, {1, {"medium", "Medium Cover"}}, {2, {"large", "Large Cover"}}};
+            for (const int sz : intsOf(c.get(pm(ex, "MainImageSizes"))))
+                for (const auto &[n, idText] : sizes)
+                    if (n == sz)
+                        add("inspector2", idText.first, idText.second, ex);
+        }
+    }
+    if (!track && flag("RequireDuplicates"))
+        add("inspector", "duplicates", "Duplicates", false);
+    if (flag("RequireHidden"))
+        add("inspector", "hidden", "Hidden", false);
+    // Lossy bit rate range (menu_focus_sample_rate).
+    {
+        const int lo = optInt("MinLossyBitRate").value_or(0), hi = optInt("MaxLossyBitRate").value_or(0);
+        if (lo > 0 || hi > 0) {
+            Json &f = add("bitrate", std::format("{}-{}", lo, hi),
+                          "Lossy " + (lo > 0 && hi > 0 ? std::format("{}–{}", lo, hi) : hi > 0 ? std::format("up to {}", hi) : std::format("{}+", lo)) + " kbps",
+                          false);
+            f["min"] = lo;
+            f["max"] = hi;
+        }
+    }
+    // Release date: a decade row (its first and last year) or the Year dialog's range.
+    {
+        const auto [y0, m0, d0] = nullDateOf(c.get("MinDate"));
+        const auto [y1, m1, d1] = nullDateOf(c.get("MaxDate"));
+        if (y0 > 0 && y1 > 0) {
+            const bool ex = flag("InvertDateRange");
+            if (y0 % 10 == 0 && y1 == y0 + 9) {
+                add("decade", std::to_string(y0), std::format("{}s", y0), ex);
+            } else {
+                Json &f = add("decade", std::to_string(y0), y0 == y1 ? std::format("Year: {}", y0) : std::format("Year: {}–{}", y0, y1), ex);
+                f["min"] = y0;
+                f["max"] = y1;
+            }
+        }
+    }
+    // Import date range ("Added <from> to <to>").
+    {
+        const auto [y0, m0, d0] = nullDateOf(c.get("MinImportDate"));
+        const auto [y1, m1, d1] = nullDateOf(c.get("MaxImportDate"));
+        if (y0 > 0 || y1 > 0) {
+            const std::string from = y0 > 0 ? std::format("{:04}-{:02}-{:02}", y0, m0, d0) : std::string();
+            const std::string to = y1 > 0 ? std::format("{:04}-{:02}-{:02}", y1, m1, d1) : std::string();
+            add("added", from + ".." + to, "Added " + from + " to " + to, flag("InvertImportDateRange"));
+        }
+    }
+    if (!track) {
+        for (const auto &[column, member, unit] : std::vector<std::tuple<const char *, const char *, const char *>>{
+                 {"trackcount", "TrackCount", "Tracks"}, {"disccount", "MediaCount", "Discs"}}) {
+            const int lo = optInt(std::string("Min") + member).value_or(0), hi = optInt(std::string("Max") + member).value_or(0);
+            if (lo > 0 || hi > 0) {
+                Json &f = add(column, std::format("{}-{}", lo, hi), std::format("{}: {}–{}", unit, lo, hi), false);
+                f["min"] = lo;
+                f["max"] = hi;
+            }
+        }
+    }
+    Json modes = Json::object();
+    for (const auto &[column, member] : kModes)
+        if (has(member))
+            modes[column] = c.get(member).toInt() == 1 ? "any" : "all";
+    Json out{{"focus", focus}, {"modes", modes}, {"filter", c.get("TextFilter").toString()},
+             {"favorites", flag("RequireIsFavorite")}};
+    return out;
+}
+
 } // namespace loom::intern2
