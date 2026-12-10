@@ -1,6 +1,6 @@
 # Maintainer: Noa Himesaka <himesaka@noa.codes>
 pkgname=loom-cli
-pkgver=1.0.0beta4
+pkgver=1.0.0beta5
 pkgrel=1
 pkgdesc='Loom Roon remote, command-line client (loom)'
 arch=('x86_64' 'aarch64')
