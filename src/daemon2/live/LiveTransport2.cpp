@@ -369,6 +369,11 @@ void LiveSource2::decorateZones(Json &zones)
             continue;
         z["zoneOid"] = std::to_string(zone->oid);
         z["mode"] = enumText(zone->field("Mode"), modes);
+        // The state comes from the same Zone as the transport flags: the public link's state can lag the internal
+        // one, and a zone that said "playing" with canPause false drew a dead Pause beside Stop (a pause after a seek).
+        // ZoneState wire ordinal (Roon.Broker.Api.ZoneState): Playing 0, Loading 1, Paused 2, Stopped 3.
+        if (const Value st = zone->field("State"); st.isValid())
+            z["state"] = enumText(st, {{0, "playing"}, {1, "loading"}, {2, "paused"}, {3, "stopped"}});
         z["canPlay"] = zone->field("IsPlayAllowed").toBool();
         z["canPause"] = zone->field("IsPauseAllowed").toBool();
         z["canSkip"] = zone->field("IsSkipAllowed").toBool();

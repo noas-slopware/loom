@@ -489,10 +489,13 @@ void DaemonServer2::sendSnapshot(Client &c)
             continue;
         models[id] = modelPayload(id, *m, m->inlineRows() && m->count() <= kInlineRowLimit);
     }
-    // Never replay transient sheets/menus into a newly opened frontend's initial snapshot.
+    // Never replay transient sheets/menus into a newly opened frontend's initial snapshot, nor the last play's
+    // toast (playFeedback is one toast per play: a frontend that starts later showed an old "Playing N tracks").
     Json props = m_state.props.all();
     props["trackSheet"] = Json::object();
     props["trackMenu"] = Json::object();
+    if (props.contains("playFeedback"))
+        props["playFeedback"] = Json::object();
     const Json snap{
         {"event", "snapshot"},
         {"props", std::move(props)},

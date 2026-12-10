@@ -245,7 +245,8 @@ Calls (all `call`, `zone` = a zone id, default the selected zone; `output` = an 
   `text` is Roon's ("Playing 1 track", "Playing <n> tracks", "Playing tracks", "1 track Added to queue", "<n> tracks Added to
   queue", "1 track will play next", "<n> tracks will play next", "Shuffling ...", "Started live radio", "Playing <artist>",
   "Started Roon Radio", "Started shuffle", "Wait until Measurement is Complete", "Nothing to play"); show "Undo" while `undo`
-  and the zone's `canUndo`.
+  and the zone's `canUndo`. One toast per play: the snapshot carries `{}`, so a frontend shows every value with `text`
+  (a new `seq`) and never an older play's.
 - `outputRename {output, name}` (`Endpoint::SetName`; "" = Unnamed).
 - `volumeStep {output, dir: "up"|"down", limit: "softlimit"|"hardlimit", step?}`: Roon's + / - buttons (tooltips "Volume
   up" / "Volume down"): an Incremental control gets `IncrementVolumeDouble(±step)`, the rest `SetVolumeDouble` of the stepped
