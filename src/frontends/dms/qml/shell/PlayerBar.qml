@@ -28,6 +28,12 @@ Rectangle {
     readonly property bool trackMode: mode === "Track" || mode === ""
     readonly property var output: zone.outputs && zone.outputs.length ? zone.outputs[0] : null
     readonly property bool playing: zone.state === "playing"
+    // Roon's transport (brooexposure Zone): Pause shows while playing or loading, enabled by IsPauseAllowed; otherwise
+    // Play, enabled whenever there is something to play (play_sensitivity), not by IsPlayAllowed, which lands after the
+    // state and greyed Play out for a moment on every pause.
+    readonly property bool pauses: zone.state === "playing" || zone.state === "loading"
+    readonly property bool playable: mode === "Channel" ? !!zone.channel : mode === "AudioInputTrack" ? !!zone.audioInput
+                                   : mode === "AudioInputChannel" ? false : !!npRaw.title
     readonly property bool signalShown: !!np.title && ((Roon.signalPath || ({})).tone || "off") !== "off"
     readonly property bool noZones: (Roon.zones || []).length === 0 && Roon.internalLink === "connected"
     signal openAudioSettings
@@ -161,21 +167,21 @@ Rectangle {
                 anchors.rightMargin: Ui.spacingS
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Ui.spacingS
-                // Each button follows the zone's flags (canPrevious, canPlay, canPause, canNext, canSkip).
+                // Each button follows the zone's flags (canPrevious, canPause, canNext, canSkip; Play: something to play).
                 DIconButton { icon: "skip_previous"; iconFilled: true; variant: "tonal"; tooltip: "Previous	Ctrl+J"; enabled: root.zone.canPrevious !== false; onClicked: Roon.previous() }
             }
             // M3E: the key action is bigger and wider, and squares off while playing. A long press on
             // Pause stops the zone (Roon's footer).
             Rectangle {
                 id: play
-                readonly property bool can: root.playing ? root.zone.canPause !== false : root.zone.canPlay !== false
+                readonly property bool can: root.pauses ? root.zone.canPause !== false : root.playable
                 width: 72
                 height: 48
                 anchors.centerIn: parent
-                radius: playMouse.pressed ? Theme.radius("s") : root.playing ? Theme.radius("l") : height / 2
+                radius: playMouse.pressed ? Theme.radius("s") : root.pauses ? Theme.radius("l") : height / 2
                 color: can ? Theme.primary : Theme.withAlpha(Theme.onSurface, 0.12)
                 Behavior on radius { NumberAnimation { duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastSpatial } }
-                DIcon { anchors.centerIn: parent; name: root.playing ? "pause" : "play_arrow"; filled: true; size: 28; color: play.can ? Theme.onPrimary : Theme.withAlpha(Theme.onSurface, 0.38) }
+                DIcon { anchors.centerIn: parent; name: root.pauses ? "pause" : "play_arrow"; filled: true; size: 28; color: play.can ? Theme.onPrimary : Theme.withAlpha(Theme.onSurface, 0.38) }
                 StateLayer { stateColor: Theme.onPrimary; hovered: playMouse.containsMouse; pressed: playMouse.pressed }
                 MouseArea {
                     id: playMouse
@@ -186,12 +192,12 @@ Rectangle {
                     cursorShape: Qt.PointingHandCursor
                     pressAndHoldInterval: 700
                     onPressed: held = false
-                    onPressAndHold: if (root.playing) { held = true; Roon.stop(); }
+                    onPressAndHold: if (root.pauses) { held = true; Roon.stop(); }
                     onClicked: if (!held) Roon.playPause()
                 }
-                Loader { active: playMouse.containsMouse && !playMouse.pressed; sourceComponent: Item { DTooltip { target: play; text: (root.playing ? "Pause" : "Play") + "	Spacebar" } } }
+                Loader { active: playMouse.containsMouse && !playMouse.pressed; sourceComponent: Item { DTooltip { target: play; text: (root.pauses ? "Pause" : "Play") + "	Spacebar" } } }
                 Accessible.role: Accessible.Button
-                Accessible.name: root.playing ? "Pause" : "Play"
+                Accessible.name: root.pauses ? "Pause" : "Play"
             }
             Row {
                 id: after

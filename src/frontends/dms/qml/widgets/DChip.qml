@@ -9,6 +9,7 @@ Rectangle {
     property string iconName
     property bool selected: false
     property bool removable: false
+    property string trailingIconName   // a dropdown chip's arrow_drop_down
     signal clicked
     signal removed
 
@@ -38,6 +39,13 @@ Rectangle {
             visible: root.text !== ""
             text: root.text
             font.weight: Ui.fontWeightMedium
+            color: root.selected ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        DIcon {
+            visible: root.trailingIconName !== ""
+            name: root.trailingIconName
+            size: 18
             color: root.selected ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
             anchors.verticalCenter: parent.verticalCenter
         }

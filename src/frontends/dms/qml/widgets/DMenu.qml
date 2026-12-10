@@ -57,8 +57,29 @@ Popup {
         NumberAnimation { property: "opacity"; to: 0; duration: Ui.fastEffects }
     }
 
-    contentItem: Column {
+    // A menu taller than the window (a box set's discs) scrolls inside it instead of running off the edge.
+    readonly property real maxContentHeight: (Overlay.overlay ? Overlay.overlay.height : 600) - (sheet ? 0 : margins * 2) - padding * 2
+    function ensureVisible(item) {
+        const y = item.mapToItem(column, 0, 0).y;
+        if (y < flick.contentY)
+            flick.contentY = y;
+        else if (y + item.height > flick.contentY + flick.height)
+            flick.contentY = y + item.height - flick.height;
+    }
+
+    contentItem: Flickable {
+        id: flick
+        implicitWidth: column.implicitWidth
+        implicitHeight: Math.min(column.implicitHeight, root.maxContentHeight)
+        contentWidth: column.width
+        contentHeight: column.implicitHeight
+        clip: interactive
+        interactive: contentHeight > height
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar { policy: flick.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+    Column {
         id: column
+        width: flick.width   // the rows fill the menu, as when the Column was the popup's content item
         spacing: 2
     // A popup swallows Tab, so it walks its own focus chain (the chain stops at the popup's edge).
     Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
@@ -82,6 +103,7 @@ Popup {
                 height: modelData.separator ? 9 : isHeader ? 32 : 44
                 // Keyboard: Tab / Shift+Tab (or the arrows) move through the entries, Enter or Space picks one.
                 activeFocusOnTab: clickable
+                onActiveFocusChanged: if (activeFocus) root.ensureVisible(row)
                 function pick() {
                     if (!row.modelData.keepOpen && !row.isToggle) root.close();
                     root.triggered(row.modelData.action || "");
@@ -170,5 +192,6 @@ Popup {
                 }
             }
         }
+    }
     }
 }

@@ -67,11 +67,32 @@ Item {
         ScrollBar.vertical: ScrollBar {}
         SmoothWheel {}
         // The header changes height (Focus panel, chips): keep the top in view unless the user scrolled away.
-        property bool atTop: true
-        onMovementEnded: atTop = atYBeginning
+        // "At the top" is read when the header changes, from where the view sits against the old header (the view
+        // holds the first row still, or has already moved to the new top), so a wheel, the scroll bar or the keys
+        // count as scrolling away too: only flicks did, and opening the queue (a narrower header that wraps) threw a
+        // wheel-scrolled page back to the top (#21).
+        property real headerHeight: 0
+        // New cell sizes (the queue sliding in, a resize, another column count) keep the first visible cell at the
+        // top; the raw offset would land rows away from where the reader was. The anchor comes only from scrolling at a
+        // settled width: while the width moves, the view shifts its own offset and that is not the reader's place.
+        property int topIndex: -1
+        property real anchorWidth: -1
+        onContentYChanged: if (width === anchorWidth) topIndex = contentY <= originY + 1 ? -1 : indexAt(cellWidth / 2, contentY + cellHeight / 2)
+        onCellHeightChanged: Qt.callLater(reanchor)
+        function reanchor() {
+            forceLayout();
+            if (topIndex >= 0)
+                positionViewAtIndex(topIndex, GridView.Beginning);
+            anchorWidth = width;
+        }
         Connections {
             target: grid.headerItem
-            function onHeightChanged() { if (grid.atTop) Qt.callLater(() => grid.positionViewAtBeginning()); }
+            function onHeightChanged() {
+                const wasTop = grid.contentY <= -grid.headerHeight + 1 || grid.contentY <= grid.originY + 1;
+                grid.headerHeight = grid.headerItem.height;
+                if (wasTop)
+                    Qt.callLater(() => grid.positionViewAtBeginning());
+            }
         }
         header: Column {
             width: grid.width

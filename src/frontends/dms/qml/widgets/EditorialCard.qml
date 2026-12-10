@@ -37,7 +37,9 @@ Rectangle {
     // Collapsed, Roon shows the article's first paragraph (never a heading or the start of a
     // second block), clamped; open shows the whole article.
     readonly property var blocks: shown ? String(shown.text || "").split(/\n\s*\n/).map(b => b.trim()).filter(b => b !== "") : []
-    readonly property string lead: blocks.find(b => !/^#/.test(b)) || ""
+    // A paragraph of only a picture (Wikipedia's lead image) is no lead: collapsed, pictures are left out.
+    function withoutImages(t) { return String(t).replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/^\s+/, ""); }
+    readonly property string lead: blocks.find(b => !/^#/.test(b) && withoutImages(b).trim() !== "") || ""
     readonly property real clampHeight: body.font.pixelSize * 1.35 * 3 + 4
     readonly property bool clamped: !open && body.implicitHeight > clampHeight
     // "Read more" only when it shows something: more of the article, or other sources.
@@ -62,8 +64,15 @@ Rectangle {
             visible: !!root.shown
             width: parent.width - (factCol.visible ? factCol.width + parent.spacing : 0)
             spacing: Ui.spacingS
+            // A short text would leave the source line and Read more floating halfway up the facts: the gap goes above
+            // them, so their middle lines up with the last fact's line.
+            readonly property real gap: factCol.visible ? factCol.height - clipBox.height - srcRow.height - spacing
+                                                         + (srcRow.height - Math.ceil(factLine.height)) / 2
+                                                         - (sources.visible ? sources.height + spacing : 0) : 0
+            FontMetrics { id: factLine; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeSmall }
             // Markdown ignores maximumLineCount: clip the first paragraph to three lines with a fade.
             Item {
+                id: clipBox
                 width: parent.width
                 height: root.open ? body.implicitHeight : Math.min(body.implicitHeight, root.clampHeight)
                 clip: true
@@ -76,7 +85,7 @@ Rectangle {
                     text: {
                         if (!root.shown)
                             return "";
-                        const t = root.open ? root.shown.text : root.lead.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/^\s+/, "");
+                        const t = root.open ? root.shown.text : root.withoutImages(root.lead);
                         return root.formatMarkdown(t);
                     }
                     textFormat: Text.RichText
@@ -98,7 +107,13 @@ Rectangle {
                     }
                 }
             }
+            Item {
+                visible: textCol.gap > textCol.spacing
+                width: 1
+                height: Math.max(0, textCol.gap - textCol.spacing)
+            }
             Row {
+                id: srcRow
                 width: parent.width
                 spacing: Ui.spacingS
                 StyledText {
@@ -122,6 +137,7 @@ Rectangle {
             }
             // The other sources Roon has text from.
             Flow {
+                id: sources
                 visible: root.open && root.texts.length > 1
                 width: parent.width
                 spacing: Ui.spacingXS

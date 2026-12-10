@@ -838,12 +838,23 @@ Flickable {
                     onClicked: root.onlyFavorites = !root.onlyFavorites
                     Accessible.name: "Only favourites"
                 }
-                ChoiceField {
+                // A dropdown chip like the toolbar's other chips (Focus opens its menu the same way).
+                DChip {
+                    id: discChip
                     visible: !!root.album.multiDisc
-                    fieldWidth: 160
-                    value: root.discFilter
-                    options: [{ value: 0, label: "All discs" }].concat(Array.from({ length: root.album.discs || 0 }, (_, i) => ({ value: i + 1, label: "Disc " + (i + 1) })))
-                    onChoose: v => root.discFilter = v
+                    iconName: "album"
+                    text: root.discFilter ? "Disc " + root.discFilter : "All discs"
+                    trailingIconName: "arrow_drop_down"
+                    selected: root.discFilter > 0
+                    onClicked: discMenu.open()
+                    Accessible.role: Accessible.ComboBox
+                    DMenu {
+                        id: discMenu
+                        y: discChip.height + Ui.spacingXS
+                        items: [{ text: "All discs", action: "0", checked: root.discFilter === 0 }]
+                            .concat(Array.from({ length: root.album.discs || 0 }, (_, i) => ({ text: "Disc " + (i + 1), action: String(i + 1), checked: root.discFilter === i + 1 })))
+                        onTriggered: a => root.discFilter = Number(a)
+                    }
                 }
                 FilterField { onChanged: t => root.trackFilter = t }
                 DChip {
@@ -918,6 +929,8 @@ Flickable {
                         id: discHead
                         // The ruler jumps here.
                         Component.onCompleted: if (trackWrap.startsDisc) { const m = Object.assign({}, root.discHeads); m[trackWrap.discNum] = discHead; root.discHeads = m; }
+                        // A header that goes (another album, a filter) leaves the ruler with it.
+                        Component.onDestruction: if (root.discHeads[trackWrap.discNum] === discHead) { const m = Object.assign({}, root.discHeads); delete m[trackWrap.discNum]; root.discHeads = m; }
                         visible: trackWrap.startsDisc
                         width: parent.width
                         height: visible ? 64 : 0

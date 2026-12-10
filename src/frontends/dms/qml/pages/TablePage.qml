@@ -151,11 +151,19 @@ Item {
         ScrollBar.vertical: ScrollBar {}
         SmoothWheel {}
         // The header (toolbar, chips, Focus panel) changes height: keep the top in view unless the user scrolled away.
-        property bool atTop: true
-        onMovementEnded: atTop = atYBeginning
+        // "At the top" is read when the header changes, from where the view sits against the old header (the view
+        // holds the first row still, or has already moved to the new top), so a wheel, the scroll bar or the keys
+        // count as scrolling away too: only flicks did, and opening the queue (a narrower header that wraps) threw a
+        // wheel-scrolled page back to the top (#21).
+        property real headerHeight: 0
         Connections {
             target: list.headerItem
-            function onHeightChanged() { if (list.atTop) Qt.callLater(() => list.positionViewAtBeginning()); }
+            function onHeightChanged() {
+                const wasTop = list.contentY <= -list.headerHeight + 1 || list.contentY <= list.originY + 1;
+                list.headerHeight = list.headerItem.height;
+                if (wasTop)
+                    Qt.callLater(() => list.positionViewAtBeginning());
+            }
         }
         readonly property real rowWidth: Math.max(width, root.neededWidth)
         contentWidth: rowWidth

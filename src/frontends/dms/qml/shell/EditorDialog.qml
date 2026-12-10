@@ -34,7 +34,8 @@ DDialog {
     function openFor(k, o) {
         kind = k;
         oid = String(o);
-        draft = ({}); importFrom = ""; discEdits = ({}); tab = "Edit";
+        draft = ({}); importFrom = ""; discEdits = ({});
+        tab = tabs.length ? tabs[0].id : "Edit";   // Roon opens on the first tab: "Album options" / "Track options" / "Options"
         Roon.muse("editLoad", { kind: k, oid: String(o) });
         if (k === "album") Roon.loadList("genres");
         open();
