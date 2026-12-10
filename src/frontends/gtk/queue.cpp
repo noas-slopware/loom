@@ -35,6 +35,7 @@ struct QRow {
     GtkWidget *status = nullptr, *played = nullptr, *heart = nullptr, *lyrics = nullptr, *radioIcon = nullptr;
     std::string id;
     std::string groupId;
+    std::string item;   // what it is bound to: a `shown` entry
     QueueView *q = nullptr;
     double lastX = -1, lastY = -1;   // where the row was last pressed (the row menu opens there)
 };
@@ -266,16 +267,35 @@ void bindItem(QRow *r, const std::string &item)
 
 void replaceItems(QueueView *q, const std::vector<std::string> &v)
 {
-    if (v == q->shown)
+    // The rows on screen show their row's data as it is now (kind, current, heart...): a changed row keeps its entry.
+    auto rebindShown = [q] {
+        for (QRow *r : std::vector<QRow *>(q->bound.begin(), q->bound.end()))
+            bindItem(r, r->item);
+    };
+    if (v == q->shown) {
+        rebindShown();
         return;
+    }
     GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(q->scroll));
     const double keep = gtk_adjustment_get_value(adj);
-    q->shown = v;
+    // Only the part that changed is spliced: the queue arrives a block (125 rows) at a time and changes a row or two while it
+    // plays, and replacing the whole list made GTK unbind and rebind every row each time; a long queue kept a core busy
+    // for seconds (#20).
+    const std::vector<std::string> &old = q->shown;
+    size_t head = 0;
+    while (head < old.size() && head < v.size() && old[head] == v[head])
+        ++head;
+    size_t tail = 0;
+    while (tail < old.size() - head && tail < v.size() - head && old[old.size() - 1 - tail] == v[v.size() - 1 - tail])
+        ++tail;
     std::vector<const char *> raw;
-    for (const std::string &s : q->shown)
-        raw.push_back(s.c_str());
+    for (size_t i = head; i < v.size() - tail; ++i)
+        raw.push_back(v[i].c_str());
     raw.push_back(nullptr);
-    gtk_string_list_splice(q->items, 0, g_list_model_get_n_items(G_LIST_MODEL(q->items)), raw.data());
+    const guint removed = guint(old.size() - head - tail);
+    q->shown = v;   // raw points into v (the caller's), alive for the splice
+    gtk_string_list_splice(q->items, guint(head), removed, raw.data());
+    rebindShown();
     if (keep > 0) {
         struct Hold {
             GtkAdjustment *adj;
@@ -955,6 +975,7 @@ GtkWidget *queuePage()
         const char *s = gtk_string_object_get_string(GTK_STRING_OBJECT(gtk_list_item_get_item(item)));
         r->q->bound.insert(r);
         const std::string it = s ? s : "";
+        r->item = it;
         gtk_list_item_set_activatable(item, it.size() > 1 && it[0] != 'h');
         bindItem(r, it);
     }), nullptr);

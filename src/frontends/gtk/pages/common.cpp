@@ -138,7 +138,10 @@ Page makePage(const NavArgs &args, const std::string &title, const PageOptions &
         attachScrollTop(p.overlay, GTK_SCROLLED_WINDOW(p.scroll));
     }
     p.page = adw_navigation_page_new(GTK_WIDGET(p.toolbar), title.empty() ? "Loom" : title.c_str());
-    adw_navigation_page_set_tag(p.page, args.page.c_str());
+    // A tag names one page of the stack: AdwNavigationView refuses to push a page whose tag is already there ("Duplicate page
+    // tag"), so album -> composition -> album did nothing (#19). Each page gets its own.
+    static unsigned pageSeq = 0;
+    adw_navigation_page_set_tag(p.page, (args.page + "-" + std::to_string(++pageSeq)).c_str());
     g_object_set_data_full(G_OBJECT(p.page), "nav-args", new NavArgs(args), +[](gpointer d) { delete static_cast<NavArgs *>(d); });
     return p;
 }

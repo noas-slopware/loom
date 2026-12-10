@@ -223,7 +223,6 @@ struct Bar {
     std::string dismissedFor;   // the item the user closed the bar for
     bool asking = false;        // radioRecommendation {on} sent
     bool counted = false;       // radioPopups.count raised for this item
-    gint64 lastSeq = -1;
     std::string shownSig;          // what the card shows (rebuilt only when it changes)
     GtkWidget *countdown = nullptr;
 };
@@ -338,28 +337,6 @@ void installRadioAlerts(GtkWidget *mini)
         barUpdate(b);
     });
     S().onEvent(mini, "tick", [b](JsonObject *) { barUpdate(b); });
-    // the play toast: Roon's text with "Undo" while the zone can undo
-    S().watch(mini, "playFeedback", [b] {
-        JsonObject *pf = S().propObj("playFeedback");
-        const gint64 seq = jint(pf, "seq", -1);
-        if (seq == b->lastSeq || jstr(pf, "text").empty())
-            return;
-        const bool first = b->lastSeq < 0;
-        b->lastSeq = seq;
-        if (first)
-            return;   // the value already there at startup is old news
-        AdwToast *t = adw_toast_new(jstr(pf, "text").c_str());
-        const std::string zone = jstr(pf, "zone");
-        if (jbool(pf, "undo")) {
-            adw_toast_set_button_label(t, "Undo");
-            auto *z = new std::string(zone);
-            g_signal_connect_data(t, "button-clicked", cb(+[](AdwToast *, gpointer p) {
-                S().call("undo", J{{"zone", *static_cast<std::string *>(p)}});
-            }), z, +[](gpointer p, GClosure *) { delete static_cast<std::string *>(p); }, GConnectFlags(0));
-        }
-        if (app().toasts)
-            adw_toast_overlay_add_toast(app().toasts, t);
-    });
 }
 
 // ============================================================================================

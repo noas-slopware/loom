@@ -1312,6 +1312,11 @@ void openMetadataEditor(const std::string &kindIn, const std::string &oidIn)
         adw_view_stack_add_titled_with_icon(ADW_VIEW_STACK(e->tabs), e->prefsPage, "prefs", "Metadata preference", "emblem-system-symbolic");
     adw_view_stack_add_titled_with_icon(ADW_VIEW_STACK(e->tabs), e->optionsPage, "options",
                                         what == "album" ? "Album options" : what == "track" ? "Track options" : "Options", "view-more-symbolic");
+    // Roon opens the album, track and composition editors on their options tab ("Album options", ...).
+    if (lib || what == "work") {
+        adw_view_stack_set_visible_child_name(ADW_VIEW_STACK(e->tabs), "options");
+        e->lastTab = "options";
+    }
     e->switcher = adw_view_switcher_new();
     adw_view_switcher_set_policy(ADW_VIEW_SWITCHER(e->switcher), ADW_VIEW_SWITCHER_POLICY_WIDE);
     adw_view_switcher_set_stack(ADW_VIEW_SWITCHER(e->switcher), ADW_VIEW_STACK(e->tabs));

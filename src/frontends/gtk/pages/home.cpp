@@ -1058,7 +1058,38 @@ GtkWidget *featured(JsonArray *rows)
     return box;
 }
 
-// A column of sections that are built when they come near the viewport (see the comment at its use).
+// What a Home section is built from: the home fields it reads, as text. A section whose fingerprint is unchanged keeps its widgets.
+std::string homeSig(std::initializer_list<const char *> fields, const std::string &extra = {})
+{
+    JsonObject *h = S().propObj("home");
+    std::string out = extra;
+    for (const char *f : fields) {
+        out += '\x1f';
+        if (JsonNode *n = h ? json_object_get_member(h, f) : nullptr) {
+            gchar *t = json_to_string(n, FALSE);
+            out += t;
+            g_free(t);
+        }
+    }
+    return out;
+}
+
+// The same for a whole prop (the service shelves show while their service is signed in: `services`).
+std::string propSig(const char *name)
+{
+    JsonNode *n = S().prop(name);
+    if (!n)
+        return {};
+    gchar *t = json_to_string(n, FALSE);
+    std::string out = t;
+    g_free(t);
+    return out;
+}
+
+// A column of sections that are built when they come near the viewport (see the comment at its use). It lives as long as the
+// page: each render names its sections (key + fingerprint of their data) between begin() and end(); a section seen before with
+// the same fingerprint keeps its widgets, a changed one is rebuilt in its place, and only the sections that changed cost
+// anything. Going back to Home used to throw the whole page away and build it again on every answer (#20).
 class LazyHome {
 public:
     LazyHome(GtkWidget *holder, GtkWidget *body, GtkAdjustment *adj) : m_holder(holder), m_body(body), m_adj(GTK_ADJUSTMENT(g_object_ref(adj)))
@@ -1073,31 +1104,97 @@ public:
         if (m_idle)
             g_source_remove(m_idle);
         g_object_unref(m_adj);
+        for (Item &it : m_items)
+            release(it);
     }
-    void add(int estimate, std::function<GtkWidget *()> build, bool now = false)
+    void begin()
     {
-        Item it;
-        it.slot = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        for (Item &it : m_items)
+            it.used = false;
+        m_order.clear();
+    }
+    void add(const std::string &key, const std::string &sig, int estimate, std::function<GtkWidget *()> build, bool now = false)
+    {
+        auto found = std::find_if(m_items.begin(), m_items.end(), [&](const Item &it) { return it.key == key; });
+        if (found == m_items.end()) {
+            Item it;
+            it.key = key;
+            it.sig = sig;
+            it.slot = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+            it.build = std::move(build);
+            it.used = true;
+            gtk_box_append(GTK_BOX(m_holder), it.slot);
+            m_items.push_back(std::move(it));
+            Item &added = m_items.back();
+            if (now)
+                fill(added);
+            else
+                gtk_widget_set_size_request(added.slot, -1, estimate);
+            m_order.push_back(key);
+            return;
+        }
+        Item &it = *found;
+        it.used = true;
         it.build = std::move(build);
-        gtk_box_append(GTK_BOX(m_holder), it.slot);
-        if (now) {
+        m_order.push_back(key);
+        if (it.sig == sig)
+            return;
+        it.sig = sig;
+        const bool wasBuilt = it.done;
+        clearChildren(it.slot);
+        release(it);
+        it.done = false;
+        // A section on screen is rebuilt right away in its place; one not built yet stays lazy.
+        if (wasBuilt || now)
             fill(it);
-        } else {
+        else {
+            gtk_widget_set_visible(it.slot, TRUE);
             gtk_widget_set_size_request(it.slot, -1, estimate);
         }
-        m_items.push_back(std::move(it));
     }
-    void pump() { schedule(); }
+    void end()
+    {
+        for (auto it = m_items.begin(); it != m_items.end();) {
+            if (!it->used) {
+                gtk_box_remove(GTK_BOX(m_holder), it->slot);
+                release(*it);
+                it = m_items.erase(it);
+            } else
+                ++it;
+        }
+        GtkWidget *prev = nullptr;
+        for (const std::string &k : m_order) {
+            auto it = std::find_if(m_items.begin(), m_items.end(), [&](const Item &x) { return x.key == k; });
+            if (it == m_items.end())
+                continue;
+            gtk_box_reorder_child_after(GTK_BOX(m_holder), it->slot, prev);
+            prev = it->slot;
+        }
+        schedule();
+    }
+    bool empty() const { return m_items.empty(); }
 
 private:
     struct Item {
+        std::string key, sig;
         GtkWidget *slot = nullptr;
         std::function<GtkWidget *()> build;
-        bool done = false;
+        bool done = false, used = false;
+        // The home answer the widgets were built from: they keep pointers into it (a tab switch reads its lists again),
+        // and a reused section outlives the prop's later values. Held until the section is rebuilt or goes.
+        JsonObject *built = nullptr;
     };
+    static void release(Item &it)
+    {
+        if (it.built)
+            json_object_unref(it.built);
+        it.built = nullptr;
+    }
     void fill(Item &it)
     {
         it.done = true;
+        if (JsonObject *h = S().propObj("home"))
+            it.built = json_object_ref(h);
         GtkWidget *w = it.build();
         gtk_widget_set_size_request(it.slot, -1, -1);
         if (w) {
@@ -1143,6 +1240,7 @@ private:
     gulong m_h1 = 0, m_h2 = 0;
     guint m_idle = 0;
     std::vector<Item> m_items;
+    std::vector<std::string> m_order;
 };
 
 } // namespace
@@ -1167,61 +1265,65 @@ AdwNavigationPage *pageHome(const NavArgs &args)
     auto render = [p, holder, recentTab, singles, pick] {
         JsonObject *h = S().propObj("home");
         GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(p.scroll));
-        const double keep = gtk_adjustment_get_value(adj);
-        clearChildren(holder);
+        auto *lz = static_cast<LazyHome *>(g_object_get_data(G_OBJECT(holder), "lazy"));
         if (!h || json_object_get_size(h) == 0) {
+            g_object_set_data(G_OBJECT(holder), "lazy", nullptr);   // the sections go with the old answer
+            clearChildren(holder);
             gtk_box_append(GTK_BOX(holder), spinnerPage());
             return;
         }
-        GtkWidget *top = vbox(sp::card);
-        GtkWidget *hello = hbox(sp::m);
-        GtkWidget *greeting = label(jstr(h, "greeting").empty() ? "Home" : jstr(h, "greeting"), {"title-1"});
-        gtk_widget_set_hexpand(greeting, TRUE);
-        gtk_box_append(GTK_BOX(hello), greeting);
-        gtk_box_append(GTK_BOX(top), hello);
-        gtk_box_append(GTK_BOX(top), statTiles(jobj(h, "stats")));
-        JsonObject *st = jobj(h, "stats");
-        if (st && jint(st, "tracks", -1) == 0 && jint(st, "albums", -1) == 0)
-            gtk_box_append(GTK_BOX(top), homeEmptyState());
-        gtk_box_append(GTK_BOX(top), homeDiscoverTile());
-        gtk_box_append(GTK_BOX(holder), top);
-        // Sections below the screen are built when the page scrolls near them, one per idle turn: every widget of a
-        // section costs style and layout time, and a phone pays for all of them before the first frame otherwise.
-        auto *lz = new LazyHome(holder, GTK_WIDGET(p.body), adj);
-        g_object_set_data_full(G_OBJECT(holder), "lazy", lz, +[](gpointer d) { delete static_cast<LazyHome *>(d); });
+        if (!lz) {
+            clearChildren(holder);   // the spinner
+            // Sections below the screen are built when the page scrolls near them, one per idle turn: every widget of a
+            // section costs style and layout time, and a phone pays for all of them before the first frame otherwise.
+            lz = new LazyHome(holder, GTK_WIDGET(p.body), adj);
+            g_object_set_data_full(G_OBJECT(holder), "lazy", lz, +[](gpointer d) { delete static_cast<LazyHome *>(d); });
+        }
         const bool narrow = p.narrow();
-        lz->add(300, [recentTab] { return recentShelf(S().propObj("home"), recentTab); }, true);
-        // Roon's order: the Qobuz and TIDAL playlist rows come after the Discover tile, Qobuz first
-        lz->add(300, [] { return servicePlaylists("qobuz", "GetAllEditorPickPlaylists", "Qobuz Playlists"); });
-        lz->add(300, [] { return servicePlaylists("tidal", "GetRecommendedPlaylists", "TIDAL Playlists"); });
+        const std::string n = narrow ? "narrow" : "wide";
+        lz->begin();
+        lz->add("top", homeSig({"greeting", "stats"}), 300, [] {
+            JsonObject *h = S().propObj("home");
+            GtkWidget *top = vbox(sp::card);
+            GtkWidget *hello = hbox(sp::m);
+            GtkWidget *greeting = label(jstr(h, "greeting").empty() ? "Home" : jstr(h, "greeting"), {"title-1"});
+            gtk_widget_set_hexpand(greeting, TRUE);
+            gtk_box_append(GTK_BOX(hello), greeting);
+            gtk_box_append(GTK_BOX(top), hello);
+            gtk_box_append(GTK_BOX(top), statTiles(jobj(h, "stats")));
+            JsonObject *st = jobj(h, "stats");
+            if (st && jint(st, "tracks", -1) == 0 && jint(st, "albums", -1) == 0)
+                gtk_box_append(GTK_BOX(top), homeEmptyState());
+            gtk_box_append(GTK_BOX(top), homeDiscoverTile());
+            return top;
+        }, true);
+        // The recents shelf switches its own tab (recentTab) in place; its data is both lists.
+        lz->add("recents", homeSig({"recentPlayed", "recentAdded"}, n), 300, [recentTab] { return recentShelf(S().propObj("home"), recentTab); }, true);
+        // Roon's order: the Qobuz and TIDAL playlist rows come after the Discover tile, Qobuz first. Both watch their own shelf.
+        lz->add("qobuz", propSig("services"), 300, [] { return servicePlaylists("qobuz", "GetAllEditorPickPlaylists", "Qobuz Playlists"); });
+        lz->add("tidal", propSig("services"), 300, [] { return servicePlaylists("tidal", "GetRecommendedPlaylists", "TIDAL Playlists"); });
         if (S().propBool("listenLaterOnHome", false))
-            lz->add(300, [] { return listenLater(); });
-        lz->add(420, [pick, narrow] { return dailyPicks(jarr(S().propObj("home"), "dailyPicks"), pick, narrow); });
-        lz->add(320, [singles] { return newReleases(S().propObj("home"), singles); });
-        lz->add(280, [] { return mixes(jarr(S().propObj("home"), "mixes")); });
+            lz->add("listenLater", "listenLater", 300, [] { return listenLater(); });
+        lz->add("dailyPicks", homeSig({"dailyPicks"}, n), 420, [pick, narrow] { return dailyPicks(jarr(S().propObj("home"), "dailyPicks"), pick, narrow); });
+        lz->add("newReleases", homeSig({"newReleases"}, n), 320, [singles] { return newReleases(S().propObj("home"), singles); });
+        lz->add("mixes", homeSig({"mixes"}, n), 280, [] { return mixes(jarr(S().propObj("home"), "mixes")); });
         if (jlen(jarr(h, "roonPlaylists")))
-            lz->add(300, [] {
+            lz->add("roonPlaylists", homeSig({"roonPlaylists"}, n), 300, [] {
                 return rowsShelf("Playlists by Roon", jarr(S().propObj("home"), "roonPlaylists"), CellOptions{false, 168, true, "playlist"},
                                  [] { app().go("homemore", {{"field", "roonPlaylists"}, {"title", "Playlists by Roon"}, {"kind", "playlist"}}); });
             });
-        lz->add(300, [narrow] { return recentListening(jobj(S().propObj("home"), "listening"), narrow); });
-        lz->add(420, [] { return statsSection(jobj(S().propObj("home"), "stats7")); });
-        lz->add(300, [] { return radioCard(jobj(S().propObj("home"), "radio"), jarr(S().propObj("home"), "stations")); });
+        lz->add("listening", homeSig({"listening"}, n), 300, [narrow] { return recentListening(jobj(S().propObj("home"), "listening"), narrow); });
+        lz->add("stats7", homeSig({"stats7"}, n), 420, [] { return statsSection(jobj(S().propObj("home"), "stats7")); });
+        lz->add("radio", homeSig({"radio", "stations"}, n), 300, [] { return radioCard(jobj(S().propObj("home"), "radio"), jarr(S().propObj("home"), "stations")); });
         if (jlen(jarr(h, "recentArtists")))
-            lz->add(240, [] {
+            lz->add("recentArtists", homeSig({"recentArtists"}, n), 240, [] {
                 return rowsShelf("Your recent artists", jarr(S().propObj("home"), "recentArtists"), CellOptions{true, 150, false, "artist"},
                                  [] { app().go("homemore", {{"field", "recentArtists"}, {"title", "Your recent artists"}, {"kind", "artist"}}); });
             });
-        lz->add(300, [] { return genresForYou(jarr(S().propObj("home"), "genresForYou")); });
-        lz->add(260, [] { return recommendedArtists(jarr(S().propObj("home"), "recommendedArtists")); });
-        lz->add(300, [] { return featured(jarr(S().propObj("home"), "featured")); });
-        lz->pump();
-        g_idle_add_once(+[](gpointer d) {
-            auto *pr = static_cast<std::pair<GtkAdjustment *, double> *>(d);
-            gtk_adjustment_set_value(pr->first, pr->second);
-            g_object_unref(pr->first);
-            delete pr;
-        }, new std::pair<GtkAdjustment *, double>(GTK_ADJUSTMENT(g_object_ref(adj)), keep));
+        lz->add("genresForYou", homeSig({"genresForYou"}, n), 300, [] { return genresForYou(jarr(S().propObj("home"), "genresForYou")); });
+        lz->add("recommendedArtists", homeSig({"recommendedArtists"}, n), 260, [] { return recommendedArtists(jarr(S().propObj("home"), "recommendedArtists")); });
+        lz->add("featured", homeSig({"featured"}, n), 300, [] { return featured(jarr(S().propObj("home"), "featured")); });
+        lz->end();
     };
     S().watchMany(holder, {"home", "listenLaterOnHome", "services"}, render);
     auto *first = new bool(true);

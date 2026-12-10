@@ -121,19 +121,26 @@ void holdToStop(GtkWidget *b)
     setStepAction(b, [](const std::string &) { S().call("stop"); });
 }
 
-// Each transport button follows the zone's flags (canPlay, canPause, canPrevious, canNext, canSkip); Next turns into
+// Each transport button follows the zone's flags (canPause, canPrevious, canNext, canSkip; Play: something to play); Next turns into
 // Skip on a skip-only stream and into the Back placeholder when neither is allowed; Stop shows for live radio and inputs.
 void applyTransport(JsonObject *z, GtkWidget *play, GtkWidget *prev, GtkWidget *next, GtkWidget *stop)
 {
-    const bool playing = jstr(z, "state") == "playing";
-    gtk_button_set_icon_name(GTK_BUTTON(play), playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic");
-    setKeyTip(play, playing ? "Pause (Space)" : "Play (Space)");
-    gtk_widget_set_sensitive(play, z && (playing ? jbool(z, "canPause", true) || jbool(z, "canPlay", true) : jbool(z, "canPlay", true)));
+    // Roon's transport (brooexposure Zone): Pause shows while playing or loading, enabled by IsPauseAllowed; otherwise
+    // Play, enabled whenever there is something to play (play_sensitivity), not by IsPlayAllowed, which lands after the
+    // state and greyed Play out for a moment on every pause.
+    const std::string state = jstr(z, "state"), mode = jstr(z, "mode");
+    const bool pauses = state == "playing" || state == "loading";
+    const bool playable = mode == "Channel" ? jobj(z, "channel") != nullptr
+                        : mode == "AudioInputTrack" ? jobj(z, "audioInput") != nullptr
+                        : mode == "AudioInputChannel" ? false
+                        : !jstr(jobj(z, "nowPlaying"), "title").empty();
+    gtk_button_set_icon_name(GTK_BUTTON(play), pauses ? "media-playback-pause-symbolic" : "media-playback-start-symbolic");
+    setKeyTip(play, pauses ? "Pause (Space)" : "Play (Space)");
+    gtk_widget_set_sensitive(play, z && (pauses ? jbool(z, "canPause", true) : playable));
     gtk_widget_set_sensitive(prev, jbool(z, "canPrevious", true));
     const bool canNext = jbool(z, "canNext", true), canSkip = jbool(z, "canSkip");
     gtk_widget_set_sensitive(next, canNext || canSkip);
     setKeyTip(next, canNext ? "Next (Ctrl+K)" : canSkip ? "Skip" : "Back");
-    const std::string mode = jstr(z, "mode");
     gtk_widget_set_visible(stop, mode == "Channel" || hasPrefix(mode, "AudioInput"));
 }
 

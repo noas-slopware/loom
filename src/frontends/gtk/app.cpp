@@ -136,6 +136,32 @@ void App::navigate(const NavArgs &args)
         forwardStack.clear();
     if (sheet && adw_bottom_sheet_get_open(sheet))
         adw_bottom_sheet_set_open(sheet, FALSE);
+    // A root page (Home, Albums, ...) that is already the bottom of the stack with the same arguments is shown again as it is,
+    // not built anew: the sidebar's Home threw the page away and built it, with all its pictures, on every click (#20).
+    if (def->root) {
+        GListModel *stack = adw_navigation_view_get_navigation_stack(nav);
+        if (g_list_model_get_n_items(stack) > 0) {
+            auto *bottom = ADW_NAVIGATION_PAGE(g_list_model_get_item(stack, 0));
+            const auto *ra = static_cast<const NavArgs *>(g_object_get_data(G_OBJECT(bottom), "nav-args"));
+            const bool same = ra && ra->page == args.page && ra->a == args.a;
+            if (same) {
+                g_object_set_data(G_OBJECT(nav), "replacing", GINT_TO_POINTER(1));   // like replace: no Forward entries
+                adw_navigation_view_pop_to_page(nav, bottom);
+                g_object_set_data(G_OBJECT(nav), "replacing", GINT_TO_POINTER(0));
+            }
+            g_object_unref(bottom);
+            g_object_unref(stack);
+            if (same) {
+                if (split && adw_overlay_split_view_get_collapsed(split))
+                    adw_overlay_split_view_set_show_sidebar(split, FALSE);
+                if (onNavigated)
+                    onNavigated();
+                return;
+            }
+        } else {
+            g_object_unref(stack);
+        }
+    }
     AdwNavigationPage *p = def->make(args);
     if (def->root) {
         g_object_set_data(G_OBJECT(nav), "replacing", GINT_TO_POINTER(1));

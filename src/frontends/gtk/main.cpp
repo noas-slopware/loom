@@ -1265,6 +1265,7 @@ int main(int argc, char **argv)
             g_timeout_add(guint(a->shot.delayMs), finishShot, a);
     }), a);
     const int rc = g_application_run(G_APPLICATION(a->gapp), gtkArgc, gtkArgv.data());
+    a->art.saveCache();
     a->store.ipc().stop();
     if (a->relaunch)   // "Restart now": the application id is free again, so the new instance becomes the primary one
         a->spawnSelf();

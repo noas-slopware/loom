@@ -528,14 +528,11 @@ void watchPlayFeedback()
         if (!f)
             return;
         const gint64 seq = jint(f, "seq", 0);
-        if (*last < 0 || seq == *last) {
-            *last = seq;   // what is there at startup is history
-            return;
-        }
-        *last = seq;
+        // loomd leaves it out of the snapshot, so every value with text is a new play's.
         const std::string text = jstr(f, "text"), zone = jstr(f, "zone");
-        if (text.empty())
+        if (text.empty() || seq == *last)
             return;
+        *last = seq;
         bool canUndo = false;
         JsonArray *zones = S().propArr("zones");
         for (guint i = 0; i < jlen(zones); ++i)
