@@ -763,8 +763,10 @@ void LiveSource2::itemMenu(const std::string &kind, uint64_t oid, const Json &hi
     const Bytes profile = m_session->profileId();
     Json m = asObject(hint);
     m["kind"] = kind;
-    m["oid"] = std::to_string(oid);
+    // A page's own menu (album, artist, playlist, work page) asks with no oid: the menu names the object it resolved, the
+    // one its entries act on (Edit..., Export..., Share... read it back), never 0.
     const uint64_t target = menuTarget(kind, oid);
+    m["oid"] = std::to_string(target);
     const RoonObject *o = g.object(kind == "queue" ? 0 : target);
     auto flags = [&](const RoonObject &x) {
         m["favorite"] = profileFlag(x.field("IsFavorite"), profile);
@@ -913,6 +915,9 @@ void LiveSource2::itemMenu(const std::string &kind, uint64_t oid, const Json &hi
     if (kind != "queueAll")
         addRoonMenu(m, kind, oid ? oid : target, kind == "queue" ? queueTrack(g, oid) : o, hint, goArtists);
     m_roon.setTrackMenu(m);
+    // Every itemMenu gets its answer: the frontend shows its own placeholder at once, and the same menu opened again is equal
+    // to the prop's value, which PropStore would not send; the menu then said "Your Roon Server didn't send this menu." (#18)
+    m_roon.props().resend("trackMenu");
 }
 
 // Roon's own inputs for the item menu and the menu itself (docs "Item menus (Roon's entries and order)"): loomd2 only.

@@ -633,6 +633,8 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
         m_session->release(m_albumOid);
     m_albumOid = 0;
     m_albumConn.disconnect();
+    // The album prop starts over without its review: ask for it again, also when the same album opens again.
+    m_reviewFor.clear();
     m_roon.setAlbum(withLoadStatus("album", base, "InProgress", albumLiteOid));
     const auto life = m_life.guard();
     m_session->call(m_session->serviceOid("Library"), "Library", "GetAlbum",

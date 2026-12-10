@@ -308,7 +308,7 @@ The same rows carry the album cell's badges, each one what Roon's cell tests (co
 
 **Listen Later bulk.** On the open `list:listenlater`: `listenLaterMarkAllUnplayed` (played items go back to waiting), `listenLaterClearPlayed` (played items are removed), `listenLaterSetState {items:[listenLaterOid...], state: "played"|"unplayed"|"none"}` (the rows' `listenLaterOid`; Roon's UI has no per-item "mark played", the Core accepts it). `listenLaterOid` is the oid of the album / track / artist the item points at: `ListenLaterItem` is `[ByVal]`, the Core sends the items inline in the `DataList` (no oid of their own), and loomd sends the typed `SetListenLaterState(Sooid, AlbumBase | TrackBase | PerformerBase, ...)` overloads. The list reloads. Texts: "Mark all as unplayed", "Clear all played", "Back to my list", "Jump to played items", "N played item(s)".
 
-**Metadata editors.** `call editLoad {kind: "album"|"track", oid}` fills prop `editInfo`, `call editClear` empties it (send when the editor closes), `call editSave {kind, oid, fields}` saves and reloads it.
+**Metadata editors.** `call editLoad {kind: "album"|"track", oid}` fills prop `editInfo`, or, when it can't (no such object, Core not connected), `editInfo {kind, oid, failed: true, status}` so the editor stops loading; `call editClear` empties it (send when the editor closes), `call editSave {kind, oid, fields}` saves and reloads it.
 ```
 editInfo { kind, oid, loading, failed?, albumId|trackId, header:{title, performedBy},
            title, version?, originalReleaseDate?, releaseDate?, genres?   (albums)
@@ -635,7 +635,7 @@ Right-click in Roon selects the row and the selection bar's ⋯ opens this same 
 
 ### What loomd sends: `trackMenu`
 
-`call itemMenu {kind, oid, hint}` fills prop `trackMenu`. The keys that already existed stay as they were (`kind`, `oid`, `title`, `subtitle`, `image`, `favorite`, `banned`, `listenLater`, `hidden`, `inLibrary`, `local`, `service`, `albumKey`, `workKey`, `artists`, `trackOid`, `hasLyrics`, `editable`, `deletable`, `smart`, `current`, `inEditablePlaylist`, ...). loomd2 adds Roon's inputs and the menu itself:
+`call itemMenu {kind, oid, hint}` fills prop `trackMenu`. A page's own ⋯ (album, artist, playlist, work page) sends an empty `oid`: `trackMenu.oid` is then the object loomd resolved for that page, the one the entries act on (Edit... sends it to `editLoad`), never `"0"`. The keys that already existed stay as they were (`kind`, `oid`, `title`, `subtitle`, `image`, `favorite`, `banned`, `listenLater`, `hidden`, `inLibrary`, `local`, `service`, `albumKey`, `workKey`, `artists`, `trackOid`, `hasLyrics`, `editable`, `deletable`, `smart`, `current`, `inEditablePlaylist`, ...). loomd2 adds Roon's inputs and the menu itself:
 
 ```
 trackMenu {

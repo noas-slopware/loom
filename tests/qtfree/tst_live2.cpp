@@ -972,6 +972,56 @@ void dropAdditions(const Json &oracle, Json &mine)
     }
 }
 
+// An answer added on purpose: an editLoad loomd2 can't serve (no such object, not connected) gets editInfo {kind, oid,
+// failed, status}, so a frontend's editor stops showing "Loading..."; the Qt loomd left editInfo as it was (issue #16).
+// Checked here, then the oracle's value is put back.
+void acceptEditRefusals(const Json &oracle, Json &mine)
+{
+    if (!mine.contains("props") || !mine["props"].contains("editInfo"))
+        return;
+    Json &me = mine["props"]["editInfo"];
+    const Json &oe = jget(jget(oracle, "props"), "editInfo");
+    if (!jbool(me, "failed") || jbool(oe, "failed"))
+        return;
+    CHECK(!jstr(me, "kind").empty());
+    CHECK(!jstr(me, "status").empty());
+    if (oe.is_null())
+        mine["props"].erase("editInfo");
+    else
+        me = oe;
+}
+
+// A fix on purpose: opening the album that is already open again (the sweep's openAlbum) brought it back without its review in
+// the Qt loomd (and loomd2 before it): the review was asked for once per album key and the prop started over without it. loomd2
+// now asks again: one more GetLocalizedEntityText(..., "review", ...) and props.album.reviews filled where the oracle has null.
+// Checked here, then the oracle's state is put back.
+void acceptReviewRefetch(const Json &oracle, Json &mine)
+{
+    static const std::string review = "::GetLocalizedEntityText(";
+    static const std::string reviewArg = "726576696577";   // the string "review"
+    if (mine.contains("calls") && mine["calls"].is_array()) {
+        int allowed = 0;
+        for (const Json &c : jget(oracle, "calls").is_array() ? jget(oracle, "calls") : Json::array())
+            if (c.is_string() && contains(c.get<std::string>(), review) && contains(c.get<std::string>(), reviewArg))
+                ++allowed;
+        Json kept = Json::array();
+        for (const Json &c : mine["calls"]) {
+            const bool isReview = c.is_string() && contains(c.get<std::string>(), review) && contains(c.get<std::string>(), reviewArg);
+            if (isReview && allowed-- <= 0)
+                continue;
+            kept.push_back(c);
+        }
+        mine["calls"] = kept;
+    }
+    if (!mine.contains("props") || !mine["props"].contains("album"))
+        return;
+    Json &ma = mine["props"]["album"];
+    const Json &oa = jget(jget(oracle, "props"), "album");
+    if (ma.is_object() && oa.is_object() && jget(oa, "reviews").is_null() && jget(ma, "reviews").is_array()
+        && !jget(ma, "reviews").empty() && jstr(ma, "key") == jstr(oa, "key"))
+        ma["reviews"] = nullptr;
+}
+
 // One value that changed on purpose: props.displays[*].type. ZoneDisplay::Type is a string ("cast", "rock", "roonapi");
 // the Qt loomd read it as an int, so every display was "Display" there. loomd2 sends Roon's names (settings.broo:2608-2610).
 // Checked here against typeRaw, then the oracle's value is put back so the rest of the row is compared as usual.
@@ -1108,6 +1158,8 @@ TEST_CASE(loomd2AgainstQtLoomd)
         writeFileAtomic(out, dumpJsonIndented(mine));
     Json mineCompared = mine;
     for (size_t i = 0; i < mine.size(); ++i) {
+        acceptEditRefusals(oracle[i]["state"], mineCompared[i]["state"]);   // before dropAdditions takes `status`
+        acceptReviewRefetch(oracle[i]["state"], mineCompared[i]["state"]);
         dropAddedRoles(oracle[i]["state"], mineCompared[i]["state"]);
         dropAdditions(oracle[i]["state"], mineCompared[i]["state"]);
         dropCallAdditions(oracle[i]["state"], mineCompared[i]["state"]);
@@ -1433,6 +1485,9 @@ TEST_CASE(loomd2PageCalls)
         {"open album", callArgs("openAlbum", Json{{"key", "7001"}})},
         {"ban", callArgs("albumAction", Json{{"action", "ban"}})},
         {"mix", callArgs("openMix", Json{{"oid", "99999"}})},
+        {"page menu", callArgs("itemMenu", Json{{"kind", "album"}, {"oid", ""}, {"hint", Json{{"context", "albumPage"}}}})},
+        {"edit nothing", callArgs("editLoad", Json{{"kind", "album"}, {"oid", "99999"}})},
+        {"open album again", callArgs("openAlbum", Json{{"key", "7001"}})},
     };
     std::string log;
     const Json rec = record(LOOMD2_PATH, &log, steps);
@@ -1466,6 +1521,19 @@ TEST_CASE(loomd2PageCalls)
                                                     "Base.ResultCallback)"));
     // A mix the Core doesn't know: Roon's error text.
     CHECK_EQ(jstr(jget(jget(state(11), "props"), "mix"), "error"), std::string("There was an error loading your mix."));
+    // The album page's own ⋯ asks with no oid: the menu names the Album the page holds (GetAlbum's answer), which Edit... and
+    // the rest act on (issue #16: it said "0" and the editor waited for object 0 forever).
+    const std::string menuOid = jstr(jget(jget(state(12), "props"), "trackMenu"), "oid");
+    CHECK(!menuOid.empty() && menuOid != "0");
+    // An editor for nothing gets an answer, not "Loading..." forever.
+    const Json &refused = jget(jget(state(13), "props"), "editInfo");
+    CHECK(jbool(refused, "failed"));
+    CHECK_EQ(jstr(refused, "oid"), std::string("99999"));
+    CHECK_EQ(jstr(refused, "status"), std::string("NotFound"));
+    // The same album opened again keeps its review (it came back without one: the review was asked for once per album).
+    const Json &again = jget(jget(state(14), "props"), "album");
+    CHECK_EQ(jstr(again, "status"), std::string("Loaded"));
+    CHECK(jget(again, "reviews").is_array() && !jget(again, "reviews").empty());
 }
 
 // ---- loomd2 only: item menu calls by object (docs "Item menus": openArtist {oid}, tags and genres by oid / key / name,

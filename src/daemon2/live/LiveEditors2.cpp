@@ -563,6 +563,16 @@ Json unitJson(const ObjectGraph &g, const Field &f, const ValueMap &u, std::set<
     j["base"] = scalarJson(g, f.value, vat(u, "BaseValue"));
     j["edit"] = scalarJson(g, f.value, vat(u, "EditValue"));
     j["preference"] = preferenceOf(f, u);
+    // The value shown now: Roon's client never reads the unit's Value (the Core leaves it empty for MainImage); it is
+    // ScalarEditUnit.property_value_final, the preferred layer, file and Roon standing in for each other.
+    if (j["value"].is_null()) {
+        const std::string pref = jstr(j, "preference");
+        const auto has = [&](const char *k) { return !j[k].is_null(); };
+        j["value"] = pref == "edit" ? j["edit"]
+                   : pref == "base" ? j["base"]
+                   : pref == "meta" ? (has("meta") ? j["meta"] : j["file"])
+                                    : (has("file") ? j["file"] : j["meta"]);
+    }
     j["required"] = f.unit == UK::ReqRef || f.unit == UK::ReqVal;
     if (f.canBase)
         j["canBase"] = true;
@@ -669,12 +679,21 @@ bool EditorsImpl::handle(LiveSource2 &s, const std::string &command, const Json 
 // <key>: unit ..., revert: [{key, label}], discs?, images?, importDate?}. See docs/ipc-protocol.md "Editors".
 void EditorsImpl::load(LiveSource2 &s, const std::string &kind, uint64_t oid)
 {
-    if (!s.m_session || s.m_session->state() != Session::State::Ready)
+    // Every editLoad gets an answer: a frontend shows "Loading..." until editInfo names this oid.
+    const auto refuse = [&](const char *status) {
+        s.clearEditInfo();
+        s.m_roon.setEditInfo(Json{{"kind", kind}, {"oid", std::to_string(oid)}, {"failed", true}, {"status", status}});
+    };
+    if (!s.m_session || s.m_session->state() != Session::State::Ready) {
+        refuse("NotConnected");
         return;
+    }
     const ObjectGraph &g = s.m_session->graph();
     const RoonObject *target = g.object(oid);
-    if (!kindMatches(kind, target))
+    if (!kindMatches(kind, target)) {
+        refuse("NotFound");
         return;
+    }
     s.clearEditInfo();
     s.m_editKind = kind;
     s.m_editOid = oid;
@@ -704,7 +723,7 @@ void EditorsImpl::load(LiveSource2 &s, const std::string &kind, uint64_t oid)
         const ValueMap info = r.success ? g.decodeReturnValue(r.payload).toMap() : ValueMap();
         const RoonObject *subject = g.object(oid);
         if (info.empty() || !subject) {
-            s.m_roon.setEditInfo(Json{{"kind", kind}, {"oid", std::to_string(oid)}, {"failed", true}});
+            s.m_roon.setEditInfo(Json{{"kind", kind}, {"oid", std::to_string(oid)}, {"failed", true}, {"status", r.status}});
             s.m_roon.notify(loom::base::replaceAll("Roon didn't send the editor (%1).", "%1", r.status));
             return;
         }

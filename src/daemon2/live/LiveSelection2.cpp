@@ -602,6 +602,7 @@ void LiveSource2::selectionMenu(const std::string &kind, const std::vector<uint6
     m["title"] = jstr(jget(menu, "header"), "title");
     m["menu"] = menu;
     m_roon.setTrackMenu(m);
+    m_roon.props().resend("trackMenu");   // answers every itemMenu, also one equal to the last (issue #18)
 }
 
 // The ⋯ entries' actions on several items, each as one Core call per client batch (brooexposure_BROKERLibrary.method_*).
