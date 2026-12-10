@@ -391,19 +391,26 @@ Kirigami.Page {
                 visible: page.current === "Nowplaying" && !page.special
                 readonly property bool wide: width > height && width >= Kirigami.Units.gridUnit * 40
                 readonly property real margin: page.compact ? Kirigami.Units.gridUnit : Kirigami.Units.gridUnit * 2
+                // The gallery strip sits beside the cover, on a phone under it (only its PDF button there): the cover leaves it room
+                // either way, so the cover, the strip and the info column all stay inside the page.
+                readonly property real stripW: gallery.visible && !page.compact ? gallery.implicitWidth + Kirigami.Units.largeSpacing : 0
+                readonly property real stripH: gallery.visible && page.compact ? gallery.implicitHeight + Kirigami.Units.smallSpacing : 0
                 readonly property real coverSize: wide ? Math.min(height - margin * 2, width * 0.42, Kirigami.Units.gridUnit * 34)
-                                                       : Math.max(Kirigami.Units.gridUnit * 6, Math.min(width - margin * 2, height - margin * 2 - infoCol.implicitHeight - Kirigami.Units.gridUnit, Kirigami.Units.gridUnit * 28))
+                                                       : Math.max(Kirigami.Units.gridUnit * 6, Math.min(width - margin * 2 - stripW, height - margin * 2 - infoCol.implicitHeight - Kirigami.Units.gridUnit - stripH, Kirigami.Units.gridUnit * 28))
                 GridLayout {
                     anchors.centerIn: parent
                     width: hero.wide ? Math.min(parent.width - hero.margin * 2, hero.coverSize + Kirigami.Units.gridUnit * 2 + Kirigami.Units.gridUnit * 30)
-                                     : Math.min(parent.width - hero.margin * 2, Math.max(hero.coverSize, Kirigami.Units.gridUnit * 20))
+                                     : Math.min(parent.width - hero.margin * 2, Math.max(hero.coverSize + hero.stripW, Kirigami.Units.gridUnit * 20))
                     columns: hero.wide ? 2 : 1
                     columnSpacing: Kirigami.Units.gridUnit * 2
                     rowSpacing: Kirigami.Units.gridUnit
-                    RowLayout {
+                    GridLayout {
                         Layout.alignment: hero.wide ? Qt.AlignVCenter : Qt.AlignHCenter
-                        spacing: Kirigami.Units.largeSpacing
+                        columns: page.compact ? 1 : 2
+                        columnSpacing: Kirigami.Units.largeSpacing
+                        rowSpacing: Kirigami.Units.smallSpacing
                         Item {
+                            Layout.alignment: Qt.AlignHCenter
                             Layout.preferredWidth: hero.coverSize
                             Layout.preferredHeight: hero.coverSize
                             CoverImage {
@@ -425,7 +432,8 @@ Kirigami.Page {
                             }
                         }
                         NpGalleryStrip {
-                            Layout.alignment: Qt.AlignVCenter
+                            id: gallery
+                            Layout.alignment: page.compact ? Qt.AlignHCenter : Qt.AlignVCenter
                             thumbs: !page.compact
                             visible: (page.images.length > 1 && !page.compact) || page.docs.length > 0
                             images: page.images

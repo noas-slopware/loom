@@ -35,9 +35,14 @@ Kirigami.ScrollablePage {
 
     GridView {
         id: grid
-        readonly property int columns: Math.max(2, Math.floor(width / (Kirigami.Units.gridUnit * 10.5)))
         readonly property real gap: Kirigami.Units.largeSpacing
-        cellWidth: Math.floor(width / columns)
+        // The page gutter is largeSpacing (as on Albums): the cells keep gap / 2 each, the grid's margins make up the rest,
+        // and the header sits on the same edge. The heading was on the window's edge, the covers 4 px in.
+        readonly property real inset: Math.max(0, Kirigami.Units.largeSpacing - gap / 2)
+        leftMargin: inset
+        rightMargin: inset
+        readonly property int columns: Math.max(2, Math.floor((width - inset * 2) / (Kirigami.Units.gridUnit * 10.5)))
+        cellWidth: Math.floor((width - inset * 2) / columns)
         cellHeight: (page.albums ? albumProbe.implicitHeight : artistProbe.implicitHeight) + Ui.gridRowGap
         // Row heights from real cells plus Ui.gridRowGap, as the album and artist grids.
         AlbumCell { id: albumProbe; visible: false; width: grid.cellWidth - grid.gap; title: "X"; subtitle: "X"; detail: "X" }
@@ -47,10 +52,12 @@ Kirigami.ScrollablePage {
         boundsBehavior: Flickable.StopAtBounds
 
         header: ColumnLayout {
-            width: grid.width
+            width: grid.width - grid.inset * 2
             spacing: Kirigami.Units.smallSpacing
             Kirigami.Heading {
                 Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing - grid.inset
+                Layout.rightMargin: Kirigami.Units.largeSpacing - grid.inset
                 level: 1
                 text: page.name
                 wrapMode: Text.Wrap
@@ -59,6 +66,8 @@ Kirigami.ScrollablePage {
             }
             Controls.Label {
                 Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing - grid.inset
+                Layout.rightMargin: Kirigami.Units.largeSpacing - grid.inset
                 Layout.bottomMargin: Kirigami.Units.largeSpacing
                 color: Kirigami.Theme.disabledTextColor
                 text: !page.model ? "" : page.model.count > 0

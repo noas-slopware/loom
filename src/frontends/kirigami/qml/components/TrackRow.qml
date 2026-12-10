@@ -156,11 +156,17 @@ Controls.ItemDelegate {
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignVCenter
             spacing: 0
+            // Roon's title line: the marks (Live, explicit, pick, lyrics / LRC) follow the title text, not the
+            // column's edge, which moves whenever ◉N shows on a row.
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.smallSpacing
                 Controls.Label {
+                    id: titleLabel
                     Layout.fillWidth: true
+                    // Measured unwrapped: a wrapping label's implicitWidth follows its own width.
+                    Layout.maximumWidth: Math.ceil(titleMetrics.advanceWidth) + 1
+                    TextMetrics { id: titleMetrics; font: titleLabel.font; text: titleLabel.text }
                     text: root.track.title || ""
                     elide: Text.ElideRight
                     maximumLineCount: 2
@@ -197,6 +203,7 @@ Controls.ItemDelegate {
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: Roon.trackAction(root.track.oid, "lyrics")
                 }
+                Item { Layout.fillWidth: true }
             }
             Controls.Label {
                 Layout.fillWidth: true
@@ -255,8 +262,11 @@ Controls.ItemDelegate {
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             onClicked: if (root.track.workId) Router.go("work", root.track.workId)
         }
+        // A row without a library track (no oid) keeps the heart's slot, so ◉N and the title edge line up with the other rows.
         Controls.ToolButton {
-            visible: root.showHeart && !!root.track.oid
+            visible: root.showHeart
+            opacity: root.track.oid ? 1 : 0
+            enabled: !!root.track.oid
             readonly property bool fav: !!root.track.favorite
             readonly property bool banned: root.showBan && root.track.banned === true
             icon.name: banned ? "dialog-cancel" : fav ? "emblem-favorite" : "emblem-favorite-symbolic"

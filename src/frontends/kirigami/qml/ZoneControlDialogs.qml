@@ -91,20 +91,6 @@ Item {
         }
     }
 
-    // After every play action Roon's toast says what happened, with "Undo" while the zone can undo (win_undo_play).
-    Connections {
-        target: Roon
-        function onPlayFeedbackChanged() {
-            const f = Roon.playFeedback || {};
-            if (!f.text || !Router.window) return;
-            const z = (Roon.zones || []).find(x => x.id === (f.zone || Roon.currentZoneId)) || {};
-            if (f.undo && z.canUndo)
-                Router.window.showPassiveNotification(f.text, "long", "Undo", () => Roon.muse("undo", { zone: f.zone || Roon.currentZoneId }));
-            else
-                Router.window.showPassiveNotification(f.text, "short");
-        }
-    }
-
     // Roon's play errors arrive as messages (Main shows them); "No Audio device selected! Choose an output below, then
     // try again." also opens the zone picker so an output can be chosen at once.
     Connections {

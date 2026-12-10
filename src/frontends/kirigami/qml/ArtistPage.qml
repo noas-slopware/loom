@@ -17,7 +17,13 @@ Kirigami.ScrollablePage {
     property bool tracksExpanded: false
 
     readonly property bool current: !navArgs || !navArgs.key || String(Roon.artist.key || "") === String(navArgs.key)
-    readonly property var ar: current ? (Roon.artist || ({})) : ({})
+    // While the global holds another artist (Back to this page from another one), the page keeps what it showed: emptied,
+    // it was built again from nothing when its own artist came back, a full refresh of the page on every Back.
+    property var kept: ({})
+    readonly property var ar: current ? (Roon.artist || ({})) : kept
+    // Only this page's own item: a page just made is `current` for a moment (before its navArgs arrive) while the
+    // global still holds the previous item.
+    onArChanged: if (current && navArgs && navArgs.key && String(ar.key || "") === String(navArgs.key)) kept = ar
     readonly property bool loaded: !!ar.name
     readonly property bool narrow: width < Kirigami.Units.gridUnit * 34
     readonly property bool hasBanner: !!ar.banner && bannerImage.status !== Image.Error   // a banner the Core can't serve falls back to the portrait hero

@@ -45,7 +45,7 @@ SheetDialog {
         kind = k;
         oid = String(o || "");
         sess.reset();
-        tab = "edit";
+        tab = hasTabs ? "options" : "edit";   // Roon opens on "Album options" / "Track options" / "Composition options"
         leaveAsked = false;
         saving = false;
         Roon.muse("editLoad", { kind: k, oid: oid });

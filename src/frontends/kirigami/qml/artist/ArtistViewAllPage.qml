@@ -27,7 +27,13 @@ Kirigami.ScrollablePage {
     readonly property string kind: navArgs && navArgs.kind ? String(navArgs.kind) : ""
     readonly property bool onAlbum: ["albumCollaborators", "albumVersions", "albumMoreFromArtist", "albumTimeline", "albumRecommended", "albumSimilar", "albumPerformers"].indexOf(kind) >= 0
     readonly property bool current: onAlbum || !navArgs || !navArgs.key || String(Roon.artist.key || "") === String(navArgs.key)
-    readonly property var ar: current ? (Roon.artist || ({})) : ({})
+    // While the global holds another artist (Back to this page from another one), the page keeps what it showed: emptied,
+    // it was built again from nothing when its own artist came back, a full refresh of the page on every Back.
+    property var kept: ({})
+    readonly property var ar: current ? (Roon.artist || ({})) : kept
+    // Only this page's own item: a page just made is `current` for a moment (before its navArgs arrive) while the
+    // global still holds the previous item.
+    onArChanged: if (current && navArgs && navArgs.key && String(ar.key || "") === String(navArgs.key)) kept = ar
     readonly property string name: ar.name || ""
     readonly property bool phone: width < Kirigami.Units.gridUnit * 34
 

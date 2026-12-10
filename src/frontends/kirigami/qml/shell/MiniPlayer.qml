@@ -103,10 +103,10 @@ Controls.ToolBar {
         Tool {
             id: playBtn
             visible: !bar.noZones
-            readonly property bool pauses: Roon.playing
+            readonly property bool pauses: Ui.zonePauses(bar.zone)
             icon.name: pauses ? "media-playback-pause" : "media-playback-start"
             text: pauses ? "Pause" : "Play"
-            enabled: pauses ? bar.zone.canPause !== false : bar.zone.canPlay !== false
+            enabled: pauses ? bar.zone.canPause !== false : Ui.zonePlayable(bar.zone, Roon.nowPlaying)
             property bool held: false
             onPressAndHold: if (pauses) { held = true; Roon.stop(); }   // Roon: a long press on Pause stops
             onClicked: { if (held) { held = false; return; } Roon.playPause(); }

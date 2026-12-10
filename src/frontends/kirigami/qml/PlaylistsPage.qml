@@ -297,7 +297,8 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 Layout.leftMargin: Kirigami.Units.largeSpacing
                 Layout.rightMargin: Kirigami.Units.largeSpacing
-                columns: page.compact ? 3 : 4
+                // The collapsed Filter link stays beside New on a phone too (as on My Albums); only the open input takes a row of its own.
+                columns: 4
                 columnSpacing: Kirigami.Units.smallSpacing
                 rowSpacing: Kirigami.Units.smallSpacing
                 Controls.ToolButton {
@@ -331,8 +332,11 @@ Kirigami.ScrollablePage {
                 Item { Layout.row: 0; Layout.column: 1; Layout.fillWidth: true }
                 // Roon's "Filter" link (playlistbrowser_filter_button): shows the text now applied, "/" or a click expands it into the input, Esc clears and closes it.
                 Kirigami.LinkButton {
-                    Layout.row: page.compact ? 1 : 0
-                    Layout.column: page.compact ? 0 : 2
+                    Layout.row: 0
+                    Layout.column: 2
+                    // On a phone it shares the row with the sort and New: a long applied filter elides instead of pushing New out.
+                    Layout.maximumWidth: page.compact ? Kirigami.Units.gridUnit * 8 : Number.POSITIVE_INFINITY
+                    elide: Text.ElideRight
                     visible: !page.filterOpen
                     text: page.filtering ? Roon.playlistsFilter : "Filter"
                     font.weight: page.filtering ? Font.Bold : Font.Normal
@@ -346,7 +350,7 @@ Kirigami.ScrollablePage {
                     visible: page.filterOpen
                     Layout.row: page.compact ? 1 : 0
                     Layout.column: page.compact ? 0 : 2
-                    Layout.columnSpan: page.compact ? 3 : 1
+                    Layout.columnSpan: page.compact ? 4 : 1
                     Layout.fillWidth: page.compact
                     Layout.preferredWidth: page.compact ? -1 : Kirigami.Units.gridUnit * 14
                     placeholderText: "Filter"
@@ -358,7 +362,7 @@ Kirigami.ScrollablePage {
                 Controls.Button {
                     id: newButton
                     Layout.row: 0
-                    Layout.column: page.compact ? 2 : 3
+                    Layout.column: 3
                     Layout.alignment: Qt.AlignRight
                     text: "New"
                     icon.name: "list-add"

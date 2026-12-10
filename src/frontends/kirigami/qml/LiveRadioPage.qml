@@ -29,9 +29,11 @@ Kirigami.ScrollablePage {
     readonly property var localRows: Roon.list("localradio")
     readonly property var recentRows: Roon.list("recentradio")
     readonly property bool wide: width >= Kirigami.Units.gridUnit * 40
-    readonly property int cols: Math.max(2, Math.floor((width - Kirigami.Units.largeSpacing * 2) / (Kirigami.Units.gridUnit * 10)))
+    // Measured on the page's column (body), not the page: the page's width also holds the scroll bar, so a short row's tiles
+    // came out wider than a full row's and the shelves' columns did not line up.
+    readonly property int cols: Math.max(2, Math.floor(body.width / (Kirigami.Units.gridUnit * 10)))
     // One tile's width: a row with fewer stations than columns keeps the size of a full row, it does not stretch.
-    readonly property real cellW: (width - Kirigami.Units.largeSpacing * 2 - Kirigami.Units.largeSpacing * (cols - 1)) / cols
+    readonly property real cellW: (body.width - Kirigami.Units.largeSpacing * (cols - 1)) / cols
     readonly property string langText: langs.length > 0 ? langs.join(", ") : "Languages"
     readonly property var allLangs: (Roon.liveRadio && Roon.liveRadio.languages) || []
 
@@ -137,6 +139,7 @@ Kirigami.ScrollablePage {
     }
 
     ColumnLayout {
+        id: body
         width: pg.width - Kirigami.Units.largeSpacing * 2
         spacing: Kirigami.Units.gridUnit
 

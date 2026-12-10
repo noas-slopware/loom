@@ -94,27 +94,23 @@ Item {
 
     // ------------------------------------------------------------ play toast with Undo (win_undo_play)
     // playFeedback {seq, zone, text, undo}: "Playing 1 track" ..., an "Undo" link while the zone can undo.
-    // The value present when Loom connects is an old play's: it is not shown again.
+    // loomd leaves it out of the snapshot, so every value with text is a new play's.
     property var lastPlaySeq: undefined
     function showPlayFeedback(f) {
         if (!f || !f.text || f.seq === shell.lastPlaySeq || !shell.window)
             return;
         shell.lastPlaySeq = f.seq;
-        const zone = f.zone || "";
-        if (f.undo)
-            shell.window.showPassiveNotification(f.text, "long", "Undo", () => Roon.muse("undo", zone ? { zone: zone } : {}));
+        const zone = f.zone || Roon.currentZoneId;
+        const z = (Roon.zones || []).find(x => x.id === zone) || {};
+        if (f.undo && z.canUndo)
+            shell.window.showPassiveNotification(f.text, "long", "Undo", () => Roon.muse("undo", { zone: zone }));
         else
             shell.window.showPassiveNotification(f.text, "short");
     }
     Connections {
         target: Roon
         function onPlayFeedbackChanged() {
-            const f = Roon.playFeedback || {};
-            if (shell.lastPlaySeq === undefined) {
-                shell.lastPlaySeq = f.seq === undefined ? null : f.seq;
-                return;
-            }
-            shell.showPlayFeedback(f);
+            shell.showPlayFeedback(Roon.playFeedback || {});
         }
     }
 

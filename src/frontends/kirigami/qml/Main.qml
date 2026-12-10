@@ -351,6 +351,57 @@ Kirigami.ApplicationWindow {
         }
     }
 
+    // The sidebar's pages that take no arguments (Home, the library browsers, ...). Opening one that is already further
+    // back in the history moves that page up to the top, as it was left (its scroll, its covers, its rows), instead of
+    // building a second copy: a new Home made all of its 2,400 items again (300 ms on the GUI thread, then a second
+    // set of covers) and showed the page from the top, freshly filled. Back still returns to the page it was opened
+    // from; the history keeps one entry for the page (the newer one), where Roon would keep both.
+    readonly property var reusablePages: ["home", "albums", "artists", "composers", "tracks", "compositions", "genres", "liveradio",
+                                          "myliveradio", "listenlater", "tags", "history", "folders", "playlists", "discover"]
+    function bringForward(pageName, args) {
+        if (Object.keys(args || {}).length > 0)
+            return null;
+        const ci = pageStack.currentIndex;
+        let k = -1;
+        for (let i = pageStack.depth - 1; i >= 0; i--) {
+            const m = navMeta[i];
+            if (i !== ci && m && m.page === pageName && Object.keys(m.args || {}).length === 0) {
+                k = i;
+                break;
+            }
+        }
+        if (k < 0)
+            return null;
+        const item = pageStack.get(k);
+        pushing = true;
+        currentPage = pageName;
+        // The page becomes the open one where it is, then moves up behind the page it is opened from (ColumnView keeps
+        // the current page current through a move). Each step keeps navMeta in line with the stack, so the scroll
+        // bookkeeping in onCurrentIndexChanged below files every page's position under its own entry.
+        pageStack.currentIndex = k;
+        const meta = navMeta.slice();
+        const entry = meta.splice(k, 1)[0];
+        const scroll = entry.scroll;
+        const at = k < ci ? ci : ci + 1;   // right after the page it is opened from
+        meta.splice(at, 0, entry);
+        navMeta = meta.slice(0, at + 1);
+        // The move changes currentIndex again; no page is being left there, so nothing's scroll is filed (a page out of
+        // the column layout reads 0 and would overwrite the place it keeps).
+        lastIndex = -1;
+        pageStack.movePage(k, at);
+        lastIndex = at;
+        // Whatever was ahead in the history goes, as with any page opened from here (pushNav).
+        while (pageStack.depth > at + 1)
+            pageStack.pop();
+        decorate(item);
+        pushing = false;
+        reopen(item, entry);
+        // Its place comes back as it was left (a page out of the column layout lays out to nothing meanwhile).
+        if (item.flickable && scroll > 0)
+            scrollRestore.restore(item.flickable, scroll);
+        return item;
+    }
+
     // Pages by name (the sidebar, bookmarks, deep links, screenshots). Album/artist/... with a key
     // open that item; screenshot specials open shell surfaces.
     function showPage(name, key) { return openPage(name, key, {}); }
@@ -364,6 +415,11 @@ Kirigami.ApplicationWindow {
             return null;
         if (name === currentPage && name !== "settings" && !key && ["album", "artist", "work", "genre", "tag", "playlist", "folder", "search"].indexOf(name) < 0)
             return pageStack.currentItem;
+        if (!key && reusablePages.indexOf(name) >= 0) {
+            const again = bringForward(name, args);
+            if (again)
+                return again;
+        }
         if (key.startsWith("q~") && ["album", "artist", "work", "tag"].indexOf(name) >= 0) {
             shotSearch(name, key.substring(2));
             return null;

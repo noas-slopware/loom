@@ -13,7 +13,13 @@ Kirigami.ScrollablePage {
     property var navArgs: ({})
 
     readonly property bool current: !navArgs || !navArgs.key || String(Roon.work.key || "") === String(navArgs.key)
-    readonly property var w: current ? (Roon.work || ({})) : ({})
+    // While the global holds another composition (Back to this page from another one), the page keeps what it showed: emptied,
+    // it was built again from nothing when its own composition came back, a full refresh of the page on every Back.
+    property var kept: ({})
+    readonly property var w: current ? (Roon.work || ({})) : kept
+    // Only this page's own item: a page just made is `current` for a moment (before its navArgs arrive) while the
+    // global still holds the previous item.
+    onWChanged: if (current && navArgs && navArgs.key && String(w.key || "") === String(navArgs.key)) kept = w
     readonly property var view: w.view || ({})
     readonly property bool albumsView: view.view === "albums"
     readonly property bool loaded: !!w.title

@@ -660,128 +660,141 @@ Kirigami.ScrollablePage {
                         required property int index
                         Layout.preferredWidth: pg.colW[index] || 0
                         Layout.preferredHeight: Kirigami.Units.gridUnit * 2.8
+                        readonly property bool hasPeople: !cell.modelData.art && !!cell.modelData.people && (row.rd[cell.modelData.people] || []).length > 0
+                        // Each cell makes only the kind it is (Loaders): with all three made and two hidden, a page of
+                        // tracks held 4,500 items, and every one of them is walked when the page slides in or out (Kirigami
+                        // turns a page's `enabled` off and on as it leaves and enters the view; Back to it took a second).
                         // The title cell: cover, then the title with Roon's red tags and the in-row marks.
-                        RowLayout {
-                            visible: !!cell.modelData.art
+                        Loader {
                             anchors.fill: parent
-                            spacing: Kirigami.Units.largeSpacing
-                            Item {
-                                Layout.preferredWidth: Kirigami.Units.gridUnit * 2.6
-                                Layout.preferredHeight: Layout.preferredWidth
-                                CoverImage {
-                                    anchors.fill: parent
-                                    imageKey: row.model.image || ""
-                                    requestSize: 120
-                                    fallbackIcon: pg.placeholderIcon
+                            active: !!cell.modelData.art
+                            sourceComponent: RowLayout {
+                                spacing: Kirigami.Units.largeSpacing
+                                Item {
+                                    Layout.preferredWidth: Kirigami.Units.gridUnit * 2.6
+                                    Layout.preferredHeight: Layout.preferredWidth
+                                    CoverImage {
+                                        anchors.fill: parent
+                                        imageKey: row.model.image || ""
+                                        requestSize: 120
+                                        fallbackIcon: pg.placeholderIcon
+                                    }
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        visible: row.nowPlaying
+                                        radius: Kirigami.Units.cornerRadius
+                                        color: Qt.rgba(0, 0, 0, 0.55)
+                                        NowPlayingBars { anchors.centerIn: parent; color: "white" }
+                                    }
                                 }
-                                Rectangle {
-                                    anchors.fill: parent
-                                    visible: row.nowPlaying
-                                    radius: Kirigami.Units.cornerRadius
-                                    color: Qt.rgba(0, 0, 0, 0.55)
-                                    NowPlayingBars { anchors.centerIn: parent; color: "white" }
+                                TrackMarks {
+                                    Layout.fillWidth: true
+                                    Layout.alignment: Qt.AlignVCenter
+                                    visible: pg.menuKind === "track"
+                                    title: row.model[cell.modelData.role] || ""
+                                    titleColor: row.nowPlaying ? pg.accent : Kirigami.Theme.textColor
+                                    rowData: row.rd
+                                }
+                                Controls.Label {
+                                    visible: pg.menuKind !== "track"
+                                    Layout.fillWidth: true
+                                    text: row.model[cell.modelData.role] || ""
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
+                                    color: row.nowPlaying ? pg.accent : Kirigami.Theme.textColor
                                 }
                             }
+                        }
+                        // Artists and composers as links, " / " apart (track_browser_track_artists).
+                        Loader {
+                            active: cell.hasPeople
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width
+                            sourceComponent: LinkLine {
+                                links: row.rd[cell.modelData.people] || []
+                                kind: cell.modelData.people === "composers" ? "composer" : "artist"
+                                separator: " / "
+                                secondary: true
+                                elide: Text.ElideRight
+                                wrapMode: Text.NoWrap
+                            }
+                        }
+                        Loader {
+                            active: !cell.modelData.art && !cell.hasPeople
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width
+                            sourceComponent: LinkText {
+                                text: cell.modelData.format === "time" ? (row.model[cell.modelData.role] > 0 ? Ui.formatTime(row.model[cell.modelData.role]) : "")
+                                      : cell.modelData.format === "ago" ? pg.agoText(row.rd.playedAt)
+                                      : cell.modelData.format === "rd" ? String(row.rd[cell.modelData.role] === undefined ? "" : row.rd[cell.modelData.role])
+                                      : cell.modelData.id === "path" ? pg.locationOf(row.rd.path, row.rd.location, row.rd.relativePath).relative
+                                      : (row.model[cell.modelData.role] || "")
+                                href: cell.modelData.id === "path" ? (text !== "" ? "x" : "")
+                                      : cell.modelData.link && row.model.albumKey ? Router.href("album", row.model.albumKey) : ""
+                                routed: cell.modelData.id !== "path"
+                                onActivated: if (cell.modelData.id === "path") pathPop.openFor(cell, row.rd.path || "", row.rd.location, row.rd.relativePath)
+                                baseColor: Kirigami.Theme.disabledTextColor
+                                font.features: cell.modelData.tnum ? { "tnum": 1 } : ({})
+                            }
+                        }
+                    }
+                }
+                // Phone: cover, title over "artist · album", length (made only on a narrow page).
+                Loader {
+                    active: pg.compact
+                    visible: active
+                    Layout.fillWidth: true
+                    sourceComponent: RowLayout {
+                        spacing: Kirigami.Units.largeSpacing
+                        Item {
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * 2.8
+                            Layout.preferredHeight: Layout.preferredWidth
+                            CoverImage {
+                                anchors.fill: parent
+                                imageKey: row.model.image || ""
+                                requestSize: 120
+                                fallbackIcon: pg.placeholderIcon
+                            }
+                            Rectangle {
+                                anchors.fill: parent
+                                visible: row.nowPlaying
+                                radius: Kirigami.Units.cornerRadius
+                                color: Qt.rgba(0, 0, 0, 0.55)
+                                NowPlayingBars { anchors.centerIn: parent; color: "white" }
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
                             TrackMarks {
                                 Layout.fillWidth: true
-                                Layout.alignment: Qt.AlignVCenter
                                 visible: pg.menuKind === "track"
-                                title: row.model[cell.modelData.role] || ""
+                                title: row.model.title || ""
                                 titleColor: row.nowPlaying ? pg.accent : Kirigami.Theme.textColor
                                 rowData: row.rd
                             }
                             Controls.Label {
                                 visible: pg.menuKind !== "track"
                                 Layout.fillWidth: true
-                                text: row.model[cell.modelData.role] || ""
-                                wrapMode: Text.Wrap
-                                maximumLineCount: 2
+                                text: row.model.title || ""
                                 elide: Text.ElideRight
                                 color: row.nowPlaying ? pg.accent : Kirigami.Theme.textColor
                             }
-                        }
-                        // Artists and composers as links, " / " apart (track_browser_track_artists).
-                        LinkLine {
-                            visible: !cell.modelData.art && !!cell.modelData.people && (row.rd[cell.modelData.people] || []).length > 0
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width
-                            links: row.rd[cell.modelData.people] || []
-                            kind: cell.modelData.people === "composers" ? "composer" : "artist"
-                            separator: " / "
-                            secondary: true
-                            elide: Text.ElideRight
-                            wrapMode: Text.NoWrap
-                        }
-                        LinkText {
-                            visible: !cell.modelData.art && !(cell.modelData.people && (row.rd[cell.modelData.people] || []).length > 0)
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width
-                            text: cell.modelData.format === "time" ? (row.model[cell.modelData.role] > 0 ? Ui.formatTime(row.model[cell.modelData.role]) : "")
-                                  : cell.modelData.format === "ago" ? pg.agoText(row.rd.playedAt)
-                                  : cell.modelData.format === "rd" ? String(row.rd[cell.modelData.role] === undefined ? "" : row.rd[cell.modelData.role])
-                                  : cell.modelData.id === "path" ? pg.locationOf(row.rd.path, row.rd.location, row.rd.relativePath).relative
-                                  : (row.model[cell.modelData.role] || "")
-                            href: cell.modelData.id === "path" ? (text !== "" ? "x" : "")
-                                  : cell.modelData.link && row.model.albumKey ? Router.href("album", row.model.albumKey) : ""
-                            routed: cell.modelData.id !== "path"
-                            onActivated: if (cell.modelData.id === "path") pathPop.openFor(cell, row.rd.path || "", row.rd.location, row.rd.relativePath)
-                            baseColor: Kirigami.Theme.disabledTextColor
-                            font.features: cell.modelData.tnum ? { "tnum": 1 } : ({})
-                        }
-                    }
-                }
-                // Phone: cover, title over "artist · album", length.
-                RowLayout {
-                    visible: pg.compact
-                    Layout.fillWidth: true
-                    spacing: Kirigami.Units.largeSpacing
-                    Item {
-                        Layout.preferredWidth: Kirigami.Units.gridUnit * 2.8
-                        Layout.preferredHeight: Layout.preferredWidth
-                        CoverImage {
-                            anchors.fill: parent
-                            imageKey: row.model.image || ""
-                            requestSize: 120
-                            fallbackIcon: pg.placeholderIcon
-                        }
-                        Rectangle {
-                            anchors.fill: parent
-                            visible: row.nowPlaying
-                            radius: Kirigami.Units.cornerRadius
-                            color: Qt.rgba(0, 0, 0, 0.55)
-                            NowPlayingBars { anchors.centerIn: parent; color: "white" }
-                        }
-                    }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 0
-                        TrackMarks {
-                            Layout.fillWidth: true
-                            visible: pg.menuKind === "track"
-                            title: row.model.title || ""
-                            titleColor: row.nowPlaying ? pg.accent : Kirigami.Theme.textColor
-                            rowData: row.rd
+                            Controls.Label {
+                                Layout.fillWidth: true
+                                text: [row.model.subtitle, pg.menuKind === "track" ? row.model.albumTitle : row.model.form].filter(s => !!s).join(" · ")
+                                elide: Text.ElideRight
+                                color: Kirigami.Theme.disabledTextColor
+                                font: Ui.smallFont
+                            }
                         }
                         Controls.Label {
-                            visible: pg.menuKind !== "track"
-                            Layout.fillWidth: true
-                            text: row.model.title || ""
-                            elide: Text.ElideRight
-                            color: row.nowPlaying ? pg.accent : Kirigami.Theme.textColor
-                        }
-                        Controls.Label {
-                            Layout.fillWidth: true
-                            text: [row.model.subtitle, pg.menuKind === "track" ? row.model.albumTitle : row.model.form].filter(s => !!s).join(" · ")
-                            elide: Text.ElideRight
+                            visible: pg.menuKind === "track" && !!row.model.trailing
+                            text: pg.sortPage === "history" ? pg.agoText(row.rd.playedAt) : (row.model.trailing || "")
                             color: Kirigami.Theme.disabledTextColor
-                            font: Ui.smallFont
+                            font.features: { "tnum": 1 }
                         }
-                    }
-                    Controls.Label {
-                        visible: pg.menuKind === "track" && !!row.model.trailing
-                        text: pg.sortPage === "history" ? pg.agoText(row.rd.playedAt) : (row.model.trailing || "")
-                        color: Kirigami.Theme.disabledTextColor
-                        font.features: { "tnum": 1 }
                     }
                 }
                 Controls.ToolButton {

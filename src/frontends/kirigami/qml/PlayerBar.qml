@@ -129,7 +129,7 @@ Controls.ToolBar {
                 }
                 Controls.RoundButton {
                     id: playBtn
-                    readonly property bool pauses: Roon.playing
+                    readonly property bool pauses: Ui.zonePauses(bar.zone)
                     icon.name: pauses ? "media-playback-pause" : "media-playback-start"
                     icon.width: Kirigami.Units.iconSizes.medium
                     icon.height: Kirigami.Units.iconSizes.medium
@@ -137,8 +137,8 @@ Controls.ToolBar {
                     display: Controls.AbstractButton.IconOnly
                     highlighted: true
                     flat: false
-                    // Roon: Play follows the zone's play flag, Pause its pause flag.
-                    enabled: pauses ? bar.zone.canPause !== false : bar.zone.canPlay !== false
+                    // Roon: Pause follows the zone's pause flag, Play whether there is something to play.
+                    enabled: pauses ? bar.zone.canPause !== false : Ui.zonePlayable(bar.zone, Roon.nowPlaying)
                     Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text + " (Space)"
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay

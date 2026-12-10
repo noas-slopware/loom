@@ -13,7 +13,11 @@ Kirigami.ScrollablePage {
 
     readonly property string oid: navArgs && navArgs.oid ? String(navArgs.oid) : ""
     readonly property bool current: !!Roon.mix && Roon.mix.oid === oid && oid !== ""
-    readonly property var mix: current ? Roon.mix : ({})
+    // While the global holds another mix (Back to this page from another one), the page keeps what it showed: emptied,
+    // it was built again from nothing when its own mix came back, a full refresh of the page on every Back.
+    property var kept: ({})
+    readonly property var mix: current ? Roon.mix : kept
+    onMixChanged: if (current) kept = mix
     readonly property var items: Roon.list("mixItems")
     property int revision: 0
     readonly property var rows: {

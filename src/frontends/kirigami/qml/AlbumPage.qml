@@ -18,7 +18,13 @@ Kirigami.ScrollablePage {
 
     // Roon.album is one global: it is this page's only once it carries this page's key.
     readonly property bool current: !navArgs || !navArgs.key || String(Roon.album.key || "") === String(navArgs.key)
-    readonly property var a: current ? (Roon.album || ({})) : ({})
+    // While the global holds another album (Back to this page from another one), the page keeps what it showed: emptied,
+    // it was built again from nothing when its own album came back, a full refresh of the page on every Back.
+    property var kept: ({})
+    readonly property var a: current ? (Roon.album || ({})) : kept
+    // Only this page's own item: a page just made is `current` for a moment (before its navArgs arrive) while the
+    // global still holds the previous item.
+    onAChanged: if (current && navArgs && navArgs.key && String(a.key || "") === String(navArgs.key)) kept = a
     readonly property bool loaded: !!a.title
     readonly property string status: a.status || "InProgress"
     readonly property bool failed: !loaded && ["NotFound", "NetworkError", "NotLoggedIn", "Error", "Deleted"].indexOf(status) >= 0

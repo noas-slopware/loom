@@ -397,6 +397,7 @@ Kirigami.ScrollablePage {
                     spacing: Kirigami.Units.smallSpacing
                     Kirigami.Heading {
                         Layout.fillWidth: true
+                        visible: text !== ""   // no empty line between the crumbs and the count while the title is unknown
                         level: 1
                         text: page.info.title || ""
                         wrapMode: Text.Wrap

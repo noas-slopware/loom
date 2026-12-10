@@ -507,7 +507,10 @@ Item {
                 anchors.top: previousHint.visible ? previousHint.bottom : parent.top   // the hint has its own row, never over a label
                 clip: true
                 model: root.entries
-                Controls.ScrollBar.vertical: Controls.ScrollBar {}
+                Controls.ScrollBar.vertical: Controls.ScrollBar { id: vbar }
+                // The rows end where a desktop scroll bar begins (a touch one is a thin overlay): the drag handles, the row
+                // menus and the "Now playing" highlight sat under the bar.
+                readonly property real barW: vbar.interactive && vbar.size < 1 ? vbar.width : 0
                 property int dragFrom: -1
                 property int dropOn: -1
                 property real dragDy: 0
@@ -548,7 +551,7 @@ Item {
                     id: ld
                     required property var modelData
                     required property int index
-                    width: ListView.view.width
+                    width: ListView.view.width - list.barW
                     sourceComponent: modelData.type === "section" ? sectionComp : modelData.type === "skipped" ? skippedComp : rowComp
                     Component {
                         id: sectionComp
@@ -818,7 +821,7 @@ Item {
                 readonly property var target: list.dragFrom >= 0 && list.dropOn >= 0 && list.dropOn !== list.dragFrom ? list.itemAtIndex(list.dropOn) : null
                 visible: target !== null
                 z: 6
-                width: list.width
+                width: list.width - list.barW
                 height: 2
                 color: Kirigami.Theme.highlightColor
                 y: target ? target.y - list.contentY + (list.dropOn > list.dragFrom ? target.height : 0) - 1 : 0
