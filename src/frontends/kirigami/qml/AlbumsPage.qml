@@ -72,6 +72,10 @@ Kirigami.ScrollablePage {
 
     GridView {
         id: grid
+        currentIndex: -1   // no current cell: new rows would make cell 0 current and take the focus from the filter in the header
+        HeaderFocus { view: grid }
+        // With no current cell, Qt moves Down to -1 + columns (the end of row 1): start at cell 0 instead, as a list does.
+        Keys.onDownPressed: ev => { if (currentIndex < 0) currentIndex = 0; else ev.accepted = false; }
         readonly property real gap: Kirigami.Units.largeSpacing
         readonly property real target: Roon.prefs.allowMoreCovers ? Kirigami.Units.gridUnit * 8.5 : Kirigami.Units.gridUnit * 11
         // The page gutter is largeSpacing: the cells keep gap / 2 each, the grid's margins make up the rest.

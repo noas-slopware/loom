@@ -168,8 +168,9 @@ Kirigami.ScrollablePage {
                 Layout.minimumWidth: Kirigami.Units.gridUnit * 5
                 placeholderText: "Filter"
                 text: pg.view.filter || ""
+                autoAccept: false   // Enter applies now, typing waits for the timer (autoAccept sent every change twice)
                 onTextEdited: filterTimer.restart()
-                onAccepted: Roon.setTagsView({ filter: text.trim() })
+                onAccepted: { filterTimer.stop(); Roon.setTagsView({ filter: text.trim() }); }
                 Keys.onEscapePressed: { text = ""; Roon.setTagsView({ filter: "" }); pg.filterOpen = false; }
                 onActiveFocusChanged: if (!activeFocus && text.trim() === "") pg.filterOpen = false
             }

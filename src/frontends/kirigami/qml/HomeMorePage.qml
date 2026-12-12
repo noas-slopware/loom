@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import QtQml.Models
 import org.kde.kirigami as Kirigami
 import LoomKirigami
 
@@ -55,12 +56,37 @@ Kirigami.ScrollablePage {
 
     GridView {
         id: grid
+        currentIndex: -1   // no current cell: new rows would make cell 0 current and take the focus from the filter in the header
+        HeaderFocus { view: grid }
+        // With no current cell, Qt moves Down to -1 + columns (the end of row 1): start at cell 0 instead, as a list does.
+        Keys.onDownPressed: ev => { if (currentIndex < 0) currentIndex = 0; else ev.accepted = false; }
         readonly property real gap: Kirigami.Units.largeSpacing
         readonly property int columns: Math.max(2, Math.floor(width / (Kirigami.Units.gridUnit * (pg.artists ? 9.5 : 11))))
         clip: true
         cellWidth: Math.floor(width / columns)
         cellHeight: cellWidth - gap + Kirigami.Units.gridUnit * (pg.artists ? 2.2 : 4.3)
-        model: pg.shown
+        // One model object for the page's life: a new array then comes in as rows removed and inserted. Given the array
+        // itself, the view takes every new one as a new model, makes cell 0 current and gives it the focus, which took
+        // it from the Filter in the header after one letter.
+        model: DelegateModel {
+            model: pg.shown
+            delegate: Item {
+                id: cell
+                required property var modelData
+                readonly property bool isTrack: modelData.kind === "track"
+                width: grid.cellWidth
+                height: grid.cellHeight
+                RecentCell {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: parent.width - grid.gap
+                    row: cell.modelData
+                    forceKind: pg.artists ? "artist" : pg.playlists ? "playlist" : ""
+                    selectMode: selState.active
+                    picked: selState.isPicked(selOid)
+                    onToggled: (kind, oid, key) => pg.pick(kind, oid, key)
+                }
+            }
+        }
         boundsBehavior: Flickable.StopAtBounds
 
         header: Item {
@@ -84,23 +110,6 @@ Kirigami.ScrollablePage {
                     text: pg.filterText
                     onTextEdited: pg.filterText = text
                 }
-            }
-        }
-
-        delegate: Item {
-            id: cell
-            required property var modelData
-            readonly property bool isTrack: modelData.kind === "track"
-            width: grid.cellWidth
-            height: grid.cellHeight
-            RecentCell {
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: parent.width - grid.gap
-                row: cell.modelData
-                forceKind: pg.artists ? "artist" : pg.playlists ? "playlist" : ""
-                selectMode: selState.active
-                picked: selState.isPicked(selOid)
-                onToggled: (kind, oid, key) => pg.pick(kind, oid, key)
             }
         }
 

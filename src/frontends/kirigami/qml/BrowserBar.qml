@@ -426,8 +426,9 @@ ColumnLayout {
                 Layout.preferredWidth: bar.compact ? -1 : Kirigami.Units.gridUnit * 12
                 placeholderText: "Filter"
                 text: bar.view.filter || ""
+                autoAccept: false   // Enter applies now, typing waits for the timer (autoAccept sent every change twice)
                 onTextEdited: filterTimer.restart()
-                onAccepted: bar.setFilter(text.trim())
+                onAccepted: { filterTimer.stop(); bar.setFilter(text.trim()); }
                 Keys.onEscapePressed: bar.closeFilter()
                 onActiveFocusChanged: if (!activeFocus && text.trim() === "") bar.filterOpen = false
             }

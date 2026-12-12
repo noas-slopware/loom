@@ -435,6 +435,7 @@ Kirigami.ScrollablePage {
                 Layout.maximumWidth: Kirigami.Units.gridUnit * 20
                 placeholderText: "Filter"
                 text: page.view.text || ""
+                autoAccept: false   // Enter applies now, typing waits for the timer (autoAccept sent every change twice)
                 onTextEdited: filterTimer.restart()
                 onAccepted: { filterTimer.stop(); page.change({ text: text }); }
                 // work_detail.performances_filter / albums_filter: the "/" key.

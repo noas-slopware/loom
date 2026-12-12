@@ -145,6 +145,7 @@ qt_add_qml_module(loom-kirigami
         qml/components/CoverImage.qml
         qml/components/PersonAvatar.qml
         qml/components/AlbumCell.qml
+        qml/components/HeaderFocus.qml
         qml/components/TrackRow.qml
         qml/components/Shelf.qml
         qml/components/PlaySplitButton.qml

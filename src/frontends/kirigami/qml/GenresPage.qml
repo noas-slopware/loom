@@ -1,4 +1,5 @@
 import QtQuick
+import QtQml.Models
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
@@ -64,6 +65,10 @@ Kirigami.ScrollablePage {
 
     GridView {
         id: grid
+        currentIndex: -1   // no current cell: new rows would make cell 0 current and take the focus from the filter in the header
+        HeaderFocus { view: grid }
+        // With no current cell, Qt moves Down to -1 + columns (the end of row 1): start at cell 0 instead, as a list does.
+        Keys.onDownPressed: ev => { if (currentIndex < 0) currentIndex = 0; else ev.accepted = false; }
         readonly property real gap: Kirigami.Units.largeSpacing
         // The page gutter is largeSpacing, as on Albums: the cells keep gap / 2 each, the grid's margins make up the rest
         // (the covers sat 4 px left of every other page's edge).
@@ -74,7 +79,106 @@ Kirigami.ScrollablePage {
         clip: true
         cellWidth: Math.floor((width - inset * 2) / columns)
         cellHeight: Math.round((cellWidth - gap) * 0.56) + gap
-        model: snap.items
+        // One model object for the page's life, so a new array comes in as rows removed and inserted (see HomeMorePage):
+        // given the array itself, the view makes cell 0 current on every reload and takes the focus from the Filter.
+        model: DelegateModel {
+            model: snap.items
+            delegate: Item {
+                id: cell
+                required property var modelData
+                required property int index
+                function shotMenu() { genreMenu.fireCentre(); }
+                width: grid.cellWidth
+                height: grid.cellHeight
+                Item {
+                    anchors.fill: parent
+                    anchors.margins: grid.gap / 2
+                    CoverImage {
+                        anchors.fill: parent
+                        imageKey: cell.modelData.image || ""
+                        requestSize: 480
+                        radius: Kirigami.Units.cornerRadius * 2
+                        fallbackIcon: "view-media-genre"
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Kirigami.Units.cornerRadius * 2
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.22) }
+                            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.68) }
+                        }
+                    }
+                    Controls.Label {
+                        anchors.centerIn: parent
+                        width: parent.width - Kirigami.Units.largeSpacing * 2
+                        horizontalAlignment: Text.AlignHCenter
+                        text: cell.modelData.title || ""
+                        color: "white"
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.5
+                        font.weight: Font.DemiBold
+                        style: Text.Raised
+                        styleColor: Qt.rgba(0, 0, 0, 0.5)
+                    }
+                    Controls.Label {
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.margins: Kirigami.Units.smallSpacing * 1.5
+                        text: cell.modelData.trailing || ""
+                        color: Qt.rgba(1, 1, 1, 0.85)
+                        font: Ui.smallFont
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Kirigami.Units.cornerRadius * 2
+                        color: "white"
+                        opacity: tap.containsMouse ? 0.1 : 0
+                    }
+                    // A ticked tile: the accent border and a check.
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: selState.isPicked(cell.modelData.oid)
+                        radius: Kirigami.Units.cornerRadius * 2
+                        color: Kirigami.ColorUtils.tintWithAlpha("transparent", Kirigami.Theme.highlightColor, 0.25)
+                        border.width: 3
+                        border.color: Kirigami.Theme.highlightColor
+                        Kirigami.Icon {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.margins: Kirigami.Units.smallSpacing
+                            width: Kirigami.Units.iconSizes.smallMedium
+                            height: width
+                            source: "emblem-ok-symbolic"
+                            color: Kirigami.Theme.highlightedTextColor
+                            isMask: true
+                            Rectangle { anchors.fill: parent; anchors.margins: -3; z: -1; radius: width / 2; color: Kirigami.Theme.highlightColor }
+                        }
+                    }
+                    MouseArea {
+                        id: tap
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onPressed: genreMenu.consumed = false
+                        onClicked: if (!genreMenu.consumed) { if (pg.selecting) pg.toggleTile({ oid: cell.modelData.oid, index: cell.index }); else root.openGenre(cell.modelData.title); }
+                    }
+                    // Ctrl+click ticks the tile (and starts selecting), as in any file list.
+                    TapHandler {
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                        acceptedModifiers: Qt.ControlModifier
+                        onTapped: { genreMenu.consumed = true; pg.toggleTile({ oid: cell.modelData.oid, index: cell.index }); }
+                    }
+                    ContextTrigger {
+                        id: genreMenu
+                        menuKind: "genre"
+                        menuOid: cell.modelData.oid || ""
+                        menuHint: ({ title: cell.modelData.title || "", image: cell.modelData.image || "" })
+                    }
+                }
+            }
+        }
         boundsBehavior: Flickable.StopAtBounds
         focus: true
         Component.onCompleted: forceActiveFocus()
@@ -120,101 +224,6 @@ Kirigami.ScrollablePage {
             }
         }
 
-        delegate: Item {
-            id: cell
-            required property var modelData
-            required property int index
-            function shotMenu() { genreMenu.fireCentre(); }
-            width: grid.cellWidth
-            height: grid.cellHeight
-            Item {
-                anchors.fill: parent
-                anchors.margins: grid.gap / 2
-                CoverImage {
-                    anchors.fill: parent
-                    imageKey: cell.modelData.image || ""
-                    requestSize: 480
-                    radius: Kirigami.Units.cornerRadius * 2
-                    fallbackIcon: "view-media-genre"
-                }
-                Rectangle {
-                    anchors.fill: parent
-                    radius: Kirigami.Units.cornerRadius * 2
-                    gradient: Gradient {
-                        GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.22) }
-                        GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.68) }
-                    }
-                }
-                Controls.Label {
-                    anchors.centerIn: parent
-                    width: parent.width - Kirigami.Units.largeSpacing * 2
-                    horizontalAlignment: Text.AlignHCenter
-                    text: cell.modelData.title || ""
-                    color: "white"
-                    wrapMode: Text.WordWrap
-                    maximumLineCount: 2
-                    elide: Text.ElideRight
-                    font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.5
-                    font.weight: Font.DemiBold
-                    style: Text.Raised
-                    styleColor: Qt.rgba(0, 0, 0, 0.5)
-                }
-                Controls.Label {
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.margins: Kirigami.Units.smallSpacing * 1.5
-                    text: cell.modelData.trailing || ""
-                    color: Qt.rgba(1, 1, 1, 0.85)
-                    font: Ui.smallFont
-                }
-                Rectangle {
-                    anchors.fill: parent
-                    radius: Kirigami.Units.cornerRadius * 2
-                    color: "white"
-                    opacity: tap.containsMouse ? 0.1 : 0
-                }
-                // A ticked tile: the accent border and a check.
-                Rectangle {
-                    anchors.fill: parent
-                    visible: selState.isPicked(cell.modelData.oid)
-                    radius: Kirigami.Units.cornerRadius * 2
-                    color: Kirigami.ColorUtils.tintWithAlpha("transparent", Kirigami.Theme.highlightColor, 0.25)
-                    border.width: 3
-                    border.color: Kirigami.Theme.highlightColor
-                    Kirigami.Icon {
-                        anchors.top: parent.top
-                        anchors.left: parent.left
-                        anchors.margins: Kirigami.Units.smallSpacing
-                        width: Kirigami.Units.iconSizes.smallMedium
-                        height: width
-                        source: "emblem-ok-symbolic"
-                        color: Kirigami.Theme.highlightedTextColor
-                        isMask: true
-                        Rectangle { anchors.fill: parent; anchors.margins: -3; z: -1; radius: width / 2; color: Kirigami.Theme.highlightColor }
-                    }
-                }
-                MouseArea {
-                    id: tap
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onPressed: genreMenu.consumed = false
-                    onClicked: if (!genreMenu.consumed) { if (pg.selecting) pg.toggleTile({ oid: cell.modelData.oid, index: cell.index }); else root.openGenre(cell.modelData.title); }
-                }
-                // Ctrl+click ticks the tile (and starts selecting), as in any file list.
-                TapHandler {
-                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                    acceptedModifiers: Qt.ControlModifier
-                    onTapped: { genreMenu.consumed = true; pg.toggleTile({ oid: cell.modelData.oid, index: cell.index }); }
-                }
-                ContextTrigger {
-                    id: genreMenu
-                    menuKind: "genre"
-                    menuOid: cell.modelData.oid || ""
-                    menuHint: ({ title: cell.modelData.title || "", image: cell.modelData.image || "" })
-                }
-            }
-        }
 
         Controls.BusyIndicator {
             anchors.centerIn: parent

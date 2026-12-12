@@ -301,8 +301,11 @@ Kirigami.ScrollablePage {
             implicitWidth: Kirigami.Units.gridUnit * 14
             placeholderText: "Filter"
             Accessible.name: "Filter " + colFilter.colTitle
+            // accepted is Enter (and the clear button) only: SearchField's autoAccept fires it a moment after every change,
+            // so the first letter closed the popup and the rest of the typing went to the list.
+            autoAccept: false
             onTextEdited: colTimer.restart()
-            onAccepted: { pg.setColumnFilter(colFilter.colKey, text.trim()); colFilter.close(); }
+            onAccepted: { colTimer.stop(); pg.setColumnFilter(colFilter.colKey, text.trim()); colFilter.close(); }
         }
         Timer { id: colTimer; interval: 350; onTriggered: pg.setColumnFilter(colFilter.colKey, colText.text.trim()) }
     }
@@ -365,8 +368,9 @@ Kirigami.ScrollablePage {
                     Layout.preferredWidth: Kirigami.Units.gridUnit * (pg.compact ? 9 : 14)
                     placeholderText: "Filter"
                     text: pg.bview.filter || ""
+                    autoAccept: false   // Enter applies now, typing waits for the timer (see colText)
                     onTextEdited: tableFilterTimer.restart()
-                    onAccepted: pg.setFilter(text.trim())
+                    onAccepted: { tableFilterTimer.stop(); pg.setFilter(text.trim()); }
                     Keys.onEscapePressed: { text = ""; pg.setFilter(""); pg.histFilterOpen = false; }
                     onActiveFocusChanged: if (!activeFocus && text.trim() === "") pg.histFilterOpen = false
                 }
