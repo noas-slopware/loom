@@ -38,6 +38,7 @@ qt_add_qml_module(loom-dms
         qml/widgets/SelectionState.qml
         qml/widgets/MixedSelection.qml
         qml/widgets/ListRow.qml
+        qml/widgets/HeaderFocus.qml
         qml/widgets/Carousel.qml
         qml/widgets/LyricsView.qml
         qml/widgets/LyricsLine.qml

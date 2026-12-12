@@ -31,6 +31,10 @@ Item {
 
     GridView {
         id: grid
+        currentIndex: -1   // no current row: new rows would take the focus from the header's search field (see TablePage)
+        HeaderFocus { view: grid }
+        // With no current cell, Qt moves Down to -1 + columns (the end of row 1): start at cell 0 instead, as a list does.
+        Keys.onDownPressed: ev => { if (currentIndex < 0) currentIndex = 0; else ev.accepted = false; }
         anchors.fill: parent
         anchors.leftMargin: root.margin - gap / 2
         anchors.rightMargin: root.margin - gap / 2

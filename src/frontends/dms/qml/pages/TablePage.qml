@@ -141,6 +141,10 @@ Item {
 
     ListView {
         id: list
+        // No current row. Otherwise rows coming into an empty view (every filter or Focus change) make row 0 current, and
+        // ListView gives the current row the view's focus: the search field in the header lost it after one letter.
+        currentIndex: -1
+        HeaderFocus { view: list }
         anchors.fill: parent
         anchors.leftMargin: root.margin
         anchors.rightMargin: root.margin

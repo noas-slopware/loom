@@ -1,4 +1,5 @@
 import QtQuick
+import QtQml.Models
 import QtQuick.Controls.Basic
 import Loom
 
@@ -40,6 +41,8 @@ Item {
     // the other rows keep the plain cell rhythm instead of every row reserving room for a label).
     ListView {
         id: grid
+        currentIndex: -1   // no current row: new rows would take the focus from the header's search field (see TablePage)
+        HeaderFocus { view: grid }
         anchors.fill: parent
         anchors.leftMargin: root.margin - gap / 2
         anchors.rightMargin: root.margin - gap / 2
@@ -49,7 +52,63 @@ Item {
         readonly property real cellWidth: width / columns
         readonly property real cellHeight: cellWidth - gap + 72
         clip: true
-        model: Math.ceil(root.shown.length / columns)
+        // One model object for the page's life, so a new row count comes in as rows removed and inserted: given the count
+        // itself, the view takes each new one as a new model, makes row 0 current and takes the focus from the Filter.
+        model: DelegateModel {
+            model: Math.ceil(root.shown.length / grid.columns)
+            delegate: Item {
+                id: line
+                required property int index
+                readonly property int first: index * grid.columns
+                readonly property bool hasYear: root.byYear && root.shown.slice(first, first + grid.columns).some(a => (a.yearLabel || "") !== "")
+                width: grid.width
+                height: grid.cellHeight + (hasYear ? grid.yearRow + Ui.spacingS : 0)
+                Repeater {
+                    model: Math.max(0, Math.min(grid.columns, root.shown.length - line.first))
+                    delegate: Item {
+                        id: cell
+                        required property int index
+                        // ({}) while a shorter list is coming in: the rows past its end read it before they are removed.
+                        readonly property var album: root.shown[line.first + index] || ({})
+                        x: index * grid.cellWidth
+                        width: grid.cellWidth
+                        height: line.height
+                        StyledText {
+                            visible: root.byYear && (cell.album.yearLabel || "") !== ""
+                            x: grid.gap / 2
+                            height: grid.yearRow
+                            verticalAlignment: Text.AlignBottom
+                            text: cell.album.yearLabel || ""
+                            font.family: Theme.displayFontFamily
+                            font.pixelSize: Ui.fontSizeXXLarge
+                            renderType: Text.QtRendering
+                        }
+                        AlbumCell {
+                            y: line.hasYear ? grid.yearRow + Ui.spacingS : 0
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: parent.width - grid.gap
+                            imageKey: cell.album.image || ""
+                            rating: cell.album.rating !== undefined ? cell.album.rating : -1
+                            row: cell.album
+                            isPick: !!cell.album.isPick
+                            title: cell.album.title || ""
+                            subtitle: cell.album.artist || ""
+                            detail: cell.album.format || ""
+                            onClicked: root.selecting ? root.pickAlbum(cell.album) : root.openAlbum(cell.album.key)
+                            selecting: root.selecting
+                            ticked: root.selecting && albumSel.ticked(String(cell.album.oid || ""))
+                            selectable: !!cell.album.oid
+                            onSelectRequested: { if (!albumSel.active) albumSel.begin(); root.pickAlbum(cell.album); }
+                            menuKind: "album"
+                            menuOid: cell.album.oid || ""
+                            menuHint: ({ title: cell.album.title || "", subtitle: cell.album.artist || "", image: cell.album.image || "", albumKey: cell.album.key || "" })
+                            playable: !!cell.album.key
+                            onPlayClicked: Roon.playAlbum(cell.album.key, "now")
+                        }
+                    }
+                }
+            }
+        }
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
         SmoothWheel {}
@@ -70,57 +129,6 @@ Item {
                 text: "No albums match \"" + root.filter + "\""
                 color: Theme.onSurfaceVariant
                 font.pixelSize: Ui.fontSizeLarge
-            }
-        }
-        delegate: Item {
-            id: line
-            required property int index
-            readonly property int first: index * grid.columns
-            readonly property bool hasYear: root.byYear && root.shown.slice(first, first + grid.columns).some(a => (a.yearLabel || "") !== "")
-            width: grid.width
-            height: grid.cellHeight + (hasYear ? grid.yearRow + Ui.spacingS : 0)
-            Repeater {
-                model: Math.max(0, Math.min(grid.columns, root.shown.length - line.first))
-                delegate: Item {
-                    id: cell
-                    required property int index
-                    readonly property var album: root.shown[line.first + index]
-                    x: index * grid.cellWidth
-                    width: grid.cellWidth
-                    height: line.height
-                    StyledText {
-                        visible: root.byYear && (cell.album.yearLabel || "") !== ""
-                        x: grid.gap / 2
-                        height: grid.yearRow
-                        verticalAlignment: Text.AlignBottom
-                        text: cell.album.yearLabel || ""
-                        font.family: Theme.displayFontFamily
-                        font.pixelSize: Ui.fontSizeXXLarge
-                        renderType: Text.QtRendering
-                    }
-                    AlbumCell {
-                        y: line.hasYear ? grid.yearRow + Ui.spacingS : 0
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: parent.width - grid.gap
-                        imageKey: cell.album.image || ""
-                        rating: cell.album.rating !== undefined ? cell.album.rating : -1
-                        row: cell.album
-                        isPick: !!cell.album.isPick
-                        title: cell.album.title || ""
-                        subtitle: cell.album.artist || ""
-                        detail: cell.album.format || ""
-                        onClicked: root.selecting ? root.pickAlbum(cell.album) : root.openAlbum(cell.album.key)
-                        selecting: root.selecting
-                        ticked: root.selecting && albumSel.ticked(String(cell.album.oid || ""))
-                        selectable: !!cell.album.oid
-                        onSelectRequested: { if (!albumSel.active) albumSel.begin(); root.pickAlbum(cell.album); }
-                        menuKind: "album"
-                        menuOid: cell.album.oid || ""
-                        menuHint: ({ title: cell.album.title || "", subtitle: cell.album.artist || "", image: cell.album.image || "", albumKey: cell.album.key || "" })
-                        playable: !!cell.album.key
-                        onPlayClicked: Roon.playAlbum(cell.album.key, "now")
-                    }
-                }
             }
         }
     }
