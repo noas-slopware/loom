@@ -447,6 +447,8 @@ private:
     int m_setupSeq = 0;
     std::string m_setupKind;
     std::string m_setupError;
+    std::string m_setupZoneId;   // zone selected when Device Setup opened; ignore a bounce back to it
+    Timer m_setupZoneTimer;      // cancel setup only if another zone stays selected
     std::vector<uint64_t> m_productHeld;
     std::vector<uint64_t> m_stationHeld;
     Json m_products = Json::array();

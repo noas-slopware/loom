@@ -29,17 +29,60 @@ Kirigami.Dialog {
         value: root.parent && root.overlay ? root.parent.mapFromItem(root.overlay, 0, root.overlay.height - root.height).y : 0
     }
 
+    // Kirigami sizes the dialog from the content item's implicit height. A plain wrapper around a
+    // ColumnLayout can keep implicit height 0, and Device Setup fills that column only after the
+    // Core answers. The first fit then keeps the header and footer, and the fields stay clipped.
+    function liveContentHeight() {
+        const scroll = contentItem;
+        const flick = scroll ? scroll.contentItem : null;
+        const wrap = flick ? flick.contentItem : null;
+        if (!wrap)
+            return 0;
+        let h = wrap.implicitHeight || 0;
+        const kids = wrap.children || [];
+        for (let i = 0; i < kids.length; ++i) {
+            const kid = kids[i];
+            if (!kid)
+                continue;
+            h = Math.max(h, kid.implicitHeight || 0, kid.height || 0);
+        }
+        return h;
+    }
     // A sheet is as high as its content, up to 85 % of the window; a wide window caps at 90 %
     // and re-centers vertically when async content finishes loading.
     function fit() {
         const cap = overlay ? Math.round(overlay.height * (sheet ? 0.85 : 0.9)) : 700;
-        height = Math.min(implicitHeight, cap);
+        const head = header && header.visible ? header.height : 0;
+        const foot = footer && footer.visible ? footer.height : 0;
+        const chrome = head + foot + topPadding + bottomPadding
+            + (head > 0 ? spacing : 0) + (foot > 0 ? spacing : 0);
+        const live = liveContentHeight();
+        // Once the column has a real height, size from that. implicitHeight can stay
+        // at the empty first layout, and a previous preferredHeight must not keep a
+        // later, shorter dialog stuck tall.
+        const wanted = live > 0 ? chrome + live : implicitHeight;
+        const next = Math.min(wanted, cap);
+        // Kirigami sizes this dialog from preferredHeight. A plain height assignment
+        // is replaced on the next layout pass, which is why Device Setup stayed at
+        // the header-and-footer height after its fields had already loaded.
+        if (Math.abs(preferredHeight - next) > 1)
+            preferredHeight = next;
+        if (Math.abs(height - next) > 1)
+            height = next;
         if (!sheet && parent && overlay && visible)
             y = parent.mapFromItem(overlay, 0, Math.max(0, Math.round((overlay.height - height) / 2))).y;
     }
     onImplicitHeightChanged: fit()
     onAboutToShow: fit()
+    onOpenedChanged: if (opened) fit()
     onSheetChanged: fit()
+    // Content that arrives after the first fit does not always change implicitHeight.
+    Timer {
+        interval: 100
+        repeat: true
+        running: root.visible
+        onTriggered: root.fit()
+    }
 
     // The footer's actions (Kirigami.Dialog's customFooterActions stays empty: its footer object outlives a replacement
     // and would keep rebuilding buttons for them).

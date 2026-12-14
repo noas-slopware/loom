@@ -924,9 +924,29 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
         publishAlerts();
     });
     // A device setup transaction belongs to the zone it was opened for: closing it unsaved when another is picked.
+    // BeginSetup on a RAAT server device (Settings > Audio) can drop that zone for a moment and select another,
+    // then put the original zone back. That bounce is not the user picking a zone. Wait briefly; cancel only when
+    // a different zone is still selected after the bounce would have returned. That bounce can last about
+    // half a second, so a shorter wait cancelled a setup that was about to load.
+    m_setupZoneTimer.setSingleShot(true);
+    m_setupZoneTimer.setInterval(2000);
+    m_setupZoneTimer.setCallback([this] {
+        if (!m_session || !(m_setupOid || m_setupEndpoint))
+            return;
+        if (m_state.currentZoneId() == m_setupZoneId)
+            return;
+        endZoneSetup(false);   // also a BeginSetup still in flight
+    });
     m_conns.push_back(m_state.currentZoneChanged.scoped([this] {
-        if (m_session && (m_setupOid || m_setupEndpoint))
-            endZoneSetup(false);   // also a BeginSetup still in flight
+        if (!m_session || !(m_setupOid || m_setupEndpoint)) {
+            m_setupZoneTimer.stop();
+            return;
+        }
+        if (m_state.currentZoneId() == m_setupZoneId) {
+            m_setupZoneTimer.stop();
+            return;
+        }
+        m_setupZoneTimer.start();
     }));
     m_museTimer.setSingleShot(true);
     m_museTimer.setInterval(60);

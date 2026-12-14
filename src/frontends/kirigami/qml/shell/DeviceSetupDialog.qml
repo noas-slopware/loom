@@ -16,9 +16,19 @@ SheetDialog {
     readonly property bool mine: !!setup.active && setup.kind === "device"
     readonly property bool ready: mine && !!setup.loaded
     readonly property var fields: dev.fields || []
+    // A new zoneSetup object arrives whenever any setup field changes. Replacing this list
+    // rebuilds every dropdown, so an open list closes as soon as it is shown. Keep the
+    // previous list when the published fields are unchanged.
+    property var shownFields: []
     property bool showAdvanced: false
     property bool committed: false
     property bool wasReady: false
+    function syncShownFields() {
+        const next = root.ready ? (root.fields || []) : []
+        if (JSON.stringify(next) !== JSON.stringify(root.shownFields))
+            root.shownFields = next
+    }
+    onFieldsChanged: syncShownFields()
 
     // From Zone settings / the zone menu: an endpoint of the selected zone.
     function openFor(endpointOid) {
@@ -53,6 +63,7 @@ SheetDialog {
         }
     ]
     onReadyChanged: {
+        syncShownFields();
         if (ready)
             wasReady = true;
         else if (wasReady && opened && !committed)
@@ -76,8 +87,11 @@ SheetDialog {
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
 
+        // `running: visible` is not enough: a closed Kirigami.Dialog keeps its content, and a child whose own
+        // visible stays true keeps the BusyIndicator animation alive. That animation asks for a frame every
+        // vsync, which on software GL is the idle high CPU after Device setup has been opened once.
         Controls.BusyIndicator {
-            visible: !root.ready
+            visible: root.opened && !root.ready
             running: visible
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredWidth: Kirigami.Units.gridUnit * 3
@@ -115,7 +129,7 @@ SheetDialog {
         }
 
         Repeater {
-            model: root.ready ? root.fields.filter(f => !f.advanced) : []
+            model: root.shownFields.filter(f => !f.advanced)
             delegate: FieldRow { required property var modelData; field: modelData }
         }
 
@@ -127,7 +141,7 @@ SheetDialog {
             onClicked: root.showAdvanced = !root.showAdvanced
         }
         Repeater {
-            model: root.ready && root.showAdvanced ? root.fields.filter(f => !!f.advanced) : []
+            model: root.showAdvanced ? root.shownFields.filter(f => !!f.advanced) : []
             delegate: FieldRow { required property var modelData; field: modelData }
         }
     }
@@ -231,7 +245,10 @@ SheetDialog {
             visible: row.kind === "choice"
             Layout.fillWidth: true
             Layout.maximumWidth: Kirigami.Units.gridUnit * 18
-            model: row.options.map(o => o.label)
+            // Keep the label list when a field refresh repeats the same options. Assigning a
+            // new array resets the ComboBox and closes a list that has just opened.
+            property var choiceLabels: row.options.map(o => o.label)
+            model: choiceLabels
             currentIndex: row.options.findIndex(o => o.value === row.field.value
                                                      || (o.value !== null && row.field.value !== null && String(o.value) === String(row.field.value)))
             onActivated: index => root.setField(row.field.key, row.options[index].value)

@@ -138,6 +138,36 @@ std::string volumeControlLabel(const RoonObject *vc)
     return type;
 }
 
+// The Core replaces the AudioDeviceVolumeControl objects on ordinary setup updates. Their oids
+// therefore change several times a second, which republishes Device Setup and rebuilds every
+// dropdown. The choice value is the control's own identity, which stays the same across those
+// replacements. Roon matches the current control the same way: type, device and display name.
+std::string volumeControlKey(const RoonObject *vc)
+{
+    if (!vc)
+        return {};
+    return vc->str("Type") + "\n" + vc->str("DeviceUniqueId") + "\n" + vc->str("DisplayName") + "\n"
+        + vc->str("ExtensionDisplayName");
+}
+
+uint64_t volumeControlOid(const ObjectGraph &g, const RoonObject *setup, const Json &value)
+{
+    if (!setup)
+        return 0;
+    const std::string want = value.is_string() ? value.get<std::string>() : std::string();
+    const uint64_t asOid = loom::base::juint64(value);
+    uint64_t matched = 0;
+    for (const RoonObject *vc : g.resolveItems(g.object(setup->ref("SupportedVolumeControls")))) {
+        if (!vc)
+            continue;
+        if (asOid && vc->oid == asOid)
+            return vc->oid;
+        if (!want.empty() && volumeControlKey(vc) == want)
+            matched = vc->oid;
+    }
+    return matched;
+}
+
 // The labels, help texts and the advanced block of the dialog, in its order (device_setup.broo:194-763). Fields not in
 // this list (the product, volume limits, auto standby) have their own rows.
 struct FieldText { const char *key, *kind, *label, *help; bool advanced; };
@@ -228,10 +258,10 @@ Json LiveSource2::deviceSetupFieldsJson(const RoonObject *s) const
             const RoonObject *cur = g.object(s->ref("VolumeControl"));
             std::string current;
             for (const RoonObject *vc : g.resolveItems(g.object(s->ref("SupportedVolumeControls")))) {
-                options.push_back(option(std::to_string(vc->oid), volumeControlLabel(vc)));
-                if (cur && (vc->oid == cur->oid || (vc->str("Type") == cur->str("Type") && vc->str("DeviceUniqueId") == cur->str("DeviceUniqueId")
-                                                    && vc->str("DisplayName") == cur->str("DisplayName"))))
-                    current = std::to_string(vc->oid);
+                const std::string key = volumeControlKey(vc);
+                options.push_back(option(key, volumeControlLabel(vc)));
+                if (cur && (vc->oid == cur->oid || volumeControlKey(vc) == volumeControlKey(cur)))
+                    current = key;
             }
             row["value"] = current;
         } else if (key == "resyncDelay") {
@@ -508,7 +538,18 @@ bool LiveSource2::handleDeviceSetupCommand(const std::string &command, const Jso
         const RoonObject *s = m_setupOid ? g.object(m_setupOid) : nullptr;
         if (!f || !s || !s->field(f->supports).toBool())
             return true;
-        const auto bytes = calls::setupArgs(f->arg, jget(args, "value"));
+        Json value = jget(args, "value");
+        // The published choice is the control's stable key. SetVolumeControl still takes the
+        // current object id, which is looked up again here so a replaced object is not used.
+        if (std::string(f->key) == "volumeControl") {
+            const uint64_t oid = volumeControlOid(g, s, value);
+            if (!oid) {
+                m_roon.notify("Device setup: that volume control is no longer available.");
+                return true;
+            }
+            value = std::to_string(oid);
+        }
+        const auto bytes = calls::setupArgs(f->arg, value);
         if (!bytes) {
             m_roon.notify(std::format("Device setup: {} needs another kind of value.", f->key));
             return true;
