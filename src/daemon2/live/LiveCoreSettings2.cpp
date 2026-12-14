@@ -600,6 +600,7 @@ void LiveSource2::beginZoneSetup(uint64_t endpoint, const std::string &kind)
     m_setupEndpoint = endpoint;
     m_setupKind = kind;
     m_setupError.clear();
+    m_setupZoneId = m_state.currentZoneId();
     // The device object's own type picks the BeginSetup overload ("RaatAudioDevice", "SonosAudioDevice", ...). The
     // Auto standby and Volume limits popups avoid disruption (begin_setup_avoid_disruption); the full Device Setup dialog
     // calls the plain BeginSetup(ResultCallback<AudioDeviceSetup>) (brooexposure_BROKERAudioDevice.method_begin_setup).
@@ -638,6 +639,8 @@ void LiveSource2::endZoneSetup(bool commit)
     const uint64_t oid = std::exchange(m_setupOid, uint64_t(0));
     m_setupEndpoint = 0;
     m_setupKind.clear();
+    m_setupZoneId.clear();
+    m_setupZoneTimer.stop();
     if (!oid || !m_session)
         return;
     const Call c = commit ? calls::setupCommit() : calls::setupAbort();
@@ -665,6 +668,7 @@ void LiveSource2::resetGapState()
     m_setupOid = 0;
     m_setupEndpoint = 0;
     m_setupKind.clear();
+    m_setupZoneId.clear();
     m_productHeld.clear();
     m_products = Json::array();
     m_vendorHeld.clear();

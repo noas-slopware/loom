@@ -157,7 +157,7 @@ SheetDialog {
                 root.imageRemoved = false;
             }
         }
-        Controls.BusyIndicator { Layout.alignment: Qt.AlignHCenter; visible: !root.ready; running: visible }
+        Controls.BusyIndicator { Layout.alignment: Qt.AlignHCenter; visible: root.opened && !root.ready; running: visible }
         Kirigami.InlineMessage {
             Layout.fillWidth: true
             visible: root.ready && (root.localError !== "" || (!!root.err && !!root.err.text))

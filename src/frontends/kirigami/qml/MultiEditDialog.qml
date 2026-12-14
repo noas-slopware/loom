@@ -290,7 +290,7 @@ SheetDialog {
 
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
-        Controls.BusyIndicator { Layout.alignment: Qt.AlignHCenter; visible: !root.ready && !root.info.failed; running: visible }
+        Controls.BusyIndicator { Layout.alignment: Qt.AlignHCenter; visible: root.opened && !root.ready && !root.info.failed; running: visible }
         Controls.Label {
             Layout.fillWidth: true
             visible: !!root.info.failed
