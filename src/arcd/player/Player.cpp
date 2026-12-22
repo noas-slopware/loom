@@ -1192,8 +1192,12 @@ void Player::pause()
 
 void Player::resume()
 {
-    if (Playing *p = current(); m_state == "paused" && p && p->failed)
-        return startAt(m_cur, m_pausedPos);   // the stream had failed: a new one, from here
+    if (Playing *p = current(); m_state == "paused" && p && p->failed) {
+        // The stream had failed: a new one, from here.
+        if (!p->resolved)
+            return startAt(m_cur, m_pausedPos);
+        seek(m_pausedPos);
+    }
     if (m_state == "paused") {
         m_sink->setPaused(false);
         m_sink->start();
@@ -1393,8 +1397,8 @@ void Player::onDecodeError(uint64_t serial, const std::string &err, bool unplaya
         return;
     const int pos = it->second.orderPos;
     const bool started = it->second.started;
-    if (serial == m_current && (started || !unplayable)) {
-        // The network or a server failed (or a file broke off): stop here, and play goes on from this place.
+    if (serial == m_current && !unplayable) {
+        // The network or a server failed: stop here, and play goes on from this place.
         const double at = position();
         it->second.failed = true;
         if (m_state == "playing" || m_state == "buffering")
@@ -1408,7 +1412,7 @@ void Player::onDecodeError(uint64_t serial, const std::string &err, bool unplaya
         m_prefetchedEnd = false;
         return;
     }
-    if (serial == m_current) {
+    if (serial == m_current && !started) {
         // Skip it.
         m_playing.erase(serial);
         if (pos + 1 < int(m_order.size()))

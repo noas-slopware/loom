@@ -267,6 +267,8 @@ def test_play_recovers_after_error():
         data = open(e.arcd.pcm, "rb").read()[before:]
         want = ref[8 * 8 * 44100:] + ref   # the rest of the first track, then the second
         assert data == want, (len(data), len(want))
+        # One listen of the first track, not one for each side of the error.
+        assert e.mock.requests().count('"trackId": "%s"' % TRACKS["flac"]) == 1
 
 
 def test_play_tidal():

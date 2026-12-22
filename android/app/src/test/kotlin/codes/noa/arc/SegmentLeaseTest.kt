@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.FileDataSource
 import codes.noa.arc.player.SegmentDataSource
-import codes.noa.arc.proto.HlsPlaylist
 import codes.noa.arc.proto.Quality
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -21,7 +20,7 @@ class SegmentLeaseTest {
     private var now = 0L
     private val min = 60_000L
 
-    private fun playlist(vararg uris: String) = HlsPlaylist(null, 10.0, uris.map { HlsPlaylist.Segment(10.0, it) }, "")
+    private fun playlist(vararg uris: String) = uris.toList()
 
     @Test fun aFreshLeaseIsNotRenewed() {
         val f = SegmentDataSource.Factory(FileDataSource.Factory()) { now }
@@ -45,6 +44,32 @@ class SegmentLeaseTest {
         now += SegmentDataSource.RENEW_AFTER_MS   // and again on the loops after that
         assertEquals("b2", f.current("b"))
         assertEquals(2, asked.size)
+    }
+
+    @Test fun aRefusedUrlIsReplacedAtOnce() {
+        val gone = tmp.newFile("ended").also { it.delete() }
+        val fresh = tmp.newFile("next").apply { writeBytes(ByteArray(10) { it.toByte() }) }
+        val old = Uri.fromFile(gone).toString()
+        val f = SegmentDataSource.Factory(FileDataSource.Factory()) { now }
+        var calls = 0
+        f.renew = { _, _ -> calls++; playlist(Uri.fromFile(fresh).toString()) }
+        f.lease("t", Quality.Original, playlist(old))
+        repeat(2) {   // the second load goes straight to the new URL
+            val ds = f.createDataSource()
+            assertEquals(4L, ds.open(DataSpec(Uri.parse(old), 6, androidx.media3.common.C.LENGTH_UNSET.toLong())))
+            val buf = ByteArray(4); assertEquals(4, ds.read(buf, 0, 4))
+            ds.close()
+            assertArrayEquals("goes on at the same byte", byteArrayOf(6, 7, 8, 9), buf)
+        }
+        assertEquals(1, calls)
+    }
+
+    @Test fun anOldLeaseThatCannotBeRenewedStillTriesItsUrl() {
+        val f = SegmentDataSource.Factory(FileDataSource.Factory()) { now }
+        f.renew = { _, _ -> throw java.io.IOException("offline") }
+        f.lease("t", Quality.Cd, playlist("a"))
+        now = 45 * min
+        assertEquals("a", f.current("a"))
     }
 
     @Test fun anOpenAfterRenewalReadsTheRenewedSegment() {

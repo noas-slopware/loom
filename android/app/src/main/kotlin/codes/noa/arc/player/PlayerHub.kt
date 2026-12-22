@@ -101,7 +101,7 @@ data class NowPlaying(
 @OptIn(UnstableApi::class)
 class PlayerHub(private val ctx: Context, private val repo: ArcRepository, private val routing: RoutingCallFactory,
                 val usb: UsbDacManager? = null, private val muse: codes.noa.arc.player.usb.MuseHost = codes.noa.arc.player.usb.NoMuseHost,
-                private val downloads: () -> codes.noa.arc.proto.Downloads? = { null },
+                private val downloads: () -> codes.noa.arc.proto.Downloads? = { null }, private val streamRetries: Int = 6,
                 private val settings: () -> UserSettings) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val resolver = MediaResolver { repo.session }
@@ -113,8 +113,8 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
     // ---- the stored queue (ARC's PlayQueuePreferences, transport/playqueue2.dart storeState/loadState) ----
     private val store = QueueStore(ctx.filesDir, CoroutineScope(SupervisorJob() + Dispatchers.IO))
     /**
-     * A queue restored at start and not loaded into the player yet: it shows (mini player, Now Playing, the session)
-     * paused at its position, and nothing goes to the Core until play ([wake]).
+     * A queue that is not loaded into the player, restored at start or left by a stream that failed ([failed]): it shows
+     * (mini player, Now Playing, the session) paused at its position, and nothing goes to the Core until play ([wake]).
      */
     @Volatile var dormant = false
         private set
@@ -185,10 +185,10 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
 
     private val dataSource by lazy {
         SegmentDataSource.Factory(OkHttpDataSource.Factory(routing)).apply {
-            renew = { id, q -> kotlinx.coroutines.runBlocking { resolver.resolve(id, q) }.hls ?: throw PlaybackException("no HLS playlist") }
+            renew = { id, q -> kotlinx.coroutines.runBlocking { resolver.resolve(id, q) }.uris }
         }
     }
-    private val progressive by lazy { ProgressiveMediaSource.Factory(dataSource, codes.noa.arc.player.dsd.ArcExtractors) }
+    private val progressive by lazy { streaming(dataSource, streamRetries) }
 
     val player: ExoPlayer by lazy {
         playerMade = true
@@ -384,8 +384,25 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
     /** The queue sheet's Roon Radio switch ("Starts after the music ends"). */
     fun setAutoRadio(on: Boolean) { if (on) radioCheck(autoRadioOn = true) else endRadio(dropUpcoming = true) }
 
+    /**
+     * The current track can't go on (no network, a server that refuses): it stays where it was, unloaded, and any play
+     * button starts it again from there ([wake]).
+     */
+    private fun failed(message: String, positionMs: Long) {
+        resolveJob?.cancel(); nextJob?.cancel()
+        player.stop(); player.clearMediaItems()
+        val s = _state.value
+        _state.value = s.copy(error = message, buffering = false, isPlaying = false, positionMs = positionMs,
+            durationMs = ((s.current?.lengthSec ?: 0.0) * 1000).toLong().takeIf { it > 0 } ?: s.durationMs)
+        setDormant(true)
+        persistPosition()
+    }
+
+    /** The track heard until its stream failed: started again, it is still the same listen (one playHistory). */
+    private var heardGoesOn: String? = null
+
     private fun startAt(tracks: List<TrackItem>, start: Int, positionMs: Long = 0) {
-        finishHeard(player.currentPosition)
+        if (heardGoesOn != tracks[start].id || heardTrack?.id != heardGoesOn) { heardGoesOn = null; finishHeard(player.currentPosition) }
         resolveJob?.cancel(); nextJob?.cancel()
         player.stop(); player.clearMediaItems()
         // Repeat one is the player's own mode: a restored one is applied with the first load.
@@ -397,7 +414,11 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
         val q = quality()
         resolveJob = scope.launch {
             val src = runCatching { resolveSource(tracks[start], q) }
-                .getOrElse { e -> _state.value = _state.value.copy(error = e.message, buffering = false); return@launch }
+                .getOrElse { e ->
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    android.util.Log.w("ArcPlayer", "resolving ${tracks[start].id} failed", e)
+                    failed(e.message ?: e.javaClass.simpleName, positionMs); return@launch
+                }
             player.setMediaSource(src, positionMs); player.prepare(); player.play()
             ensureNext()
             radioCheck()
@@ -561,6 +582,10 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
     fun source(t: TrackItem, r: ResolvedMedia): MediaSource = mediaSourceFor(progressive, dataSource, metadata(t, r), r)
 
     companion object {
+        /** Media sources over [segments], which outlive an expired URL and a lost connection. */
+        fun streaming(segments: SegmentDataSource.Factory, retries: Int): ProgressiveMediaSource.Factory =
+            ProgressiveMediaSource.Factory(segments, codes.noa.arc.player.dsd.ArcExtractors).setLoadErrorHandlingPolicy(SegmentDataSource.RetryPolicy(retries))
+
         /**
          * Direct file: one progressive item (Range-capable). HLS: the Core's segments are standalone Ogg Opus/FLAC
          * streams, which Media3's HLS extractors do not read, so each segment is a progressive Ogg source and the
@@ -568,8 +593,8 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
          * source factory behind [progressive]; it learns each segment's start time to rebase the Ogg granules.
          */
         fun mediaSourceFor(progressive: ProgressiveMediaSource.Factory, segments: SegmentDataSource.Factory, item: MediaItem, r: ResolvedMedia): MediaSource {
+            segments.lease(r.trackId, r.quality, r.uris)
             val hls = r.hls ?: return progressive.createMediaSource(item.buildUpon().setUri(r.directUri).build())
-            segments.lease(r.trackId, r.quality, hls)
             val b = ConcatenatingMediaSource2.Builder().setMediaItem(item)
             var start = 0.0
             for (seg in hls.segments) {
@@ -598,7 +623,9 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
             if (playbackState == Player.STATE_ENDED) {
                 finishHeard(player.duration.coerceAtLeast(player.currentPosition)); report("stopped"); persistPosition()
                 // A radio request still running continues playback when it answers (appendRadio); otherwise the session ends.
-                if (radioJob?.isActive != true) endRadio()
+                val next = nextIndex()
+                if (next != null) startAt(_state.value.queue, next)   // it could not be resolved while this one played: try now
+                else if (radioJob?.isActive != true) endRadio()
             }
         }
 
@@ -614,7 +641,7 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            val id = mediaItem?.mediaId
+            val id = mediaItem?.mediaId ?: return   // unloaded: what plays next is loaded by whoever emptied it
             val s = _state.value
             val expected = nextIndex()
             val idx = when {
@@ -627,7 +654,9 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
             // Keep only the current item and its successor in the player.
             if (player.currentMediaItemIndex > 0) player.removeMediaItems(0, player.currentMediaItemIndex)
             ensureNext()
-            heardTrack = s.queue.getOrNull(idx); heard = HeardRanges(); heardFormat = mediaItem?.mediaMetadata?.extras?.getString("format")
+            if (heardGoesOn != id) { heardTrack = s.queue.getOrNull(idx); heard = HeardRanges() }
+            heardGoesOn = null
+            heardFormat = mediaItem.mediaMetadata.extras?.getString("format")
             if (player.isPlaying) heard.play(player.currentPosition / 1000.0)
             report(if (player.isPlaying) "playing" else "paused")
             radioCheck()
@@ -636,7 +665,11 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
         }
 
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-            _state.value = _state.value.copy(error = error.message, buffering = false)
+            android.util.Log.w("ArcPlayer", "playback failed: ${error.errorCodeName}", error)
+            val at = player.currentPosition.coerceAtLeast(0)
+            heardGoesOn = heardTrack?.id
+            val network = error.errorCode in 2000..2999   // ERROR_CODE_IO_*
+            failed(if (network) "The stream stopped. Press play to go on from here." else "This track can't be played (${error.errorCodeName}).", at)
         }
     }
 

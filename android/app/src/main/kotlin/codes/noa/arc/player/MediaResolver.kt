@@ -20,6 +20,8 @@ data class ResolvedMedia(
     val info: PlaybackInfo,
     val quality: Quality,
 ) {
+    /** What the player opens: the file, or every segment. */
+    val uris: List<String> get() = hls?.segments?.map { it.uri } ?: listOfNotNull(directUri)
     /** `format` for playHistory: lossless when the source path says so. */
     val format: String? get() = info.sourceSignalPath?.firstOrNull()?.quality ?: if (hls != null) "lossy" else null
 }

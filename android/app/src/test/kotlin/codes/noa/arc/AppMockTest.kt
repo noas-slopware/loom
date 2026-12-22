@@ -643,6 +643,47 @@ class AppMockTest {
         hub.clearAll()
         assertFalse(hub.dormant)
     }
+
+    /**
+     * No network when play is pressed, then a server that doesn't give the stream: the queue and the place stay, and each
+     * play tries again from there.
+     */
+    @Test fun u_playGoesOnAfterAnError() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        // No media session here: Robolectric has no service to bind the hub's controller to.
+        org.robolectric.Shadows.shadowOf(ctx as android.app.Application).declareComponentUnbindable(android.content.ComponentName(ctx, codes.noa.arc.player.PlaybackService::class.java))
+        val track = runBlocking { repo.trackItems(repo.browserPage("track").sorts.values.first().take(2)) }
+            .mapIndexed { i, t -> t.copy(id = if (i == 0) "50:9:1" else t.id, playbackTrackId = null, lengthSec = 12.0) }
+        val st = repo.session!!.state
+        val hub = codes.noa.arc.player.PlayerHub(ctx, repo, codes.noa.arc.player.RoutingCallFactory({ repo.http }, { listOfNotNull(repo.endpoint) }), streamRetries = 0) { settings }
+        fun until(what: String, ok: () -> Boolean) {
+            val end = System.nanoTime() + 20_000_000_000
+            while (!ok()) {
+                check(System.nanoTime() < end) { "$what: ${hub.state.value}" }
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(10)); Thread.sleep(5)
+            }
+        }
+        val base = java.net.URL(repo.endpoint!!).let { "https://${it.host}:${it.port}" }
+        fun hook(name: String) = PlaybackSmokeTest.hook(base, name)
+        hub.restore(codes.noa.arc.player.QueueSnapshot.of(track, 0, track, shuffle = false, coreId = st.coreId, profileId = st.profileId)
+            to codes.noa.arc.player.StoredPosition(8_000, 12_000, 0))
+        try {
+            for (failure in listOf("offline", "media-offline")) {
+                hook(failure)
+                hub.toggle()
+                assertFalse(hub.dormant)
+                until(failure) { hub.dormant }
+                val s = hub.state.value
+                assertEquals(failure, 8_000L, s.positionMs); assertEquals(0, s.index); assertEquals(2, s.queue.size)
+                assertTrue("$failure: ${s.error}", !s.error.isNullOrEmpty()); assertFalse(s.buffering)
+            }
+            hook("online")
+            hub.toggle()
+            until("plays") { hub.state.value.isPlaying }
+            assertEquals(null, hub.state.value.error)
+            assertTrue("goes on where it was: ${hub.player.currentPosition}", hub.player.currentPosition >= 8_000)
+        } finally { hook("online"); hub.clearAll(); hub.player.release() }
+    }
 }
 
 /** MuseFmt through the shared package (the test sees the same class the sink uses). */
