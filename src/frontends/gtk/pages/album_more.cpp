@@ -204,7 +204,7 @@ JsonNode *albumFocusColumns(JsonObject *a)
 // The box-set ruler (albumdetails_ruler_label): a rail of "Disc N" at the right of the page; a click jumps to that
 // disc, the one in view is marked, and a flag with the disc's title shows while the page scrolls. The discs are in the
 // Tracks tab (`stack`), so the other tabs have neither.
-void albumDiscRuler(GtkWidget *overlay, GtkScrolledWindow *sw, GtkWidget *content, GtkWidget *stack, JsonObject *a)
+void albumDiscRuler(GtkWidget *overlay, GtkScrolledWindow *sw, GtkWidget *content, GtkWidget *stack, bool narrow, JsonObject *a)
 {
     // drop the previous render's rail and flag
     for (GtkWidget *c = gtk_widget_get_first_child(overlay); c;) {
@@ -259,6 +259,12 @@ void albumDiscRuler(GtkWidget *overlay, GtkScrolledWindow *sw, GtkWidget *conten
     g_object_set_data_full(G_OBJECT(rail), "buttons", buttons, +[](gpointer p) { delete static_cast<std::vector<GtkWidget *> *>(p); });
     gtk_overlay_add_overlay(GTK_OVERLAY(overlay), rail);
     gtk_overlay_add_overlay(GTK_OVERLAY(overlay), flag);
+    // The track list ends before the rail: it floated over the rows' "•••" buttons. The page's own right margin counts.
+    if (GtkWidget *tracks = adw_view_stack_get_child_by_name(ADW_VIEW_STACK(stack), "tracks")) {
+        int width = 0;
+        gtk_widget_measure(rail, GTK_ORIENTATION_HORIZONTAL, -1, nullptr, &width, nullptr, nullptr);
+        gtk_widget_set_margin_end(tracks, std::max(0, width + sp::s - (narrow ? sp::gutterNarrow : sp::gutter)));   // measured with the rail's own margin
+    }
     J held(a);
     auto *hide = new guint(0);
     g_object_set_data_full(G_OBJECT(flag), "hide", hide, +[](gpointer p) {
@@ -269,8 +275,21 @@ void albumDiscRuler(GtkWidget *overlay, GtkScrolledWindow *sw, GtkWidget *conten
     GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(sw);
     auto onTracks = [stack] { return g_strcmp0(adw_view_stack_get_visible_child_name(ADW_VIEW_STACK(stack)), "tracks") == 0; };
     gtk_widget_set_visible(rail, onTracks());
+    // The rail shows while the track list is beside it, not over the album's title or the shelves below. By opacity: it keeps
+    // its place, which this reads.
+    auto place = [sw, stack, rail] {
+        GtkWidget *tracks = adw_view_stack_get_child_by_name(ADW_VIEW_STACK(stack), "tracks");
+        graphene_rect_t t, r;
+        const bool beside = tracks && gtk_widget_compute_bounds(tracks, GTK_WIDGET(sw), &t) && gtk_widget_compute_bounds(rail, GTK_WIDGET(sw), &r)
+            && t.origin.y <= r.origin.y && t.origin.y + t.size.height >= r.origin.y + r.size.height;
+        gtk_widget_set_opacity(rail, beside ? 1.0 : 0.0);
+        gtk_widget_set_can_target(rail, beside);
+        gtk_widget_set_can_focus(rail, beside);
+    };
+    gtk_widget_set_opacity(rail, 0.0);   // until the first layout
     // marks the disc in view: the last header above the top of the page
-    auto mark = [sw, findHeader, buttons, discs] {
+    auto mark = [sw, findHeader, buttons, discs, place] {
+        place();
         int cur = 1;
         for (int d = 1; d <= discs; ++d)
             if (GtkWidget *h = findHeader(d)) {

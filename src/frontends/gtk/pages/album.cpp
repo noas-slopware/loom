@@ -349,7 +349,8 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
     int lastDisc = -1;
     // The toolbar over the list: the text Filter, All discs, the heart (Roon's track list toolbar)
     {
-        GtkWidget *bar = hbox(sp::s);
+        // On a phone the Filter has a line of its own and the buttons wrap below it: in one line they were wider than the page.
+        GtkWidget *bar = narrow ? vbox(sp::s) : hbox(sp::s);
         gtk_widget_set_name(bar, "tracks-toolbar");
         GtkWidget *filter = delayedEntryLocal("Filter tracks", view->filter, [view, rerender](const std::string &t) {
             view->filter = t;
@@ -357,6 +358,18 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
         });
         gtk_widget_set_hexpand(filter, TRUE);
         gtk_box_append(GTK_BOX(bar), filter);
+        GtkWidget *buttons = narrow ? adw_wrap_box_new() : bar;
+        if (narrow) {
+            adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), sp::s);
+            adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(buttons), sp::s);
+            gtk_box_append(GTK_BOX(bar), buttons);
+        }
+        auto add = [narrow, buttons](GtkWidget *w) {
+            if (narrow)
+                adw_wrap_box_append(ADW_WRAP_BOX(buttons), w);
+            else
+                gtk_box_append(GTK_BOX(buttons), w);
+        };
         if (multi && discs > 1) {
             GtkStringList *sl = gtk_string_list_new(nullptr);
             gtk_string_list_append(sl, "All discs");
@@ -372,7 +385,7 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
                     rerender();
                 }
             });
-            gtk_box_append(GTK_BOX(bar), dd);
+            add(dd);
         }
         if (view->sel) {
             GtkWidget *toggle = gtk_toggle_button_new();
@@ -384,7 +397,7 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
             on(toggle, "toggled", [toggle, sel] { sel->setOn(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(toggle))); });
             view->selToggle = toggle;
             g_object_add_weak_pointer(G_OBJECT(toggle), reinterpret_cast<gpointer *>(&view->selToggle));
-            gtk_box_append(GTK_BOX(bar), toggle);
+            add(toggle);
         }
         GtkWidget *heart = gtk_toggle_button_new();
         gtk_button_set_icon_name(GTK_BUTTON(heart), "loom-heart-symbolic");
@@ -395,7 +408,7 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
             view->favorites = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(heart));
             rerender();
         });
-        gtk_box_append(GTK_BOX(bar), heart);
+        add(heart);
         GtkWidget *pick = gtk_toggle_button_new();
         gtk_button_set_icon_name(GTK_BUTTON(pick), "starred-symbolic");
         gtk_widget_set_tooltip_text(pick, "Picks only");
@@ -405,7 +418,7 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
             view->picks = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(pick));
             rerender();
         });
-        gtk_box_append(GTK_BOX(bar), pick);
+        add(pick);
         GtkWidget *live = gtk_toggle_button_new_with_label("Live");
         gtk_widget_set_tooltip_text(live, "Live tracks only");
         gtk_widget_set_name(live, "tracks-live");
@@ -414,8 +427,8 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
             view->live = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(live));
             rerender();
         });
-        gtk_box_append(GTK_BOX(bar), live);
-        gtk_box_append(GTK_BOX(bar), focusToggle(view->focusOpen, int(jlen(jarr(view->focus.obj(), "focus"))), [view, rerender](bool on) {
+        add(live);
+        add(focusToggle(view->focusOpen, int(jlen(jarr(view->focus.obj(), "focus"))), [view, rerender](bool on) {
             view->focusOpen = on;
             g_idle_add_once(+[](gpointer p) { (*static_cast<std::function<void()> *>(p))(); delete static_cast<std::function<void()> *>(p); },
                             new std::function<void()>(rerender));
@@ -434,7 +447,7 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
                 view->creditName.clear();
                 rerender();
             });
-            gtk_box_append(GTK_BOX(bar), chip);
+            add(chip);
         }
         gtk_box_append(GTK_BOX(outer), bar);
         if (view->focusOpen) {
@@ -964,7 +977,7 @@ void render(const Page &p, GtkWidget *holder, JsonObject *a, View *view)
     json_array_unref(filtered);
     gtk_box_append(GTK_BOX(holder), rowsShelf("Recommended for you", jarr(a, "recommended"), co));
     gtk_box_append(GTK_BOX(holder), rowsShelf("Similar albums", jarr(a, "similar"), co));
-    albumDiscRuler(p.overlay, GTK_SCROLLED_WINDOW(p.scroll), holder, stack, a);   // the box-set ruler
+    albumDiscRuler(p.overlay, GTK_SCROLLED_WINDOW(p.scroll), holder, stack, p.narrow(), a);   // the box-set ruler
     if (GtkWidget *more = albumMoreSections(a))
         gtk_box_append(GTK_BOX(holder), more);
     g_idle_add_once(+[](gpointer d) {
