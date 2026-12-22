@@ -3,7 +3,6 @@ package codes.noa.arc
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.test.utils.TestExoPlayerBuilder
 import androidx.media3.test.utils.robolectric.ShadowMediaCodecConfig
 import androidx.media3.test.utils.robolectric.TestPlayerRunHelper
 import androidx.test.core.app.ApplicationProvider
@@ -101,8 +100,10 @@ class PlaybackSmokeTest {
         val r = runBlocking { MediaResolver { session }.resolve(trackId, q) }
         beforeLoading()
         val segs = segments()
-        val src = PlayerHub.mediaSourceFor(PlayerHub.streaming(segs, 6), segs, MediaItem.Builder().setMediaId(trackId).build(), r)
-        val player = TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build()
+        val src = PlayerHub.mediaSourceFor(PlayerHub.streaming(segs, SegmentDataSource.RetryPolicy(6)), segs, MediaItem.Builder().setMediaId(trackId).build(), r)
+        // The fake clock runs ahead while the loader waits for real requests: "stuck" for 10 fake minutes means nothing here.
+        val player = androidx.media3.exoplayer.ExoPlayer.Builder(ApplicationProvider.getApplicationContext())
+            .setClock(androidx.media3.test.utils.FakeClock(true)).setStuckBufferingDetectionTimeoutMs(Int.MAX_VALUE).build()
         try {
             player.setMediaSource(src); player.prepare(); player.play()
             TestPlayerRunHelper.run(player).let { if (dropped) it.ignoringNonFatalErrors() else it }.untilState(Player.STATE_ENDED)

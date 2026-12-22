@@ -188,7 +188,9 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
             renew = { id, q -> kotlinx.coroutines.runBlocking { resolver.resolve(id, q) }.uris }
         }
     }
-    private val progressive by lazy { streaming(dataSource, streamRetries) }
+    @Volatile private var wantsToPlay = false
+    private val retry = SegmentDataSource.RetryPolicy(streamRetries) { wantsToPlay }
+    private val progressive by lazy { streaming(dataSource, retry) }
 
     val player: ExoPlayer by lazy {
         playerMade = true
@@ -583,8 +585,8 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
 
     companion object {
         /** Media sources over [segments], which outlive an expired URL and a lost connection. */
-        fun streaming(segments: SegmentDataSource.Factory, retries: Int): ProgressiveMediaSource.Factory =
-            ProgressiveMediaSource.Factory(segments, codes.noa.arc.player.dsd.ArcExtractors).setLoadErrorHandlingPolicy(SegmentDataSource.RetryPolicy(retries))
+        fun streaming(segments: SegmentDataSource.Factory, retry: SegmentDataSource.RetryPolicy): ProgressiveMediaSource.Factory =
+            ProgressiveMediaSource.Factory(segments, codes.noa.arc.player.dsd.ArcExtractors).setLoadErrorHandlingPolicy(retry)
 
         /**
          * Direct file: one progressive item (Range-capable). HLS: the Core's segments are standalone Ogg Opus/FLAC
@@ -608,6 +610,8 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
     }
 
     private val listener = object : Player.Listener {
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { wantsToPlay = playWhenReady }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) heard.play(player.currentPosition / 1000.0) else heard.stop(player.currentPosition / 1000.0)
             _state.value = _state.value.copy(isPlaying = isPlaying)
@@ -665,6 +669,8 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
         }
 
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            // Loading had stopped during a pause, and what was buffered then has played: load on from here.
+            if (retry.gaveUp && player.playWhenReady) { retry.gaveUp = false; player.prepare(); return }
             android.util.Log.w("ArcPlayer", "playback failed: ${error.errorCodeName}", error)
             val at = player.currentPosition.coerceAtLeast(0)
             heardGoesOn = heardTrack?.id

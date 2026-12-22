@@ -144,15 +144,22 @@ class SegmentDataSource(private val upstream: DataSource, private val factory: F
 
     /**
      * How long a stream keeps trying. Playback fails only when its buffer is empty and [retries] attempts in a row brought
-     * nothing (0+1+2+3+4+5 s, enough for a switch from Wi-Fi to mobile data); with audio still buffered or paused it goes
-     * on trying, slowly. A server that refuses the new URL as well means it.
+     * nothing (0+1+2+3+4+5 s, enough for a switch from Wi-Fi to mobile data); while buffered audio plays on it keeps
+     * trying, slowly. Paused it stops there ([gaveUp]): nobody waits for the data, and play loads again. A server that
+     * refuses the new URL as well means it.
      */
-    class RetryPolicy(private val retries: Int) : DefaultLoadErrorHandlingPolicy(retries) {
+    class RetryPolicy(private val retries: Int, private val playing: () -> Boolean = { true }) : DefaultLoadErrorHandlingPolicy(retries) {
+        /** Loading stopped because of the pause, not because the stream is lost. */
+        @Volatile var gaveUp = false
+
         override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
             val code = (info.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode ?: 0
             if (code in 400..499 && info.errorCount > 1) return C.TIME_UNSET
             val d = super.getRetryDelayMsFor(info)
-            return if (d != C.TIME_UNSET && info.errorCount > retries) SLOW_RETRY_MS else d
+            if (d == C.TIME_UNSET || info.errorCount <= retries) return d
+            if (playing()) return SLOW_RETRY_MS
+            gaveUp = true
+            return C.TIME_UNSET
         }
     }
 

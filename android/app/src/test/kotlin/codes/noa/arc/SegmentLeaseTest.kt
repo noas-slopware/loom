@@ -64,6 +64,21 @@ class SegmentLeaseTest {
         assertEquals(1, calls)
     }
 
+    @Test fun retriesEndWhilePausedAndGoOnWhilePlaying() {
+        var playing = true
+        val p = SegmentDataSource.RetryPolicy(6) { playing }
+        fun delay(n: Int, e: java.io.IOException = java.io.IOException("gone")) = p.getRetryDelayMsFor(
+            androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo(
+                androidx.media3.exoplayer.source.LoadEventInfo(1, DataSpec(Uri.parse("a")), 0), androidx.media3.exoplayer.source.MediaLoadData(1), e, n))
+        assertEquals(listOf(0L, 1000L, 5000L), listOf(delay(1), delay(2), delay(6)))
+        assertEquals(SegmentDataSource.SLOW_RETRY_MS, delay(7))
+        playing = false
+        assertEquals("the first tries run while paused too", 5000L, delay(6))
+        assertEquals(false, p.gaveUp)
+        assertEquals(androidx.media3.common.C.TIME_UNSET, delay(7))
+        assertEquals(true, p.gaveUp)
+    }
+
     @Test fun anOldLeaseThatCannotBeRenewedStillTriesItsUrl() {
         val f = SegmentDataSource.Factory(FileDataSource.Factory()) { now }
         f.renew = { _, _ -> throw java.io.IOException("offline") }
