@@ -70,7 +70,7 @@ public:
         m_onNonEmpty = std::move(fn);
     }
 
-    // Last consumed position (consumer side).
+    // Last consumed position (consumer side); serial 0 after a flush, until something plays again.
     uint64_t playingSerial() const { return m_serial.load(); }
     double playingPos() const { return m_pos.load(); }
     double queuedSeconds();

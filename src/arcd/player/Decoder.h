@@ -10,13 +10,13 @@
 #include "AudioQueue.h"
 #include "Dsp.h"
 #include "HttpSource.h"
+#include "StreamLease.h"
 
 #include "arc/Hls.h"
 #include "arc/Http.h"
 #include "base/Json.h"
 #include "base/Loop.h"
 
-#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <functional>
@@ -27,17 +27,6 @@
 
 namespace arc::player {
 
-// One HLS item's transcode on the Core. The Core drops it 30 minutes after the /playback/info call that made or last
-// renewed it, and segment GETs don't extend it (TranscodeManager: only GetOrCreateTranscode calls UpdateExpiration; a
-// later segment GET is a 404, "transcode not found. Maybe it expired"). A long pause, a long track or a track resolved
-// early reach their segments late, so a segment opened a while after the last renewal asks the Core again first: the
-// same transcode if it is still there (its expiry moves on), otherwise a new one under new URIs.
-struct HlsLease {
-    std::string trackId, quality, media;   // what /playback/info is asked, and the URI __PLAYBACK_URI__ stands for
-    std::chrono::steady_clock::time_point renewedAt;
-    std::vector<std::string> uris;          // the segments' current URIs (under the decoder's mutex)
-};
-
 struct TrackJob {
     uint64_t serial = 0;
     bool endOfStream = false;   // no track: tell the sink nothing follows
@@ -47,7 +36,7 @@ struct TrackJob {
     double start = 0;           // seconds into the track
     float gain = 1.0f;          // linear, 1 = off
     DspPlan dsp;                // MUSE (inactive = bit-perfect)
-    std::shared_ptr<HlsLease> lease;   // HLS from the Core
+    std::shared_ptr<StreamLease> lease;   // where the URLs come from (none: a downloaded file)
     uint64_t generation = 0;    // set by enqueue()
 };
 
@@ -65,11 +54,8 @@ public:
 
     // On the main loop.
     std::function<void(uint64_t serial, const loom::base::Json &info)> onInfo;   // format, duration, codec
-    std::function<void(uint64_t serial, const std::string &error)> onError;
-    // Renew a lease: ask the Core for the playlist again and call `done` with its segment URIs (none on failure).
-    std::function<void(const std::shared_ptr<HlsLease> &, std::function<void(std::vector<std::string>)> done)> onRenew;
-    // How long after the last renewal a segment open renews first (the Core keeps a transcode 30 min).
-    std::chrono::steady_clock::duration renewAfter = std::chrono::minutes(20);
+    // `unplayable`: this track can't play at all; otherwise the network or a server failed and it may play later.
+    std::function<void(uint64_t serial, const std::string &error, bool unplayable)> onError;
 
 private:
     void run();
@@ -82,9 +68,9 @@ private:
     // The end of a track: the DSP chain's tail, then the end marker.
     void endTrack(const TrackJob &job, const PcmFormat &fmt);
     bool cancelled(const TrackJob &job) const;
-    std::shared_ptr<HttpSource> openSource(const http::Request &tmpl, const std::string &url);
-    // Segment `i`'s URI now, renewing the job's lease first when it is old (blocks the decoder thread meanwhile).
-    std::string segmentUri(const TrackJob &job, size_t i);
+    // The file, or segment `i` of an HLS job.
+    std::shared_ptr<HttpSource> openSource(const TrackJob &job, size_t i = 0);
+    void failed(const TrackJob &job, const std::string &fallback);
     void post(std::function<void()> fn);
 
     AudioQueue &m_queue;
@@ -93,6 +79,8 @@ private:
     std::condition_variable m_cv;
     std::deque<TrackJob> m_jobs;
     std::vector<std::weak_ptr<HttpSource>> m_sources;   // to cancel on reset
+    std::string m_streamError;    // of the source that ended the job (decoder thread)
+    long m_streamStatus = 0;
     bool m_busy = false;
     bool m_quit = false;
     PcmFormat m_lastFormat;

@@ -89,6 +89,7 @@ private:
         bool resolved = false;
         bool started = false;
         bool reported = false;
+        bool failed = false;    // its stream ended in an error: play starts it again where it was
         PlayRanges ranges;
         double length = 0;      // seconds (meta, else decoded)
         std::string startedAt;
@@ -98,13 +99,24 @@ private:
 
     void play(const Json &tracks, int index, double start, const Json &context, bool keepRadio);
     void startAt(int orderPos, double start, bool paused = false);
-    void resolve(const Item &item, uint64_t serial, double start, std::function<void(bool ok, const std::string &err)> done);
+    void resolve(const Item &item, uint64_t serial, double start, std::function<void(bool ok, const std::string &err, bool unplayable)> done);
+    // What a track plays from now: /playback/info and the cloud's playback URIs, asked together.
+    struct Stream {
+        std::string error;        // empty = fine
+        bool unplayable = false;  // the error is the track's, not the network's
+        Json info;
+        std::string media;        // the file's URL, or the one __PLAYBACK_URI__ stands for
+        HlsPlaylist playlist;     // when the Core transcodes
+        std::vector<std::string> uris() const;
+    };
+    void fetchStream(const std::string &trackId, const std::string &playbackId, const std::string &quality, std::function<void(Stream)> done);
     void prefetchNext();
     std::optional<int> nextOrderPos() const;
     void onTrackStarted(uint64_t serial, double pos);
     void onTrackFinished(uint64_t serial);
     void onStreamFinished();
-    void onDecodeError(uint64_t serial, const std::string &err);
+    void onDecodeError(uint64_t serial, const std::string &err, bool unplayable);
+    uint64_t m_renewAfterMs = 20 * 60 * 1000;   // StreamLease
     void finishHistory(uint64_t serial, double endPos);
     void setState(const std::string &s);
     void publish();

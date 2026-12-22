@@ -35,7 +35,7 @@ int main(int argc, char **argv)
     ev.streamFinished = [&] { done = true; };
     queue.setEvents(ev);
     Decoder dec(queue, loop);
-    dec.onError = [&](uint64_t, const std::string &err) {
+    dec.onError = [&](uint64_t, const std::string &err, bool) {
         std::fprintf(stderr, "decode error: %s\n", err.c_str());
         failed = true;
         loop.quit(1);

@@ -29,6 +29,7 @@ uint64_t AudioQueue::flush()
     m_blocks.clear();
     m_headOffset = 0;
     m_queued = 0;
+    m_serial.store(0);   // nothing of what comes next has played: the owner's own position counts until it does
     const uint64_t g = ++m_generation;
     m_notFull.notify_all();
     return g;

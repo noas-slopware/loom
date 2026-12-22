@@ -30,7 +30,7 @@ add_library(arc_core STATIC
     arc/Session.cpp arc/Store.cpp arc/Sync.cpp
     ipc/Models.cpp ipc/PropStore.cpp ipc/Server.cpp
     player/AppleAlac.cpp player/AudioQueue.cpp player/Decoder.cpp player/Dsp.cpp player/HttpSource.cpp player/Mpris.cpp
-    player/Player.cpp player/Sink.cpp)
+    player/Player.cpp player/Sink.cpp player/StreamLease.cpp)
 target_include_directories(arc_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(arc_core PUBLIC loom_base applealac PkgConfig::ARC_SYSTEMD PkgConfig::ARC_SODIUM
     PkgConfig::ARC_CURL PkgConfig::ARC_FFMPEG PkgConfig::ARC_PIPEWIRE PkgConfig::ARC_SOXR PkgConfig::ARC_BS2B

@@ -46,6 +46,7 @@ class State:
         self.cli_rx_pk, self.cli_rx_sk = kp()       # Core -> client (client's receiveKey)
         self.play_pk, self.play_sk = kp()
         self.keypair_id = str(uuid.uuid4()); self.play_kp_id = str(uuid.uuid4())
+        self.cdn_token = "t"; self.offline = False; self.drop_after = None   # the /_test/ hooks below
         self.services = base64.b64encode(os.urandom(64)).decode(); self.sync_seq = 1
         # openServerKeypair takes two constants; the real app's are (pk, sk) of different pairs. Here A = srv_pk, B = cli_sk:
         # box_open(c, n, pk=A, sk=B) succeeds for box(m, n, pk=cli_pk, sk=srv_sk).
@@ -152,8 +153,9 @@ class H(http.server.BaseHTTPRequestHandler):
                 return self.send(200, json.dumps({"keypairId": S.keypair_id, "transmitKey": {"publicKey": f(S.core_rx_pk), "validTo": vt},
                                                   "receiveKey": {"publicKey": f(S.cli_rx_pk), "privateKey": f(S.cli_rx_sk), "validTo": vt}}).encode(), "application/json")
             if p == f"/2/arc/{CORE_ID}/playbackuri":
+                if S.offline: return self.send(503)
                 req = json.loads(raw); t = req["trackId"]
-                if t == TRACK_TIDAL: uris = [f"https://127.0.0.1:{port}/cdn/tidal.flac?token=t"]
+                if t == TRACK_TIDAL: uris = [f"https://127.0.0.1:{port}/cdn/tidal.flac?token={S.cdn_token}"]
                 else: uris = [f"{ep}/playback/{S.play_kp_id}/{seal(f'version=1&track={t}'.encode(), S.play_pk).hex()}"]
                 return self.send(200, json.dumps({"status": "Success", "playbackUris": uris}).encode(), "application/json")
             if UI and p == "/2/arc/sync" and raw:   # doc 19.6: preset sync, in memory per account (--ui)
@@ -168,7 +170,9 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.send(404)
         if p in ("/builds/RoonARC.apk", "/builds/earlyaccess/RoonARC.apk"):   # doc 14: public APK stand-in
             return APK.serve(self, S.apk_path, S.apk_etag)
-        if p.startswith("/cdn/tidal.flac"): return self.file(os.path.join(FIX, "sine-12s.flac"), "audio/flac")
+        if p.startswith("/cdn/tidal.flac"):   # a signed URL that ran out is a 403
+            if p.partition("token=")[2] != S.cdn_token: S.log.write("CDN-EXPIRED\n"); return self.send(403)
+            return self.file(os.path.join(FIX, "sine-12s.flac"), "audio/flac")
         if UI and p.startswith("/opra/"):   # doc 19.5: OPRA stand-in (--ui)
             f = UI.opra_file(p[len("/opra/"):].split("?")[0])
             return self.send(200, b"" if self.command == "HEAD" else f[1], f[0]) if f else self.send(404)
@@ -176,6 +180,15 @@ class H(http.server.BaseHTTPRequestHandler):
         if p == "/_test/rotate-keypair":   # test hook: the keypair expired; the cloud issues a new id with new keys
             S.keypair_id = str(uuid.uuid4()); S.core_rx_pk, S.core_rx_sk = kp(); S.cli_rx_pk, S.cli_rx_sk = kp()
             return self.send(200, b"{}", "application/json")
+        # Playback URLs live as long as the cloud's playback keypair (TIDAL's as long as their signature): all the ones
+        # handed out so far end now.
+        if p == "/_test/expire-playback":
+            S.play_kp_id = str(uuid.uuid4()); S.play_pk, S.play_sk = kp(); S.cdn_token = uuid.uuid4().hex
+            return self.send(200, b"{}", "application/json")
+        # The next media answer breaks off after this many bytes, like a connection a server closed during a pause.
+        if p.startswith("/_test/drop-after/"): S.drop_after = int(p.rsplit("/", 1)[1]); return self.send(200, b"{}", "application/json")
+        # The network is gone (media, playback info and playback URIs fail) and comes back.
+        if p in ("/_test/offline", "/_test/online"): S.offline = p.endswith("offline"); return self.send(200, b"{}", "application/json")
         if not p.startswith("/mobile/1/api/"): return self.send(404)
         r = p[len("/mobile/1/api"):]
         hid = self.headers.get("X-RoonMobile-Keypair-Id")
@@ -184,6 +197,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if r.startswith("/coreupdate"): return self.send(418, b"never call /coreupdate")
         if UI and r.startswith("/playback/") and not r.startswith("/playback/info/") and "mode=download" in r:
             return self.etdp(r)   # doc 16.2/16.3 (--ui)
+        if S.offline and r.startswith("/playback/") and not r.startswith("/playback/info/"): return self.send(503)
         if r.startswith("/playback/") and not r.startswith("/playback/info/"):
             parts = r.split("/")
             if len(parts) >= 4 and parts[2] == S.play_kp_id:   # /playback/<kp>/<hex>[/<transcodeId>/<seg>]
@@ -194,6 +208,7 @@ class H(http.server.BaseHTTPRequestHandler):
                         return self.send(404)   # the Core: "transcode <id> not found. Maybe it expired"
                     return self.file(os.path.join(FIX, "hls-" + parts[5].replace(".opus", "") + ".opus"), "audio/ogg")
                 return self.file(os.path.join(FIX, "sine-12s.flac"), "audio/flac")
+            if len(parts) >= 4: S.log.write("PLAYBACK-KEY-EXPIRED\n"); return self.send(500)   # the Core: "couldn't get keypair"
             return self.send(404)
         if r.startswith("/image/"):
             # Like the Core: an image whose URI carries __ROON_IMAGE_SIZE_ASPECT__ is served only in the aspect form
@@ -209,6 +224,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if r == "/hello": return self.sealed_json({}) if req.get("coreId") == CORE_ID else self.send(401)
         if r == "/profiles": return self.sealed_json(PROFILES)
         if r.startswith("/playback/info/"):
+            if S.offline: return self.send(503)
             t = r[len("/playback/info/"):].split("?")[0]; lossy = "quality=lossy" in r
             info = {"playbackTrackId": t, "noiseStartMs": 0, "noiseEndMs": 12000, "trackGainDb": -6.0, "trackPeakDb": 0.0, "albumGainDb": -6.0, "albumPeakDb": 0.0,
                     "hlsPlaylist": None, "sourceSignalPath": None if t == TRACK_TIDAL else [{"type": "source", "format": "Flac", "content_source": "Local", "quality": "lossless", "sample_rate": 44100, "bits_per_sample": 16, "channels": 2}], "lossyBitrate": None}
@@ -317,6 +333,12 @@ class H(http.server.BaseHTTPRequestHandler):
         with open(path, "rb") as f: f.seek(start); data = f.read(end - start + 1)
         extra = {"Accept-Ranges": "bytes"}
         if code == 206: extra["Content-Range"] = f"bytes {start}-{end}/{size}"
+        if S.drop_after is not None and len(data) > S.drop_after:
+            n, S.drop_after = S.drop_after, None
+            self.send_response(code)
+            for k, v in dict(extra, **{"Content-Type": ctype, "Content-Length": str(len(data))}).items(): self.send_header(k, v)
+            self.end_headers(); self.wfile.write(data[:n]); self.wfile.flush(); self.close_connection = True
+            S.log.write(f"DROPPED {start}+{n}\n"); S.log.flush(); return
         self.send(code, b"" if self.command == "HEAD" else data, ctype, extra)
 
     # ---- downloads (--ui; doc 16, 17) ----
@@ -401,7 +423,7 @@ class TS(socketserver.ThreadingMixIn, http.server.HTTPServer): daemon_threads = 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--port", type=int, default=0); ap.add_argument("--state", default=os.path.join(HERE, "state"))
     ap.add_argument("--ui", action="store_true", help="UI mode (uidata.py): data for every frontend screen")
-    ap.add_argument("--many-plays", action="store_true", help="UI mode: a play history like hers (repeats, plays naming their track, more than 50 albums)")
+    ap.add_argument("--many-plays", action="store_true", help="UI mode: a long real play history (repeats, plays naming their track, more than 50 albums)")
     ap.add_argument("--transcode-ttl", type=float, help="transcodes expire this many seconds after the /playback/info that made or renewed them")
     a = ap.parse_args()
     S = State(a.state); TRANSCODE_TTL = a.transcode_ttl

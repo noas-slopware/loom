@@ -250,40 +250,34 @@ bool Decoder::idle()
 
 bool Decoder::cancelled(const TrackJob &job) const { return m_quit || m_queue.generation() != job.generation; }
 
-std::shared_ptr<HttpSource> Decoder::openSource(const http::Request &tmpl, const std::string &url)
+std::shared_ptr<HttpSource> Decoder::openSource(const TrackJob &job, size_t i)
 {
-    http::Request r = tmpl;
-    r.url = url;
-    auto s = HttpSource::open(r, m_main);
+    http::Request r = job.request;
+    if (job.hls)
+        r.url = job.playlist.segments[i].uri;
+    HttpSource::UrlProvider urls;
+    if (job.lease)
+        urls = [lease = job.lease, i](const std::string &refused, std::function<void(const std::string &)> done) {
+            lease->url(i, refused, std::move(done));
+        };
+    auto s = HttpSource::open(r, m_main, std::move(urls));
     std::lock_guard lock(m_mu);
     std::erase_if(m_sources, [](const std::weak_ptr<HttpSource> &w) { return w.expired(); });
     m_sources.push_back(s);
     return s;
 }
 
-std::string Decoder::segmentUri(const TrackJob &job, size_t i)
+void Decoder::failed(const TrackJob &job, const std::string &fallback)
 {
-    const std::string &orig = job.playlist.segments[i].uri;
-    const auto &l = job.lease;
-    if (!l || !onRenew)
-        return orig;
-    std::unique_lock lock(m_mu);
-    if (std::chrono::steady_clock::now() - l->renewedAt >= renewAfter) {
-        auto done = std::make_shared<bool>(false);
-        post([this, l, done] {
-            onRenew(l, [this, l, done](std::vector<std::string> uris) {
-                std::lock_guard lock(m_mu);
-                if (uris.size() == l->uris.size()) {
-                    l->uris = std::move(uris);
-                    l->renewedAt = std::chrono::steady_clock::now();
-                }
-                *done = true;
-                m_cv.notify_all();
-            });
-        });
-        m_cv.wait(lock, [&] { return *done || cancelled(job); });
-    }
-    return i < l->uris.size() ? l->uris[i] : orig;
+    if (cancelled(job))
+        return;
+    // A stream that arrived but doesn't decode, or that the server doesn't have, never plays.
+    const long st = m_streamStatus;
+    const bool unplayable = m_streamError.empty() || st == 404 || st == 410 || st == 415;
+    post([this, s = job.serial, unplayable, err = m_streamError.empty() ? fallback : m_streamError] {
+        if (onError)
+            onError(s, err, unplayable);
+    });
 }
 
 void Decoder::run()
@@ -384,24 +378,21 @@ bool Decoder::decode(const TrackJob &job)
 {
     bool ok = false;
     double decoded = 0;
+    m_streamError.clear();
+    m_streamStatus = 0;
     if (!job.hls) {
-        auto src = openSource(job.request, job.request.url);
+        auto src = openSource(job);
         ok = decodeFfmpeg(job, src, job.start, 0, true, true, &decoded);
-        if (!ok && !cancelled(job)) {
-            const std::string err = src->error();
-            post([this, s = job.serial, err] {
-                if (onError)
-                    onError(s, err.empty() ? std::string("decode failed") : err);
-            });
+        if (!ok) {
+            m_streamError = src->error();
+            m_streamStatus = src->errorStatus();
+            failed(job, "decode failed");
         }
         return ok;
     }
     const auto &segs = job.playlist.segments;
     if (segs.empty()) {
-        post([this, s = job.serial] {
-            if (onError)
-                onError(s, "empty playlist");
-        });
+        failed(job, "empty playlist");
         return false;
     }
     if (job.start == 0)
@@ -415,24 +406,25 @@ bool Decoder::decode(const TrackJob &job)
         ok = decodeOggOpus(job, first);
     } else {
         bool isFirst = true;
-        std::shared_ptr<HttpSource> cur = openSource(job.request, segmentUri(job, first)), next;
+        std::shared_ptr<HttpSource> cur = openSource(job, first), next;
         double pos = segs[first].start;
         ok = true;
         for (size_t i = first; i < segs.size() && ok; ++i) {
-            next = i + 1 < segs.size() ? openSource(job.request, segmentUri(job, i + 1)) : nullptr;
+            next = i + 1 < segs.size() ? openSource(job, i + 1) : nullptr;
             const double skip = i == first ? job.start - segs[i].start : 0;
             double got = 0;
             ok = decodeFfmpeg(job, cur, std::max(0.0, skip), pos, isFirst, i + 1 == segs.size(), &got);
             isFirst = false;
             pos += got + (i == first ? std::max(0.0, skip) : 0);
+            if (!ok) {
+                m_streamError = cur->error();
+                m_streamStatus = cur->errorStatus();
+            }
             cur = next;
         }
     }
-    if (!ok && !cancelled(job))
-        post([this, s = job.serial] {
-            if (onError)
-                onError(s, "HLS decode failed");
-        });
+    if (!ok)
+        failed(job, "HLS decode failed");
     return ok;
 }
 
@@ -675,9 +667,9 @@ bool Decoder::decodeOggOpus(const TrackJob &job, size_t firstSegment)
         return true;
     };
 
-    std::shared_ptr<HttpSource> cur = openSource(job.request, segmentUri(job, firstSegment)), next;
+    std::shared_ptr<HttpSource> cur = openSource(job, firstSegment), next;
     for (size_t i = firstSegment; i < segs.size() && ok && !cancelled(job); ++i) {
-        next = i + 1 < segs.size() ? openSource(job.request, segmentUri(job, i + 1)) : nullptr;
+        next = i + 1 < segs.size() ? openSource(job, i + 1) : nullptr;
         OggReader reader(*cur);
         OggPage page;
         std::string head;
@@ -761,6 +753,10 @@ bool Decoder::decodeOggOpus(const TrackJob &job, size_t firstSegment)
         }
         if (reader.failed() || (!cur->complete() && !cancelled(job)))
             ok = false;
+        if (!ok) {
+            m_streamError = cur->error();
+            m_streamStatus = cur->errorStatus();
+        }
         cur = next;
     }
     if (cancelled(job))

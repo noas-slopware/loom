@@ -194,6 +194,81 @@ def test_hls_transcode_renewed():
         assert log.count("/playback/info/") >= 2, "the transcode was never renewed"
 
 
+def mock_hook(e, name):
+    import ssl, urllib.request
+    ctx = ssl._create_unverified_context()
+    urllib.request.urlopen(urllib.request.Request(f"https://127.0.0.1:{e.mock.info['port']}/_test/{name}", data=b"", method="POST"), context=ctx).read()
+
+
+def wait_position(c, sec, timeout=20):
+    c.wait_event(lambda ev: ev.get("event") == "position" and ev.get("sec", 0) >= sec, timeout)
+
+
+def test_stream_url_expired_while_paused():
+    """A pause longer than the playback URL lives: the next request gets a 500 (a Core's file or segment) or a 403
+    (TIDAL), arcd asks for a new URL and goes on at the same place."""
+    for kind, frames in (("flac", FLAC_FRAMES), ("tidal", FLAC_FRAMES), ("hls", HLS_FRAMES)):
+        with Env(ARCD, speed=4) as e:
+            e.login()
+            c = e.c
+            c.call("play", {"trackIds": [TRACKS[kind]]})
+            wait_position(c, 1.0)
+            c.call("pause")
+            c.wait_prop(lambda p: p["player"]["state"] == "paused")
+            mock_hook(e, "expire-playback")
+            at = 8.0
+            c.call("seek", {"sec": at})   # needs a new request
+            c.call("resume")
+            wait_stopped_after_playing(c, 30)
+            log = e.mock.requests()
+            assert "EXPIRED" in log, "the old URL was never tried"
+            data = open(e.arcd.pcm, "rb").read()
+            rate = 48000 if kind == "hls" else 44100
+            tail = frames - int(at * rate)
+            ref = b"".join(reference_pcm(fixture(f"hls-0000{i}.opus")) for i in range(3)) if kind == "hls" else reference_pcm(fixture("sine-12s.flac"))
+            if kind == "hls":   # Opus settles after a seek: compare the length and the last segment
+                assert frames_f32(data) >= tail and data[-8 * rate:] == ref[-8 * rate:], (kind, frames_f32(data), tail)
+            else:
+                assert data[-8 * tail:] == ref[-8 * tail:], kind
+
+
+def test_stream_broken_off():
+    """The connection drops in the middle of a file and its URL has ended too: the rest comes from a new URL, sample-exact."""
+    for kind in ("flac", "tidal"):
+        with Env(ARCD) as e:
+            e.login()
+            mock_hook(e, "drop-after/90000")
+            e.c.call("play", {"trackIds": [TRACKS[kind]]})
+            wait_stopped_after_playing(e.c, 30)
+            assert "DROPPED" in e.mock.requests()
+            assert open(e.arcd.pcm, "rb").read() == reference_pcm(fixture("sine-12s.flac")), kind
+
+
+def test_play_recovers_after_error():
+    """No network when the stream is needed: arcd stops where it was, keeps the queue, and play goes on from there."""
+    with Env(ARCD, speed=4, extra_env={"ARC_STREAM_RETRIES": "1"}) as e:
+        e.login()
+        c = e.c
+        c.call("play", {"trackIds": [TRACKS["flac"], TRACKS["tidal"]]})
+        wait_position(c, 1.0)
+        c.call("pause")
+        mock_hook(e, "expire-playback")
+        mock_hook(e, "offline")
+        c.call("seek", {"sec": 8.0})
+        c.call("resume")
+        c.wait_event(lambda ev: ev.get("event") == "message" and "failed" in ev.get("text", ""), 20)
+        p = c.wait_prop(lambda p: p["player"]["state"] == "paused", 10)["player"]
+        assert p["index"] == 0 and p["count"] == 2, p
+        mock_hook(e, "online")
+        before = os.path.getsize(e.arcd.pcm)
+        c.call("resume")
+        wait_stopped_after_playing(c, 30)
+        ref = reference_pcm(fixture("sine-12s.flac"))
+        data = open(e.arcd.pcm, "rb").read()[before:]
+        want = ref[8 * 8 * 44100:] + ref   # the rest of the first track, then the second
+        assert data == want, (len(data), len(want))
+
+
 def test_play_tidal():
     with Env(ARCD) as e:
         e.login()

@@ -129,25 +129,10 @@ Player::Player(Config &config, Store &store, Session &session, Library &library,
         if (serial == m_current)
             publish();
     };
-    m_decoder->onError = [this](uint64_t serial, const std::string &err) { onDecodeError(serial, err); };
-    m_decoder->onRenew = [this](const std::shared_ptr<HlsLease> &l, std::function<void(std::vector<std::string>)> done) {
-        m_session.coreCall("/playback/info/" + l->trackId + "?quality=" + l->quality, Json(), [l, done, g = m_life.guard()](CoreReply &r) {
-            if (!g)
-                return;
-            std::vector<std::string> uris;
-            if (const Json &pl = r.ok() ? jget(r.value, "hlsPlaylist") : Json(); pl.is_string())
-                for (const auto &s : parseHls(pl.get<std::string>(), l->media).segments)
-                    uris.push_back(s.uri);
-            if (uris.size() == l->uris.size())
-                logDebug("arcd: renewed the transcode of {} ({})", l->trackId, l->quality);
-            else
-                logWarning("arcd: renewing the transcode of {} failed: {} {}", l->trackId, r.status, r.error);
-            done(std::move(uris));
-        });
-    };
+    m_decoder->onError = [this](uint64_t serial, const std::string &err, bool unplayable) { onDecodeError(serial, err, unplayable); };
     // Tests shorten the renewal (the mock's transcodes live seconds, not 30 minutes).
-    if (const char *s = std::getenv("ARC_HLS_RENEW_SECONDS"); s && *s)
-        m_decoder->renewAfter = std::chrono::milliseconds(std::llround(std::atof(s) * 1000));
+    if (const char *e = std::getenv("ARC_HLS_RENEW_SECONDS"); e && *e)
+        m_renewAfterMs = uint64_t(std::llround(std::atof(e) * 1000));
     PlayEvents ev;
     ev.trackStarted = [this, g = m_life.guard()](uint64_t s, double pos) {
         m_loop.post([this, g, s, pos] {
@@ -924,27 +909,19 @@ void Player::startAt(int orderPos, double start, bool paused)
     setState(paused ? "paused" : "buffering");
     publish();
     publishQueue();
-    resolve(item, serial, start, [this, serial](bool ok, const std::string &err) {
+    resolve(item, serial, start, [this, serial](bool ok, const std::string &err, bool unplayable) {
         if (serial != m_current)
             return;
         if (!ok)
-            return onDecodeError(serial, err);
+            return onDecodeError(serial, err, unplayable);
         m_decoder->enqueue(m_playing[serial].job);
+        m_sink->setPaused(m_state == "paused");   // also ends an earlier pause: play started a track over
         m_sink->start();
-        if (m_state == "paused")
-            m_sink->setPaused(true);
     });
 }
 
-void Player::resolve(const Item &item, uint64_t serial, double start, std::function<void(bool, const std::string &)> done)
+void Player::resolve(const Item &item, uint64_t serial, double start, std::function<void(bool, const std::string &, bool)> done)
 {
-    struct Pending {
-        int left = 2;
-        bool failed = false;
-        std::string error;
-        Json info, uris;
-    };
-    auto pend = std::make_shared<Pending>();
     const std::string q = quality();
     const std::string trackId = item.trackId;
     const bool albumContext = jstr(m_context, "type") == "album" && !m_shuffle;
@@ -966,93 +943,125 @@ void Player::resolve(const Item &item, uint64_t serial, double start, std::funct
                 job.dsp = m_muse->plan(p.playbackInfo, albumContext);
             p.job = job;
             p.resolved = true;
-            done(true, {});
+            done(true, {}, false);
         }, m_life.guard());
         return;
     }
     if (m_session.offline()) {
-        Loop::instance().invokeLater([done] { done(false, "not downloaded (offline)"); }, m_life.guard());
+        Loop::instance().invokeLater([done] { done(false, "not downloaded (offline)", true); }, m_life.guard());
         return;
     }
     std::string playbackId = jstr(item.meta, "playbackTrackId");
     if (playbackId.empty())
         playbackId = trackId;
-    auto finish = [this, pend, serial, start, done, albumContext, playbackId, q, g = m_life.guard()] {
-        if (!g || --pend->left > 0)
-            return;
+    fetchStream(trackId, playbackId, q, [this, serial, start, done, albumContext, trackId, playbackId, q](Stream st) {
         auto it = m_playing.find(serial);
         if (it == m_playing.end())
             return;   // superseded
-        if (pend->failed)
-            return done(false, pend->error);
-        if (jstr(pend->uris, "status") != "Success")
-            return done(false, "playbackuri: " + jstr(pend->uris, "status"));
-        std::vector<std::string> uris;
-        for (const auto &u : jget(pend->uris, "playbackUris"))
-            if (u.is_string())
-                uris.push_back(m_session.core().expandApiUri(u.get<std::string>()));
-        if (uris.empty())
-            return done(false, "playbackuri: no URI");
-        std::string media;
-        const std::string ep = m_session.core().endpoint();
-        for (const auto &u : uris)
-            if (media.empty() && !ep.empty() && u.starts_with(ep + "/"))
-                media = u;
-        for (const auto &u : uris)
-            if (media.empty() && m_session.core().isCoreUrl(u))
-                media = u;
-        if (media.empty())
-            media = uris.front();
+        if (!st.error.empty())
+            return done(false, st.error, st.unplayable);
         Playing &p = it->second;
         TrackJob job;
         job.serial = serial;
         job.start = start;
-        if (m_session.core().isCoreUrl(media)) {
-            job.request = m_session.core().coreRequest(media);
+        if (m_session.core().isCoreUrl(st.media)) {
+            job.request = m_session.core().coreRequest(st.media);
         } else {
-            job.request.url = media;
+            job.request.url = st.media;
             m_session.cloud().applyCloudTls(job.request);
             job.request.followRedirects = true;
         }
         job.request.connectTimeoutMs = 10000;
-        if (const Json &pl = jget(pend->info, "hlsPlaylist"); pl.is_string()) {
-            job.hls = true;
-            job.playlist = parseHls(pl.get<std::string>(), media);
-            if (!job.playlist.valid())
-                return done(false, "empty HLS playlist");
-            auto lease = std::make_shared<HlsLease>();
-            lease->trackId = playbackId;
-            lease->quality = q;
-            lease->media = media;
-            lease->renewedAt = std::chrono::steady_clock::now();
-            for (const auto &s : job.playlist.segments)
-                lease->uris.push_back(s.uri);
-            job.lease = std::move(lease);
-        }
+        job.hls = st.playlist.valid();
+        std::vector<std::string> uris = st.uris();
+        job.playlist = std::move(st.playlist);
+        job.lease = std::make_shared<StreamLease>(std::move(uris), [this, trackId, playbackId, q, g = m_life.guard()](StreamLease::Renewed renewed) {
+            if (!g)
+                return renewed({});
+            fetchStream(trackId, playbackId, q, [trackId, q, renewed](Stream st) {
+                if (st.error.empty())
+                    logDebug("arcd: new stream URLs for {} ({})", trackId, q);
+                else
+                    logWarning("arcd: new stream URLs for {} failed: {}", trackId, st.error);
+                renewed(st.error.empty() ? st.uris() : std::vector<std::string>());
+            });
+        }, m_renewAfterMs);
         // Volume leveling and the rest of MUSE run in the decoder's DSP chain (64-bit float).
         if (m_muse)
-            job.dsp = m_muse->plan(pend->info, albumContext);
+            job.dsp = m_muse->plan(st.info, albumContext);
         p.job = job;
         p.resolved = true;
-        p.playbackInfo = pend->info;
-        done(true, {});
+        p.playbackInfo = st.info;
+        done(true, {}, false);
+    });
+}
+
+std::vector<std::string> Player::Stream::uris() const
+{
+    if (!playlist.valid())
+        return {media};
+    std::vector<std::string> out;
+    for (const auto &seg : playlist.segments)
+        out.push_back(seg.uri);
+    return out;
+}
+
+void Player::fetchStream(const std::string &trackId, const std::string &playbackId, const std::string &quality, std::function<void(Stream)> done)
+{
+    struct Pending {
+        int left = 2;
+        Stream st;
+        Json uris;
     };
-    m_session.coreCall("/playback/info/" + trackId + "?quality=" + q, Json(), [pend, finish](CoreReply &r) {
+    auto pend = std::make_shared<Pending>();
+    auto finish = [this, pend, done, g = m_life.guard()] {
+        if (!g || --pend->left > 0)
+            return;
+        Stream &st = pend->st;
+        auto unplayable = [&](const std::string &why) {
+            st.error = why;
+            st.unplayable = true;
+        };
+        if (st.error.empty() && jstr(pend->uris, "status") != "Success")
+            unplayable("playbackuri: " + jstr(pend->uris, "status"));
+        if (!st.error.empty())
+            return done(std::move(st));
+        std::vector<std::string> uris;
+        for (const auto &u : jget(pend->uris, "playbackUris"))
+            if (u.is_string())
+                uris.push_back(m_session.core().expandApiUri(u.get<std::string>()));
+        const std::string ep = m_session.core().endpoint();
+        for (const auto &u : uris)
+            if (st.media.empty() && !ep.empty() && u.starts_with(ep + "/"))
+                st.media = u;
+        for (const auto &u : uris)
+            if (st.media.empty() && m_session.core().isCoreUrl(u))
+                st.media = u;
+        if (st.media.empty() && !uris.empty())
+            st.media = uris.front();
+        if (st.media.empty()) {
+            unplayable("playbackuri: no URI");
+        } else if (const Json &pl = jget(st.info, "hlsPlaylist"); pl.is_string()) {
+            st.playlist = parseHls(pl.get<std::string>(), st.media);
+            if (!st.playlist.valid())
+                unplayable("empty HLS playlist");
+        }
+        done(std::move(st));
+    };
+    m_session.coreCall("/playback/info/" + trackId + "?quality=" + quality, Json(), [pend, finish](CoreReply &r) {
         if (!r.ok()) {
-            pend->failed = true;
-            pend->error = r.status == 404 ? "track not playable" : "playback/info: " + (r.error.empty() ? "HTTP " + std::to_string(r.status) : r.error);
+            pend->st.unplayable = r.status == 404;
+            pend->st.error = r.status == 404 ? "track not playable" : "playback/info: " + (r.error.empty() ? "HTTP " + std::to_string(r.status) : r.error);
         } else {
-            pend->info = r.value;
+            pend->st.info = r.value;
         }
         finish();
     });
-    m_session.cloud().playbackUri(m_session.core().coreId(), playbackId, q, [pend, finish](bool ok, const Json &r) {
-        if (!ok) {
-            pend->failed = true;
-            pend->error = jstr(r);
-        } else {
+    m_session.cloud().playbackUri(m_session.core().coreId(), playbackId, quality, [pend, finish](bool ok, const Json &r) {
+        if (ok)
             pend->uris = r;
-        }
+        else if (pend->st.error.empty())
+            pend->st.error = jstr(r);
         finish();
     });
 }
@@ -1104,11 +1113,11 @@ void Player::prefetchNext()
         m_playing[serial] = std::move(p);
         publishRadio();
         radioRequestMore();
-        resolve(m_items.back(), serial, 0, [this, serial](bool ok, const std::string &err) {
+        resolve(m_items.back(), serial, 0, [this, serial](bool ok, const std::string &err, bool unplayable) {
             if (serial != m_prefetched)
                 return;
             if (!ok)
-                return onDecodeError(serial, err);
+                return onDecodeError(serial, err, unplayable);
             m_decoder->enqueue(m_playing[serial].job);
         });
         return;
@@ -1130,11 +1139,11 @@ void Player::prefetchNext()
     p.orderPos = *nextPos;
     p.length = jdouble(item.meta, "lengthSeconds");
     m_playing[serial] = std::move(p);
-    resolve(item, serial, 0, [this, serial](bool ok, const std::string &err) {
+    resolve(item, serial, 0, [this, serial](bool ok, const std::string &err, bool unplayable) {
         if (serial != m_prefetched)
             return;
         if (!ok)
-            return onDecodeError(serial, err);
+            return onDecodeError(serial, err, unplayable);
         m_decoder->enqueue(m_playing[serial].job);
     });
 }
@@ -1183,6 +1192,8 @@ void Player::pause()
 
 void Player::resume()
 {
+    if (Playing *p = current(); m_state == "paused" && p && p->failed)
+        return startAt(m_cur, m_pausedPos);   // the stream had failed: a new one, from here
     if (m_state == "paused") {
         m_sink->setPaused(false);
         m_sink->start();
@@ -1244,6 +1255,7 @@ void Player::seek(double seconds)
         m_playing.erase(m_prefetched);
     m_prefetched = 0;
     m_prefetchedEnd = false;
+    p->failed = false;   // tried again from there
     TrackJob job = p->job;
     job.start = seconds;
     m_decoder->enqueue(job);
@@ -1352,6 +1364,10 @@ void Player::onTrackFinished(uint64_t serial)
     if (it == m_playing.end())
         return;
     finishHistory(serial, 0);   // the end position came with the event (ranges already extended)
+    // The next track could not be fetched while this one played: try now.
+    if (serial == m_current && !m_prefetched && !m_prefetchedEnd && !it->second.failed)
+        if (const auto n = nextOrderPos())
+            startAt(*n, 0);
 }
 
 void Player::onStreamFinished()
@@ -1368,7 +1384,7 @@ void Player::onStreamFinished()
     m_server.broadcast({{"event", "position"}, {"sec", m_pausedPos}, {"playing", false}});
 }
 
-void Player::onDecodeError(uint64_t serial, const std::string &err)
+void Player::onDecodeError(uint64_t serial, const std::string &err, bool unplayable)
 {
     logWarning("arcd: track {} failed: {}", serial, err);
     m_server.broadcast({{"event", "message"}, {"text", "Playback failed: " + err}});
@@ -1377,7 +1393,22 @@ void Player::onDecodeError(uint64_t serial, const std::string &err)
         return;
     const int pos = it->second.orderPos;
     const bool started = it->second.started;
-    if (serial == m_current && !started) {
+    if (serial == m_current && (started || !unplayable)) {
+        // The network or a server failed (or a file broke off): stop here, and play goes on from this place.
+        const double at = position();
+        it->second.failed = true;
+        if (m_state == "playing" || m_state == "buffering")
+            pause();
+        m_pausedPos = at;
+        m_decoder->reset();
+        m_sink->flush();
+        if (m_prefetched)
+            m_playing.erase(m_prefetched);
+        m_prefetched = 0;
+        m_prefetchedEnd = false;
+        return;
+    }
+    if (serial == m_current) {
         // Skip it.
         m_playing.erase(serial);
         if (pos + 1 < int(m_order.size()))
@@ -1393,6 +1424,8 @@ void Player::onDecodeError(uint64_t serial, const std::string &err)
         // Prefetch the one after it, so the current track still leads somewhere.
         m_playing.erase(serial);
         m_prefetched = 0;
+        if (!unplayable)
+            return;   // it is asked for again when the current track ends
         if (pos < 0) {
             prefetchNext();   // a radio track: the session's next one
             return;
