@@ -265,6 +265,8 @@ abstract class ScreenshotTest(private val device: String, private val dark: Bool
         shot("78-tag-picker") { Sheet { PickerSheetContent("Add to tag", "New tag...", Fixtures.tagRows, "", TagIcon, {}) {} } }
         shot("79-signal-path-usb") { Sheet { SignalPathContent(usbNp, usbPlaying, {}) } }
         shot("79b-signal-path-muse") { Sheet { SignalPathContent(usbNp, codes.noa.arc.player.usb.UsbDacState(), {}, Fixtures2.plan) } }
+        val direct = codes.noa.arc.player.direct.DirectState(true, true, codes.noa.arc.player.direct.DirectStream(96000, 24, false, 24, 48000))
+        shot("79c-signal-path-builtin") { Sheet { SignalPathContent(usbNp, codes.noa.arc.player.usb.UsbDacState(), {}, direct = direct) } }
         shot("80-settings") { SettingsScreen(UserSettings(), Fixtures.conn(Phase.Ready), "0.1.0", a) }
         shot("80-settings-usb") { SettingsScreen(UserSettings(usbDriver = true), Fixtures.conn(Phase.Ready), "0.1.0", a, usb = usbPlaying) }
         shot("80b-settings-manual-quality") { SettingsScreen(UserSettings(autoQuality = false, smartDownloads = true), Fixtures.conn(Phase.Ready), "0.1.0", a,
@@ -272,6 +274,7 @@ abstract class ScreenshotTest(private val device: String, private val dark: Bool
         shot("80c-editorial-sources") { codes.noa.arc.ui.screens.EditorialSourcesScreen(UserSettings(editorialSources = listOf("wikipedia:en", "rovi-albums:en", "wikipedia:ja")), {}) {} }
         shot("80d-name-languages") { codes.noa.arc.ui.screens.NameLanguagesScreen(UserSettings(languages = listOf("en", "ja", "ko")), {}) {} }
         shot("81-muse") { shell(Tab.Dsp) { MuseScreen(Fixtures2.muse) } }
+        shot("81a-muse-bit-perfect") { shell(Tab.Dsp) { MuseScreen(Fixtures2.muse, bitPerfect = true) } }
         shot("81b-muse-default") { shell(Tab.Dsp) { MuseScreen() } }
         for (k in listOf("eq", "crossfeed", "leveling", "balance", "src", "dsd", "headroom")) shot("83-muse-$k") { shell(Tab.Dsp) { codes.noa.arc.ui.screens.MusePage(k, Fixtures2.muse, codes.noa.arc.ui.screens.MuseActions()) } }
         shot("84-muse-hpeq") { shell(Tab.Dsp) { codes.noa.arc.ui.screens.MusePage("hpeq", Fixtures2.museHp, codes.noa.arc.ui.screens.MuseActions()) } }
@@ -292,7 +295,7 @@ abstract class ScreenshotTest(private val device: String, private val dark: Bool
             val img = javax.imageio.ImageIO.read(f)
             org.junit.Assert.assertEquals("${f.name} size", w to h, img.width to img.height)
         }
-        org.junit.Assert.assertEquals(97, written.size)
+        org.junit.Assert.assertEquals(99, written.size)
     }
 
     /** A bottom sheet as it sits over Now Playing: scrim, then the sheet surface. */

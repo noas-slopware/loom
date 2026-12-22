@@ -40,7 +40,7 @@ import kotlin.math.roundToInt
 data class PathStage(val title: String, val detail: String, val icon: ImageVector, val lossless: Boolean)
 
 /** Source, MUSE's real stages (19.7, what the sink runs) and the output (docs/arc-usb.md "Signal path"). */
-fun signalPath(np: NowPlaying, usb: UsbDacState, muse: codes.noa.arc.player.muse.MusePlan? = null): List<PathStage> {
+fun signalPath(np: NowPlaying, usb: UsbDacState, muse: codes.noa.arc.player.muse.MusePlan? = null, direct: codes.noa.arc.player.direct.DirectState = codes.noa.arc.player.direct.DirectState()): List<PathStage> {
     val out = mutableListOf<PathStage>()
     np.sourceFormat?.let { out += PathStage("Source", it, Icons.Rounded.MusicNote, true) }
     val stages = muse?.stages.orEmpty()
@@ -59,19 +59,40 @@ fun signalPath(np: NowPlaying, usb: UsbDacState, muse: codes.noa.arc.player.muse
             val rate = if (s.rate % 1000 == 0) "${s.rate / 1000} kHz" else "%.1f kHz".format(java.util.Locale.ROOT, s.rate / 1000.0)
             out += PathStage("Output", "${dac.name} · ${dac.versionLabel} · $rate ${s.bits}bit${if (s.bitPerfect) " · Bit-perfect" else ""}", Icons.Rounded.Usb, s.bitPerfect)
         }
+        direct.stream != null -> out += builtinStage(direct.stream)
         dac != null -> out += PathStage("Output", "This phone. ${dac.name} can't take this format as is.", Icons.Rounded.PhoneAndroid, false)
-        else -> out += PathStage("Output", if (usb.enabled) "This phone. No USB DAC is connected." else "This phone", Icons.Rounded.PhoneAndroid, false)
+        else -> out += PathStage("Output", when {
+            direct.active && np.current != null -> "This phone. The format can't go out as it is, so Android's mixer gets it."
+            usb.enabled -> "This phone. No USB DAC is connected."
+            else -> "This phone"
+        }, Icons.Rounded.PhoneAndroid, false)
     }
     return out
 }
 
+/**
+ * The built-in DAC with "Bit-perfect output" on. What Android does after the hand-over can't be read back for certain,
+ * so this says what was sent and which rate Android reports, never "bit-perfect" (docs/arc-bitperfect.md).
+ */
+private fun builtinStage(s: codes.noa.arc.player.direct.DirectStream): PathStage {
+    val depth = when { !s.float -> "${s.bits}bit"; s.sourceBits > 0 -> "${s.sourceBits}bit in float"; else -> "float" }
+    val android = when (s.androidRate) {
+        null -> ""
+        s.rate -> ". Android's output runs at the same rate"
+        else -> ". Android reports ${khz(s.androidRate)} for its output, so it may resample"
+    }
+    return PathStage("Output", "Built-in output · Sent ${if (s.unchanged) "unchanged " else ""}at source rate, ${khz(s.rate)} $depth$android.", Icons.Rounded.PhoneAndroid,
+        s.unchanged && s.androidRate == s.rate)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SignalPathContent(np: NowPlaying, usb: UsbDacState, onVolume: (Float) -> Unit, muse: codes.noa.arc.player.muse.MusePlan? = null) {
+fun SignalPathContent(np: NowPlaying, usb: UsbDacState, onVolume: (Float) -> Unit, muse: codes.noa.arc.player.muse.MusePlan? = null,
+                      direct: codes.noa.arc.player.direct.DirectState = codes.noa.arc.player.direct.DirectState()) {
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
         Text(np.qualityLabel ?: "Signal path", Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         Text("Click on any stage of the path to learn more", Modifier.padding(start = 24.dp, bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        signalPath(np, usb, muse).forEach { st ->
+        signalPath(np, usb, muse, direct).forEach { st ->
             ListItem(
                 headlineContent = { Text(st.title) },
                 supportingContent = { Text(st.detail) },

@@ -100,13 +100,16 @@ class MuseEngine(private val ctx: Context, private val repo: ArcRepository, priv
 
     /** Android Auto connected (the `androidx.car.app.connection` provider, as ARC's `AutoConnectionDetector` reads it). */
     @Volatile private var carConnected = false
+    /** The Android device type media plays on, whenever it is looked up. */
+    private var onRoute: (Int) -> Unit = {}
 
     /**
      * Follows Android's routing (device callback, no polling), the car connection, Bluetooth alias changes and the USB
      * driver. Output ids are ARC's (docs/arc-protocol.md 19.4, [codes.noa.arc.proto.ArcOutputs]), so presets made by ARC
      * on Android for an output select themselves here, and an iPhone's Bluetooth presets match by address.
      */
-    fun watch(am: AudioManager?, usb: StateFlow<UsbDacState>?) {
+    fun watch(am: AudioManager?, usb: StateFlow<UsbDacState>?, onRoute: (Int) -> Unit = {}) {
+        this.onRoute = onRoute
         am?.let { m ->
             fun pick() {
                 androidOutput = routeOf(m)
@@ -145,6 +148,7 @@ class MuseEngine(private val ctx: Context, private val repo: ArcRepository, priv
                 .firstNotNullOfOrNull { types -> all.firstOrNull { it.type in types } }
             ?: all.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
             ?: return MuseOutput(Build.MODEL, Build.MODEL, if (isTablet()) "tablet" else "internal", legacyId = "android:internal")
+        onRoute(d.type)
         val product = d.productName?.toString().orEmpty()
         val alias = if (d.type in BLUETOOTH) bluetoothAlias(d.address) else null
         return ArcOutputs.androidRoute(d.type, product, d.address, alias, carConnected, isTablet()).copy(legacyId = legacyId(d))

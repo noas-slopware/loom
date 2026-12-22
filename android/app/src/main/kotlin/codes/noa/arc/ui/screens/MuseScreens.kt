@@ -279,7 +279,7 @@ fun EqGraph(p: ParametricEqSettings?, modifier: Modifier = Modifier, selected: I
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MuseScreen(ui: MuseUi = MuseUi(), a: MuseActions = MuseActions()) {
+fun MuseScreen(ui: MuseUi = MuseUi(), a: MuseActions = MuseActions(), bitPerfect: Boolean = false) {
     val s = ui.preset?.dspSettings?.withDefaults() ?: DspSettings.DEFAULT
     var device by remember { mutableStateOf(false) }
     Adaptive { w ->
@@ -290,6 +290,8 @@ fun MuseScreen(ui: MuseUi = MuseUi(), a: MuseActions = MuseActions()) {
                 Column(Modifier.padding(top = 20.dp)) {
                     Text("MUSE", style = MaterialTheme.typography.displaySmall, fontFamily = Serif, fontWeight = FontWeight.SemiBold)
                     Text("Precision Audio Control", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (bitPerfect) Text("Bit-perfect output is on, so MUSE doesn't run on this device's own output. You can turn it off in Settings.",
+                        Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                     Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Presets", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f)); TextButton(onClick = a.openPresets) { Text("EDIT") }
                     }

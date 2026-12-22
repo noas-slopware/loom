@@ -136,7 +136,8 @@ class AlacAudioRenderer(handler: Handler?, listener: AudioRendererEventListener?
  * the renderer tells the sink the stream's integer depth, so float output can go back to the exact integers.
  */
 @OptIn(UnstableApi::class)
-class ArcRenderersFactory(ctx: Context, private val usb: UsbOutput? = null, private val muse: codes.noa.arc.player.usb.MuseHost = codes.noa.arc.player.usb.NoMuseHost) : DefaultRenderersFactory(ctx) {
+class ArcRenderersFactory(ctx: Context, private val usb: UsbOutput? = null, private val muse: codes.noa.arc.player.usb.MuseHost = codes.noa.arc.player.usb.NoMuseHost,
+                          private val direct: codes.noa.arc.player.direct.DirectHost? = null) : DefaultRenderersFactory(ctx) {
     private val depth = SourceDepth()
 
     // Hi-res PCM and MUSE's output reach Android's mixer as float, not truncated to 16-bit. ALAC and FLAC reach the sink
@@ -149,7 +150,12 @@ class ArcRenderersFactory(ctx: Context, private val usb: UsbOutput? = null, priv
                 .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
                 .setAudioOutputProvider(codes.noa.arc.player.OutputCapture.provider(context)).build()
         else super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams) ?: return null
-        return UsbRoutingAudioSink(base, usb ?: NoUsb, depth, muse)
+        val builtin = direct?.let {
+            val p = if (codes.noa.arc.player.OutputCapture.enabled(context)) codes.noa.arc.player.OutputCapture.provider(context)
+                else androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider.Builder(context).build()
+            codes.noa.arc.player.direct.BuiltinPort(p, it)
+        }
+        return UsbRoutingAudioSink(base, usb ?: NoUsb, depth, muse, direct, builtin)
     }
 
     override fun buildAudioRenderers(context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector, enableDecoderFallback: Boolean,

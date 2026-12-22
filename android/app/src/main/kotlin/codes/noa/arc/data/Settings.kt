@@ -48,6 +48,8 @@ data class UserSettings(
     val earlyAccessApk: Boolean = false,
     // PLAYBACK, USB DAC (docs/arc-usb.md): ARC's enableUSBDriver_Android, dsdPlaybackStrategy, usbDeviceVolumeLevelTable_Android.
     val usbDriver: Boolean = false,
+    /** "Bit-perfect output": the built-in DAC gets every file at its own rate and depth, without MUSE. */
+    val bitPerfect: Boolean = false,
     val dsdStrategy: String = "dop",
     /** DAC volume per device ("vvvv:pppp" -> 0..1). */
     val usbVolumes: Map<String, Float> = emptyMap(),
@@ -83,7 +85,7 @@ class SettingsStore(private val ctx: Context) {
         val vaTitle = booleanPreferencesKey("compilations_by_title"); val folderArt = booleanPreferencesKey("folder_cover_art")
         val langs = stringPreferencesKey("languages"); val sources = stringPreferencesKey("editorial_sources")
         val early = booleanPreferencesKey("early_access_apk")
-        val usb = booleanPreferencesKey("usb_driver"); val dsd = stringPreferencesKey("dsd_strategy"); val usbVol = stringPreferencesKey("usb_volumes")
+        val usb = booleanPreferencesKey("usb_driver"); val bitPerfect = booleanPreferencesKey("bit_perfect"); val dsd = stringPreferencesKey("dsd_strategy"); val usbVol = stringPreferencesKey("usb_volumes")
         val uiLang = stringPreferencesKey("ui_language"); val vl = stringPreferencesKey("volume_level_type"); val browsers = stringPreferencesKey("browser_prefs")
     }
 
@@ -108,7 +110,7 @@ class SettingsStore(private val ctx: Context) {
             // kept before the language was part of them were English.
             editorialSources = p[K.sources]?.split(',')?.filter { it.isNotBlank() }?.map { if (':' in it) it else "$it:en" } ?: BrowseSettings.EDITORIAL_SOURCES,
             earlyAccessApk = p[K.early] ?: false,
-            usbDriver = p[K.usb] ?: false, dsdStrategy = p[K.dsd] ?: "dop",
+            usbDriver = p[K.usb] ?: false, bitPerfect = p[K.bitPerfect] ?: false, dsdStrategy = p[K.dsd] ?: "dop",
             usbVolumes = p[K.usbVol]?.split(';')?.mapNotNull { e -> e.split('=').takeIf { it.size == 2 }?.let { (k, v) -> v.toFloatOrNull()?.let { k to it } } }?.toMap() ?: emptyMap(),
             uiLanguage = p[K.uiLang] ?: "en", volumeLeveling = p[K.vl] ?: "auto",
             browserPrefs = p[K.browsers]?.split(';')?.mapNotNull { e -> e.split('=', limit = 2).takeIf { it.size == 2 }?.let { (k, v) -> k to v } }?.toMap() ?: emptyMap(),
@@ -133,7 +135,7 @@ class SettingsStore(private val ctx: Context) {
             p[K.compLast] = n.composersByLastName; p[K.vaTitle] = n.compilationsByAlbumTitle; p[K.folderArt] = n.folderCoverArt
             p[K.langs] = n.languages.joinToString(","); p[K.sources] = n.editorialSources.joinToString(",")
             p[K.early] = n.earlyAccessApk
-            p[K.usb] = n.usbDriver; p[K.dsd] = n.dsdStrategy
+            p[K.usb] = n.usbDriver; p[K.bitPerfect] = n.bitPerfect; p[K.dsd] = n.dsdStrategy
             p[K.usbVol] = n.usbVolumes.entries.joinToString(";") { "${it.key}=${it.value}" }
             p[K.uiLang] = n.uiLanguage; p[K.vl] = n.volumeLeveling; p[K.browsers] = n.browserPrefs.entries.joinToString(";") { "${it.key}=${it.value}" }
         }

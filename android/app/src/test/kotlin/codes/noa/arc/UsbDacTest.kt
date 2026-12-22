@@ -435,6 +435,24 @@ class UsbDacTest {
         assertArrayEquals(a + b.copyOfRange(3 * 6, b.size), port.bytes.toByteArray())
     }
 
+    @Test fun paddingIsDroppedBetweenTracksOnTheDacAndBehindMuse() {
+        // Two lossy tracks: the first one's encoder padding must not play between them.
+        val (sink, port, _) = setup()
+        sink.configure(pcm(44100, C.ENCODING_PCM_24BIT, padding = 5), 0, null); sink.play()
+        val a = Random(1).nextBytes(441 * 6); sink.feed(a, port, 0)
+        sink.configure(pcm(44100, C.ENCODING_PCM_24BIT, delay = 3), 0, null)
+        val b = Random(2).nextBytes(441 * 6); sink.feed(b, port, 10_000)
+        assertArrayEquals(a.copyOf(a.size - 5 * 6) + b.copyOfRange(3 * 6, b.size), port.bytes.toByteArray())
+        // The same with MUSE in front of the phone's output: the frames that come out are the frames that count.
+        val host = Host(codes.noa.arc.proto.DspSettings.DEFAULT.copy(crossfeed = codes.noa.arc.proto.CrossfeedSettings(enabled = true)))
+        val (s2, p2, q) = setup(host = host, dacInfo = null)
+        s2.configure(pcm(44100, C.ENCODING_PCM_16BIT, padding = 5), 0, null); s2.play()
+        s2.feed(ByteArray(441 * 4) { 1 }, p2, 0)
+        s2.configure(pcm(44100, C.ENCODING_PCM_16BIT, delay = 3), 0, null)
+        s2.feed(ByteArray(441 * 4) { 1 }, p2, 10_000); s2.playToEndOfStream()
+        assertEquals((441 - 5 + 441 - 3) * 8, q.second.bytes.size())
+    }
+
     @Test fun formatChangeDrainsThenReconfigures() {
         val (sink, port, _) = setup()
         sink.configure(pcm(44100, C.ENCODING_PCM_16BIT), 0, null); sink.play()

@@ -101,7 +101,7 @@ data class NowPlaying(
 @OptIn(UnstableApi::class)
 class PlayerHub(private val ctx: Context, private val repo: ArcRepository, private val routing: RoutingCallFactory,
                 val usb: UsbDacManager? = null, private val muse: codes.noa.arc.player.usb.MuseHost = codes.noa.arc.player.usb.NoMuseHost,
-                private val downloads: () -> codes.noa.arc.proto.Downloads? = { null }, private val streamRetries: Int = 6,
+                private val downloads: () -> codes.noa.arc.proto.Downloads? = { null }, private val direct: codes.noa.arc.player.direct.DirectHost? = null, private val streamRetries: Int = 6,
                 private val settings: () -> UserSettings) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val resolver = MediaResolver { repo.session }
@@ -197,7 +197,7 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
         // ALAC goes to Apple's reference decoder ahead of MediaCodec (doc 15); everything else as Media3 picks.
         // Audio goes bit-perfect to a USB DAC when the driver is on (docs/arc-usb.md), else to Android's output.
         // MUSE (docs/arc-protocol.md 19) runs in the sink, in front of both outputs.
-        ExoPlayer.Builder(ctx, codes.noa.arc.player.alac.ArcRenderersFactory(ctx, usb, muse))
+        ExoPlayer.Builder(ctx, codes.noa.arc.player.alac.ArcRenderersFactory(ctx, usb, muse, direct))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true)
             // On the USB driver no AudioTrack runs, so nothing in the audio HAL keeps the CPU awake: hold a wake

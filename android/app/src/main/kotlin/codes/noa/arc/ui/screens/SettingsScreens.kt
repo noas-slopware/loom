@@ -151,6 +151,7 @@ fun SettingsScreen(
         Row1("DSD Playback Strategy", DsdMode.of(s.dsdStrategy).label) {
             choice("DSD Playback Strategy", DsdMode.entries.map { it.label to it.key }, DsdMode.of(s.dsdStrategy).key) { v -> onChange { it.copy(dsdStrategy = v) } }
         }
+        BitPerfectToggle(s.bitPerfect) { v -> onChange { it.copy(bitPerfect = v) } }
         UsbDriverToggle(s.usbDriver, usb) { v -> onChange { it.copy(usbDriver = v) } }
         Header("ROON RADIO")
         Toggle("Filter explicit content in Roon Radio", s.radioExplicitFilter) { v -> onChange { it.copy(radioExplicitFilter = v) } }
@@ -235,6 +236,13 @@ fun SettingsScreen(
 }
 
 /** ARC's "Enable USB Driver" with its BETA label; below it, what the driver is doing. */
+@Composable private fun BitPerfectToggle(on: Boolean, set: (Boolean) -> Unit) = ListItem(
+    headlineContent = { Text("Bit-perfect output") },
+    supportingContent = { Text("For music players with a good DAC inside. The built-in output gets every file at its own rate and depth, without MUSE or volume leveling. Most phones resample it anyway.") },
+    trailingContent = { Switch(checked = on, onCheckedChange = null) },
+    modifier = Modifier.toggleable(value = on, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = set),
+)
+
 @Composable private fun UsbDriverToggle(on: Boolean, usb: UsbDacState, set: (Boolean) -> Unit) {
     val status = if (!on) null else usbStatus(usb)
     ListItem(

@@ -19,6 +19,8 @@ import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ChannelMappingAudioProcessor
 import androidx.media3.exoplayer.audio.TrimmingAudioProcessor
+import codes.noa.arc.player.direct.BuiltinPort
+import codes.noa.arc.player.direct.DirectHost
 import codes.noa.arc.player.muse.Loudness
 import codes.noa.arc.player.muse.MIME_DSD
 import codes.noa.arc.muse.jni.MuseChain
@@ -94,12 +96,30 @@ object NoMuseHost : MuseHost {
  * with the same settings keeps running). Another format plays everything queued out first, then sets the output up
  * again. Unplug or the setting turned off mid-stream: the next buffer goes to the default sink, set up with the same
  * format (what sat in the DAC's queue is gone with the DAC). A DAC that appears mid-stream takes over the same way.
+ * "Bit-perfect output" (docs/arc-bitperfect.md) makes the device's own DAC a route of the same kind ([BuiltinPort]): the
+ * stream as it is, no MUSE, no fade. A USB DAC on the driver comes before it.
  * DefaultAudioSink may take part of a buffer and then wants that same buffer back ([defHeld]): while it holds one,
  * every switch (DAC, MUSE on or off, new MUSE settings, the next item) waits until it took all of it.
  */
 @OptIn(UnstableApi::class)
 class UsbRoutingAudioSink(private val default: AudioSink, private val usb: UsbOutput, private val depth: SourceDepth,
-                          private val muse: MuseHost = NoMuseHost) : AudioSink {
+                          private val muse: MuseHost = NoMuseHost, private val directHost: DirectHost? = null,
+                          private val builtin: BuiltinPort? = null) : AudioSink {
+
+    /** The device's own DAC, driven like a USB one while "Bit-perfect output" is on. A connected USB DAC comes first. */
+    private val builtinDac = builtin?.let { ActiveDac("builtin", DacInfo(0, 0, 0, false, product = "Built-in output"), it, null, BUILTIN_GENERATION) }
+    private var directOn = false
+
+    private fun current(): ActiveDac? {
+        val on = builtinDac != null && directHost?.allowed() == true
+        if (on && !directOn) builtin!!.forgetRefusals()
+        directOn = on
+        return usb.current() ?: builtinDac.takeIf { on }
+    }
+    private val ActiveDac.isBuiltin get() = this === builtinDac
+
+    /** With "Bit-perfect output" on no effect runs, not even for what still needs converting (DSD, a refused format). */
+    private fun settingsFor(out: OutputCaps): DspSettings = muse.settings(out).let { if (directOn && !out.usb) DspSettings.DEFAULT.copy(dsd = it.dsd) else it }
 
     private data class Config(val format: Format, val specifiedBufferSize: Int, val outputChannels: IntArray?, val item: MediaItem?)
 
@@ -143,6 +163,8 @@ class UsbRoutingAudioSink(private val default: AudioSink, private val usb: UsbOu
     }
 
     private var config: Config? = null
+    /** A buffer of [config]'s stream was taken in: its encoder delay is trimmed. */
+    private var fed = false
     private var route: Route? = null          // null: the default sink plays
     private var def: DefRoute? = null         // MUSE in front of the default sink (null: passthrough)
     private var pending: Pending? = null
@@ -176,13 +198,14 @@ class UsbRoutingAudioSink(private val default: AudioSink, private val usb: UsbOu
         C.ENCODING_PCM_16BIT -> 16; C.ENCODING_PCM_24BIT -> 24; C.ENCODING_PCM_32BIT -> 32; C.ENCODING_PCM_FLOAT -> depth.floatBits; else -> -1
     }
 
-    private fun planFor(c: Config, out0: OutputCaps, force: Boolean = false): MusePlan = MusePlanner.plan(muse.settings(out0), c.format, depth.floatBits,
+    private fun planFor(c: Config, out0: OutputCaps, force: Boolean = false): MusePlan = MusePlanner.plan(settingsFor(out0), c.format, depth.floatBits,
         muse.maxPcmRate()?.let { m -> out0.copy(rates = out0.rates.filter { it <= m }.ifEmpty { out0.rates }) } ?: out0,
         muse.loudness(c.item), muse.dsdStrategy(), museOn, force)
 
     /** The DAC takes this stream as it is (bit-perfect): rate listed, depth that holds it, stereo or doubled mono. */
     private fun dacTakesAsIs(dac: ActiveDac, f: Format): Boolean {
         if (f.sampleMimeType != MimeTypes.AUDIO_RAW) return false
+        if (dac.isBuiltin) return builtin!!.takes(f.sampleRate, f.channelCount, f.pcmEncoding)
         val bits = bitsOf(f).takeIf { it >= 0 } ?: return false
         val i = dac.info
         val ch = if (f.channelCount == 1 && i.alts.none { it.pcm && it.channels == 1 }) 2 else f.channelCount
@@ -200,9 +223,19 @@ class UsbRoutingAudioSink(private val default: AudioSink, private val usb: UsbOu
         val out = try { pipeline.configure(AudioProcessor.AudioFormat(f)) } catch (_: AudioProcessor.UnhandledAudioFormatException) { return null }
         pipeline.flush(AudioProcessor.StreamMetadata.DEFAULT)
         pipelineOut[pipeline] = out
+        trimmers[pipeline] = trimming to AudioProcessor.AudioFormat(f)
         return pipeline
     }
     private val pipelineOut = java.util.WeakHashMap<AudioProcessingPipeline, AudioProcessor.AudioFormat>()
+
+    private val trimmers = java.util.WeakHashMap<AudioProcessingPipeline, Pair<TrimmingAudioProcessor, AudioProcessor.AudioFormat>>()
+
+    /**
+     * Another stream follows this one, so its encoder padding goes. The trimmer only drops it when it was configured
+     * again before the end; without that it takes the end for a pause in the same stream and plays the padding.
+     */
+    private fun streamEnds(s: Stage) { trimmers[s.pipeline]?.let { (t, f) -> t.configure(f) } }
+    private fun streamEnds() { route?.let { streamEnds(it.stage) }; def?.let { streamEnds(it.stage) } }
 
     /** The trimmed (and channel-mapped) format the chain sees. */
     private fun afterPipeline(f: Format, p: AudioProcessingPipeline): Format {
@@ -222,6 +255,13 @@ class UsbRoutingAudioSink(private val default: AudioSink, private val usb: UsbOu
         val f = c.format
         if (!readable(f)) return null
         val asIs = dacTakesAsIs(dac, f)
+        if (dac.isBuiltin) {
+            // As it is or not at all: what Android refuses, and DSD, takes the ordinary way.
+            if (!asIs) return null
+            val p = newPipeline(f, c.outputChannels, false) ?: return null
+            val float = f.pcmEncoding == C.ENCODING_PCM_FLOAT
+            return Route(dac, f, MusePlan(null), f.sampleRate, afterPipeline(f, p).channelCount, Util.getByteDepth(f.pcmEncoding), float, bitsOf(f), 0, Stage(p, null))
+        }
         val doubleMono = f.sampleMimeType == MimeTypes.AUDIO_RAW && f.channelCount == 1 && dac.info.alts.none { it.pcm && it.channels == 1 }
         val pipeline = newPipeline(f, c.outputChannels, doubleMono) ?: return null
         val after = afterPipeline(f, pipeline)
@@ -258,13 +298,15 @@ class UsbRoutingAudioSink(private val default: AudioSink, private val usb: UsbOu
     private fun startDac(r: Route): Boolean {
         val err = r.dac.configure(r.rate, r.channels, r.srcBytes, r.srcFloat, r.srcBits, r.mode)
         if (err != null) { Log.w(TAG, "[output/usb] setup refused: $err"); return false }
-        Log.i(TAG, "[output/usb] setup: format is ${r.rate} Hz ${r.srcBits} bit ${r.channels} ch${if (r.srcFloat) " (from float)" else ""}${if (r.stage.chain != null) " (MUSE)" else ""}")
+        if (!r.dac.isBuiltin) Log.i(TAG, "[output/usb] setup: format is ${r.rate} Hz ${r.srcBits} bit ${r.channels} ch${if (r.srcFloat) " (from float)" else ""}${if (r.stage.chain != null) " (MUSE)" else ""}")
         reportUsb(r)
         if (playing) r.dac.play()
         return true
     }
 
     private fun reportUsb(r: Route) {
+        if (r.dac.isBuiltin) { muse.report(null, null); return }   // the port reports its track itself
+        directHost?.report(null)
         val dsd = when (r.mode) { 1 -> DsdMode.Dop; 2 -> DsdMode.Dcs; else -> null }
         r.dac.active()?.let { a ->
             val src = if (r.stage.chain != null) bitsOf(r.format).takeIf { it > 0 } ?: r.srcBits else r.srcBits
@@ -300,6 +342,7 @@ class UsbRoutingAudioSink(private val default: AudioSink, private val usb: UsbOu
         pending = null
         stream = null
         usb.reportStream(null)
+        directHost?.report(null)
         val old = def
         def = buildDef(c)
         old?.stage?.close()
@@ -315,15 +358,15 @@ class UsbRoutingAudioSink(private val default: AudioSink, private val usb: UsbOu
     // ---- AudioSink ----
 
     override fun setListener(listener: AudioSink.Listener) = default.setListener(listener)
-    override fun setPlayerId(playerId: PlayerId?) = default.setPlayerId(playerId)
+    override fun setPlayerId(playerId: PlayerId?) { default.setPlayerId(playerId); builtin?.playerId = playerId }
     override fun setClock(clock: Clock) = default.setClock(clock)
 
     override fun supportsFormat(format: Format): Boolean = getFormatSupport(format) != AudioSink.SINK_FORMAT_UNSUPPORTED
 
     override fun getFormatSupport(format: Format): Int {
         if (format.sampleMimeType == MIME_DSD) return if (museOn || usb.current() != null) AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY else AudioSink.SINK_FORMAT_UNSUPPORTED
-        val dac = usb.current()
-        if (dac != null && (dacTakesAsIs(dac, format) || (museOn && readable(format)))) return AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
+        val dac = current()
+        if (dac != null && (dacTakesAsIs(dac, format) || (!dac.isBuiltin && museOn && readable(format)))) return AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
         return default.getFormatSupport(format)
     }
 
@@ -342,17 +385,22 @@ class UsbRoutingAudioSink(private val default: AudioSink, private val usb: UsbOu
             val period = tl.getPeriodByUid(id.periodUid, Timeline.Period())
             tl.getWindow(period.windowIndex, Timeline.Window()).mediaItem
         }.getOrNull()
+        fed = false
+        streamEnds()
         configureWith(Config(audioSinkConfig.format, audioSinkConfig.preferredBufferSizeOverride, audioSinkConfig.outputChannelMapping?.toArray(), item))
     }
 
     @Suppress("OVERRIDE_DEPRECATION")
-    override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) =
+    override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
+        fed = false
+        streamEnds()
         configureWith(Config(inputFormat, specifiedBufferSize, outputChannels, null))
+    }
 
     private fun configureWith(c: Config) {
         config = c
         museGeneration = muse.generation
-        val dac = usb.current()
+        val dac = current()
         generationSeen = dac?.generation ?: -1L
         val cur = route
         val d = def
@@ -412,7 +460,7 @@ class UsbRoutingAudioSink(private val default: AudioSink, private val usb: UsbOu
                 if (r != null) {
                     if (!drain(r, untilPlayed = true)) return false
                 } else if (d != null && !drainStage(d.stage, ::writeDefault, chainToo = true)) return false
-                toDefault(c)
+                toDefault(config!!)   // followDac may have changed it
             }
             is Pending.DefReuse -> {
                 val d = def!!
@@ -442,10 +490,12 @@ class UsbRoutingAudioSink(private val default: AudioSink, private val usb: UsbOu
                 } else {
                     if (!drain(r, untilPlayed = true)) return false
                     closeUnless(r.stage, p.route.stage.chain)
+                    if (p.route.dac !== r.dac) r.dac.flush()
                     if (!toUsb(p.route)) return handleDefault(buffer, presentationTimeUs, encodedAccessUnitCount)
                 }
             }
         }
+        fed = true
         val r = route ?: return handleDefault(buffer, presentationTimeUs, encodedAccessUnitCount)
         if (r.needsStart) {
             r.startMediaTimeUs = maxOf(0L, presentationTimeUs)
@@ -514,17 +564,27 @@ class UsbRoutingAudioSink(private val default: AudioSink, private val usb: UsbOu
 
     /** A DAC came or went (plug, unplug, setting): switch outputs now, from this buffer on. */
     private fun followDac(c: Config) {
-        val dac = usb.current()
+        val dac = current()
         val gen = dac?.generation ?: -1L
         val r = route
         if (r != null && (r.dac.closed || r.dac.lost)) {
-            Log.w(TAG, "[output/usb] output lost, continuing on the default output")
+            Log.w(TAG, "[output] ${r.dac.name} lost, continuing on the next output")
             generationSeen = gen
-            toDefault(c)
+            // A USB DAC went: the built-in one takes over as it is when that is on. A format Android refused goes the ordinary way.
+            val next = if (dac != null && dac !== r.dac) buildRoute(dac, midStream(c)) else null
+            if (next == null) { toDefault(c); return }
+            r.dac.flush(); r.stage.close()
+            (pending as? Pending.ToUsb)?.route?.stage?.let { closeUnless(it, next.stage.chain) }
+            toUsb(next)
             return
         }
         if (gen == generationSeen) return
         generationSeen = gen
+        // "Bit-perfect output" went on or off, or a USB DAC came while the built-in one plays: what is queued plays out first.
+        if (r?.dac?.isBuiltin == true || (r == null && dac?.isBuiltin == true)) {
+            configureWith(midStream(c))
+            return
+        }
         if (r == null && dac != null && pending == null) {
             val next = buildRoute(dac, c) ?: return
             Log.i(TAG, "[output/usb] kicking off old output")
@@ -533,6 +593,9 @@ class UsbRoutingAudioSink(private val default: AudioSink, private val usb: UsbOu
             if (!toUsb(next)) return
         }
     }
+
+    /** [c] for the rest of a stream that has begun: its encoder delay is already gone. */
+    private fun midStream(c: Config): Config = if (!fed || c.format.encoderDelay <= 0) c else c.copy(format = c.format.buildUpon().setEncoderDelay(0).build())
 
     /** MUSE settings changed: plan again; the same output keeps going with the new chain, another output is set up again. */
     private fun followMuse(c: Config) {
@@ -686,9 +749,9 @@ class UsbRoutingAudioSink(private val default: AudioSink, private val usb: UsbOu
     override fun getPlaybackParameters(): PlaybackParameters = if (onUsb) PlaybackParameters.DEFAULT else default.playbackParameters
     override fun setSkipSilenceEnabled(skipSilenceEnabled: Boolean) = default.setSkipSilenceEnabled(skipSilenceEnabled)
     override fun getSkipSilenceEnabled(): Boolean = if (onUsb) false else default.skipSilenceEnabled
-    override fun setAudioAttributes(audioAttributes: AudioAttributes) = default.setAudioAttributes(audioAttributes)
+    override fun setAudioAttributes(audioAttributes: AudioAttributes) { default.setAudioAttributes(audioAttributes); builtin?.attributes = audioAttributes }
     override fun getAudioAttributes(): AudioAttributes? = default.audioAttributes
-    override fun setAudioSessionId(audioSessionId: Int) = default.setAudioSessionId(audioSessionId)
+    override fun setAudioSessionId(audioSessionId: Int) { default.setAudioSessionId(audioSessionId); builtin?.sessionId = audioSessionId }
     override fun setAuxEffectInfo(auxEffectInfo: AuxEffectInfo) = default.setAuxEffectInfo(auxEffectInfo)
     override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) = default.setOutputStreamOffsetUs(outputStreamOffsetUs)
     override fun getAudioTrackBufferSizeUs(): Long {
@@ -700,6 +763,7 @@ class UsbRoutingAudioSink(private val default: AudioSink, private val usb: UsbOu
     override fun setOffloadMode(offloadMode: Int) = default.setOffloadMode(offloadMode)
     override fun setOffloadDelayPadding(delayInFrames: Int, paddingInFrames: Int) = default.setOffloadDelayPadding(delayInFrames, paddingInFrames)
     override fun setVolume(volume: Float) = default.setVolume(volume)
+    override fun setPreferredDevice(audioDeviceInfo: android.media.AudioDeviceInfo?) { default.setPreferredDevice(audioDeviceInfo); builtin?.preferredDevice = audioDeviceInfo }
 
     override fun pause() {
         playing = false
@@ -748,12 +812,17 @@ class UsbRoutingAudioSink(private val default: AudioSink, private val usb: UsbOu
         config = null
         lastPositionUs = AudioSink.CURRENT_POSITION_NOT_SET
         usb.reportStream(null)
+        directHost?.report(null)
         muse.report(null, null)
         default.reset()
         defHeld = null
     }
 
-    override fun release() = default.release()
+    override fun release() { default.release(); builtin?.releaseProvider() }
 
-    companion object { private const val TAG = "UsbAudioSink" }
+    companion object {
+        private const val TAG = "UsbAudioSink"
+        /** Never one of UsbDacManager's (they count up from 1). */
+        private const val BUILTIN_GENERATION = -2L
+    }
 }

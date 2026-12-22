@@ -44,6 +44,11 @@ class AppGraph(ctx: Context) {
             listOfNotNull(repo.endpoint) + (s?.core?.candidateEndpoints() ?: emptyList())
         })
     }
+    /** "Bit-perfect output" on the built-in DAC (docs/arc-bitperfect.md). */
+    val direct: codes.noa.arc.player.direct.BuiltinOutput by lazy {
+        codes.noa.arc.player.direct.BuiltinOutput().also { d -> d.setEnabled(currentSettings.value.bitPerfect); scope.launch { currentSettings.map { it.bitPerfect }.distinctUntilChanged().collect { d.setEnabled(it) } } }
+    }
+
     /** The USB DAC driver (docs/arc-usb.md), on while "Enable USB Driver" is. */
     val usb: UsbDacManager by lazy {
         UsbDacManager(app, object : VolumeTable {
@@ -56,7 +61,7 @@ class AppGraph(ctx: Context) {
     /** MUSE: presets per output, the settings the sink plans with, cloud sync, OPRA (docs/arc-protocol.md 19). */
     val muse: codes.noa.arc.player.muse.MuseEngine by lazy {
         codes.noa.arc.player.muse.MuseEngine(app, repo, scope, { currentSettings.value.dsdStrategy }, { currentSettings.value.offlineMode }).also { m ->
-            scope.launch(Dispatchers.Main) { m.watch(app.getSystemService(android.media.AudioManager::class.java), usb.state) }
+            scope.launch(Dispatchers.Main) { m.watch(app.getSystemService(android.media.AudioManager::class.java), usb.state, direct::setRoute) }
         }
     }
     /** Downloads, Smart Downloads, WorkManager (docs/arc-protocol.md 16, 17). */
@@ -93,7 +98,7 @@ class AppGraph(ctx: Context) {
 
     /** The queue stored last run (read once, off the main thread by [warm]). */
     private val savedQueue by lazy { codes.noa.arc.player.QueueStore.read(app.filesDir) }
-    val player: PlayerHub by lazy { PlayerHub(app, repo, routing, usb, muse, { downloads.store }) { currentSettings.value }.also { it.restore(savedQueue) } }
+    val player: PlayerHub by lazy { PlayerHub(app, repo, routing, usb, muse, { downloads.store }, direct) { currentSettings.value }.also { it.restore(savedQueue) } }
 
     /** Home and Recent Activity as last read (page cache), shown at once at start while they load again. Taken once. */
     private val homeSeed by lazy { repo.cachedHome(currentSettings.value.showListenLater) }

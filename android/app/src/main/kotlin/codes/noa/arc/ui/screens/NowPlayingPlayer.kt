@@ -115,11 +115,11 @@ class NpDismiss(val onDrag: (Float) -> Unit, val onEnd: (Boolean) -> Unit)
 @Composable
 fun NowPlayingScreen(np: NowPlaying, actions: Actions, wide: Boolean = false, usb: UsbDacState = UsbDacState(), onUsbVolume: (Float) -> Unit = {},
                      muse: codes.noa.arc.player.muse.MusePlan? = null, lyrics: LyricsState? = null, onLyrics: ((Boolean) -> Unit)? = null, onMuse: () -> Unit = {},
-                     dismiss: NpDismiss? = null) {
+                     dismiss: NpDismiss? = null, direct: codes.noa.arc.player.direct.DirectState = codes.noa.arc.player.direct.DirectState()) {
     val ms = MaterialTheme.motionScheme
 
     var path by remember { mutableStateOf(false) }
-    if (path) ModalBottomSheet(onDismissRequest = { path = false }) { SignalPathContent(np, usb, onUsbVolume, muse) }
+    if (path) ModalBottomSheet(onDismissRequest = { path = false }) { SignalPathContent(np, usb, onUsbVolume, muse, direct) }
     val t = np.current
     val backdrop = coverBackdrop(rememberCoverColor(t?.image))
     val surface = MaterialTheme.colorScheme.surface

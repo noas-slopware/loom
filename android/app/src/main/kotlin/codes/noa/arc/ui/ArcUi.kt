@@ -267,6 +267,7 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
     }
     val np by graph.player.state.collectAsStateWithLifecycle()
     val usbState by graph.usb.state.collectAsStateWithLifecycle()
+    val directState by graph.direct.state.collectAsStateWithLifecycle()
     val settings by graph.settings.flow.collectAsStateWithLifecycle(initialValue = graph.currentSettingsValue())
     val lib by graph.repo.library.collectAsStateWithLifecycle()
     // Recent Activity follows the synced recents (ARC's RecentActivityCubit listens to them): a play shows up on Home as
@@ -579,7 +580,7 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
                             onQuery = { query = it; if (searchMode == SearchMode.Full) searchMode = SearchMode.Instant })
                     }
                     Tab.Library -> LibraryScreen(actions)
-                    Tab.Dsp -> MuseScreen(museUi, museActions)
+                    Tab.Dsp -> MuseScreen(museUi, museActions, directState.active && usbState.active == null)
                 }
                 r is Route.Album -> Loaded(r to settings.offlineMode, { if (settings.offlineMode) graph.downloads.store.loadPage("album", r.id)?.let { codes.noa.arc.ui.model.AlbumMapper.map(it, r.id) } else graph.repo.album(r.id) }) { AlbumScreen(it, np.current?.id, actions, listenLater = graph.repo.isListenLater("album", r.id)) }
                 r is Route.Artist -> Loaded(r, { graph.repo.artist(r.id) }) { ArtistScreen(it, np.current?.id, actions, listenLater = graph.repo.isListenLater("artist", r.id),
@@ -653,7 +654,7 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 NowPlayingScreen(np.copy(qualityLabel = pill), actions, maxWidth >= 600.dp, usbState, graph.usb::setVolume, museUi.active, lyr,
                     onLyrics = { lyricsOn = it }, onMuse = { push(Route.Root(Tab.Dsp)) },
-                    dismiss = codes.noa.arc.ui.screens.NpDismiss(onDrag = { npProgress = it }, onEnd = { close -> npProgress = null; if (close) npOpen = false else npSettle++ }))
+                    dismiss = codes.noa.arc.ui.screens.NpDismiss(onDrag = { npProgress = it }, onEnd = { close -> npProgress = null; if (close) npOpen = false else npSettle++ }), direct = directState)
             }
         }
     }
