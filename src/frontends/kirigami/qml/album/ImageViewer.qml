@@ -51,7 +51,7 @@ Controls.Popup {
             width: Kirigami.Units.gridUnit * 3
             height: width
             visible: img.status === Image.Loading
-            running: visible
+            running: visible && root.opened   // stops before the popup leaves the window, see SheetDialog
         }
         Controls.RoundButton {
             anchors.top: parent.top

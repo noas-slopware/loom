@@ -186,7 +186,7 @@ Controls.Popup {
                 Controls.BusyIndicator {
                     Layout.alignment: Qt.AlignHCenter
                     visible: pop.text !== "" && (!!pop.sug.loading || pop.sug.terms !== pop.text)
-                    running: visible
+                    running: visible && pop.opened   // stops before the popup leaves the window, see SheetDialog
                 }
                 Controls.Label {
                     Layout.fillWidth: true

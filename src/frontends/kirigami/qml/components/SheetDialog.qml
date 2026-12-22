@@ -38,7 +38,17 @@ Kirigami.Dialog {
             y = parent.mapFromItem(overlay, 0, Math.max(0, Math.round((overlay.height - height) / 2))).y;
     }
     onImplicitHeightChanged: fit()
-    onAboutToShow: fit()
+    onAboutToShow: { contentItem.visible = true; fit(); }
+
+    // Kirigami's fade, then the content is hidden while it is still in the window: a BusyIndicator that lost its window
+    // while turning never stopped (Qt 6.8), and the closed dialog kept the app busy (#25).
+    exit: Transition {
+        SequentialAnimation {
+            NumberAnimation { property: "opacity"; from: 1; to: 0; easing.type: Easing.InOutQuad; duration: Kirigami.Units.longDuration }
+            PropertyAction { target: root.contentItem; property: "visible"; value: false }
+        }
+    }
+    onClosed: contentItem.visible = true
     onSheetChanged: fit()
 
     // The footer's actions (Kirigami.Dialog's customFooterActions stays empty: its footer object outlives a replacement

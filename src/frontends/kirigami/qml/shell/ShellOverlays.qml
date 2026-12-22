@@ -162,7 +162,7 @@ Item {
         padding: Kirigami.Units.gridUnit
         contentItem: RowLayout {
             spacing: Kirigami.Units.largeSpacing
-            Controls.BusyIndicator { running: busyPopup.visible }
+            Controls.BusyIndicator { running: busyPopup.opened }   // stops before the popup leaves the window, see SheetDialog
             Controls.Label { text: busyPopup.text }
         }
     }

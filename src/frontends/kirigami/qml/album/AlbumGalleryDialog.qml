@@ -98,7 +98,7 @@ Controls.Popup {
             text: "This image is too large to use as a cover"
             color: "white"
         }
-        Controls.BusyIndicator { Layout.alignment: Qt.AlignHCenter; visible: root.loading; running: visible }
+        Controls.BusyIndicator { Layout.alignment: Qt.AlignHCenter; visible: root.loading; running: visible && root.opened }   // stops before the popup leaves the window, see SheetDialog
         Controls.Label {
             Layout.alignment: Qt.AlignHCenter
             visible: !root.loading && root.images.length === 0

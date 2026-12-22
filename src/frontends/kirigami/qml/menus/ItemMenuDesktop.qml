@@ -73,7 +73,7 @@ Controls.Menu {
             quick: menu.menuData.quick || []
             onChosen: id => { menu.close(); menu.quickChosen(id); }
         }
-        Controls.BusyIndicator { anchors.centerIn: parent; visible: !menu.ready; running: visible }
+        Controls.BusyIndicator { anchors.centerIn: parent; visible: !menu.ready; running: visible && menu.opened }   // stops before the menu leaves the window, see SheetDialog
     }
     Controls.MenuSeparator {}
 

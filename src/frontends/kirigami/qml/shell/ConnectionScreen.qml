@@ -168,7 +168,7 @@ Controls.Popup {
                 spacing: Kirigami.Units.largeSpacing
                 Kirigami.Heading { Layout.fillWidth: true; level: 2; horizontalAlignment: Text.AlignHCenter; text: "Looking for your Roon Server" }
                 Para { text: "Roon Server is required to proceed. Make sure your Roon Server is powered on and connected to your network." }
-                Controls.BusyIndicator { Layout.alignment: Qt.AlignHCenter; running: scr.visible }
+                Controls.BusyIndicator { Layout.alignment: Qt.AlignHCenter; running: scr.opened }   // opened: stops before the popup leaves the window, see SheetDialog
                 Kirigami.LinkButton { Layout.alignment: Qt.AlignHCenter; text: "Need help finding your Roon Server?"; onClicked: needHelp.open() }
             }
             Kirigami.LinkButton { Layout.alignment: Qt.AlignHCenter; text: "Find my Roon OS device (Nucleus, ROCK, etc.)"; onClicked: roonOs.openScan() }
@@ -292,7 +292,7 @@ Controls.Popup {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: Kirigami.Units.largeSpacing
-                        Controls.BusyIndicator { visible: !scr.lostLate; running: visible; Layout.preferredHeight: Kirigami.Units.iconSizes.medium; Layout.preferredWidth: Layout.preferredHeight }
+                        Controls.BusyIndicator { visible: !scr.lostLate; running: visible && scr.opened; Layout.preferredHeight: Kirigami.Units.iconSizes.medium; Layout.preferredWidth: Layout.preferredHeight }
                         Kirigami.Heading { Layout.fillWidth: true; level: 3; text: scr.lostLate ? "Uh oh, something’s not right" : "Waiting for your Roon Server" }
                         Controls.ToolButton {
                             icon.name: "help-contextual"
@@ -348,7 +348,7 @@ Controls.Popup {
                 model: scr.lib.lines || []
                 delegate: Para { required property var modelData; text: modelData }
             }
-            Controls.BusyIndicator { visible: lp.busy; running: visible; Layout.alignment: Qt.AlignHCenter }
+            Controls.BusyIndicator { visible: lp.busy; running: visible && scr.opened; Layout.alignment: Qt.AlignHCenter }
             Controls.Button {
                 visible: lp.st === "corrupt"
                 Layout.alignment: Qt.AlignHCenter
