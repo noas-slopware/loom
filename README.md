@@ -117,13 +117,18 @@ The AppImages are built on Debian 13, so they run on any 64-bit system with glib
 Pi OS (64-bit), Ubuntu 25.04 and newer, and rolling distros like Arch. They use your system's OpenGL (libglvnd) and
 X11 / Wayland client libraries; everything else is inside. They don't update by themselves.
 
-To build one locally, do it on Debian 13 like CI does (`FRONTEND=gtk|kirigami`; only GTK needs `build-stack.sh`,
-which builds the newer GTK and libadwaita it bundles into `/opt/loom-stack`):
+To build one locally, do it on Debian 13 like CI does (`FRONTEND=gtk|kirigami`). GTK needs `build-stack.sh`, which
+builds the newer GTK and libadwaita it bundles into `/opt/loom-stack`. Kirigami needs `build-style.sh` instead, which
+replaces the installed KDE control style with one that has KDE's speed fix from 6.17:
 
 ```sh
 sudo FRONTEND=gtk ./packaging/appimage/debian-deps.sh
 sudo ./packaging/appimage/build-stack.sh
 FRONTEND=gtk ./packaging/appimage/build-appimage.sh
+
+sudo FRONTEND=kirigami ./packaging/appimage/debian-deps.sh
+sudo ./packaging/appimage/build-style.sh
+FRONTEND=kirigami ./packaging/appimage/build-appimage.sh
 ```
 
 ## Running

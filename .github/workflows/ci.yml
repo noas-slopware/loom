@@ -184,6 +184,11 @@ jobs:
         if: matrix.frontend == 'gtk'
         run: bash packaging/appimage/build-stack.sh
 
+      # KF 6.13's control style slows the whole app down (#27): KDE's fix from 6.17 goes into the one we bundle.
+      - name: Patch the KDE control style
+        if: matrix.frontend == 'kirigami'
+        run: bash packaging/appimage/build-style.sh
+
       - name: Build ${{ matrix.frontend }} AppImage
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"

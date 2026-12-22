@@ -1,0 +1,215 @@
+From 1b0dbb2c6b78712849b7da949abb65b4373f05f2 Mon Sep 17 00:00:00 2001
+From: David Edmundson <kde@davidedmundson.co.uk>
+Date: Sun, 8 Jun 2025 14:54:07 +0300
+Subject: [PATCH] Reduce event listeners in KQuickStyleItem
+
+We have lots of KQuickStyleItem's in a given app.
+
+Each item has an event filter for all events on both QGuiApplication and
+QWindow.
+
+Even though every event filter is extremely fast we have many many
+events being processed many times during the application lifetime to the
+point that event filters stacks up to be noticable.
+
+This patch reduces things to one event filter per window.
+---
+ plugin/kquickstyleitem.cpp | 106 ++++++++++++++++++++++++++++++-------
+ plugin/kquickstyleitem_p.h |   6 ++-
+ 2 files changed, 91 insertions(+), 21 deletions(-)
+
+diff --git a/plugin/kquickstyleitem.cpp b/plugin/kquickstyleitem.cpp
+index e33f42a..7573669 100644
+--- a/plugin/kquickstyleitem.cpp
++++ b/plugin/kquickstyleitem.cpp
+@@ -44,6 +44,65 @@ static bool isKeyFocusReason(Qt::FocusReason reason)
+     return reason == Qt::TabFocusReason || reason == Qt::BacktabFocusReason || reason == Qt::ShortcutFocusReason;
+ }
+ 
++// There are lots of events on QApp / QWindow
++// This filters events on those objects to only events KQuickStyleItem is interested in which can then be monitored.
++class KQuickStyleItemEventListener : public QObject
++{
++    Q_OBJECT
++public:
++    static QSharedPointer<KQuickStyleItemEventListener> listenerForWindow(QWindow *window);
++    bool eventFilter(QObject *watched, QEvent *event) override;
++
++private:
++    KQuickStyleItemEventListener(QWindow *);
++    static QHash<QWindow *, QWeakPointer<KQuickStyleItemEventListener>> s_listeners;
++};
++
++QHash<QWindow *, QWeakPointer<KQuickStyleItemEventListener>> KQuickStyleItemEventListener::s_listeners;
++
++KQuickStyleItemEventListener::KQuickStyleItemEventListener(QWindow *window)
++    : QObject()
++{
++    window->installEventFilter(this);
++    qApp->installEventFilter(this);
++}
++
++QSharedPointer<KQuickStyleItemEventListener> KQuickStyleItemEventListener::listenerForWindow(QWindow *window)
++{
++    Q_ASSERT(window);
++    if (auto listener = s_listeners.value(window).lock()) {
++        return listener;
++    }
++
++    auto listener = QSharedPointer<KQuickStyleItemEventListener>(
++        new KQuickStyleItemEventListener(window),
++        [window](KQuickStyleItemEventListener* ptr) {
++            delete ptr;
++            s_listeners.remove(window);
++        }
++        );
++    s_listeners.insert(window, listener.toWeakRef());
++    return listener;
++}
++
++bool KQuickStyleItemEventListener::eventFilter(QObject *watched, QEvent *event)
++{
++    if (watched == qGuiApp) {
++        if (event->type() == QEvent::ApplicationFontChange) {
++            QCoreApplication::sendEvent(this, event);
++        }
++    }
++    if (qobject_cast<QWindow *>(watched)) {
++        if (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) {
++            QKeyEvent *ke = static_cast<QKeyEvent *>(event);
++            if (ke->key() == Qt::Key_Alt) {
++                QCoreApplication::sendEvent(this, event);
++            }
++        }
++    }
++    return false;
++}
++
+ KQuickStyleItem::KQuickStyleItem(QQuickItem *parent)
+     : QQuickItem(parent)
+     , m_styleoption(nullptr)
+@@ -119,8 +178,6 @@ KQuickStyleItem::KQuickStyleItem(QQuickItem *parent)
+     setFlag(QQuickItem::ItemHasContents, true);
+     setSmooth(false);
+ 
+-    qGuiApp->installEventFilter(this);
+-
+     Kirigami::Platform::TabletModeWatcher::self()->addWatcher(this);
+ }
+ 
+@@ -1969,17 +2026,10 @@ void KQuickStyleItem::setControl(QQuickItem *control)
+         m_control->installEventFilter(this);
+ 
+         if (m_control->window()) {
+-            m_window = m_control->window();
+-            m_window->installEventFilter(this);
++            updateWindow(m_control->window());
+         }
+         connect(m_control, &QQuickItem::windowChanged, this, [this](QQuickWindow *window) {
+-            if (m_window) {
+-                m_window->removeEventFilter(this);
+-            }
+-            m_window = window;
+-            if (m_window) {
+-                m_window->installEventFilter(this);
+-            }
++            updateWindow(window);
+         });
+     }
+ 
+@@ -2058,16 +2108,18 @@ bool KQuickStyleItem::eventFilter(QObject *watched, QEvent *event)
+                 return true;
+             }
+         }
+-    } else if (watched == m_window.data()) {
+-        if (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) {
+-            QKeyEvent *ke = static_cast<QKeyEvent *>(event);
+-            if (ke->key() == Qt::Key_Alt) {
++    }
++    if (watched == m_eventListener) {
++        switch (event->type()) {
++            case QEvent::ApplicationFontChange:
++                QMetaObject::invokeMethod(this, &KQuickStyleItem::updateSizeHint, Qt::QueuedConnection);
++                break;
++            case QEvent::KeyPress:
++            case QEvent::KeyRelease:
+                 polish();
+-            }
+-        }
+-    } else if (watched == qGuiApp) {
+-        if (event->type() == QEvent::ApplicationFontChange) {
+-            QMetaObject::invokeMethod(this, &KQuickStyleItem::updateSizeHint, Qt::QueuedConnection);
++                break;
++            default:
++                Q_ASSERT(false); // other events should have been filtered out
+         }
+     }
+ 
+@@ -2097,6 +2149,19 @@ void KQuickStyleItem::geometryChange(const QRectF &newGeometry, const QRectF &ol
+     }
+ }
+ 
++void KQuickStyleItem::updateWindow(QWindow *window)
++{
++    if (m_eventListener) {
++        m_eventListener->removeEventFilter(this);
++    }
++    if (window) {
++        m_eventListener = KQuickStyleItemEventListener::listenerForWindow(window);
++        m_eventListener->installEventFilter(this);
++    } else {
++        m_eventListener.reset();
++    }
++}
++
+ void KQuickStyleItem::styleChanged()
+ {
+     // It should be safe to use qApp->style() unguarded here, because the signal
+@@ -2161,5 +2226,6 @@ QPixmap QQuickTableRowImageProvider1::requestPixmap(const QString &id, QSize *si
+     return pixmap;
+ }
+ 
++#include "kquickstyleitem.moc"
+ #include "moc_kquickpadding_p.cpp"
+ #include "moc_kquickstyleitem_p.cpp"
+diff --git a/plugin/kquickstyleitem_p.h b/plugin/kquickstyleitem_p.h
+index bc66c8f..022cd7b 100644
+--- a/plugin/kquickstyleitem_p.h
++++ b/plugin/kquickstyleitem_p.h
+@@ -43,6 +43,8 @@ public:
+     QPixmap requestPixmap(const QString &id, QSize *size, const QSize &requestedSize) override;
+ };
+ 
++class KQuickStyleItemEventListener;
++
+ class KQuickStyleItem : public QQuickItem
+ {
+     Q_OBJECT
+@@ -500,6 +502,7 @@ protected:
+     void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
+ 
+ private:
++    void updateWindow(QWindow *window);
+     int padding(Qt::Edge edge) const;
+     QIcon iconFromIconProperty() const;
+     const char *classNameForItem() const;
+@@ -511,7 +514,6 @@ protected:
+     Kirigami::Platform::PlatformTheme *m_theme = nullptr;
+     QStyleOption *m_styleoption;
+     QPointer<QQuickItem> m_control;
+-    QPointer<QWindow> m_window;
+     Type m_itemType;
+ 
+     QString m_type;
+@@ -552,6 +554,8 @@ protected:
+     QImage m_image;
+     KQuickPadding m_border;
+ 
++    QSharedPointer<KQuickStyleItemEventListener> m_eventListener;
++
+     static std::unique_ptr<QStyle> s_style;
+ };
+ 
+-- 
+2.56.1
+
