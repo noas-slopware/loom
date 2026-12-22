@@ -77,6 +77,13 @@ class SearchStateTest {
         }
     }
 
+    @Test fun oneLetterIsNoReasonToClearTheScreen() = runTest {
+        val s = SearchState(backgroundScope, instant = { q -> if (q.length < 2) SearchData() else row(q) }, full = { row(it) }, landing = { SearchData() })
+        s.type("y"); pass(300); assertEquals(SearchMode.Empty, s.mode); assertFalse(s.loading)
+        s.type("yu"); pass(300); assertEquals(SearchMode.Instant, s.mode)
+        s.type("y"); pass(300); assertEquals("yu", s.data.instant.single().text)
+    }
+
     @Test fun clearingGoesBackToRecentAtOnce() = runTest {
         val s = state()
         s.open(); pass(1); assertEquals(listOf("tidal"), s.services)

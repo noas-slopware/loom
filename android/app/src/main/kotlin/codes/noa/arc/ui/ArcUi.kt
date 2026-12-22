@@ -19,7 +19,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -209,13 +217,21 @@ fun ArcShell(tab: Tab, onTab: (Tab) -> Unit, np: NowPlaying, actions: Actions, s
         val wide = maxWidth >= 600.dp
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             // One place for the pages in both shapes: a fold only adds or removes what is around them.
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            // The keyboard covers the player and the tabs and only the pages give way to it: padding everything by it left
+            // the results a sliver of the cover screen, between the search bar and a player pushed up onto the keys.
+            var pagesEnd by remember { mutableStateOf(0) }
+            var shellEnd by remember { mutableStateOf(0) }
+            val below = with(androidx.compose.ui.platform.LocalDensity.current) { (shellEnd - pagesEnd).coerceAtLeast(0).toDp() }
+            Column(Modifier.fillMaxSize().onGloballyPositioned { shellEnd = it.boundsInWindow().bottom.toInt() }.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
                 Row(Modifier.weight(1f)) {
                     if (wide && showChrome) NavigationRail(Modifier.fillMaxHeight(), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                         Tab.entries.forEach { t -> NavigationRailItem(selected = t == tab, onClick = { onTab(t) }, icon = { Icon(t.icon, null) }, label = { Text(t.label) }) }
                     }
                     Column(Modifier.weight(1f)) {
-                        Box(Modifier.weight(1f)) { content(wide) }
+                        Box(Modifier.weight(1f).onGloballyPositioned { pagesEnd = it.boundsInWindow().bottom.toInt() }) {
+                            // [below] counts from the window's edge, the system bars in it included.
+                            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets(bottom = below)))) { content(wide) }
+                        }
                         if (showChrome) mini()
                     }
                 }

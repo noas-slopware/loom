@@ -145,7 +145,7 @@ fun SearchScreen(query: String, mode: SearchMode, data: SearchData, actions: Act
                     }
                     if (!w.twoPane && !focused && d.services.isNotEmpty()) item(span = whole, key = "services") { Box(Modifier.animateItem()) { Services(d.services, actions) } }
                 }
-                SearchMode.Instant -> if (d.instant.isEmpty()) NothingFound() else {
+                SearchMode.Instant -> if (d.instant.isEmpty()) { if (!loading) NothingFound() } else {
                     // One row per object: keys must differ, and the same thing twice helps nobody.
                     val rows = androidx.compose.runtime.remember(d) { d.instant.distinctBy { it.key } }
                     LazyVerticalGrid(GridCells.Fixed(if (w.twoPane) 2 else 1), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {

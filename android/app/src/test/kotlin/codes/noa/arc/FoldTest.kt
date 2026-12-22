@@ -1,7 +1,9 @@
 package codes.noa.arc
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -14,7 +16,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -46,6 +51,7 @@ import org.robolectric.annotation.Config
 
 /** Folding and unfolding (the same activity, another width) and picking from a list: no page is built again. */
 @RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = TestApp::class, qualifiers = "w1000dp-h800dp-160dpi")
 class FoldTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
@@ -108,6 +114,49 @@ class FoldTest {
         compose.mainClock.autoAdvance = true; compose.waitForIdle()
         assertEquals(Route.Album("c"), scene!!.panes.last().route)
         assertEquals("only the pages on screen are kept built", 0, compose.onAllNodes(androidx.compose.ui.test.hasText("top")).fetchSemanticsNodes().size - 1)
+    }
+
+    /** The colour in the middle of the screen: each page paints its own, so this is what can be seen, not what is composed. */
+    private fun seen() = compose.onNodeWithTag("pages").captureToImage().toPixelMap().let { it[it.width * 3 / 4, it.height / 2] }
+    private val colors = mapOf<Route, Color>(Route.Root(Tab.Home) to Color.Red, Route.Root(Tab.Search) to Color.Green, Route.Root(Tab.Dsp) to Color.Blue, Route.Album("a") to Color.Magenta)
+    private fun paint() = compose.setContent {
+        Box(Modifier.requiredSize(size).background(Color.White).testTag("pages")) {
+            PaneHost(stack.toList()) { r, _, _ -> Box(Modifier.fillMaxSize().background(colors.getValue(r))) }
+        }
+    }
+    private fun tab(t: Tab) = compose.runOnUiThread { stack.clear(); stack += Route.Root(t) }
+
+    @Test fun everyPageCanBeSeenOnceItIsThere() {
+        tab(Tab.Home); paint(); compose.waitForIdle(); assertEquals(Color.Red, seen())
+        for (s in listOf(cover, main)) {
+            size = s; compose.waitForIdle()
+            for (t in listOf(Tab.Search, Tab.Dsp, Tab.Home, Tab.Search)) { tab(t); compose.waitForIdle(); assertEquals("$t at $s", colors[Route.Root(t)], seen()) }
+            compose.runOnUiThread { stack += Route.Album("a") }; compose.waitForIdle(); assertEquals("album at $s", Color.Magenta, seen())
+            compose.runOnUiThread { stack.removeAt(1) }; compose.waitForIdle(); assertEquals("back at $s", Color.Green, seen())
+        }
+    }
+
+    @Test fun fastTabSwitchesEndVisible() {
+        tab(Tab.Home); paint(); compose.waitForIdle()
+        for (gap in listOf(16L, 60L, 170L, 260L)) {
+            compose.mainClock.autoAdvance = false
+            for (t in listOf(Tab.Search, Tab.Dsp, Tab.Home, Tab.Search, Tab.Home, Tab.Dsp)) { tab(t); compose.mainClock.advanceTimeBy(gap) }
+            compose.mainClock.autoAdvance = true; compose.waitForIdle()
+            assertEquals("every $gap ms", Color.Blue, seen())
+        }
+    }
+
+    /** A predictive back: half way both pages show, given up it comes back, carried through the page below is there. */
+    @Test fun aBackGestureMovesThePages() {
+        val a = Route.Album("a"); stack[0] = Route.Root(Tab.Home); stack += a
+        var back by mutableStateOf<Float?>(null); var settle by mutableStateOf(0)
+        compose.setContent { Box(Modifier.requiredSize(size).background(Color.White).testTag("pages")) {
+            PaneHost(stack.toList(), backProgress = { back }, settle = settle) { r, _, _ -> Box(Modifier.fillMaxSize().background(colors.getValue(r))) } } }
+        compose.waitForIdle(); assertEquals(Color.Magenta, seen())
+        compose.runOnUiThread { back = 0.5f }; compose.waitForIdle(); assertFalse(seen() in listOf(Color.Magenta, Color.Red, Color.White))
+        compose.runOnUiThread { back = null; settle++ }; compose.waitForIdle(); assertEquals("given up", Color.Magenta, seen())
+        compose.runOnUiThread { back = 0.5f }; compose.waitForIdle()
+        compose.runOnUiThread { back = null; stack.removeAt(1) }; compose.waitForIdle(); assertEquals("gone back", Color.Red, seen())
     }
 
     @Test fun whatStandsBesideWhat() {

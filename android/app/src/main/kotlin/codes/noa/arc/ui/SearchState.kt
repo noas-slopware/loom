@@ -65,7 +65,10 @@ class SearchState(private val scope: CoroutineScope, private val instant: suspen
             try {
                 val d = get()
                 ensureActive()   // an answer that came after a newer letter is not this query's any more
-                data = d; mode = want; error = null; loading = false
+                error = null; loading = false
+                // The Core doesn't look for one letter, it answers with nothing at once: no reason to clear the screen.
+                if (want == SearchMode.Instant && d.instant.isEmpty() && query.trim().length < 2) return@launch
+                data = d; mode = want
             } catch (e: CancellationException) {
                 throw e   // a newer letter's request took over, and [loading] with it
             } catch (e: Exception) {
