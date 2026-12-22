@@ -596,6 +596,46 @@ def test_listen_later():
         assert r["kind"] == "album" and r["detail"] == "Album" and r["trailing"] == "Added Today" and r["listenLaterOid"] == r["oid"] and r["section"] == "" and not r["played"], r
 
 
+def test_folders():
+    """The storage roots, a folder with its table orders, the heart, and Go to folder."""
+    with Env(ARCD, mock_args=("--ui",)) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"])
+        c.call("loadList", {"name": "folders"})
+        root = wait_model(c, "list:folderRoots", lambda m: len(m["rows"]) == 1)["rows"][0]
+        assert root["title"] == "Music" and root["path"] == "" and root["subtitle"].endswith(" › Music")
+        c.wait_prop(lambda p: p["foldersStatus"] == "ready")
+        c.call("openFolder", {"location": root["location"], "path": ""})
+        c.wait_prop(lambda p: p["folderInfo"].get("folderCount"))
+        info = c.props["folderInfo"]
+        assert info["title"] == "Music" and info["subtitle"] == "6748 tracks · 240.5 GB" and info["crumbs"] == [{"name": "Music", "path": ""}]
+        rows = fetch(c, "library:folderItems")
+        assert len(rows) == min(100, info["folderCount"]) and all(r["kind"] == "folder" and r["location"] == root["location"] for r in rows)
+        assert info["countText"] == "%d folders" % info["folderCount"] and rows[0]["subtitle"] == "1 track"
+
+        path = "Some Artist/Some Album"
+        c.call("openFolder", {"location": root["location"], "path": path})
+        c.wait_prop(lambda p: p["folderInfo"].get("path") == path and p["folderInfo"].get("fileCount"))
+        assert [x["name"] for x in c.props["folderInfo"]["crumbs"]] == ["Music", "Some Artist", "Some Album"] and c.props["folderInfo"]["countText"] == "6 files"
+        rows = fetch(c, "library:folderItems")
+        t = rows[0]
+        assert t["kind"] == "track" and t["name"].endswith(".m4a") and t["path"] == path + "/" + t["name"] and t["format"].startswith("ALAC 44.1kHz") and t["size"].endswith(" MB") and ":" in t["length"], t
+        before = [r["key"] for r in rows]
+        c.send({"cmd": "setProp", "name": "folderView", "value": {"sort": 2, "direction": 1}})
+        c.wait_prop(lambda p: p["folderView"]["sort"] == 2)
+        wait_model(c, "library:folderItems", lambda m: [r["key"] for r in m.get("rows", []) if r] != before)
+        assert [r["key"] for r in fetch(c, "library:folderItems")] == before[::-1]   # the mock's "length" order
+
+        c.call("folderHeart", {"state": "favorite"})
+        c.wait_prop(lambda p: p["folderInfo"]["favorite"])
+        e.mock.wait_log(lambda log: '"favoriteFolder"' in log)
+        track = next(f["id"] for f in json.load(open(os.path.join(ROOT, "tests/arc/fixtures/page-album.json"))) if f["type"] == "object.track" and f["value"].get("source") == "Local")
+        c.call("goToFolder", {"kind": "track", "oid": track})
+        ev = c.wait_event(lambda ev: ev.get("event") == "folderResolved")
+        assert ev["location"] == root["location"] and "/" in ev["path"]
+
+
 if __name__ == "__main__":
     globals()["test_" + sys.argv[2]]()
     print("ok")
