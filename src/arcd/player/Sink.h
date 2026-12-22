@@ -1,0 +1,86 @@
+// Audio outputs. Each pulls PCM from the AudioQueue on its own thread:
+//  - PipeWireSink: a pw_stream (F32, the source's rate and channels; PipeWire converts only when
+//    the graph cannot run at that rate), paced by the PipeWire graph. Torn down when stopped, so an
+//    idle daemon holds no node and wakes for nothing.
+//  - FileSink: raw float32 interleaved PCM appended to a file (tests), optionally paced at
+//    `speed` times real time; "null" discards.
+#pragma once
+
+#include "AudioQueue.h"
+
+#include "base/Loop.h"
+
+#include <condition_variable>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+
+namespace arc::player {
+
+struct PipeWireBridge;
+
+class Sink {
+public:
+    virtual ~Sink() = default;
+    virtual void start() = 0;           // consume from the queue
+    virtual void setPaused(bool paused) = 0;
+    virtual void flush() = 0;           // drop what the device holds (after a seek)
+    virtual void stop() = 0;            // stop consuming and release the device
+    virtual std::string name() const = 0;
+
+    // Main loop: the head of the queue has another format than the open stream.
+    std::function<void(PcmFormat)> onFormatNeeded;
+    // Main loop: the device the audio goes to (id, name, MUSE icon), once the sink knows it.
+    std::function<void(const std::string &id, const std::string &name, const std::string &icon)> onDevice;
+
+    // "pipewire", "null", "file:<path>[,speed=<x>]".
+    static std::unique_ptr<Sink> create(const std::string &spec, AudioQueue &queue, loom::base::Loop &main);
+};
+
+class FileSink : public Sink {
+public:
+    FileSink(AudioQueue &queue, std::string path, double speed);
+    ~FileSink() override;
+    void start() override;
+    void setPaused(bool paused) override;
+    void flush() override {}
+    void stop() override;
+    std::string name() const override { return m_path.empty() ? "null" : "file"; }
+
+private:
+    void run();
+    AudioQueue &m_queue;
+    std::string m_path;
+    double m_speed;
+    std::mutex m_mu;
+    std::condition_variable m_cv;
+    bool m_running = false, m_paused = false, m_quit = false;
+    uint64_t m_epoch = 0;   // bumps on start/stop/pause so pacing restarts
+    std::thread m_thread;
+};
+
+class PipeWireSink : public Sink {
+public:
+    PipeWireSink(AudioQueue &queue, loom::base::Loop &main);
+    ~PipeWireSink() override;
+    void start() override;
+    void setPaused(bool paused) override;
+    void flush() override;
+    void stop() override;
+    std::string name() const override { return "pipewire"; }
+
+    struct Impl;
+
+private:
+    friend struct PipeWireBridge;
+    void open(const PcmFormat &fmt);
+    void close();
+    AudioQueue &m_queue;
+    loom::base::Loop &m_main;
+    std::unique_ptr<Impl> m_impl;
+    bool m_paused = false;
+};
+
+} // namespace arc::player

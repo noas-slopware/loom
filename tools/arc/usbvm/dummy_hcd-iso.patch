@@ -1,0 +1,236 @@
+--- a/drivers/usb/gadget/udc/dummy_hcd.c
++++ b/drivers/usb/gadget/udc/dummy_hcd.c
+@@ -93,6 +93,8 @@
+ 	unsigned			already_seen:1;
+ 	unsigned			setup_stage:1;
+ 	unsigned			stream_en:1;
++	unsigned			iso_wait;	/* ticks until the next iso packet */
++	u32				iso_tick;	/* the tick that last counted for it */
+ };
+ 
+ struct dummy_request {
+@@ -139,7 +141,7 @@
+ 		.caps = _caps, \
+ 	}
+ 
+-/* we don't provide isochronous endpoints since we don't support them */
++/* isochronous endpoints: supported by this test build (dummy_iso_packet) */
+ #define TYPE_BULK_OR_INT	(USB_EP_CAPS_TYPE_BULK | USB_EP_CAPS_TYPE_INT)
+ 
+ 	/* everyone has ep0 */
+@@ -150,36 +152,30 @@
+ 		USB_EP_CAPS(USB_EP_CAPS_TYPE_BULK, USB_EP_CAPS_DIR_IN)),
+ 	EP_INFO("ep2out-bulk",
+ 		USB_EP_CAPS(USB_EP_CAPS_TYPE_BULK, USB_EP_CAPS_DIR_OUT)),
+-/*
+ 	EP_INFO("ep3in-iso",
+ 		USB_EP_CAPS(USB_EP_CAPS_TYPE_ISO, USB_EP_CAPS_DIR_IN)),
+ 	EP_INFO("ep4out-iso",
+ 		USB_EP_CAPS(USB_EP_CAPS_TYPE_ISO, USB_EP_CAPS_DIR_OUT)),
+-*/
+ 	EP_INFO("ep5in-int",
+ 		USB_EP_CAPS(USB_EP_CAPS_TYPE_INT, USB_EP_CAPS_DIR_IN)),
+ 	EP_INFO("ep6in-bulk",
+ 		USB_EP_CAPS(USB_EP_CAPS_TYPE_BULK, USB_EP_CAPS_DIR_IN)),
+ 	EP_INFO("ep7out-bulk",
+ 		USB_EP_CAPS(USB_EP_CAPS_TYPE_BULK, USB_EP_CAPS_DIR_OUT)),
+-/*
+ 	EP_INFO("ep8in-iso",
+ 		USB_EP_CAPS(USB_EP_CAPS_TYPE_ISO, USB_EP_CAPS_DIR_IN)),
+ 	EP_INFO("ep9out-iso",
+ 		USB_EP_CAPS(USB_EP_CAPS_TYPE_ISO, USB_EP_CAPS_DIR_OUT)),
+-*/
+ 	EP_INFO("ep10in-int",
+ 		USB_EP_CAPS(USB_EP_CAPS_TYPE_INT, USB_EP_CAPS_DIR_IN)),
+ 	EP_INFO("ep11in-bulk",
+ 		USB_EP_CAPS(USB_EP_CAPS_TYPE_BULK, USB_EP_CAPS_DIR_IN)),
+ 	EP_INFO("ep12out-bulk",
+ 		USB_EP_CAPS(USB_EP_CAPS_TYPE_BULK, USB_EP_CAPS_DIR_OUT)),
+-/*
+ 	EP_INFO("ep13in-iso",
+ 		USB_EP_CAPS(USB_EP_CAPS_TYPE_ISO, USB_EP_CAPS_DIR_IN)),
+ 	EP_INFO("ep14out-iso",
+ 		USB_EP_CAPS(USB_EP_CAPS_TYPE_ISO, USB_EP_CAPS_DIR_OUT)),
+-*/
+ 	EP_INFO("ep15in-int",
+ 		USB_EP_CAPS(USB_EP_CAPS_TYPE_INT, USB_EP_CAPS_DIR_IN)),
+ 
+@@ -231,6 +227,7 @@
+ 	struct list_head	urbp_list;
+ 	struct sg_mapping_iter	miter;
+ 	u32			miter_started;
++	int			iso_index;	/* next iso packet of the urb */
+ };
+ 
+ 
+@@ -251,6 +248,8 @@
+ 	struct usb_device		*udev;
+ 	struct list_head		urbp_list;
+ 	struct urbp			*next_frame_urbp;
++	ktime_t				next_tick;	/* when the next microframe starts */
++	u32				tick;		/* microframes so far */
+ 
+ 	u32				stream_en_ep;
+ 	u8				num_stream[30 / 2];
+@@ -1302,6 +1301,7 @@
+ 		return -ENOMEM;
+ 	urbp->urb = urb;
+ 	urbp->miter_started = 0;
++	urbp->iso_index = 0;
+ 
+ 	dum_hcd = hcd_to_dummy_hcd(hcd);
+ 	spin_lock_irqsave(&dum_hcd->dum->lock, flags);
+@@ -1334,8 +1334,9 @@
+ 	/* kick the scheduler, it'll do the rest */
+ 	if (!dum_hcd->timer_pending) {
+ 		dum_hcd->timer_pending = 1;
+-		hrtimer_start(&dum_hcd->timer, ns_to_ktime(DUMMY_TIMER_INT_NSECS),
+-				HRTIMER_MODE_REL_SOFT);
++		dum_hcd->next_tick = ktime_add_ns(ktime_get(), DUMMY_TIMER_INT_NSECS);
++		hrtimer_start(&dum_hcd->timer, dum_hcd->next_tick,
++				HRTIMER_MODE_ABS_SOFT);
+ 	}
+ 
+  done:
+@@ -1357,7 +1358,8 @@
+ 	rc = usb_hcd_check_unlink_urb(hcd, urb, status);
+ 	if (rc == 0 && !dum_hcd->timer_pending) {
+ 		dum_hcd->timer_pending = 1;
+-		hrtimer_start(&dum_hcd->timer, ns_to_ktime(0), HRTIMER_MODE_REL_SOFT);
++		dum_hcd->next_tick = ktime_get();
++		hrtimer_start(&dum_hcd->timer, dum_hcd->next_tick, HRTIMER_MODE_ABS_SOFT);
+ 	}
+ 
+ 	spin_unlock_irqrestore(&dum_hcd->dum->lock, flags);
+@@ -1816,6 +1818,44 @@
+  * drivers except that the callbacks are invoked from soft interrupt
+  * context.
+  */
++/* called with spinlock held; moves one iso packet, returns the urb status */
++static int dummy_iso_packet(struct dummy *dum, struct dummy_ep *ep,
++		struct urb *urb, struct urbp *urbp)
++{
++	struct usb_iso_packet_descriptor *d = &urb->iso_frame_desc[urbp->iso_index];
++	u8 *buf = (u8 *)urb->transfer_buffer + d->offset;
++	struct dummy_request *req = NULL;
++	unsigned int len = 0;
++
++	if (!list_empty(&ep->queue))
++		req = list_first_entry(&ep->queue, struct dummy_request, queue);
++	if (usb_urb_dir_in(urb)) {
++		if (req) {
++			len = min(req->req.length, d->length);
++			memcpy(buf, req->req.buf, len);
++		}
++	} else {
++		len = d->length;
++		if (req) {
++			len = min(req->req.length, d->length);
++			memcpy(req->req.buf, buf, len);
++		}
++	}
++	d->actual_length = len;
++	d->status = 0;
++	urb->actual_length += len;
++	if (req) {
++		req->req.actual = len;
++		req->req.status = 0;
++		list_del_init(&req->queue);
++		dummy_giveback(dum, &ep->ep, req);
++	}
++	if (++urbp->iso_index < urb->number_of_packets)
++		return -EINPROGRESS;
++	urb->error_count = 0;
++	return 0;
++}
++
+ static enum hrtimer_restart dummy_timer(struct hrtimer *t)
+ {
+ 	struct dummy_hcd	*dum_hcd = timer_container_of(dum_hcd, t,
+@@ -1851,6 +1891,7 @@
+ 	/* look at each urb queued by the host side driver */
+ 	spin_lock_irqsave(&dum->lock, flags);
+ 	dum_hcd->timer_pending = 0;
++	dum_hcd->tick++;
+ 
+ 	if (!dum_hcd->udev) {
+ 		dev_err(dummy_dev(dum_hcd),
+@@ -1983,16 +2024,30 @@
+ 		switch (usb_pipetype(urb->pipe)) {
+ 		case PIPE_ISOCHRONOUS:
+ 			/*
+-			 * We don't support isochronous.  But if we did,
+-			 * here are some of the issues we'd have to face:
+-			 *
+-			 * Is it urb->interval since the last xfer?
+-			 * Use urb->iso_frame_desc[i].
+-			 * Complete whether or not ep has requests queued.
+-			 * Report random errors, to debug drivers.
++			 * Isochronous (test build): one packet of the first
++			 * queued urb per urb->interval. A timer tick is one
++			 * microframe, so a full-speed frame is 8 ticks. A packet
++			 * is moved to/from the gadget's first queued request; with
++			 * none queued, OUT data is dropped and IN is a zero-length
++			 * packet, as on a real bus. Urbs complete whether or not
++			 * the gadget has requests queued.
+ 			 */
+-			limit = max(limit, periodic_bytes(dum, ep));
+-			status = -EINVAL;	/* fail all xfers */
++			/*
++			 * One count per microframe and endpoint: when an urb
++			 * completes, the loop restarts and meets the endpoint's
++			 * next urb in the same tick, which must neither count the
++			 * tick again nor send a second packet.
++			 */
++			if (ep->iso_tick == dum_hcd->tick)
++				break;
++			ep->iso_tick = dum_hcd->tick;
++			if (ep->iso_wait) {
++				ep->iso_wait--;
++				break;
++			}
++			status = dummy_iso_packet(dum, ep, urb, urbp);
++			ep->iso_wait = (dum->gadget.speed == USB_SPEED_FULL ? 8 : 1) *
++				max(urb->interval, 1) - 1;
+ 			break;
+ 
+ 		case PIPE_INTERRUPT:
+@@ -2032,10 +2087,25 @@
+ 		dum_hcd->udev = NULL;
+ 	} else if (!dum_hcd->timer_pending &&
+ 			dum_hcd->rh_state == DUMMY_RH_RUNNING) {
+-		/* want a 1 msec delay here */
++		/*
++		 * The next microframe starts 125 us after this one started, not
++		 * 125 us after this handler ran: re-arming relative to now made
++		 * every microframe 125 us plus the handler's latency, so the
++		 * emulated bus ran slower than USB (about 12 % with an audio
++		 * stream). A late tick is caught up at once; after a stall of
++		 * more than 8 ms (a descheduled vCPU) the bus restarts from now
++		 * instead of bursting.
++		 */
++		ktime_t now = ktime_get();
++
+ 		dum_hcd->timer_pending = 1;
+-		hrtimer_start(&dum_hcd->timer, ns_to_ktime(DUMMY_TIMER_INT_NSECS),
+-				HRTIMER_MODE_REL_SOFT);
++		dum_hcd->next_tick = ktime_add_ns(dum_hcd->next_tick,
++						  DUMMY_TIMER_INT_NSECS);
++		if (ktime_before(dum_hcd->next_tick,
++				 ktime_sub_ns(now, 8 * NSEC_PER_MSEC)))
++			dum_hcd->next_tick = ktime_add_ns(now, DUMMY_TIMER_INT_NSECS);
++		hrtimer_start(&dum_hcd->timer, dum_hcd->next_tick,
++				HRTIMER_MODE_ABS_SOFT);
+ 	}
+ 
+ 	spin_unlock_irqrestore(&dum->lock, flags);
+@@ -2434,7 +2504,8 @@
+ 		set_link_state(dum_hcd);
+ 		if (!list_empty(&dum_hcd->urbp_list)) {
+ 			dum_hcd->timer_pending = 1;
+-			hrtimer_start(&dum_hcd->timer, ns_to_ktime(0), HRTIMER_MODE_REL_SOFT);
++			dum_hcd->next_tick = ktime_get();
++			hrtimer_start(&dum_hcd->timer, dum_hcd->next_tick, HRTIMER_MODE_ABS_SOFT);
+ 		}
+ 		hcd->state = HC_STATE_RUNNING;
+ 	}

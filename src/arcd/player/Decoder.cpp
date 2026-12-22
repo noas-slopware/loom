@@ -1,0 +1,776 @@
+#include "Decoder.h"
+
+#include "AppleAlac.h"
+
+#include "base/Log.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <functional>
+#include <memory>
+
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/channel_layout.h>
+}
+
+namespace arc::player {
+
+using namespace loom::base;
+
+namespace {
+
+struct IoCtx {
+    HttpSource *src;
+    const Decoder *dec;
+    std::function<bool()> cancelled;
+};
+
+int ioRead(void *opaque, uint8_t *buf, int size)
+{
+    auto *io = static_cast<IoCtx *>(opaque);
+    const long n = io->src->read(buf, size_t(size));
+    if (n == 0)
+        return AVERROR_EOF;
+    if (n < 0)
+        return AVERROR(EIO);
+    return int(n);
+}
+
+int64_t ioSeek(void *opaque, int64_t offset, int whence)
+{
+    auto *io = static_cast<IoCtx *>(opaque);
+    if (whence & AVSEEK_SIZE)
+        return io->src->size();
+    whence &= ~AVSEEK_FORCE;
+    int64_t target = offset;
+    if (whence == SEEK_CUR)
+        target = io->src->position() + offset;
+    else if (whence == SEEK_END) {
+        const int64_t s = io->src->size();
+        if (s < 0)
+            return -1;
+        target = s + offset;
+    }
+    return io->src->seek(target) ? target : -1;
+}
+
+int ioInterrupt(void *opaque)
+{
+    auto *io = static_cast<IoCtx *>(opaque);
+    return io->cancelled() ? 1 : 0;
+}
+
+// Interleaved float32 from any FFmpeg sample format.
+bool toFloat(const AVFrame *f, int channels, std::vector<float> &out, size_t skipFrames, size_t takeFrames)
+{
+    const auto fmt = AVSampleFormat(f->format);
+    const bool planar = av_sample_fmt_is_planar(fmt);
+    out.resize(takeFrames * size_t(channels));
+    for (size_t i = 0; i < takeFrames; ++i) {
+        const size_t s = i + skipFrames;
+        for (int c = 0; c < channels; ++c) {
+            const uint8_t *base = planar ? f->extended_data[c] : f->extended_data[0];
+            const size_t idx = planar ? s : s * size_t(channels) + size_t(c);
+            float v = 0;
+            switch (av_get_packed_sample_fmt(fmt)) {
+            case AV_SAMPLE_FMT_U8: v = (float(base[idx]) - 128.0f) / 128.0f; break;
+            case AV_SAMPLE_FMT_S16: v = float(reinterpret_cast<const int16_t *>(base)[idx]) / 32768.0f; break;
+            case AV_SAMPLE_FMT_S32: v = float(double(reinterpret_cast<const int32_t *>(base)[idx]) / 2147483648.0); break;
+            case AV_SAMPLE_FMT_S64: v = float(double(reinterpret_cast<const int64_t *>(base)[idx]) / 9223372036854775808.0); break;
+            case AV_SAMPLE_FMT_FLT: v = reinterpret_cast<const float *>(base)[idx]; break;
+            case AV_SAMPLE_FMT_DBL: v = float(reinterpret_cast<const double *>(base)[idx]); break;
+            default: return false;
+            }
+            out[i * size_t(channels) + size_t(c)] = v;
+        }
+    }
+    return true;
+}
+
+// Samples (48 kHz) in one Opus packet, from its TOC (RFC 6716 3.1).
+int opusPacketSamples(const std::string &p)
+{
+    if (p.empty())
+        return 0;
+    const unsigned toc = static_cast<unsigned char>(p[0]);
+    const unsigned cfg = toc >> 3;
+    int fs;
+    if (cfg < 12)
+        fs = (int[]) {480, 960, 1920, 2880}[cfg & 3];
+    else if (cfg < 16)
+        fs = (cfg & 1) ? 960 : 480;
+    else
+        fs = (int[]) {120, 240, 480, 960}[cfg & 3];
+    const unsigned c = toc & 3;
+    int n = 1;
+    if (c == 1 || c == 2)
+        n = 2;
+    else if (c == 3)
+        n = p.size() > 1 ? (static_cast<unsigned char>(p[1]) & 0x3f) : 0;
+    return fs * n;
+}
+
+struct OggPage {
+    uint8_t flags = 0;
+    int64_t granule = -1;
+    std::vector<std::string> packets;   // packets that end on this page
+};
+
+// Ogg pages from a blocking source; packets spanning pages are joined.
+class OggReader {
+public:
+    explicit OggReader(HttpSource &src) : m_src(src) {}
+    // false at the end (or on error: check failed()).
+    bool next(OggPage &page)
+    {
+        uint8_t h[27];
+        const int r = readFully(h, 27);
+        if (r == 0)
+            return false;
+        if (r < 0 || std::memcmp(h, "OggS", 4) != 0) {
+            m_failed = true;
+            return false;
+        }
+        page = {};
+        page.flags = h[5];
+        int64_t g;
+        std::memcpy(&g, h + 6, 8);
+        page.granule = g;
+        const int nseg = h[26];
+        uint8_t lace[255];
+        if (readFully(lace, nseg) != 1)
+            return fail();
+        size_t body = 0;
+        for (int i = 0; i < nseg; ++i)
+            body += lace[i];
+        std::string data(body, '\0');
+        if (body && readFully(reinterpret_cast<uint8_t *>(data.data()), body) != 1)
+            return fail();
+        if (!(page.flags & 1))
+            m_partial.clear();   // not a continuation: drop a dangling partial packet
+        size_t off = 0;
+        for (int i = 0; i < nseg; ++i) {
+            m_partial.append(data, off, lace[i]);
+            off += lace[i];
+            if (lace[i] < 255) {
+                page.packets.push_back(std::move(m_partial));
+                m_partial.clear();
+            }
+        }
+        return true;
+    }
+    bool failed() const { return m_failed; }
+
+private:
+    bool fail()
+    {
+        m_failed = true;
+        return false;
+    }
+    // 1 = all read, 0 = clean end before anything, -1 = error/short.
+    int readFully(uint8_t *dst, size_t n)
+    {
+        size_t got = 0;
+        while (got < n) {
+            const long r = m_src.read(dst + got, n - got);
+            if (r < 0)
+                return -1;
+            if (r == 0)
+                return got == 0 ? 0 : -1;
+            got += size_t(r);
+        }
+        return 1;
+    }
+    HttpSource &m_src;
+    std::string m_partial;
+    bool m_failed = false;
+};
+
+} // namespace
+
+Decoder::Decoder(AudioQueue &queue, Loop &mainLoop) : m_queue(queue), m_main(mainLoop)
+{
+    m_thread = std::thread([this] { run(); });
+}
+
+Decoder::~Decoder()
+{
+    {
+        std::lock_guard lock(m_mu);
+        m_quit = true;
+        m_jobs.clear();
+        for (auto &w : m_sources)
+            if (auto s = w.lock())
+                s->cancel();
+    }
+    m_queue.flush();
+    m_cv.notify_all();
+    if (m_thread.joinable())
+        m_thread.join();
+}
+
+void Decoder::post(std::function<void()> fn) { m_main.post(std::move(fn)); }
+
+void Decoder::enqueue(TrackJob job)
+{
+    std::lock_guard lock(m_mu);
+    job.generation = m_queue.generation();
+    m_jobs.push_back(std::move(job));
+    m_cv.notify_all();
+}
+
+void Decoder::reset()
+{
+    std::lock_guard lock(m_mu);
+    m_jobs.clear();
+    m_queue.flush();
+    for (auto &w : m_sources)
+        if (auto s = w.lock())
+            s->cancel();
+    m_sources.clear();
+    m_cv.notify_all();
+}
+
+bool Decoder::dropQueued(uint64_t serial)
+{
+    std::lock_guard lock(m_mu);
+    const auto before = m_jobs.size();
+    std::erase_if(m_jobs, [serial](const TrackJob &j) { return j.serial == serial; });
+    return m_jobs.size() != before;
+}
+
+bool Decoder::idle()
+{
+    std::lock_guard lock(m_mu);
+    return !m_busy && m_jobs.empty();
+}
+
+bool Decoder::cancelled(const TrackJob &job) const { return m_quit || m_queue.generation() != job.generation; }
+
+std::shared_ptr<HttpSource> Decoder::openSource(const http::Request &tmpl, const std::string &url)
+{
+    http::Request r = tmpl;
+    r.url = url;
+    auto s = HttpSource::open(r, m_main);
+    std::lock_guard lock(m_mu);
+    std::erase_if(m_sources, [](const std::weak_ptr<HttpSource> &w) { return w.expired(); });
+    m_sources.push_back(s);
+    return s;
+}
+
+std::string Decoder::segmentUri(const TrackJob &job, size_t i)
+{
+    const std::string &orig = job.playlist.segments[i].uri;
+    const auto &l = job.lease;
+    if (!l || !onRenew)
+        return orig;
+    std::unique_lock lock(m_mu);
+    if (std::chrono::steady_clock::now() - l->renewedAt >= renewAfter) {
+        auto done = std::make_shared<bool>(false);
+        post([this, l, done] {
+            onRenew(l, [this, l, done](std::vector<std::string> uris) {
+                std::lock_guard lock(m_mu);
+                if (uris.size() == l->uris.size()) {
+                    l->uris = std::move(uris);
+                    l->renewedAt = std::chrono::steady_clock::now();
+                }
+                *done = true;
+                m_cv.notify_all();
+            });
+        });
+        m_cv.wait(lock, [&] { return *done || cancelled(job); });
+    }
+    return i < l->uris.size() ? l->uris[i] : orig;
+}
+
+void Decoder::run()
+{
+    for (;;) {
+        TrackJob job;
+        {
+            std::unique_lock lock(m_mu);
+            m_busy = false;
+            m_cv.wait(lock, [&] { return m_quit || !m_jobs.empty(); });
+            if (m_quit)
+                return;
+            job = std::move(m_jobs.front());
+            m_jobs.pop_front();
+            m_busy = true;
+        }
+        if (job.generation != m_queue.generation())
+            continue;
+        if (job.endOfStream) {
+            pushMarker(job, m_lastFormat, true);
+            continue;
+        }
+        decode(job);
+    }
+}
+
+bool Decoder::pushPcm(const TrackJob &job, const PcmFormat &fmt, std::vector<float> &&data, double pos, bool *first)
+{
+    if (data.empty())
+        return true;
+    PcmFormat outFmt = fmt;
+    if (m_chainSerial != job.serial || m_chainGen != job.generation) {
+        // A new track (or a seek): ARC's planner builds the pipeline per track.
+        m_chainSerial = job.serial;
+        m_chainGen = job.generation;
+        m_chain = DspChain::create(job.dsp, fmt, m_codec, m_bits);
+        Json info = {{"dsp", m_chain ? m_chain->stages() : Json::array()}};
+        if (m_chain)
+            info["dspOut"] = {{"rate", m_chain->outFormat().rate}, {"channels", m_chain->outFormat().channels}};
+        post([this, s = job.serial, info] {
+            if (onInfo)
+                onInfo(s, info);
+        });
+    }
+    if (m_chain) {
+        std::vector<float> out;
+        m_chain->process(data, out);
+        data.swap(out);
+        outFmt = m_chain->outFormat();
+        if (data.empty())
+            return true;   // the resampler is still filling
+    }
+    if (job.gain != 1.0f)
+        for (auto &v : data)
+            v *= job.gain;
+    Block b;
+    b.serial = job.serial;
+    b.format = outFmt;
+    b.pos = pos;
+    b.data = std::move(data);
+    b.trackStart = *first;
+    *first = false;
+    m_lastFormat = outFmt;
+    m_lastEnd = pos + double(b.frames()) / outFmt.rate;
+    return m_queue.push(std::move(b), job.generation);
+}
+
+void Decoder::endTrack(const TrackJob &job, const PcmFormat &fmt)
+{
+    PcmFormat outFmt = fmt;
+    if (m_chain && m_chainSerial == job.serial && m_chainGen == job.generation) {
+        outFmt = m_chain->outFormat();
+        std::vector<float> tail;
+        m_chain->drain(tail);
+        if (!tail.empty()) {
+            Block b;
+            b.serial = job.serial;
+            b.format = outFmt;
+            b.pos = m_lastEnd;
+            b.data = std::move(tail);
+            m_queue.push(std::move(b), job.generation);
+        }
+    }
+    pushMarker(job, outFmt, true);
+}
+
+void Decoder::pushMarker(const TrackJob &job, const PcmFormat &fmt, bool end)
+{
+    Block b;
+    b.serial = job.serial;
+    b.format = fmt;
+    b.trackEnd = !job.endOfStream && end;
+    b.streamEnd = job.endOfStream;
+    m_queue.push(std::move(b), job.generation);
+}
+
+bool Decoder::decode(const TrackJob &job)
+{
+    bool ok = false;
+    double decoded = 0;
+    if (!job.hls) {
+        auto src = openSource(job.request, job.request.url);
+        ok = decodeFfmpeg(job, src, job.start, 0, true, true, &decoded);
+        if (!ok && !cancelled(job)) {
+            const std::string err = src->error();
+            post([this, s = job.serial, err] {
+                if (onError)
+                    onError(s, err.empty() ? std::string("decode failed") : err);
+            });
+        }
+        return ok;
+    }
+    const auto &segs = job.playlist.segments;
+    if (segs.empty()) {
+        post([this, s = job.serial] {
+            if (onError)
+                onError(s, "empty playlist");
+        });
+        return false;
+    }
+    if (job.start == 0)
+        post([this, s = job.serial, d = job.playlist.totalDuration(), f = job.playlist.mediaFormat] {
+            if (onInfo)
+                onInfo(s, Json {{"duration", d}, {"hls", true}, {"mediaFormat", f}, {"rate", f.find("opus") != std::string::npos ? 48000 : 0}});
+        });
+    const size_t first = job.playlist.segmentAt(job.start);
+    const bool opus = job.playlist.mediaFormat.find("opus") != std::string::npos || segs[0].uri.ends_with(".opus");
+    if (opus) {
+        ok = decodeOggOpus(job, first);
+    } else {
+        bool isFirst = true;
+        std::shared_ptr<HttpSource> cur = openSource(job.request, segmentUri(job, first)), next;
+        double pos = segs[first].start;
+        ok = true;
+        for (size_t i = first; i < segs.size() && ok; ++i) {
+            next = i + 1 < segs.size() ? openSource(job.request, segmentUri(job, i + 1)) : nullptr;
+            const double skip = i == first ? job.start - segs[i].start : 0;
+            double got = 0;
+            ok = decodeFfmpeg(job, cur, std::max(0.0, skip), pos, isFirst, i + 1 == segs.size(), &got);
+            isFirst = false;
+            pos += got + (i == first ? std::max(0.0, skip) : 0);
+            cur = next;
+        }
+    }
+    if (!ok && !cancelled(job))
+        post([this, s = job.serial] {
+            if (onError)
+                onError(s, "HLS decode failed");
+        });
+    return ok;
+}
+
+bool Decoder::decodeFfmpeg(const TrackJob &job, const std::shared_ptr<HttpSource> &src, double skipSeconds, double posBase,
+                           bool first, bool markEnd, double *decodedSeconds)
+{
+    IoCtx io {src.get(), this, [this, &job] { return cancelled(job); }};
+    constexpr int kBuf = 64 * 1024;
+    auto *buf = static_cast<uint8_t *>(av_malloc(kBuf));
+    AVIOContext *avio = avio_alloc_context(buf, kBuf, 0, &io, ioRead, nullptr, ioSeek);
+    AVFormatContext *fmt = avformat_alloc_context();
+    fmt->pb = avio;
+    fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
+    fmt->interrupt_callback = {ioInterrupt, &io};
+    AVCodecContext *cc = nullptr;
+    std::unique_ptr<AppleAlac> alac;   // ALAC: Apple's decoder instead of FFmpeg's (docs/arc-protocol.md 15)
+    AVPacket *pkt = av_packet_alloc();
+    AVFrame *frame = av_frame_alloc();
+    bool ok = false;
+    bool isFirst = first;
+    PcmFormat pf;
+    int si = -1;
+    int64_t posFrames = -1;
+    int64_t skipUntil = 0;   // frame index in the track to start keeping
+    auto cleanup = [&] {
+        av_frame_free(&frame);
+        av_packet_free(&pkt);
+        avcodec_free_context(&cc);
+        avformat_close_input(&fmt);   // frees fmt (custom pb is ours)
+        if (avio) {
+            av_freep(&avio->buffer);
+            avio_context_free(&avio);
+        }
+    };
+    do {
+        if (avformat_open_input(&fmt, "", nullptr, nullptr) < 0)
+            break;
+        if (avformat_find_stream_info(fmt, nullptr) < 0)
+            break;
+        const AVCodec *codec = nullptr;
+        si = av_find_best_stream(fmt, AVMEDIA_TYPE_AUDIO, -1, -1, &codec, 0);
+        if (si < 0 || !codec)
+            break;
+        AVStream *st = fmt->streams[si];
+        int bits = 0;
+        if (st->codecpar->codec_id == AV_CODEC_ID_ALAC) {
+            alac = std::make_unique<AppleAlac>();
+            if (!alac->init(st->codecpar->extradata, size_t(std::max(0, st->codecpar->extradata_size)))) {
+                logWarning("arcd: ALAC: {}", alac->error());
+                break;
+            }
+            pf = {alac->sampleRate(), alac->channels()};
+            bits = alac->bitDepth();
+        } else {
+            cc = avcodec_alloc_context3(codec);
+            avcodec_parameters_to_context(cc, st->codecpar);
+            cc->pkt_timebase = st->time_base;
+            if (avcodec_open2(cc, codec, nullptr) < 0)
+                break;
+            pf = {cc->sample_rate, cc->ch_layout.nb_channels};
+            bits = cc->bits_per_raw_sample;
+        }
+        if (!pf.valid())
+            break;
+        const double tb = av_q2d(st->time_base);
+        const int64_t st0 = st->start_time == AV_NOPTS_VALUE ? 0 : st->start_time;
+        if (first) {
+            double dur = 0;
+            if (st->duration != AV_NOPTS_VALUE)
+                dur = double(st->duration) * tb;
+            else if (fmt->duration != AV_NOPTS_VALUE)
+                dur = double(fmt->duration) / AV_TIME_BASE;
+            m_codec = codec->name;
+            m_bits = bits;
+            Json info = {{"duration", dur}, {"rate", pf.rate}, {"channels", pf.channels}, {"codec", codec->name},
+                         {"container", fmt->iformat ? fmt->iformat->name : ""}, {"hls", false}};
+            if (bits > 0)
+                info["bits"] = bits;
+            post([this, s = job.serial, info] {
+                if (onInfo)
+                    onInfo(s, info);
+            });
+        }
+        skipUntil = int64_t(std::llround(skipSeconds * pf.rate));
+        if (skipSeconds > 0 && posBase == 0) {   // direct file: seek in the container, then trim
+            const int64_t ts = st0 + int64_t(skipSeconds / tb);
+            if (avformat_seek_file(fmt, si, INT64_MIN, ts, ts, 0) >= 0 && cc)
+                avcodec_flush_buffers(cc);   // (ALAC packets stand alone: nothing to flush)
+        }
+        // Keeps [from, from + count) of `n` decoded frames that start at `ts` (stream time base), like the frame path.
+        auto emit = [&](int64_t ts, int64_t n, const std::function<bool(int64_t from, int64_t count, std::vector<float> &out)> &get) {
+            if (posFrames < 0) {
+                posFrames = ts == AV_NOPTS_VALUE || posBase > 0 ? 0 : std::llround(double(ts - st0) * tb * pf.rate);
+                if (posFrames < 0)
+                    posFrames = 0;
+            }
+            const int64_t from = std::clamp<int64_t>(skipUntil - posFrames, 0, n);
+            if (n - from > 0) {
+                std::vector<float> data;
+                if (!get(from, n - from, data))
+                    return false;
+                const double pos = posBase + double(posFrames + from) / pf.rate;
+                if (!pushPcm(job, pf, std::move(data), pos, &isFirst))
+                    return false;
+            }
+            posFrames += n;
+            return true;
+        };
+        if (alac) {
+            // The demuxer's packets straight to Apple's decoder. What FFmpeg's decode layer would do with them is
+            // done here too: packets flagged discard give nothing, and skip-samples side data (edit lists) trims.
+            bool fail = false;
+            while (!fail && !cancelled(job)) {
+                const int r = av_read_frame(fmt, pkt);
+                if (r == AVERROR_EOF) {
+                    ok = true;
+                    break;
+                }
+                if (r < 0) {
+                    fail = true;
+                    break;
+                }
+                if (pkt->stream_index == si && !(pkt->flags & AV_PKT_FLAG_DISCARD)) {
+                    if (!alac->decode(pkt->data, size_t(pkt->size))) {
+                        if (!cancelled(job))
+                            logWarning("arcd: an ALAC packet did not decode");
+                    } else {
+                        int64_t skipStart = 0, skipEnd = 0;
+                        size_t sdSize = 0;
+                        if (const uint8_t *sd = av_packet_get_side_data(pkt, AV_PKT_DATA_SKIP_SAMPLES, &sdSize); sd && sdSize >= 8) {
+                            skipStart = int64_t(sd[0] | sd[1] << 8 | sd[2] << 16 | uint32_t(sd[3]) << 24);
+                            skipEnd = int64_t(sd[4] | sd[5] << 8 | sd[6] << 16 | uint32_t(sd[7]) << 24);
+                        }
+                        const int64_t total = alac->frames();
+                        skipStart = std::min(skipStart, total);
+                        skipEnd = std::min(skipEnd, total - skipStart);
+                        const int64_t n = total - skipStart - skipEnd;
+                        int64_t ts = pkt->pts != AV_NOPTS_VALUE ? pkt->pts : pkt->dts;
+                        if (ts != AV_NOPTS_VALUE && skipStart > 0)
+                            ts += av_rescale_q(skipStart, AVRational {1, pf.rate}, st->time_base);
+                        if (n > 0 && !emit(ts, n, [&](int64_t from, int64_t count, std::vector<float> &out) {
+                                alac->toFloat(uint32_t(skipStart + from), uint32_t(count), out);
+                                return true;
+                            }))
+                            fail = true;
+                    }
+                }
+                av_packet_unref(pkt);
+            }
+            if (fail || cancelled(job))
+                ok = false;
+            break;
+        }
+        bool fail = false, eof = false;
+        while (!fail && !cancelled(job)) {
+            if (!eof) {
+                const int r = av_read_frame(fmt, pkt);
+                if (r == AVERROR_EOF) {
+                    eof = true;
+                    avcodec_send_packet(cc, nullptr);
+                } else if (r < 0) {
+                    fail = true;
+                    break;
+                } else {
+                    if (pkt->stream_index == si && avcodec_send_packet(cc, pkt) < 0 && !cancelled(job))
+                        logWarning("arcd: a packet did not decode");
+                    av_packet_unref(pkt);
+                }
+            }
+            for (;;) {
+                const int r = avcodec_receive_frame(cc, frame);
+                if (r == AVERROR(EAGAIN))
+                    break;
+                if (r == AVERROR_EOF) {
+                    ok = true;
+                    break;
+                }
+                if (r < 0) {
+                    fail = true;
+                    break;
+                }
+                if (!emit(frame->best_effort_timestamp, frame->nb_samples, [&](int64_t from, int64_t count, std::vector<float> &out) {
+                        return toFloat(frame, pf.channels, out, size_t(from), size_t(count));
+                    })) {
+                    fail = true;
+                    break;
+                }
+                av_frame_unref(frame);
+            }
+            if (ok)
+                break;
+        }
+        if (cancelled(job))
+            ok = false;
+    } while (false);
+    if (decodedSeconds && pf.valid() && posFrames >= 0)
+        *decodedSeconds = double(std::max<int64_t>(0, posFrames - skipUntil)) / pf.rate;
+    if (ok && markEnd)
+        endTrack(job, pf);
+    cleanup();
+    return ok;
+}
+
+bool Decoder::decodeOggOpus(const TrackJob &job, size_t firstSegment)
+{
+    m_codec = "opus";
+    m_bits = 0;
+    const auto &segs = job.playlist.segments;
+    const AVCodec *codec = avcodec_find_decoder(AV_CODEC_ID_OPUS);
+    if (!codec)
+        return false;
+    AVCodecContext *cc = nullptr;
+    AVPacket *pkt = av_packet_alloc();
+    AVFrame *frame = av_frame_alloc();
+    PcmFormat pf;
+    int preskip = 0;
+    bool isFirst = true;
+    bool ok = true;
+    int64_t g = 0;          // granule position of the next decoded sample
+    int64_t zeroG = 0;      // granule at track time 0
+    int64_t keepFrom = 0;   // first granule to output
+    int64_t prevLast = -1;  // last page granule of the previous segment
+    bool haveZero = false;
+
+    auto openDecoder = [&](const std::string &head) {
+        avcodec_free_context(&cc);
+        cc = avcodec_alloc_context3(codec);
+        const int channels = head.size() > 9 ? static_cast<unsigned char>(head[9]) : 2;
+        preskip = head.size() > 11 ? static_cast<unsigned char>(head[10]) | (static_cast<unsigned char>(head[11]) << 8) : 0;
+        cc->extradata = static_cast<uint8_t *>(av_mallocz(head.size() + AV_INPUT_BUFFER_PADDING_SIZE));
+        std::memcpy(cc->extradata, head.data(), head.size());
+        cc->extradata_size = int(head.size());
+        cc->sample_rate = 48000;
+        av_channel_layout_default(&cc->ch_layout, channels);
+        cc->flags2 |= AV_CODEC_FLAG2_SKIP_MANUAL;   // trimming is ours, from the granules
+        cc->pkt_timebase = {1, 48000};
+        if (avcodec_open2(cc, codec, nullptr) < 0)
+            return false;
+        pf = {48000, channels};
+        return true;
+    };
+
+    std::shared_ptr<HttpSource> cur = openSource(job.request, segmentUri(job, firstSegment)), next;
+    for (size_t i = firstSegment; i < segs.size() && ok && !cancelled(job); ++i) {
+        next = i + 1 < segs.size() ? openSource(job.request, segmentUri(job, i + 1)) : nullptr;
+        OggReader reader(*cur);
+        OggPage page;
+        std::string head;
+        bool firstAudio = true;
+        while (ok && reader.next(page)) {
+            if (cancelled(job)) {
+                ok = false;
+                break;
+            }
+            std::vector<std::string> audio;
+            for (auto &p : page.packets) {
+                if (p.starts_with("OpusHead"))
+                    head = p;
+                else if (!p.starts_with("OpusTags"))
+                    audio.push_back(std::move(p));
+            }
+            if (audio.empty())
+                continue;
+            if (firstAudio) {
+                firstAudio = false;
+                int64_t samples = 0;
+                for (const auto &p : audio)
+                    samples += opusPacketSamples(p);
+                const int64_t pageBase = page.granule >= 0 ? page.granule - samples : g;
+                const bool continuous = cc && prevLast >= 0 && page.granule > prevLast;
+                if (!continuous) {
+                    // First segment played, or a segment that starts a stream of its own.
+                    if (head.empty() || !openDecoder(head)) {
+                        ok = false;
+                        break;
+                    }
+                    const int64_t played = haveZero ? g - zeroG : 0;   // track time so far, in samples
+                    g = pageBase;
+                    if (!haveZero) {
+                        zeroG = pageBase + preskip - (i == 0 ? 0 : std::llround(segs[i].start * 48000));
+                        keepFrom = zeroG + std::max<int64_t>(0, std::llround(job.start * 48000));
+                        haveZero = true;
+                    } else {
+                        zeroG = pageBase + preskip - played;
+                        keepFrom = pageBase + preskip;
+                    }
+                }
+            }
+            // Decode this page's packets, then trim the end on the stream's final page.
+            std::vector<float> out;
+            const int64_t pageStartG = g;
+            for (const auto &p : audio) {
+                av_new_packet(pkt, int(p.size()));
+                std::memcpy(pkt->data, p.data(), p.size());
+                if (avcodec_send_packet(cc, pkt) < 0) {
+                    av_packet_unref(pkt);
+                    continue;
+                }
+                av_packet_unref(pkt);
+                while (avcodec_receive_frame(cc, frame) == 0) {
+                    std::vector<float> data;
+                    if (toFloat(frame, pf.channels, data, 0, size_t(frame->nb_samples)))
+                        out.insert(out.end(), data.begin(), data.end());
+                    av_frame_unref(frame);
+                }
+            }
+            const int64_t n = int64_t(out.size()) / pf.channels;
+            int64_t endG = g + n;
+            // End trim: a page whose granule falls short of what its packets decoded ends its stream
+            // (the last page of each standalone segment, or of the whole track).
+            if (page.granule >= 0 && page.granule < endG)
+                endG = std::max(g, page.granule);
+            const int64_t from = std::clamp<int64_t>(keepFrom - g, 0, n);
+            const int64_t to = std::clamp<int64_t>(endG - g, 0, n);
+            if (to > from) {
+                std::vector<float> keep(out.begin() + from * pf.channels, out.begin() + to * pf.channels);
+                const double pos = double(g + from - zeroG) / 48000.0;
+                if (!pushPcm(job, pf, std::move(keep), pos, &isFirst)) {
+                    ok = false;
+                    break;
+                }
+            }
+            g = pageStartG + n;
+            if (page.granule >= 0)
+                prevLast = page.granule;
+        }
+        if (reader.failed() || (!cur->complete() && !cancelled(job)))
+            ok = false;
+        cur = next;
+    }
+    if (cancelled(job))
+        ok = false;
+    if (ok)
+        endTrack(job, pf);
+    av_frame_free(&frame);
+    av_packet_free(&pkt);
+    avcodec_free_context(&cc);
+    return ok;
+}
+
+} // namespace arc::player

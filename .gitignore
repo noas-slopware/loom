@@ -9,3 +9,5 @@
 /packaging/arch/*/loom/
 /packaging/arch/*/raat-endpoint/
 /packaging/arch/*/*.pkg.tar*
+# temporary files of the Android tests
+/.tmp-android/

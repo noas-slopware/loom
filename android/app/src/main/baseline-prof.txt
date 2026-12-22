@@ -1,0 +1,59 @@
+# Loom ARC Baseline Profile, written by hand: generating one needs a device or emulator to run the start under
+# BaselineProfileRule, which this build machine doesn't use. The rules cover the cold start path (Application,
+# object graph, repository, settings, player restore, first composition) and Home, the first screen.
+# `**` matches any run of characters (packages too), `*` any run within one name segment.
+
+# Start: application, object graph, activity
+HSPLcodes/noa/arc/ArcApp;->**(**)**
+HSPLcodes/noa/arc/AppGraph**;->**(**)**
+HSPLcodes/noa/arc/MainActivity**;->**(**)**
+Lcodes/noa/arc/ArcApp;
+Lcodes/noa/arc/AppGraph**;
+Lcodes/noa/arc/MainActivity**;
+
+# Repository, secure store, settings, downloads (read while the first frame is built)
+HSPLcodes/noa/arc/data/**;->**(**)**
+Lcodes/noa/arc/data/**;
+
+# Player hub, stored queue, routing, USB and MUSE objects built at start
+HSPLcodes/noa/arc/player/PlayerHub**;->**(**)**
+HSPLcodes/noa/arc/player/QueueStore**;->**(**)**
+HSPLcodes/noa/arc/player/QueueSnapshot**;->**(**)**
+HSPLcodes/noa/arc/player/StoredQueue**;->**(**)**
+HSPLcodes/noa/arc/player/StoredPosition**;->**(**)**
+HSPLcodes/noa/arc/player/RestoredQueue;->**(**)**
+HSPLcodes/noa/arc/player/NowPlaying;->**(**)**
+HSPLcodes/noa/arc/player/RepeatMode;->**(**)**
+HSPLcodes/noa/arc/player/RoutingCallFactory**;->**(**)**
+HSPLcodes/noa/arc/player/AutoRadioTimer**;->**(**)**
+HSPLcodes/noa/arc/player/usb/UsbDacManager**;->**(**)**
+HSPLcodes/noa/arc/player/usb/UsbDacState**;->**(**)**
+HSPLcodes/noa/arc/player/muse/MuseEngine**;->**(**)**
+Lcodes/noa/arc/player/PlayerHub**;
+Lcodes/noa/arc/player/QueueStore**;
+Lcodes/noa/arc/player/QueueSnapshot**;
+
+# Protocol: session, Core client, sync state, page fragments, JSON models (decoded at start from disk)
+HSPLcodes/noa/arc/proto/**;->**(**)**
+Lcodes/noa/arc/proto/ArcSession**;
+Lcodes/noa/arc/proto/SyncState**;
+Lcodes/noa/arc/proto/Fragment**;
+Lcodes/noa/arc/proto/PageData**;
+
+# UI: shell, Home, shared components, theme, page models and mappers
+HSPLcodes/noa/arc/ui/ArcUiKt**;->**(**)**
+HSPLcodes/noa/arc/ui/Tab;->**(**)**
+HSPLcodes/noa/arc/ui/Route**;->**(**)**
+HSPLcodes/noa/arc/ui/Actions**;->**(**)**
+HSPLcodes/noa/arc/ui/Marks**;->**(**)**
+HSPLcodes/noa/arc/ui/LibraryFilters**;->**(**)**
+HSPLcodes/noa/arc/ui/screens/HomeScreenKt**;->**(**)**
+HSPLcodes/noa/arc/ui/screens/ComposableSingletons$HomeScreenKt**;->**(**)**
+HSPLcodes/noa/arc/ui/components/**;->**(**)**
+HSPLcodes/noa/arc/ui/theme/**;->**(**)**
+HSPLcodes/noa/arc/ui/model/**;->**(**)**
+Lcodes/noa/arc/ui/ArcUiKt**;
+Lcodes/noa/arc/ui/screens/HomeScreenKt**;
+Lcodes/noa/arc/ui/components/**;
+Lcodes/noa/arc/ui/theme/**;
+Lcodes/noa/arc/ui/model/**;

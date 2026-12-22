@@ -5,6 +5,7 @@
 #include "Signal.h"
 
 #include <cstdint>
+#include <ctime>
 #include <functional>
 #include <initializer_list>
 #include <memory>
@@ -51,8 +52,8 @@ public:
     // SD_EVENT_SIGNAL_PROCMASK); `hook` runs first and may veto by returning false.
     void quitOnSignals(std::initializer_list<int> signals, std::function<bool(int)> hook = {});
 
-    // CLOCK_MONOTONIC.
-    static uint64_t nowUsec();
+    // CLOCK_MONOTONIC unless another clock is named.
+    static uint64_t nowUsec(clockid_t clock = CLOCK_MONOTONIC);
     static int64_t nowMs() { return int64_t(nowUsec() / 1000); }
 
 private:
@@ -82,6 +83,10 @@ public:
     bool isSingleShot() const { return m_singleShot; }
     void setInterval(int ms) { m_intervalMs = ms < 0 ? 0 : ms; }
     int interval() const { return m_intervalMs; }
+    // CLOCK_MONOTONIC by default. CLOCK_BOOTTIME keeps counting through suspend, for deadlines that are wall
+    // time (a key that expires): such a timer fires on resume if its deadline passed while asleep.
+    // Set it before the first start().
+    void setClock(clockid_t clock) { m_clock = clock; }
 
     void start();
     void start(int ms)
@@ -108,6 +113,7 @@ private:
     bool m_singleShot = false;
     bool m_active = false;
     uint64_t m_deadline = 0;
+    clockid_t m_clock = CLOCK_MONOTONIC;
     Lifetime m_life;
 };
 

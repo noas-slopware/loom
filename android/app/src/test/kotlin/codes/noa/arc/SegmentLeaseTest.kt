@@ -1,0 +1,66 @@
+package codes.noa.arc
+
+import android.net.Uri
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.FileDataSource
+import codes.noa.arc.player.SegmentDataSource
+import codes.noa.arc.proto.HlsPlaylist
+import codes.noa.arc.proto.Quality
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** The Core drops a transcode 30 min after the last /playback/info; segments opened later renew it first. */
+@RunWith(RobolectricTestRunner::class)
+class SegmentLeaseTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private var now = 0L
+    private val min = 60_000L
+
+    private fun playlist(vararg uris: String) = HlsPlaylist(null, 10.0, uris.map { HlsPlaylist.Segment(10.0, it) }, "")
+
+    @Test fun aFreshLeaseIsNotRenewed() {
+        val f = SegmentDataSource.Factory(FileDataSource.Factory()) { now }
+        var calls = 0
+        f.renew = { _, _ -> calls++; playlist("x", "y") }
+        f.lease("t", Quality.Cd, playlist("a", "b"))
+        now = SegmentDataSource.RENEW_AFTER_MS - 1
+        assertEquals("a", f.current("a"))
+        assertEquals(0, calls)
+    }
+
+    @Test fun anOldLeaseRenewsOnceAndMovesToTheNewTranscode() {
+        val f = SegmentDataSource.Factory(FileDataSource.Factory()) { now }
+        val asked = mutableListOf<Pair<String, Quality>>()
+        f.renew = { id, q -> asked += id to q; playlist("a2", "b2") }
+        f.lease("t", Quality.Lossy, playlist("a", "b"))
+        now = 45 * min   // e.g. the fifth loop of a 9-minute track, or a long pause
+        assertEquals("a2", f.current("a"))
+        assertEquals("b2", f.current("b"))
+        assertEquals(listOf("t" to Quality.Lossy), asked)
+        now += SegmentDataSource.RENEW_AFTER_MS   // and again on the loops after that
+        assertEquals("b2", f.current("b"))
+        assertEquals(2, asked.size)
+    }
+
+    @Test fun anOpenAfterRenewalReadsTheRenewedSegment() {
+        val gone = tmp.newFile("expired").also { it.delete() }   // what an expired transcode answers: nothing there
+        val fresh = tmp.newFile("fresh").apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
+        val old = Uri.fromFile(gone).toString(); val new = Uri.fromFile(fresh).toString()
+        val f = SegmentDataSource.Factory(FileDataSource.Factory()) { now }
+        f.renew = { _, _ -> playlist(new) }
+        f.lease("t", Quality.Cd, playlist(old))
+        f.offsets[old] = 0.0
+        now = 31 * min
+        val ds = f.createDataSource()
+        assertEquals(4L, ds.open(DataSpec(Uri.parse(old))))
+        val buf = ByteArray(4); var n = 0
+        while (n < 4) n += ds.read(buf, n, 4 - n)
+        ds.close()
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), buf)
+    }
+}

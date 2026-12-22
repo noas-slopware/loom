@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(Loom VERSION 1.0.0 LANGUAGES CXX)
+project(Loom VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,10 +8,12 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_program(CCACHE_PROGRAM ccache)
 if(CCACHE_PROGRAM)
+    set(CMAKE_C_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
     set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
 endif()
 
 option(LOOM_BUILD_DAEMON "Build the loomd backend daemon (Qt-free: sd-event, sd-bus, nlohmann-json)" ON)
+option(LOOM_BUILD_ARC "Build arcd, the Roon ARC client daemon (Qt-free)" ON)
 option(LOOM_BUILD_QT_DAEMON "Build the old Qt loomd as loomd-qt (not installed): the Qt-free daemon's test oracle" OFF)
 option(LOOM_BUILD_DMS_FRONTEND "Build DMS M3E Qt Quick frontend (loom-dms)" ON)
 option(LOOM_BUILD_KIRIGAMI_FRONTEND "Build unified Kirigami (KDE Plasma + Plasma Mobile) frontend (loom-kirigami)" ON)
@@ -90,13 +92,17 @@ if(_LOOM_QT_DAEMON)
     add_subdirectory(src/daemon)
 endif()
 
-if(LOOM_BUILD_DAEMON OR LOOM_BUILD_CLI_FRONTEND OR LOOM_BUILD_TUI_FRONTEND)
+if(LOOM_BUILD_DAEMON OR LOOM_BUILD_ARC OR LOOM_BUILD_CLI_FRONTEND OR LOOM_BUILD_TUI_FRONTEND)
     add_subdirectory(src/base)
 endif()
 
 if(LOOM_BUILD_DAEMON)
     add_subdirectory(src/roon2)
     add_subdirectory(src/daemon2)
+endif()
+
+if(LOOM_BUILD_ARC)
+    add_subdirectory(src/arcd)
 endif()
 
 if(LOOM_BUILD_CLI_FRONTEND OR LOOM_BUILD_TUI_FRONTEND)
@@ -141,4 +147,9 @@ endif()
 if(LOOM_BUILD_TESTS AND LOOM_BUILD_DAEMON)
     enable_testing()
     add_subdirectory(tests/qtfree)
+endif()
+
+if(LOOM_BUILD_TESTS AND LOOM_BUILD_ARC)
+    enable_testing()
+    add_subdirectory(tests/arc)
 endif()

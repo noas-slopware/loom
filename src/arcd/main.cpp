@@ -1,0 +1,207 @@
+// arcd: the Roon ARC client daemon. Frontends talk to it over IPC (docs/ipc.md).
+//
+//   arcd [--socket <path>]          run the daemon
+//   arcd --callback <roonarc-url>    hand a login callback URL to the running daemon (the
+//                                    x-scheme-handler/roonarc desktop entry runs this)
+#include "arc/Config.h"
+#include "arc/Crypto.h"
+#include "arc/Downloads.h"
+#include "arc/Environment.h"
+#include "arc/Muse.h"
+#include "arc/Http.h"
+#include "arc/Images.h"
+#include "arc/Library.h"
+#include "arc/Session.h"
+#include "arc/Store.h"
+#include "arc/Sync.h"
+#include "base/Json.h"
+#include "base/Log.h"
+#include "base/Loop.h"
+#include "base/Socket.h"
+#include "ipc/Models.h"
+#include "ipc/PropStore.h"
+#include "ipc/Server.h"
+#include "player/Mpris.h"
+#include "player/Player.h"
+
+#include <csignal>
+#include <cstdio>
+#include <cstring>
+#include <poll.h>
+#include <string>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+
+#ifndef ARCD_VERSION
+#define ARCD_VERSION "0.1.0"
+#endif
+
+using namespace arc;
+using namespace loom::base;
+
+namespace {
+
+std::string socketPathFor(std::string s)
+{
+    if (s.find('/') == std::string::npos)
+        s = "/tmp/" + s;
+    return s;
+}
+
+// One-shot client: send hello + call loginCallback, wait (blocking, with a deadline) for the result.
+int sendCallback(const std::string &socketPath, const std::string &url)
+{
+    const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    sockaddr_un sa {};
+    sa.sun_family = AF_UNIX;
+    std::strncpy(sa.sun_path, socketPath.c_str(), sizeof sa.sun_path - 1);
+    if (fd < 0 || ::connect(fd, reinterpret_cast<sockaddr *>(&sa), sizeof sa) < 0) {
+        std::fprintf(stderr, "arcd: no daemon on %s\n", socketPath.c_str());
+        return 2;
+    }
+    const std::string msg = dumpJson(Json {{"v", 1}, {"cmd", "hello"}, {"client", "arcd-callback"}, {"role", "cli"},
+                                           {"subscribe", "none"}}) + "\n"
+        + dumpJson(Json {{"cmd", "call"}, {"method", "loginCallback"}, {"id", 1}, {"args", {{"url", url}}}}) + "\n";
+    if (::write(fd, msg.data(), msg.size()) != ssize_t(msg.size())) {
+        ::close(fd);
+        return 2;
+    }
+    std::string buf;
+    for (;;) {
+        pollfd p {fd, POLLIN, 0};
+        if (::poll(&p, 1, 120000) <= 0) {
+            std::fprintf(stderr, "arcd: no answer from the daemon\n");
+            ::close(fd);
+            return 3;
+        }
+        char tmp[65536];
+        const ssize_t n = ::read(fd, tmp, sizeof tmp);
+        if (n <= 0)
+            break;
+        buf.append(tmp, size_t(n));
+        size_t nl;
+        while ((nl = buf.find('\n')) != std::string::npos) {
+            const Json j = parseJsonObject(buf.substr(0, nl));
+            buf.erase(0, nl + 1);
+            if (jstr(j, "event") == "result" && jint(j, "id") == 1) {
+                ::close(fd);
+                if (jbool(j, "ok")) {
+                    std::printf("Signed in.\n");
+                    return 0;
+                }
+                std::fprintf(stderr, "arcd: login failed: %s\n", jstr(j, "error").c_str());
+                return 1;
+            }
+        }
+    }
+    ::close(fd);
+    return 3;
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    std::string socketPath = defaultSocketPath();
+    std::string callback;
+    bool callbackMode = false;   // --callback never starts a daemon, even with an empty URL
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--socket" && i + 1 < argc)
+            socketPath = argv[++i];
+        else if (a == "--callback") {
+            callbackMode = true;
+            if (i + 1 < argc)
+                callback = argv[++i];
+        }
+        else if (a == "--version") {
+            std::printf("arcd %s\n", ARCD_VERSION);
+            return 0;
+        } else if (a.starts_with("roonarc:")) {
+            callbackMode = true;
+            callback = a;
+        } else {
+            std::fprintf(stderr, "usage: arcd [--socket <path>] | --callback <roonarc-url> | --version\n");
+            return 64;
+        }
+    }
+    socketPath = socketPathFor(socketPath);
+    if (callbackMode) {
+        if (!callback.starts_with("roonarc:")) {
+            std::fprintf(stderr, "arcd: --callback needs a roonarc:// URL\n");
+            return 64;
+        }
+        return sendCallback(socketPath, callback);
+    }
+
+    std::signal(SIGPIPE, SIG_IGN);
+    if (!crypto::init()) {
+        logError("arcd: libsodium failed to initialise");
+        return 1;
+    }
+    Config config = Config::load();
+    http::Client::instance().setLoopbackOnly(config.loopbackOnly);
+    if (config.loopbackOnly)
+        logInfo("arcd: loopback-only mode");
+    if (!config.constantsPath.empty() && !config.hasConstants())
+        logWarning("arcd: {}", config.constantsError);
+
+    Loop &loop = Loop::instance();
+    Store store(config.stateDir);
+    ipc::PropStore props(loop);
+    ipc::ModelStore models;
+    ipc::Server server(props, models, ARCD_VERSION);
+    Session session(config, store, props);
+    Library library(session, store, props, models, server);
+    SyncManager sync(session, store, props, models);
+    Images images(session, config);
+    Environment env(props);
+    Muse muse(config, store, session, props);
+    Downloads downloads(config, store, session, library, sync, images, env, props, models);
+    library.offlinePage = [&downloads](const std::string &kind, const Json &args) { return downloads.cachedPage(kind, args); };
+    library.offlineObjects = [&downloads](const std::string &kind) { return downloads.offlineObjects(kind); };
+    library.pageCacheDir = config.cacheDir + "/pages";
+    library.trackDownloaded = [&downloads](const std::string &id) { return !downloads.localTrack(id).is_null(); };
+    sync.fetchObjects = [&library](const std::vector<std::string> &ids, std::function<void(bool, const Json &)> done) {
+        library.fetchObjects(ids, std::move(done));
+    };
+    player::Player player(config, store, session, library, sync, images, props, models, server);
+    player.attach(&muse, &downloads, &env);
+    player.onOutput = [&muse](const std::string &id, const std::string &name, const std::string &icon) { muse.setOutput(id, name, icon); };
+    std::unique_ptr<player::Mpris> mpris;
+    if (config.mpris) {
+        mpris = std::make_unique<player::Mpris>(player);
+        if (!mpris->start())
+            mpris.reset();
+    }
+
+    session.registerCalls(server);
+    library.registerCalls(server);
+    sync.registerCalls(server);
+    images.registerCalls(server);
+    player.registerCalls(server);
+    muse.registerCalls(server);
+    downloads.registerCalls(server);
+    server.setPropHandler([&](const std::string &name, const Json &value) { return session.setProp(name, value); });
+    server.setSnapshotExtras([&] {
+        return Json {{"position", {{"sec", player.position()}, {"playing", player.state() == "playing"}}}};
+    });
+    server.quitRequested.connect([&] { loop.quit(0); });
+    props.set("daemon", {{"version", ARCD_VERSION}, {"socket", socketPath}, {"stateDir", config.stateDir},
+                         {"cacheDir", config.cacheDir}, {"mpris", mpris != nullptr}});
+
+    if (!server.listen(socketPath)) {
+        logError("arcd: cannot listen on {}: {}", socketPath, server.errorString());
+        return 1;
+    }
+    logInfo("arcd {} listening on {}", ARCD_VERSION, socketPath);
+    loop.quitOnSignals({SIGTERM, SIGINT});
+    env.start();
+    session.start();
+    muse.start();
+    downloads.start();
+    const int rc = loop.run();
+    player.stop();
+    return rc;
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- USB audio streaming interfaces (class 1, subclass 2), UAC1 and UAC2: Android offers to open Loom ARC
+     when such a DAC is plugged in, and that grant is the USB permission. ARC lists DACs by vendor/product id
+     instead (res/xml/usb_device_filter.xml, 4537 entries); the class match covers the same devices. -->
+<resources>
+    <usb-device class="1" subclass="2" />
+</resources>

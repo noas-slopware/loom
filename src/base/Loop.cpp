@@ -179,10 +179,10 @@ void Loop::quitOnSignals(std::initializer_list<int> signals, std::function<bool(
     }
 }
 
-uint64_t Loop::nowUsec()
+uint64_t Loop::nowUsec(clockid_t clock)
 {
     timespec ts{};
-    clock_gettime(CLOCK_MONOTONIC, &ts);
+    clock_gettime(clock, &ts);
     return uint64_t(ts.tv_sec) * 1000000ull + uint64_t(ts.tv_nsec) / 1000ull;
 }
 
@@ -204,7 +204,7 @@ void Timer::arm(uint64_t deadline)
     m_deadline = deadline;
     if (!m_source) {
         if (!m_loop.event()
-            || sd_event_add_time(m_loop.event(), &m_source, CLOCK_MONOTONIC, deadline, kTimerAccuracyUsec, onTime, this) < 0) {
+            || sd_event_add_time(m_loop.event(), &m_source, m_clock, deadline, kTimerAccuracyUsec, onTime, this) < 0) {
             m_source = nullptr;
             m_active = false;
             return;
@@ -218,7 +218,7 @@ void Timer::arm(uint64_t deadline)
 
 void Timer::start()
 {
-    arm(Loop::nowUsec() + uint64_t(m_intervalMs) * 1000);
+    arm(Loop::nowUsec(m_clock) + uint64_t(m_intervalMs) * 1000);
 }
 
 void Timer::stop()
@@ -232,7 +232,7 @@ int Timer::remainingTime() const
 {
     if (!m_active)
         return -1;
-    const uint64_t now = Loop::nowUsec();
+    const uint64_t now = Loop::nowUsec(m_clock);
     return m_deadline <= now ? 0 : int((m_deadline - now + 999) / 1000);
 }
 
@@ -243,7 +243,7 @@ int Timer::onTime(sd_event_source *, uint64_t, void *userdata)
         t->m_active = false;
     } else {
         const uint64_t step = uint64_t(t->m_intervalMs) * 1000;
-        const uint64_t now = Loop::nowUsec();
+        const uint64_t now = Loop::nowUsec(t->m_clock);
         uint64_t next = t->m_deadline + step;
         if (next <= now)
             next = now + step;
