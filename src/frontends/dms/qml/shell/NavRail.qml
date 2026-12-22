@@ -282,7 +282,7 @@ Item {
         }
     }
     // The bottom bar: shown while the rail is expanded (the collapsed rail has no room for seven buttons).
-    readonly property bool working: (Roon.alerts.items || []).some(a => a.severity === "progress" && !a.complete) || !!Roon.exportRun.running
+    readonly property bool working: !!Roon.alerts.working || !!Roon.exportRun.running
     Rectangle {
         id: bottomBar
         visible: root.expanded

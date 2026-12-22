@@ -53,7 +53,7 @@ Item {
     // Background work (topbar.broo:431-466): a spinner while anything runs, the red alert when something
     // needs attention, the blue "Completed" when finished work waits to be seen.
     readonly property var alertItems: Roon.alerts.items || []
-    readonly property bool working: alertItems.some(a => a.severity === "progress" && !a.complete) || !!Roon.exportRun.running
+    readonly property bool working: !!Roon.alerts.working || !!Roon.exportRun.running
     readonly property bool completed: alertItems.some(a => a.complete)
     readonly property bool unreadMessages: !!Roon.coreMessages.unread
 
@@ -131,10 +131,10 @@ Item {
             readonly property int attention: Roon.alerts.count || 0
             DIconButton {
                 anchors.centerIn: parent
-                icon: alertButton.attention > 0 ? "warning" : root.working ? "" : root.completed ? "task_alt" : "notifications"
+                icon: alertButton.attention > 0 ? "warning" : root.working ? "" : root.completed ? "task_alt" : "sync"
                 iconFilled: alertButton.attention > 0
                 iconColor: alertButton.attention > 0 ? Theme.error : root.completed && !root.working ? Theme.primary : Theme.onSurfaceVariant
-                tooltip: alertButton.attention > 0 ? "Alerts" : root.working ? "Background work" : root.completed ? "Completed" : "Alerts"
+                tooltip: alertButton.attention > 0 ? "Alerts" : root.working ? "Background work" : root.completed ? "Completed" : "Background work"
                 onClicked: root.openAlerts()
                 BusyIndicator {
                     visible: alertButton.attention === 0 && root.working

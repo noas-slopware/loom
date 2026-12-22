@@ -99,6 +99,8 @@ DDialog {
     property bool pickOnly: false
     signal picked(string entry, string path)
     function pickFolder(title) { pickOnly = true; pickTitle = title || "Choose folder to backup to"; picker.begin(); }
+    // pickOnly is the backup choosers: Roon lists the Core's Dropbox there, not for music folders.
+    function listDrives() { Roon.muse("storageDrives", { dropbox: pickOnly }); }
     function openPicker() {
         pickTitle = "Choose music storage folder";
         picker.begin();
@@ -252,7 +254,7 @@ DDialog {
         function begin() {
             drives = []; drive = ""; entry = ""; path = ""; entries = []; files = []; trail = []; isRoot = true; restricted = false;
             open();
-            Roon.muse("storageDrives");
+            root.listDrives();
         }
         function pickDrive(oid) {
             const d = drives.find(x => x.oid === oid);
@@ -408,7 +410,7 @@ DDialog {
             onConfirmed: {
                 Roon.muse("storageRemoveShare", { drive: picker.drive });
                 picker.drive = "";
-                Roon.muse("storageDrives");
+                root.listDrives();
             }
         }
         ConfirmDialog {
@@ -436,7 +438,7 @@ DDialog {
             CallResultWatcher {
                 id: shareWatch
                 call: "storageAddShare"
-                onGot: (ok, text) => { if (ok) { Roon.muse("storageDrives"); share.close(); } else share.problem = text; }
+                onGot: (ok, text) => { if (ok) { root.listDrives(); share.close(); } else share.problem = text; }
             }
             DTextField { id: netPath; width: parent.width; label: "Network share location"; placeholder: "ex: \\\\host\\share or smb://host/share" }
             DTextField { id: netUser; width: parent.width; label: "Username"; placeholder: "only if required" }

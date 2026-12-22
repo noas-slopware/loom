@@ -1,4 +1,4 @@
-find_package(Qt6 REQUIRED COMPONENTS Gui Qml Quick QuickControls2)
+find_package(Qt6 REQUIRED COMPONENTS Gui Widgets Qml Quick QuickControls2)
 
 qt_add_executable(loom-dms main.cpp)
 
@@ -270,7 +270,7 @@ qt_add_resources(loom-dms "app_icons"
 )
 
 target_compile_definitions(loom-dms PRIVATE LOOM_SOURCE_DIR="${PROJECT_SOURCE_DIR}" LOOM_VERSION="${PROJECT_VERSION}")
-target_link_libraries(loom-dms PRIVATE loom_core loom_client Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+target_link_libraries(loom-dms PRIVATE loom_core loom_client Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2)
 target_compile_options(loom-dms PRIVATE -Wall -Wextra)
 
 install(TARGETS loom-dms RUNTIME DESTINATION bin)

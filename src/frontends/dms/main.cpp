@@ -23,7 +23,7 @@
 #include <QFileInfo>
 #include <QFont>
 #include <QFontDatabase>
-#include <QGuiApplication>
+#include <QApplication>
 #include <QIcon>
 #include <QJsonDocument>
 #include <QKeyEvent>
@@ -222,7 +222,8 @@ private:
 int main(int argc, char **argv)
 {
     loom::isolateTestRun(argc, argv);   // base/TestIsolation.h: test runs never touch the user's config, cache or data
-    QGuiApplication app(argc, argv);
+    // Qt.labs.platform's tray menu is a QMenu under KDE's platform theme, and a QMenu needs a QApplication.
+    QApplication app(argc, argv);
     QGuiApplication::setApplicationName(QStringLiteral("Loom"));
     QGuiApplication::setOrganizationDomain(QStringLiteral("noa.codes"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("Loom"));

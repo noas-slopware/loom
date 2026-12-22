@@ -17,6 +17,8 @@ Item {
             tooltip: "Loom"
             onActivated: reason => { if (reason === Platform.SystemTrayIcon.Trigger) root.showWindow(); }
             menu: Platform.Menu {
+                // The tray draws this menu. KDE's platform theme would otherwise show its window at startup.
+                visible: false
                 Platform.MenuItem { text: "S&how Loom"; onTriggered: root.showWindow() }
                 Platform.MenuItem {
                     text: "Roon Server &Settings"
