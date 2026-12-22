@@ -185,7 +185,7 @@ static unsigned int numbers(snd_config_t *list, unsigned int *out, int formats)
 SND_PCM_PLUGIN_DEFINE_FUNC(arcfake)
 {
     fake_t *f = calloc(1, sizeof *f);
-    unsigned int rates[16], formats[8], channels[8], access = SND_PCM_ACCESS_RW_INTERLEAVED, nr = 0, nf = 0, nc = 0;
+    unsigned int rates[16], formats[8], channels[8], access[2] = {SND_PCM_ACCESS_RW_INTERLEAVED, SND_PCM_ACCESS_MMAP_INTERLEAVED}, nr = 0, nf = 0, nc = 0;
     snd_config_iterator_t i, next;
     snd_config_for_each(i, next, conf) {
         snd_config_t *n = snd_config_iterator_entry(i);
@@ -219,7 +219,7 @@ SND_PCM_PLUGIN_DEFINE_FUNC(arcfake)
     int r = snd_pcm_ioplug_create(&f->io, name, stream, mode);
     if (r < 0)
         return r;
-    snd_pcm_ioplug_set_param_list(&f->io, SND_PCM_IOPLUG_HW_ACCESS, 1, &access);
+    snd_pcm_ioplug_set_param_list(&f->io, SND_PCM_IOPLUG_HW_ACCESS, 2, access);
     snd_pcm_ioplug_set_param_list(&f->io, SND_PCM_IOPLUG_HW_FORMAT, nf, formats);
     snd_pcm_ioplug_set_param_list(&f->io, SND_PCM_IOPLUG_HW_RATE, nr, rates);
     snd_pcm_ioplug_set_param_list(&f->io, SND_PCM_IOPLUG_HW_CHANNELS, nc, channels);

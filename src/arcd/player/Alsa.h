@@ -24,7 +24,7 @@ struct AlsaDevice {
     bool operator==(const AlsaDevice &) const = default;
 };
 
-// The sound cards' playback devices. $ARC_ALSA_DEVICES ("<pcm>=<name>;...") replaces them (tests).
+// The sound cards' playback devices. $ARC_ALSA_DEVICES ("<pcm>[@<number to reserve>]=<name>;...") replaces them (tests).
 class AlsaCards {
 public:
     // `changed` runs on the main loop after a device appeared in /dev/snd or left it.
@@ -71,12 +71,14 @@ int alsaBytes(AlsaFormat f);
 int alsaBits(AlsaFormat f);
 // The device formats to try for a source, best first: the narrowest that holds every bit, then the widest that doesn't.
 std::vector<AlsaFormat> alsaFormatsFor(const PcmFormat &source);
+// Which source channel each of the device's plays, -1 for silence. `positions`: the device's own (SND_CHMAP_*), if it says.
+std::vector<int> alsaChannels(int source, int device, const std::vector<unsigned> &positions);
 
 class AlsaConverter {
 public:
     // `frames` of `source` in `src` to `channels` of `f` in `dst`. Integers are only shifted; what is narrower than its
-    // source (or was float, for 16 bits) gets TPDF dither. One channel plays on all.
-    void run(const void *src, size_t frames, const PcmFormat &source, AlsaFormat f, int channels, uint8_t *dst);
+    // source (or was float, for 16 bits) gets TPDF dither. `channels`: alsaChannels().
+    void run(const void *src, size_t frames, const PcmFormat &source, AlsaFormat f, const std::vector<int> &channels, uint8_t *dst);
 
 private:
     std::minstd_rand m_random {1};
@@ -129,6 +131,7 @@ private:
     PcmFormat m_source;
     AlsaFormat m_format = AlsaFormat::S16;
     int m_channels = 0;
+    std::vector<int> m_map;
     unsigned long m_bufferFrames = 0, m_periodFrames = 0;
     std::vector<uint8_t> m_recent;   // the last buffer's worth of device frames, for hold()
     std::vector<uint8_t> m_pending;  // to be written before anything new

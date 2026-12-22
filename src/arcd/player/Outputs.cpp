@@ -42,7 +42,21 @@ struct Outputs::Impl {
     bool nodeIsCard = false;
     spa_hook nodeListener {};
     DeviceState device;
+    // Another look at a sink, for what it takes; over when the server has answered.
+    pw_node *asked = nullptr;
+    uint32_t askedId = SPA_ID_INVALID;
+    spa_hook askedListener {};
+    int askedSync = 0, askedDsd = 0;
 
+    void endAsking()
+    {
+        if (asked) {
+            spa_hook_remove(&askedListener);
+            pw_proxy_destroy(reinterpret_cast<pw_proxy *>(asked));
+        }
+        asked = nullptr;
+        askedId = SPA_ID_INVALID;
+    }
     void unbind()
     {
         if (node) {
@@ -59,6 +73,7 @@ struct Outputs::Impl {
     {
         pw_loop_enter(loop);
         unbind();
+        endAsking();
         if (metadata) {
             spa_hook_remove(&metadataListener);
             pw_proxy_destroy(reinterpret_cast<pw_proxy *>(metadata));
@@ -84,6 +99,16 @@ struct OutputsBridge {
     static void defaultNode(Outputs *o, const char *value);
     static void link(Outputs *o, uint32_t id, uint32_t from, uint32_t to) { o->m_links[id] = {from, to}; }
     static void device(Outputs *o, const DeviceState &d) { o->setDevice(d); }
+    static void dsd(Outputs *o, uint32_t id, int rate)
+    {
+        const auto it = o->m_devices.find(id);
+        if (it == o->m_devices.end())
+            return;
+        it->second.dsdRate = rate;
+        const OutputTarget now = o->target();
+        if (now.dsdRate != std::exchange(o->m_target.dsdRate, now.dsdRate))
+            o->dsdChanged.emit();
+    }
     static void complete(Outputs *o)
     {
         o->m_known = true;
@@ -206,6 +231,36 @@ const pw_node_events kNodeEvents = [] {
     pw_node_events e {};
     e.version = PW_VERSION_NODE_EVENTS;
     e.param = onNodeParam;
+    e.info = [](void *data, const pw_node_info *info) {
+        auto *impl = static_cast<Outputs::Impl *>(data);
+        if (!info || !(info->change_mask & PW_NODE_CHANGE_MASK_PROPS) || !info->props)
+            return;
+        const char *api = spa_dict_lookup(info->props, PW_KEY_DEVICE_API);
+        impl->device.card = api && std::strcmp(api, "alsa") == 0;
+        OutputsBridge::device(impl->owner, impl->device);
+    };
+    return e;
+}();
+
+const pw_node_events kAskedEvents = [] {
+    pw_node_events e {};
+    e.version = PW_VERSION_NODE_EVENTS;
+    e.param = [](void *data, int, uint32_t id, uint32_t, uint32_t, const spa_pod *param) {
+        auto *impl = static_cast<Outputs::Impl *>(data);
+        uint32_t type = 0, subtype = 0;
+        if (id != SPA_PARAM_EnumFormat || !param || spa_format_parse(param, &type, &subtype) < 0 || subtype != SPA_MEDIA_SUBTYPE_dsd)
+            return;
+        const spa_pod_prop *rate = spa_pod_find_prop(param, nullptr, SPA_FORMAT_AUDIO_rate);
+        if (!rate)
+            return;
+        uint32_t n = 0, choice = 0;
+        const spa_pod *values = spa_pod_get_values(&rate->value, &n, &choice);
+        if (SPA_POD_TYPE(values) != SPA_TYPE_Int)
+            return;
+        const auto *v = static_cast<const int32_t *>(SPA_POD_BODY_CONST(values));
+        for (uint32_t i = 0; i < n; ++i)
+            impl->askedDsd = std::max(impl->askedDsd, int(std::min<int64_t>(int64_t(v[i]) * 8, INT32_MAX)));   // bytes per second
+    };
     return e;
 }();
 
@@ -216,6 +271,11 @@ const pw_core_events kCoreEvents = [] {
         auto *impl = static_cast<Outputs::Impl *>(data);
         if (id == PW_ID_CORE && seq == impl->firstSync)
             OutputsBridge::complete(impl->owner);
+        if (id == PW_ID_CORE && impl->asked && seq == impl->askedSync) {
+            const uint32_t node = impl->askedId;
+            impl->endAsking();
+            OutputsBridge::dsd(impl->owner, node, impl->askedDsd);
+        }
     };
     e.error = [](void *data, uint32_t id, int, int res, const char *) {
         if (id == PW_ID_CORE && res == -EPIPE)
@@ -449,6 +509,7 @@ OutputTarget Outputs::target() const
         if (t.kind == "pipewire") {
             t.exclusive = true;
             t.node = d->node;   // this very one, also when it was only the system's choice
+            t.dsdRate = std::max(0, d->dsdRate);
         }
         t.volume = 1.0;
         t.muted = false;
@@ -519,6 +580,7 @@ bool Outputs::setCapabilities(const std::string &id, const std::vector<int> &rat
 // The system's output changed under "default", or an option did: play the new way.
 void Outputs::checkTarget()
 {
+    askDsd();
     const OutputTarget now = target();
     if (now.sameRoute(std::exchange(m_target, now)))
         return;
@@ -530,7 +592,28 @@ void Outputs::setInUse(bool on)
     if (m_inUse == on)
         return;
     m_inUse = on;
+    m_turnedDown = false;   // a new stream starts at 100 %
     bindDevice();
+}
+
+// Whether the picked sink takes DSD, once it is to be played on bit-perfect.
+void Outputs::askDsd()
+{
+    const Device *d = m_impl ? current() : nullptr;
+    if (!d || !d->id.starts_with("pipewire:") || d->dsdRate >= 0 || !bitPerfect(d->id) || m_impl->askedId == d->global)
+        return;
+    pw_loop_enter(m_impl->loop);
+    m_impl->endAsking();
+    m_impl->askedDsd = 0;
+    m_impl->asked = static_cast<pw_node *>(pw_registry_bind(m_impl->registry, d->global, PW_TYPE_INTERFACE_Node, PW_VERSION_NODE, 0));
+    if (m_impl->asked) {
+        m_impl->askedId = d->global;
+        pw_node_add_listener(m_impl->asked, &m_impl->askedListener, &kAskedEvents, m_impl.get());
+        pw_node_enum_params(m_impl->asked, 0, SPA_PARAM_EnumFormat, 0, UINT32_MAX, nullptr);
+        m_impl->askedSync = pw_core_sync(m_impl->core, PW_ID_CORE, 0);
+    }
+    pw_loop_iterate(m_impl->loop, 0);   // sends it
+    pw_loop_leave(m_impl->loop);
 }
 
 void Outputs::bindDevice()
@@ -632,8 +715,11 @@ void Outputs::setVolume(double percent, bool muted, int direction)
 
 void Outputs::volumeSeen(double linear, bool muted)
 {
-    if (volumeType() != "stream")
+    if (volumeType() != "stream") {
+        if (const bool down = muted || std::abs(linear - 1.0) > 1e-4; std::exchange(m_turnedDown, down) != down)
+            deviceChanged.emit();
         return;
+    }
     const Json now = volume();
     if (percentOf(linear) != jdouble(now, "value") || muted != jbool(now, "muted"))
         setVolume(percentOf(linear), muted);

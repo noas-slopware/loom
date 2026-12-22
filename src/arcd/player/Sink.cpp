@@ -12,6 +12,7 @@
 
 #include <pipewire/pipewire.h>
 
+#include <spa/param/audio/dsd-utils.h>
 #include <spa/param/audio/format-utils.h>
 #include <spa/param/props.h>
 #include <spa/pod/builder.h>
@@ -224,15 +225,53 @@ struct PipeWireSink::Impl {
     double volumeSet = 1.0;
     bool mutedSet = false;
     bool lostPosted = false;
+    int interleave = 1;       // DSD: how the sink wants its bytes (spa/param/audio/dsd.h)
+    bool lsbFirst = false;
+    std::vector<int32_t> words;
     Lifetime life;
 };
 
 AudioQueue *pipeWireQueue(PipeWireSink::Impl *impl);
-void pipeWireFormatChange(PipeWireSink::Impl *impl, PcmFormat f);
+void pipeWireFormatChange(PipeWireSink::Impl *impl, PcmFormat f, int delayMs);
 void pipeWireLost(PipeWireSink::Impl *impl, const std::string &error);
 void pipeWireVolume(PipeWireSink::Impl *impl);
 
 namespace {
+
+// DSD as the sink wants it, from the queue's 16 bits per frame and channel (the earliest on top). Frames read.
+size_t fillDsd(PipeWireSink::Impl *impl, pw_buffer *b, PcmFormat *next)
+{
+    spa_buffer *buf = b->buffer;
+    const size_t channels = size_t(impl->format.channels), group = size_t(std::max(1, std::abs(impl->interleave)));
+    const bool planar = impl->interleave == 0;
+    const size_t stride = planar ? 1 : channels * group;
+    size_t units = buf->datas[0].maxsize / stride;
+    if (b->requested && b->requested < units)
+        units = size_t(b->requested);
+    size_t bytes = units * group;   // per channel
+    bytes -= bytes % std::max<size_t>(2, group);
+    impl->words.assign(bytes / 2 * channels, 0x69696900);   // DSD's silence
+    const size_t n = pipeWireQueue(impl)->read(impl->words.data(), bytes / 2, impl->format, next, &impl->ended);
+    for (size_t c = 0; c < channels; ++c) {
+        auto *dst = static_cast<uint8_t *>(buf->datas[planar && c < buf->n_datas ? c : 0].data);
+        for (size_t i = 0; dst && i < bytes; ++i) {
+            uint8_t x = uint8_t(uint32_t(impl->words[i / 2 * channels + c]) >> (i % 2 ? 8 : 16));
+            if (impl->lsbFirst) {
+                x = uint8_t((x & 0xf0) >> 4 | (x & 0x0f) << 4);
+                x = uint8_t((x & 0xcc) >> 2 | (x & 0x33) << 2);
+                x = uint8_t((x & 0xaa) >> 1 | (x & 0x55) << 1);
+            }
+            const size_t k = impl->interleave < 0 ? group - 1 - i % group : i % group;
+            dst[planar ? i : (i / group * channels + c) * group + k] = x;
+        }
+    }
+    for (uint32_t d = 0; d < buf->n_datas; ++d) {
+        buf->datas[d].chunk->offset = 0;
+        buf->datas[d].chunk->stride = int32_t(stride);
+        buf->datas[d].chunk->size = uint32_t(planar ? bytes : bytes * channels);
+    }
+    return n;
+}
 
 void onProcess(void *data)
 {
@@ -244,17 +283,21 @@ void onProcess(void *data)
     auto *dst = static_cast<float *>(buf->datas[0].data);
     if (!dst)
         return;
-    const uint32_t stride = sizeof(float) * uint32_t(impl->format.channels);
-    uint32_t frames = buf->datas[0].maxsize / stride;
-    if (b->requested && b->requested < frames)
-        frames = uint32_t(b->requested);
     PcmFormat next;
-    const size_t n = pipeWireQueue(impl)->read(dst, frames, impl->format, &next, &impl->ended);
-    if (n < frames)
-        std::memset(dst + n * size_t(impl->format.channels), 0, (frames - n) * stride);   // underrun: silence
-    buf->datas[0].chunk->offset = 0;
-    buf->datas[0].chunk->stride = int32_t(stride);
-    buf->datas[0].chunk->size = frames * stride;
+    if (impl->format.dop) {
+        fillDsd(impl, b, &next);
+    } else {
+        const uint32_t stride = sizeof(float) * uint32_t(impl->format.channels);
+        uint32_t frames = buf->datas[0].maxsize / stride;
+        if (b->requested && b->requested < frames)
+            frames = uint32_t(b->requested);
+        const size_t n = pipeWireQueue(impl)->read(dst, frames, impl->format, &next, &impl->ended);
+        if (n < frames)
+            std::memset(dst + n * size_t(impl->format.channels), 0, (frames - n) * stride);   // underrun: silence
+        buf->datas[0].chunk->offset = 0;
+        buf->datas[0].chunk->stride = int32_t(stride);
+        buf->datas[0].chunk->size = frames * stride;
+    }
     pw_stream_queue_buffer(impl->stream, b);
     if (impl->ended && !impl->draining) {
         impl->draining = true;
@@ -269,8 +312,14 @@ void onProcess(void *data)
 void onDrained(void *data)
 {
     auto *impl = static_cast<PipeWireSink::Impl *>(data);
-    if (impl->formatChangePosted)
-        pipeWireFormatChange(impl, impl->next);
+    if (impl->formatChangePosted) {
+        // The graph has it all, the device not yet: with the format it would drop what it still holds.
+        pw_time t {};
+        int ms = 0;
+        if (pw_stream_get_time_n(impl->stream, &t, sizeof t) >= 0 && t.rate.denom > 0)
+            ms = int(std::clamp<int64_t>(std::max<int64_t>(t.delay, 0) * 1000 * t.rate.num / t.rate.denom + 1, 0, 2000));
+        pipeWireFormatChange(impl, impl->next, ms);
+    }
     else if (impl->ended && impl->draining)
         pipeWireQueue(impl)->finished();
     impl->ended = impl->draining = false;
@@ -284,6 +333,16 @@ void onState(void *data, pw_stream_state old, pw_stream_state state, const char 
         return;
     impl->lostPosted = true;
     pipeWireLost(impl, error ? error : "");
+}
+
+void onParam(void *data, uint32_t id, const spa_pod *param)
+{
+    auto *impl = static_cast<PipeWireSink::Impl *>(data);
+    spa_audio_info_dsd info {};
+    if (id != SPA_PARAM_Format || !param || !impl->format.dop || spa_format_audio_dsd_parse(param, &info) < 0)
+        return;
+    impl->interleave = info.interleave;
+    impl->lsbFirst = info.bitorder == SPA_PARAM_BITORDER_lsb;
 }
 
 void onControl(void *data, uint32_t id, const pw_stream_control *control)
@@ -308,6 +367,7 @@ const pw_stream_events kEvents = [] {
     e.process = onProcess;
     e.state_changed = onState;
     e.control_info = onControl;
+    e.param_changed = onParam;
     e.drained = onDrained;
     return e;
 }();
@@ -318,7 +378,7 @@ const pw_stream_events kEvents = [] {
 struct PipeWireBridge {
     static AudioQueue *queue(PipeWireSink *s);
     static Loop *main(PipeWireSink *s);
-    static void reopen(PipeWireSink *s, PcmFormat f);
+    static void reopen(PipeWireSink *s, PcmFormat f, int delayMs);
     static void lost(PipeWireSink *s, const std::string &error);
     static void volume(PipeWireSink *s, double linear, bool muted);
 };
@@ -326,8 +386,13 @@ struct PipeWireBridge {
 PipeWireSink::PipeWireSink(AudioQueue &queue, Loop &main) : m_queue(queue), m_main(main), m_release([this] {
     logInfo("arcd: paused, the output is free for others");
     close();
+}, main), m_reopen([this] {
+    close();
+    const PcmFormat now = m_queue.headFormat();   // a seek may have come between
+    open(now.valid() ? now : m_next);
 }, main)
 {
+    m_reopen.setSingleShot(true);
     m_release.setSingleShot(true);
     static bool inited = [] {
         pw_init(nullptr, nullptr);
@@ -377,7 +442,8 @@ void PipeWireSink::open(const PcmFormat &fmt)
                                              PW_KEY_MEDIA_ROLE, "Music", PW_KEY_APP_NAME, "Loom ARC",
                                              PW_KEY_NODE_NAME, "arcd", PW_KEY_NODE_DESCRIPTION, "Loom ARC",
                                              "state.restore-props", "false", nullptr);   // the volume is kept here, per output
-    pw_properties_setf(props, PW_KEY_NODE_RATE, "1/%d", fmt.rate);   // ask the graph for the source rate
+    if (!fmt.dop)   // DSD goes past the graph's own rate
+        pw_properties_setf(props, PW_KEY_NODE_RATE, "1/%d", fmt.rate);   // ask the graph for the source rate
     if (!m_target.node.empty()) {
         // The picked output or none: no other one when it is missing or goes away, and nobody moves the stream.
         pw_properties_set(props, PW_KEY_TARGET_OBJECT, m_target.node.c_str());
@@ -387,7 +453,8 @@ void PipeWireSink::open(const PcmFormat &fmt)
     if (m_target.exclusive) {
         // Requests of this stream alone: they end with it.
         pw_properties_set(props, PW_KEY_NODE_EXCLUSIVE, "true");
-        pw_properties_setf(props, PW_KEY_NODE_FORCE_RATE, "%d", fmt.rate);
+        if (!fmt.dop)
+            pw_properties_setf(props, PW_KEY_NODE_FORCE_RATE, "%d", fmt.rate);
     }
     m_impl->stream = pw_stream_new_simple(pw_thread_loop_get_loop(m_impl->loop), "arcd", props, &kEvents, m_impl.get());
     uint8_t podBuf[1024];
@@ -403,14 +470,19 @@ void PipeWireSink::open(const PcmFormat &fmt)
     else
         for (int i = 0; i < fmt.channels && i < 8; ++i)
             info.position[i] = positions[i];
-    const spa_pod *params[1] = {spa_format_audio_raw_build(&b, SPA_PARAM_EnumFormat, &info)};
+    spa_audio_info_dsd dsd {};
+    dsd.rate = uint32_t(fmt.rate) * 2;   // bytes per second
+    dsd.channels = info.channels;
+    std::copy_n(info.position, 8, dsd.position);
+    const spa_pod *params[1] = {fmt.dop ? spa_format_audio_dsd_build(&b, SPA_PARAM_EnumFormat, &dsd)
+                                        : spa_format_audio_raw_build(&b, SPA_PARAM_EnumFormat, &info)};
     pw_stream_connect(m_impl->stream, PW_DIRECTION_OUTPUT, PW_ID_ANY,
                       pw_stream_flags(PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS), params, 1);
     if (m_paused)
         pw_stream_set_active(m_impl->stream, false);
     applyVolume();
     pw_thread_loop_unlock(m_impl->loop);
-    logInfo("arcd: PipeWire stream open, {} Hz, {} ch, {}{}", fmt.rate, fmt.channels, m_target.node.empty() ? "default output" : m_target.node,
+    logInfo("arcd: PipeWire stream open, {} Hz{}, {} ch, {}{}", fmt.dop ? fmt.rate * 16 : fmt.rate, fmt.dop ? " DSD" : "", fmt.channels, m_target.node.empty() ? "default output" : m_target.node,
             m_target.exclusive ? ", exclusive" : "");
     if (onOpen)
         onOpen(true);
@@ -433,6 +505,7 @@ void PipeWireSink::close()
     pw_thread_loop_destroy(m_impl->loop);
     m_impl.reset();
     m_release.stop();
+    m_reopen.stop();
     if (onOpen)
         onOpen(false);
 }
@@ -455,8 +528,9 @@ void PipeWireSink::flush()
 {
     if (!m_impl)
         return;
+    m_reopen.stop();
     pw_thread_loop_lock(m_impl->loop);
-    m_impl->ended = m_impl->draining = false;
+    m_impl->ended = m_impl->draining = m_impl->formatChangePosted = false;   // what comes now decides anew
     pw_stream_flush(m_impl->stream, false);
     pw_thread_loop_unlock(m_impl->loop);
 }
@@ -469,13 +543,13 @@ void PipeWireSink::stop()
 
 AudioQueue *pipeWireQueue(PipeWireSink::Impl *impl) { return PipeWireBridge::queue(impl->owner); }
 
-void pipeWireFormatChange(PipeWireSink::Impl *impl, PcmFormat f)
+void pipeWireFormatChange(PipeWireSink::Impl *impl, PcmFormat f, int delayMs)
 {
     PipeWireSink *owner = impl->owner;
     Guard g = impl->life.guard();
-    PipeWireBridge::main(owner)->post([owner, g, f] {
+    PipeWireBridge::main(owner)->post([owner, g, f, delayMs] {
         if (g)
-            PipeWireBridge::reopen(owner, f);
+            PipeWireBridge::reopen(owner, f, delayMs);
     });
 }
 
@@ -544,10 +618,11 @@ void PipeWireBridge::volume(PipeWireSink *s, double linear, bool muted)
 
 AudioQueue *PipeWireBridge::queue(PipeWireSink *s) { return &s->m_queue; }
 Loop *PipeWireBridge::main(PipeWireSink *s) { return &s->m_main; }
-void PipeWireBridge::reopen(PipeWireSink *s, PcmFormat f)
+void PipeWireBridge::reopen(PipeWireSink *s, PcmFormat f, int delayMs)
 {
-    s->close();
-    s->open(f);
+    s->m_next = f;
+    if (!s->m_reopen.isActive())   // it is told in every cycle until the stream is gone
+        s->m_reopen.start(delayMs);
 }
 
 } // namespace arc::player

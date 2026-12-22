@@ -72,12 +72,22 @@ then, for `subscribe: "full"`, a `snapshot`. Any other `subscribe` value gets no
 | `loopbackOnly` | Tests only: refuse every connection to a non-loopback address. `$ARC_LOOPBACK_ONLY=1` too. |
 | `[bases] sso, account, accounts, auth, roonservice, opra` | Base URL overrides (tests point them at the mock). `opra` is the headphone EQ database (default `https://opra.roonlabs.net`). |
 
+### DSD and claims on PipeWire
+
+- A bit-perfect PipeWire output gets DSD as it is when its sink lists a DSD format that goes high enough (`EnumFormat`), unless
+  `dsd_playback_strategy` was set to `convert_to_pcm`. No guess is needed there, unlike DoP.
+- `bitPerfect` is only claimed on a sound card's sink (`device.api` `alsa`) that runs at the track's rate, with no software
+  volume on the sink or the stream, for up to 24 bits: the graph is 32-bit float. Otherwise `why` has the reason.
+- Before another format the stream waits until the device has played the old one.
+
 ### ALSA devices
 
 An `alsa:` output has the device to itself (`exclusive` is always true) and runs it at the track's rate. Its `bitPerfect` is on
 unless switched off: samples then go out as the file's integers in the narrowest format that holds them all; off, MUSE and
 volume leveling work on it as elsewhere. What the device can't take is converted, and the signal path says so: a rate or channel
-count it lacks goes through MUSE's resampler and mixdown, a depth it lacks is dithered. A mono track plays on both channels.
+count it lacks goes through MUSE's resampler and mixdown, a depth it lacks is dithered. A mono track plays on both front
+channels. An interface that only opens with all its channels gets silence on the ones the track doesn't have. When conversion
+can't help either (one channel), playback pauses with a `message`.
 
 - Before the device is opened, `org.freedesktop.ReserveDevice1.Audio<n>` is asked for on the session bus, priority 0.
   WirePlumber hands it over; a holder that refuses keeps it, playback pauses and a `message` names who has it. While it
@@ -88,7 +98,9 @@ count it lacks goes through MUSE's resampler and mixdown, a depth it lacks is di
   `arcd` can't know whether a DAC understands DoP; one that doesn't plays noise, so it is off until chosen. DST-compressed
   DSD is always converted.
 - Unplugged: pauses, as every picked output.
-- Tests: `$ARC_ALSA_DEVICES` (`<pcm>=<name>;...`) replaces the machine's cards; `tests/arc/unit/fake_dac.c` is a card. They
+- The handover from WirePlumber follows its `monitors/alsa.lua` (it holds the name with priority -20, lets go when asked and
+  takes the card back once the name is free). It is tested against stand-ins on a private bus, not in a live session.
+- Tests: `$ARC_ALSA_DEVICES` (`<pcm>[@<number to reserve>]=<name>;...`) replaces the machine's cards; `tests/arc/unit/fake_dac.c` is a card. They
   prove what is handed to ALSA, not what a real DAC does with it.
 
 State: `$XDG_STATE_HOME/arc/` (0700) holds `state.json` (tokens, keys, ids, settings, pending mutations) and

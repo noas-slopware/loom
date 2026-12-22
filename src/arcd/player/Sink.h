@@ -113,6 +113,8 @@ private:
     loom::base::Loop &m_main;
     OutputTarget m_target;
     loom::base::Timer m_release;   // exclusive and paused: the device goes back after a while
+    loom::base::Timer m_reopen;    // another format, once the device has played the old one
+    PcmFormat m_next;
     std::unique_ptr<Impl> m_impl;
     bool m_paused = false;
 };

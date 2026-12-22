@@ -1,5 +1,5 @@
 // arcd's side of org.freedesktop.ReserveDevice1 against holders that let go, refuse or are gone. Run on a bus of its own
-// (dbus-run-session), for a card number no machine has.
+// (dbus-run-session), for a card number no machine has. "hold <0|1>": is such a holder until its input ends.
 #include "player/Reservation.h"
 
 #include <systemd/sd-bus.h>
@@ -88,8 +88,16 @@ std::string owner(sd_bus *bus)
 
 } // namespace
 
-int main()
+int main(int argc, char **argv)
 {
+    if (argc == 3 && std::string(argv[1]) == "hold") {
+        Holder h(std::string(argv[2]) == "1");
+        std::puts("holding");
+        std::fflush(stdout);
+        while (std::getchar() != EOF)
+            ;
+        return 0;
+    }
     sd_bus *bus = nullptr;
     check(sd_bus_open_user(&bus) >= 0, "bus");
     std::string who;

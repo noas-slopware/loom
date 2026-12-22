@@ -37,6 +37,7 @@ struct OutputTarget {
     bool integer = false;       // takes the source's integers
     std::vector<int> rates;     // what the device takes, once it has been asked; empty: any
     int channels = 0;           // the most it takes; 0: any
+    int dsdRate = 0;            // PipeWire, bit-perfect: the highest DSD rate the sink takes as it is; 0: none
     bool operator==(const OutputTarget &) const = default;
     // The same way to play (all but the volume and the name).
     bool sameRoute(const OutputTarget &o) const
@@ -52,6 +53,7 @@ struct DeviceState {
     int bits = 0;               // the samples' size; 32-bit float counts as 24
     std::string format;         // "S24LE"
     bool softVolume = false;    // a volume below 100 % (or mute) the sink applies to the samples itself
+    bool card = false;          // a sound card, not something that plays on by other means (Bluetooth, a filter, the network)
     bool operator==(const DeviceState &) const = default;
 };
 
@@ -81,6 +83,8 @@ public:
     // The slider as 0 to 1 (MPRIS); muted is 0.
     double fraction() const;
     void setFraction(double f);
+    // On a bit-perfect output, whose volume isn't ours to change: a mixer turned the stream down all the same.
+    bool streamTurnedDown() const { return m_turnedDown; }
     // The stream's volume was changed from outside (a mixer).
     void volumeSeen(double linear, bool muted);
 
@@ -89,6 +93,7 @@ public:
     loom::base::Signal<> targetChanged;    // another output, or another way to play on it
     loom::base::Signal<> deviceChanged;    // device()
     loom::base::Signal<> volumeChanged;    // from here
+    loom::base::Signal<> dsdChanged;       // target().dsdRate is known now
     loom::base::Signal<> lost;             // the picked output went away
 
     struct Impl;
@@ -98,6 +103,7 @@ private:
         std::string id, node, name, icon;
         uint32_t global = 0;
         bool card = false;   // a sound card's sink
+        int dsdRate = -1;    // -1: not asked yet
     };
     friend struct OutputsBridge;
     void connect();
@@ -106,6 +112,7 @@ private:
     void publish();
     void checkTarget();
     void bindDevice();
+    void askDsd();
     void openMixer();
     bool bitPerfect(const std::string &id) const;
     void setVolume(double percent, bool muted, int direction = 0);
@@ -130,6 +137,7 @@ private:
     std::unique_ptr<AlsaMixer> m_mixer;    // of the picked ALSA device
     std::string m_mixerOf;
     bool m_inUse = false;
+    bool m_turnedDown = false;
     bool m_known = false;                  // the first list is complete
     bool m_wasAvailable = true;
     std::unique_ptr<Impl> m_impl;

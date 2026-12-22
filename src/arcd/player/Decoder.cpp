@@ -561,8 +561,9 @@ bool Decoder::decodeFfmpeg(const TrackJob &job, const std::shared_ptr<HttpSource
         const bool dsdPlanar = id == AV_CODEC_ID_DSD_LSBF_PLANAR || id == AV_CODEC_ID_DSD_MSBF_PLANAR;
         const bool dsd = lsbFirst || dsdPlanar || id == AV_CODEC_ID_DSD_MSBF;
         const int dopRate = st->codecpar->sample_rate / 2;
-        const bool dop = job.dop && job.integer && !job.dsp.active && job.gain == 1.0f && dsd && !job.live && pf.channels <= 2
-                         && (job.dsp.rates.empty() || std::find(job.dsp.rates.begin(), job.dsp.rates.end(), dopRate) != job.dsp.rates.end());
+        const bool dop = job.dop && !job.dsp.active && job.gain == 1.0f && dsd && !job.live && pf.channels <= 2
+                         && (job.dsp.rates.empty() || std::find(job.dsp.rates.begin(), job.dsp.rates.end(), dopRate) != job.dsp.rates.end())
+                         && (job.dsdRate == 0 || dopRate * 16 <= job.dsdRate);
         if (dop) {
             pf.rate = dopRate;
             pf.sample = Sample::Int;

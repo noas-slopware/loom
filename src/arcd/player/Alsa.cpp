@@ -51,13 +51,22 @@ std::vector<AlsaDevice> fromEnvironment(const std::string &text)
         const size_t end = std::min(text.find(';', at), text.size());
         const std::string one = text.substr(at, end - at);
         if (const size_t eq = one.rfind('='); eq != std::string::npos)
-            out.push_back({one.substr(0, eq), one.substr(eq + 1), "usbDAC"});
+            out.push_back({one.substr(0, std::min(eq, one.find('@'))), one.substr(eq + 1), "usbDAC"});
         at = end + 1;
     }
     return out;
 }
 
 } // namespace
+
+// The number a test's device is reserved under, -1 for none.
+static int testCardOf(const std::string &pcm)
+{
+    const char *fixed = std::getenv("ARC_ALSA_DEVICES");
+    const std::string text = fixed ? fixed : "";
+    const size_t at = text.find(pcm + "@");
+    return at == std::string::npos ? -1 : std::atoi(text.c_str() + at + pcm.size() + 1);
+}
 
 AlsaCards::AlsaCards(std::function<void()> changed) : m_settle(std::move(changed))
 {
@@ -276,7 +285,7 @@ std::vector<AlsaFormat> alsaFormatsFor(const PcmFormat &source)
     return {S32, S24in4, S24in3, S16};
 }
 
-void AlsaConverter::run(const void *src, size_t frames, const PcmFormat &source, AlsaFormat f, int channels, uint8_t *dst)
+void AlsaConverter::run(const void *src, size_t frames, const PcmFormat &source, AlsaFormat f, const std::vector<int> &channels, uint8_t *dst)
 {
     const int bits = alsaBits(f), bytes = alsaBytes(f);
     const bool integer = source.sample == Sample::Int;
@@ -287,8 +296,12 @@ void AlsaConverter::run(const void *src, size_t frames, const PcmFormat &source,
     for (size_t i = 0; i < frames; ++i) {
         const int32_t marker = !source.dop ? 0 : int32_t((m_marker ? 0xFAu : 0x05u) << 24);
         m_marker = !m_marker;
-        for (int c = 0; c < channels; ++c) {
-            const size_t at = i * size_t(source.channels) + size_t(std::min(c, source.channels - 1));
+        for (const int c : channels) {
+            if (c < 0) {
+                dst = std::fill_n(dst, bytes, uint8_t(0));
+                continue;
+            }
+            const size_t at = i * size_t(source.channels) + size_t(c);
             int64_t v;
             if (integer && !dither) {
                 v = static_cast<const int32_t *>(src)[at] | marker;
@@ -299,11 +312,37 @@ void AlsaConverter::run(const void *src, size_t frames, const PcmFormat &source,
                 v = int64_t(std::floor(std::clamp(x, -2147483648.0, 2147483647.0) / lsb + 0.5)) * int64_t(lsb);
                 v = std::min<int64_t>(v, 2147483648 - int64_t(lsb));
             }
-            const uint32_t word = uint32_t(int32_t(v)) >> (f == AlsaFormat::S24in4 ? 8 : 32 - 8 * bytes);
+            const uint32_t word = uint32_t(int32_t(v) >> (f == AlsaFormat::S24in4 ? 8 : 32 - 8 * bytes));   // 24 in 32: sign-extended, as alsa-lib does
             for (int b = 0; b < bytes; ++b)
                 *dst++ = uint8_t(word >> (8 * b));
         }
     }
+}
+
+std::vector<int> alsaChannels(int source, int device, const std::vector<unsigned> &positions)
+{
+    std::vector<int> out(size_t(device), -1);
+    if (source == 1) {   // on both front ones
+        std::fill_n(out.begin(), std::min(device, 2), 0);
+        return out;
+    }
+    for (int c = 0; c < std::min(source, device); ++c)
+        out[size_t(c)] = c;
+    // The source's order is WAVE's; a card may have another beyond the front two.
+    static const unsigned wave[] = {SND_CHMAP_FL, SND_CHMAP_FR, SND_CHMAP_FC, SND_CHMAP_LFE, SND_CHMAP_RL, SND_CHMAP_RR, SND_CHMAP_SL, SND_CHMAP_SR};
+    if (source < 5 || source > 8 || int(positions.size()) != device)
+        return out;
+    std::vector<int> placed(size_t(device), -1);
+    for (int c = 0; c < source; ++c) {
+        const unsigned want = wave[c];
+        auto at = std::find(positions.begin(), positions.end(), want);
+        if (at == positions.end() && source < 7 && (want == SND_CHMAP_RL || want == SND_CHMAP_RR))   // one pair of surrounds, by either name
+            at = std::find(positions.begin(), positions.end(), want == SND_CHMAP_RL ? SND_CHMAP_SL : SND_CHMAP_SR);
+        if (at == positions.end())
+            return out;
+        placed[size_t(at - positions.begin())] = c;
+    }
+    return placed;
 }
 
 // ---- the output ----------------------------------------------------------------------------------
@@ -516,7 +555,7 @@ bool AlsaSink::open(const PcmFormat &fmt)
     }
     const std::string &pcm = target.node;
     const std::string name = target.name.empty() ? pcm : target.name;
-    int card = -1;
+    int card = testCardOf(pcm);
     if (pcm.starts_with("hw:CARD=")) {
         card = snd_card_get_index(pcm.substr(8, pcm.find(',') - 8).c_str());
         if (card < 0) {
@@ -556,14 +595,21 @@ bool AlsaSink::open(const PcmFormat &fmt)
     r = snd_pcm_hw_params_set_access(dev, hw, SND_PCM_ACCESS_RW_INTERLEAVED);
     // What the device takes, so that whatever it doesn't is converted before it gets here.
     std::vector<int> rates;
-    for (const int rate : {44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000})
+    for (const int rate : {32000, 44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000})
         if (snd_pcm_hw_params_test_rate(dev, hw, unsigned(rate), 0) == 0)
             rates.push_back(rate);
+    if (rates.empty()) {
+        unsigned only = 0;
+        int dir = 0;
+        snd_pcm_hw_params_get_rate_max(hw, &only, &dir);
+        rates.push_back(int(only));
+    }
     unsigned most = 0;
     snd_pcm_hw_params_get_channels_max(hw, &most);
+    // Its fewest channels that hold the source's: an interface may only open with all it has. The others stay silent.
     m_channels = fmt.channels;
-    if (fmt.channels == 1 && snd_pcm_hw_params_test_channels(dev, hw, 1) < 0)
-        m_channels = 2;
+    while (m_channels < int(std::min(most, 32u)) && snd_pcm_hw_params_test_channels(dev, hw, unsigned(m_channels)) < 0)
+        ++m_channels;
     const bool refused = snd_pcm_hw_params_test_rate(dev, hw, unsigned(fmt.rate), 0) < 0
                          || snd_pcm_hw_params_test_channels(dev, hw, unsigned(m_channels)) < 0;
     if (refused)
@@ -610,11 +656,17 @@ bool AlsaSink::open(const PcmFormat &fmt)
         snd_pcm_close(dev);
         return false;
     }
+    std::vector<unsigned> positions;
+    if (snd_pcm_chmap_t *map = snd_pcm_get_chmap(dev)) {
+        positions.assign(map->pos, map->pos + map->channels);
+        std::free(map);
+    }
     {
         std::lock_guard lock(m_io);
         if (fmt != m_source || before != m_format)
             m_pending.clear();
         m_source = fmt;
+        m_map = alsaChannels(fmt.channels, m_channels, positions);
         m_recent.clear();
         m_starved = false;
         m_pcm = dev;
@@ -622,6 +674,7 @@ bool AlsaSink::open(const PcmFormat &fmt)
     DeviceState d;
     d.rate = int(rate);
     d.channels = m_channels;
+    d.card = true;
     const int significant = snd_pcm_hw_params_get_sbits(hw);
     d.bits = significant > 0 ? std::min(significant, alsaBits(m_format)) : alsaBits(m_format);
     d.format = snd_pcm_format_name(alsaFormat(m_format));
@@ -671,7 +724,7 @@ AlsaSink::Filled AlsaSink::fill(PcmFormat *next)
             m_words.resize(m_periodFrames * size_t(m_source.channels) * 4);
             const size_t n = m_queue.read(m_words.data(), m_periodFrames, m_source, next, &ended);
             m_pending.resize(n * frame);
-            m_converter.run(m_words.data(), n, m_source, m_format, m_channels, m_pending.data());
+            m_converter.run(m_words.data(), n, m_source, m_format, m_map, m_pending.data());
             if (ended)
                 result = Filled::Ended;
             else if (n == 0 && next->valid())

@@ -77,6 +77,10 @@ int targetRate(const Json &src, int rate, int maxRate, const std::vector<int> &t
     for (int r : kRates)
         if (r <= maxRate && (takes.empty() || std::find(takes.begin(), takes.end(), r) != takes.end()))
             ok.push_back(r);
+    if (ok.empty()) {   // none of MUSE's: whatever the device has
+        ok = takes;
+        std::sort(ok.begin(), ok.end());
+    }
     if (ok.empty())
         return rate;
     auto supported = [&](int r) { return std::find(ok.begin(), ok.end(), r) != ok.end(); };

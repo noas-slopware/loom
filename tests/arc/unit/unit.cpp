@@ -17,6 +17,7 @@
 #include "base/Loop.h"
 #include "base/System.h"
 
+#include <alsa/asoundlib.h>
 #include <bs2b/bs2b.h>
 
 #include <cmath>
@@ -433,16 +434,22 @@ static void testAlsa()
     AlsaConverter conv;
     const auto bytes = [&](const void *src, const PcmFormat &f, AlsaFormat to, int channels = 2) {
         std::vector<uint8_t> out(size_t(channels * alsaBytes(to)));
-        conv.run(src, 1, f, to, channels, out.data());
+        conv.run(src, 1, f, to, alsaChannels(f.channels, channels, {}), out.data());
         return out;
     };
     CHECK((bytes(in, s24, S24in3) == std::vector<uint8_t> {0x45, 0x23, 0x81, 0xff, 0xff, 0x7f}));
     CHECK((bytes(in, s24, S32) == std::vector<uint8_t> {0, 0x45, 0x23, 0x81, 0, 0xff, 0xff, 0x7f}));
-    CHECK((bytes(in, s24, S24in4) == std::vector<uint8_t> {0x45, 0x23, 0x81, 0, 0xff, 0xff, 0x7f, 0}));
+    CHECK((bytes(in, s24, S24in4) == std::vector<uint8_t> {0x45, 0x23, 0x81, 0xff, 0xff, 0xff, 0x7f, 0}));
+    CHECK((bytes(in, s24, S24in3, 4) == std::vector<uint8_t> {0x45, 0x23, 0x81, 0xff, 0xff, 0x7f, 0, 0, 0, 0, 0, 0}));
     CHECK((bytes(in, mono, S24in3) == std::vector<uint8_t> {0x45, 0x23, 0x81, 0x45, 0x23, 0x81}));
     const int32_t cd[2] = {int32_t(0x80010000), 0x12340000};
     CHECK((bytes(cd, s16, S16) == std::vector<uint8_t> {0x01, 0x80, 0x34, 0x12}));
     CHECK((bytes(cd, s16, S24in3) == std::vector<uint8_t> {0, 0x01, 0x80, 0, 0x34, 0x12}));
+    // The device's own order of channels, when it tells one.
+    const std::vector<unsigned> alsa51 {SND_CHMAP_FL, SND_CHMAP_FR, SND_CHMAP_RL, SND_CHMAP_RR, SND_CHMAP_FC, SND_CHMAP_LFE};
+    CHECK((alsaChannels(6, 6, alsa51) == std::vector<int> {0, 1, 4, 5, 2, 3}));
+    CHECK((alsaChannels(6, 6, {}) == std::vector<int> {0, 1, 2, 3, 4, 5}));
+    CHECK((alsaChannels(1, 4, {}) == std::vector<int> {0, 0, -1, -1}) && alsaChannels(1, 1, {}) == std::vector<int> {0});
     // Float: 24 bits exactly, full scale doesn't wrap.
     const float fl[2] = {1.0f, float(-1.0 + 1.0 / 8388608.0)};
     CHECK((bytes(fl, {96000, 2}, S24in3) == std::vector<uint8_t> {0xff, 0xff, 0x7f, 0x01, 0, 0x80}));

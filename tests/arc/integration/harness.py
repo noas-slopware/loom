@@ -248,7 +248,7 @@ class Client:
         while not pred(self.props):
             left = deadline - time.monotonic()
             if left <= 0:
-                raise TimeoutError("prop condition not met; props: " + json.dumps({k: v for k, v in self.props.items() if not k.startswith("page:")})[:2000])
+                raise TimeoutError("prop condition not met; props: " + json.dumps({k: v for k, v in self.props.items() if k in ("player", "outputs", "nowPlaying", "muse")})[:4000])
             self._read(left)
         return self.props
 

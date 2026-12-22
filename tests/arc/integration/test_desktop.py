@@ -161,6 +161,16 @@ def graph(pw):
     return {name(i): n for i, n in nodes.items()}, links
 
 
+def set_volume(pw, node, value):
+    """wpctl may quit before its request is out: until it is there."""
+    for _ in range(10):
+        subprocess.run(["wpctl", "set-volume", node, value], env=pw.env, check=True, timeout=20)
+        time.sleep(0.1)
+        if float(subprocess.run(["wpctl", "get-volume", node], env=pw.env, capture_output=True, text=True, timeout=20).stdout.split()[1]) == float(value):
+            return
+    raise AssertionError("the volume didn't change")
+
+
 def test_outputs():
     from harness import Arcd, Client
     with Env(ARCD, sink="pipewire") as e:
@@ -249,8 +259,9 @@ def test_exclusive():
     from harness import Arcd, fixture
     with Env(ARCD, sink="pipewire") as e:
         # A graph that only runs at 48 kHz unless a stream forces it.
-        pw = PrivatePipeWire(e.tmp, [("default.clock.allowed-rates = [ 44100 48000 88200 96000 176400 192000 ]", "default.clock.allowed-rates = [ 48000 ]")])
-        other = rec = None
+        pw = PrivatePipeWire(e.tmp, [("node.name = arc-test-null", "node.name = arc-test-null device.api = alsa"),   # it stands for a sound card
+                                     ("default.clock.allowed-rates = [ 44100 48000 88200 96000 176400 192000 ]", "default.clock.allowed-rates = [ 48000 ]")])
+        other = rec = extra = None
         try:
             e.arcd.stop()
             hires = os.path.join(e.tmp, "hires.flac")   # white noise: every bit of the 24 counts
@@ -291,6 +302,22 @@ def test_exclusive():
             c.wait_prop(lambda p: stage(p).get("bitPerfect") is False and "set in software" in stage(p)["why"], 10)
             subprocess.run(["wpctl", "set-volume", sink, "1.0"], env=pw.env, check=True, timeout=20)
             c.wait_prop(lambda p: stage(p).get("bitPerfect") is True, 10)
+
+            # So is Loom turned down in a mixer.
+            mine = str(graph(pw)[0]["arcd"]["id"])
+            set_volume(pw, mine, "0.5")
+            c.wait_prop(lambda p: stage(p).get("why") == "a mixer turned Loom down", 10)
+            set_volume(pw, mine, "1.0")
+            c.wait_prop(lambda p: stage(p).get("bitPerfect") is True, 10)
+
+            # One track runs into the next at another rate, with nothing in between.
+            c.events.clear()
+            c.call("seek", {"sec": 11.0})
+            c.wait_prop(lambda p: p["player"]["index"] == 1 and device(p).get("rate") == 96000 and stage(p).get("bitPerfect"), 15)
+            c.drain(1.0)
+            assert c.props["player"]["state"] == "playing" and not [x for x in c.events if x.get("event") == "message"], c.events
+            c.call("previous", {"force": True})
+            c.wait_prop(lambda p: p["player"]["index"] == 0 and device(p).get("rate") == 44100 and stage(p).get("bitPerfect"), 15)
 
             # The next track at 96 kHz / 24 bit, recorded where the sink gets it.
             raw = os.path.join(e.tmp, "sink.f32")
@@ -336,7 +363,16 @@ def test_exclusive():
             # Off again: as before, MUSE included.
             c.call("setOutputOptions", {"bitPerfect": False})
             c.wait_prop(lambda p: p["outputs"]["volume"]["type"] == "stream" and device(p).get("rate") == 48000 and "bitPerfect" not in stage(p), 10)
+
+            # Something that isn't a sound card gets no such claim: what it does with the samples isn't known.
+            extra = ExtraSink(pw, "arc-test-dac", "Test DAC")
+            c.wait_prop(lambda p: any(r["id"] == "pipewire:arc-test-dac" for r in p["outputs"]["rows"]), 10)
+            c.call("setOutputOptions", {"id": "pipewire:arc-test-dac", "bitPerfect": True})
+            c.call("setOutput", {"id": "pipewire:arc-test-dac"})
+            c.wait_prop(lambda p: stage(p).get("why") == "the output isn't a sound card", 10)
         finally:
+            if extra:
+                extra.stop()
             for p in (other, rec):
                 if p and p.poll() is None:
                     p.kill(); p.wait()
@@ -345,8 +381,70 @@ def test_exclusive():
 
 FAKE_DAC = """
 pcm_type.arcfake { lib "%s" }
-pcm.arcdac { type arcfake file "%s" rates [ %s ] formats [ %s ] channels [ 2 ] }
+pcm.arcdac { type arcfake file "%s" rates [ %s ] formats [ %s ] channels [ %s ] }
 """
+
+
+def test_dsd():
+    """DSD through PipeWire's own sound card sink, onto the fake DAC: `pw-play`'s bytes, and then the same from Loom."""
+    from harness import Arcd, fixture
+    with Env(ARCD, sink="pipewire") as e:
+        dac, conf = os.path.join(e.tmp, "dac"), os.path.join(e.tmp, "asound.conf")
+        open(conf, "w").write(FAKE_DAC % (sys.argv[3], dac, "44100 48000 88200", "S32_LE DSD_U32_BE", "2"))
+        sink = ("{ factory = adapter args = { factory.name = api.alsa.pcm.sink node.name = arc-dsd node.description = \"DSD DAC\" media.class = Audio/Sink device.api = alsa"
+                " api.alsa.path = arcdac audio.position = [ FL FR ] priority.driver = 1100 priority.session = 1100 } }\n")
+        os.environ["ALSA_CONFIG_PATH"] = conf
+        pw = PrivatePipeWire(e.tmp, [("context.objects = [\n", "context.objects = [\n" + sink),
+                                     ("support.* = support/libspa-support", "support.* = support/libspa-support api.alsa.* = alsa/libspa-alsa")])
+        try:
+            e.arcd.stop()
+            dsf = os.path.abspath(fixture("dsd64-tones.dsf"))
+            for _ in range(100):
+                if "arc-dsd" in graph(pw)[0]:
+                    break
+                time.sleep(0.1)
+            heard = lambda: open(dac, "rb").read() if os.path.exists(dac) else b""
+            formats = lambda: [x for x in open(dac + ".log").read().split("\n") if "DSD" in x]
+            data = open(dsf, "rb").read()
+            count, blocks = int.from_bytes(data[64:72], "little") // 8, data[92:]
+            swap = bytes(int(f"{i:08b}"[::-1], 2) for i in range(256))
+            ch = [b"".join(blocks[i:i + 4096] for i in range(k * 4096, len(blocks), 8192))[:count].translate(swap) for k in (0, 1)]
+            want = b"".join(ch[k][i:i + 4] for i in range(0, count // 4 * 4, 4) for k in (0, 1))   # the sink's layout: big-endian words
+            start = want[:4096]
+            subprocess.run(["pw-dsdplay", "--target", "arc-dsd", dsf], env=pw.env, check=True, timeout=30)
+            assert formats() == ["88200 2 DSD_U32_BE"] and heard().find(start) >= 0, formats()
+
+            e.arcd = Arcd(ARCD, e.tmp, e.mock, sink="pipewire", extra_env={"PIPEWIRE_RUNTIME_DIR": pw.run})
+            e.login()
+            c = e.c
+            stage = lambda p: (p.get("nowPlaying", {}).get("pipeline") or [{}])[-1]
+            c.wait_prop(lambda p: p["outputs"]["id"] == "pipewire:arc-dsd", 20)
+            e.mock.hook("audio/50:9:1" + dsf)
+            e.mock.hook("audio/50:9:3" + os.path.abspath(fixture("sine-12s.flac")))
+            c.call("play", {"trackIds": ["50:9:1"]})   # as anywhere else: PCM, in the graph
+            c.wait_prop(lambda p: p["player"]["state"] == "playing", 20)
+            c.wait_prop(lambda p: p["player"]["state"] == "stopped", 20)
+            assert len(formats()) == 1, formats()
+            c.call("setOutputOptions", {"bitPerfect": True})
+            c.drain(0.5)
+            n = len(heard())
+            c.call("play", {"trackIds": ["50:9:1", "50:9:3"]})
+            c.wait_prop(lambda p: stage(p).get("detail") == "DSD DAC, DSD64, bit-perfect", 10)
+            c.wait_prop(lambda p: p["player"]["index"] == 1 and stage(p).get("bitPerfect") and stage(p)["detail"].startswith("DSD DAC, 44.1 kHz"), 15)
+            c.call("stop")
+            assert len(formats()) == 2, formats()
+            got = heard()[n:]
+            at = got.find(start)
+            same = next((i for i in range(0, len(want), 8) if got[at + i:at + i + 8] != want[i:i + 8]), len(want))
+            assert at >= 0 and same == len(want), (at, same, len(want), got[at + same:at + same + 32].hex())
+
+            # Asked for PCM: it is.
+            c.call("setDeviceSettings", {"dsd_playback_strategy": "convert_to_pcm"})
+            c.call("play", {"trackIds": ["50:9:1"]})
+            c.wait_prop(lambda p: "DSD is converted to PCM" in stage(p).get("why", ""), 10)
+        finally:
+            del os.environ["ALSA_CONFIG_PATH"]
+            pw.stop()
 
 
 def test_alsa():
@@ -354,7 +452,14 @@ def test_alsa():
     with Env(ARCD, sink="pipewire") as e:
         dac = os.path.join(e.tmp, "dac")
         conf = os.path.join(e.tmp, "asound.conf")
-        formats = lambda rates, names: open(conf, "w").write(FAKE_DAC % (sys.argv[3], dac, rates, names))
+        stamp = [1000000000]
+
+        def formats(rates, names, channels="2"):
+            with open(conf, "w") as f:
+                f.write(FAKE_DAC % (sys.argv[3], dac, rates, names, channels))
+            stamp[0] += 1
+            os.utime(conf, (stamp[0], stamp[0]))   # alsa-lib reads it again when the second it was written in is another
+
         formats("44100 48000 96000", "S24_3LE S16_LE")
         steer = lambda name, on: open(dac + "." + name, "w").close() if on else os.unlink(dac + "." + name)
         log = lambda: open(dac + ".log").read().split("\n")[:-1]
@@ -478,6 +583,31 @@ def test_alsa():
         want = [one[k::2] + two[k::2] for k in (0, 1)]
         assert [sent(0), sent(1)] == want, (len(sent(0)), len(want[0]))
 
+        # An interface that only opens with all its channels: the first two play, the others are silent.
+        formats("44100", "S16_LE", "8")
+        e.mock.hook("audio/50:9:1" + a)
+        n = len(heard())
+        c.call("play", {"trackIds": ["50:9:1"]})
+        c.wait_prop(lambda p: stage(p).get("bitPerfect") and p["outputs"]["device"]["channels"] == 8, 10)
+        stopped()
+        s = raw(a, "s16le")
+        assert heard()[n:] == b"".join(s[i:i + 4] + bytes(12) for i in range(0, len(s), 4)), len(heard()) - n
+
+        # One that only knows an odd rate gets that. One nothing can be converted for is named, once, and playback pauses.
+        formats("50000", "S16_LE")
+        c.call("play", {"trackIds": ["50:9:1"]})
+        c.wait_prop(lambda p: (p["outputs"]["device"] or {}).get("rate") == 50000 and stage(p).get("bitPerfect") is False, 10)
+        c.call("stop")
+        formats("44100", "S16_LE", "1")
+        c.events.clear()
+        c.call("play", {"trackIds": ["50:9:1"]})
+        ev = c.wait_event(lambda ev: ev.get("event") == "message", 10)
+        assert "Fake DAC doesn't take this track's rate or channels." in ev["text"], ev
+        c.wait_prop(lambda p: p["player"]["state"] == "paused", 10)
+        c.drain(1.0)
+        assert len([x for x in c.events if x.get("event") == "message"]) <= 1, c.events
+        c.call("stop")
+
         # In use, by an app that doesn't answer to reservations.
         formats("44100 48000 96000", "S24_3LE S16_LE")
         e.mock.hook("audio/50:9:1" + a)
@@ -505,6 +635,82 @@ def test_alsa():
         c.call("setDspSettings", {"settings": {"balance": {"is_enabled": True, "channel_gain_db": [-3.0, 0.0]}}})
         c.wait_prop(lambda p: "balance" in [s["type"] for s in p.get("nowPlaying", {}).get("pipeline") or []] and "bitPerfect" not in stage(p), 10)
         c.call("stop")
+
+
+def test_reserved():
+    """The card's reservation as arcd's output uses it, for a card number no machine has, on a bus of its own."""
+    from harness import Arcd, fixture
+    with Env(ARCD, sink="pipewire") as e:
+        dac, conf = os.path.join(e.tmp, "dac"), os.path.join(e.tmp, "asound.conf")
+        open(conf, "w").write(FAKE_DAC % (sys.argv[3], dac, "44100", "S16_LE", "2"))
+        bus = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--nopidfile", "--print-address=1", "--address=unix:path=" + os.path.join(e.tmp, "bus")],
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        holder = None
+        try:
+            addr = bus.stdout.readline().strip()
+            assert addr.startswith("unix:path=" + e.tmp), addr
+            name = "org.freedesktop.ReserveDevice1.Audio97"
+            owned = lambda: json.loads(subprocess.run(["busctl", "--address=" + addr, "--json=short", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                                                       "org.freedesktop.DBus", "NameHasOwner", "s", name], capture_output=True, text=True, check=True, timeout=20).stdout)["data"][0]
+
+            def hold(grants):
+                p = subprocess.Popen([sys.argv[4], "hold", grants], env={**os.environ, "DBUS_SESSION_BUS_ADDRESS": addr}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+                while p.stdout.readline().strip() != "holding":
+                    assert p.poll() is None
+                return p
+
+            def let_go(p):
+                p.stdin.close()
+                p.wait(10)
+
+            def freed():
+                for _ in range(100):
+                    if not owned():
+                        return
+                    time.sleep(0.05)
+                raise AssertionError("still reserved")
+
+            e.arcd.stop()
+            e.arcd = Arcd(ARCD, e.tmp, e.mock, sink="pipewire", extra_env={"ALSA_CONFIG_PATH": conf, "ARC_ALSA_DEVICES": "arcdac@97=Fake DAC", "DBUS_SESSION_BUS_ADDRESS": addr})
+            e.login()
+            c = e.c
+            e.mock.hook("audio/50:9:1" + os.path.abspath(fixture("sine-12s.flac")))
+            c.wait_prop(lambda p: p["outputs"]["rows"], 10)
+            c.call("setOutput", {"id": "alsa:arcdac"})
+            opened = lambda: c.wait_prop(lambda p: p["player"]["state"] == "playing" and p["outputs"]["device"], 15)
+
+            # Kept by someone: named, paused, and the device isn't touched.
+            holder = hold("0")
+            c.call("play", {"trackIds": ["50:9:1"]})
+            ev = c.wait_event(lambda ev: ev.get("event") == "message", 10)
+            assert ev["text"] == "Other Player is using Fake DAC. ALSA playback needs it alone.", ev
+            c.wait_prop(lambda p: p["player"]["state"] == "paused", 10)
+            assert not os.path.exists(dac), "it was opened all the same"
+            let_go(holder)
+            freed()
+
+            # Handed over when asked; given back on stop, and some seconds after a pause.
+            holder = hold("1")
+            c.call("resume")
+            opened()
+            let_go(holder)
+            assert owned()
+            c.call("stop")
+            freed()
+            c.call("play", {"trackIds": ["50:9:1"]})
+            opened()
+            c.call("pause")
+            c.drain(1.0)
+            assert owned()
+            c.drain(4.5)
+            freed()
+            c.call("resume")
+            opened()
+            assert owned()
+        finally:
+            if holder and holder.poll() is None:
+                holder.kill(); holder.wait()
+            bus.terminate(); bus.wait()
 
 
 def test_mpris():
@@ -570,5 +776,5 @@ def test_mpris():
 
 
 if __name__ == "__main__":
-    {"audio": test_audio, "outputs": test_outputs, "exclusive": test_exclusive, "alsa": test_alsa, "mpris": test_mpris}[sys.argv[2]]()
+    {"audio": test_audio, "outputs": test_outputs, "exclusive": test_exclusive, "alsa": test_alsa, "dsd": test_dsd, "reserved": test_reserved, "mpris": test_mpris}[sys.argv[2]]()
     print("ok", sys.argv[2])

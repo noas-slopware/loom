@@ -169,8 +169,10 @@ Player::Player(Config &config, Store &store, Session &session, Library &library,
             prefetchNext();   // planned before this was known
         if (!refused || !p || m_state == "stopped")
             return;
-        // The device doesn't take the track as it is: converted to the nearest it does, from the same place.
-        planJob(*p);
+        // The device doesn't take the track as it is: converted to the nearest it does, from the same place. When that is
+        // how it was sent already, asking again changes nothing.
+        if (!planJob(*p))
+            return outputLost(m_outputs->target().name + " doesn't take this track's rate or channels.");
         if (p->job.live)
             startAt(m_cur, 0);
         else
@@ -552,6 +554,11 @@ void Player::attach(Muse *muse, Downloads *downloads, Environment *env, Outputs 
         changed.emit();
     });
     m_outputs->lost.connect(m_life, [this] { outputLost({}); });
+    m_outputs->dsdChanged.connect(m_life, [this] {
+        replan();
+        if (current() && dropPrefetched())
+            prefetchNext();
+    });
     m_muse = muse;
     m_downloads = downloads;
     m_env = env;
@@ -573,15 +580,20 @@ bool Player::planJob(Playing &p)
     plan.bitPerfect = out.bitPerfect;
     plan.rates = out.rates;
     plan.maxChannels = out.channels;
-    const bool dop = m_muse && out.kind != "pipewire" && m_muse->dsdStrategy() == "dop";
+    // DSD as it is: to a sink that says it takes it, unless PCM was asked for; over PCM only when that was asked for, since
+    // no device tells whether it understands it.
+    const std::string dsd = m_muse ? m_muse->dsdStrategy() : std::string();
+    const int dsdRate = dsd != "convert_to_pcm" ? out.dsdRate : 0;
+    const bool dop = dsdRate > 0 || (out.integer && dsd == "dop");
     const player::DspPlan &old = p.job.dsp;
     if (dumpJson(plan.settings) == dumpJson(old.settings) && plan.levelingDb == old.levelingDb && plan.maxRate == old.maxRate
         && plan.active == old.active && plan.bitPerfect == old.bitPerfect && plan.rates == old.rates && plan.maxChannels == old.maxChannels
-        && p.job.integer == out.integer && p.job.dop == dop)
+        && p.job.integer == out.integer && p.job.dop == dop && p.job.dsdRate == dsdRate)
         return false;
     p.job.dsp = plan;
     p.job.integer = out.integer;
     p.job.dop = dop;
+    p.job.dsdRate = dsdRate;
     return true;
 }
 
@@ -664,13 +676,17 @@ Json Player::outputStage(const Playing &p) const
     const auto khz = [](int hz) { return formatDoubleG(hz / 1000.0, 5) + " kHz"; };
     const bool dop = jbool(p.info, "dop");
     std::string detail = name + ", " + khz(d.rate) + (d.bits > 0 ? " " + std::to_string(d.bits) + "bit" : "");
+    const bool native = d.format == "DSD";
     if (dop)
-        detail = name + ", DSD" + std::to_string(rate * 16 / 44100) + " over PCM (DoP, " + khz(d.rate) + ")";
-    if (rate > 0 && d.rate != rate) {
+        detail = name + ", DSD" + std::to_string(rate * 16 / 44100) + (native ? "" : " over PCM (DoP, " + khz(d.rate) + ")");
+    const bool sameRate = rate <= 0 || d.rate == (native ? rate * 16 : rate);
+    if (!sameRate) {
         row["quality"] = "high";
         detail += ", resampled from " + khz(rate);
     }
     if (m_outputs->target().bitPerfect) {
+        const bool pipewire = m_outputs->target().kind == "pipewire";
+        const int holds = pipewire ? std::min(d.bits, 24) : d.bits;   // its graph is 32-bit float
         std::string why;
         if (!losslessCodec(jstr(p.info, "codec")))
             why = "the source is lossy";
@@ -678,14 +694,18 @@ Json Player::outputStage(const Playing &p) const
             why = "DSD is converted to PCM";
         else if (dsp.is_object())
             why = "the device doesn't take the track as it is";
-        else if (rate > 0 && d.rate != rate)
+        else if (!d.card)
+            why = "the output isn't a sound card";
+        else if (!sameRate)
             why = "the device doesn't run at the track's rate";
+        else if (m_outputs->streamTurnedDown())
+            why = "a mixer turned Loom down";
         else if (d.softVolume)
             why = "the output's own volume is set in software";
-        else if (channels > 0 && d.channels != channels)
+        else if (channels > 0 && (pipewire ? d.channels != channels : d.channels < channels))
             why = "the device has another number of channels";
-        else if (bits > d.bits)
-            why = "the output holds " + std::to_string(d.bits) + " bits";
+        else if (bits > holds)
+            why = "the output holds " + std::to_string(holds) + " bits";
         else if (bits <= 0)
             why = "the source's bit depth isn't known";
         row["bitPerfect"] = why.empty();

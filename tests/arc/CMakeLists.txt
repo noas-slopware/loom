@@ -50,8 +50,10 @@ target_compile_definitions(arc_fake_dac PRIVATE PIC _GNU_SOURCE)
 target_link_libraries(arc_fake_dac PRIVATE PkgConfig::ARC_ALSA_TEST)
 set_target_properties(arc_fake_dac PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME arc_alsa COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_desktop.py $<TARGET_FILE:arcd> alsa $<TARGET_FILE:arc_fake_dac>)
+add_test(NAME arc_dsd COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_desktop.py $<TARGET_FILE:arcd> dsd $<TARGET_FILE:arc_fake_dac>)
+add_test(NAME arc_reserved COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_desktop.py $<TARGET_FILE:arcd> reserved $<TARGET_FILE:arc_fake_dac> $<TARGET_FILE:arc-reserve-test>)
 add_test(NAME arc_mpris COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_desktop.py $<TARGET_FILE:arcd> mpris)
-set_tests_properties(arc_audio_pipewire arc_outputs arc_exclusive arc_alsa arc_mpris PROPERTIES TIMEOUT 120)
+set_tests_properties(arc_audio_pipewire arc_outputs arc_exclusive arc_alsa arc_dsd arc_reserved arc_mpris PROPERTIES TIMEOUT 120)
 set_tests_properties(arc_audio_pipewire PROPERTIES RUN_SERIAL TRUE)   # it measures idle CPU time
 
 set_target_properties(arc-unit arc-fake-system-bus arc-decode-test PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

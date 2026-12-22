@@ -38,7 +38,8 @@ struct TrackJob {
     float gain = 1.0f;          // linear, 1 = off
     DspPlan dsp;                // MUSE (inactive = bit-perfect)
     bool integer = false;       // the output takes integers: hand over the source's own when nothing changes them
-    bool dop = false;           // with `integer`: DSD goes out as it is, over PCM
+    bool dop = false;           // DSD goes out as it is: 16 of its bits to a frame
+    int dsdRate = 0;            // with `dop`: the highest DSD rate the output takes; 0: only its PCM rates count
     std::shared_ptr<StreamLease> lease;   // where the URLs come from (none: a downloaded file)
     uint64_t generation = 0;    // set by enqueue()
 };
