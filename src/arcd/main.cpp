@@ -35,6 +35,7 @@
 #include "loom/Play.h"
 #include "loom/Playback.h"
 #include "loom/Radio.h"
+#include "loom/Search.h"
 #include "loom/Shelves.h"
 
 #include "base/Loop.h"
@@ -247,6 +248,7 @@ int main(int argc, char **argv)
     loomapi::Radio loomRadio(loomApi, loomLists);
     loomapi::Home loomHome(loomApi, library, loomMarkers, loomBrowsers);
     loomapi::Shelves loomShelves(loomApi, library, loomMarkers);
+    loomapi::Search loomSearch(loomApi, loomMarkers);
     loomapi::Play loomPlay(loomApi, loomFolders);
     loomapi::Items loomItems(loomApi, library, loomBrowsers);
     loomapi::Menus loomMenus(loomApi, loomItems, loomMarkers);

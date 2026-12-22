@@ -167,9 +167,9 @@ the last one that was in ARC mode, with `--arc`.
 | `workView` | translated | `/browse/composition/{albums,recordings}` |
 | `discVersions` `discVersionsClear` | translated | the disc's `openAlbumId` |
 | `goToFolder` | translated | `/contentlocation` |
-| `search` | translated | `/pages/search` |
+| `search` | translated | `/pages/search`: 20 of each kind, no labels, `isClassical` always false. `lib` is the Core's own library half of each list. Offline: a search seen before, else the downloads with these words |
 | `searchSuggest` `searchSuggestClear` | translated | `/pages/instantsearch`, no query suggestions |
-| `addRecentSearch` `removeRecentSearch` `clearRecentSearches` `loadRecentSearches` | translated | recents of type `search` |
+| `addRecentSearch` `removeRecentSearch` `clearRecentSearches` `loadRecentSearches` | translated | recents of type `search`: a text, album, artist, track, composition or playlist. The list holds ten |
 | `nowPlayingDetails` `nowPlayingFile` `nowPlayingBioIndex` | translated | album, artist and composition pages of the playing track |
 | `languagesChanged` `prefsChanged` | same | |
 | `discoverLoad` `discoverClear` | absent | `discover` |
@@ -403,7 +403,7 @@ events. Others get only the public ones.
 | `pause` `resume` `playpause` `stop` `next` `previous` `seek` `setShuffle` `setRepeat` | raw | the calls of the same meaning |
 | `jump` `jumpToRow` `removeFromQueue` `removeQueueRows` `moveQueueRows` `clearUpcoming` `clearQueue` | raw | `queueFrom`, `removeQueueItem`, `queueMoveItems` and the other moves, `clearQueueAuto`, `clearQueue` |
 | `startRadio` `setRoonRadio` `endRadio` `radioFeedback` `radioTake` | raw | `radio`, `how: "radio"`, `setRadioLibraryOnly`, `setRadioExplicitFilter`, `endRadio`, `radioThumb` and the other feedback, `radioAddToQueue` |
-| `openPage` `openBrowser` `setBrowserSort` `browse` `focus` `tidalList` | raw | the `open...` calls, `chooseSort`, `browserView`, `shelf` |
+| `openPage` `openBrowser` `setBrowserSort` `browse` `focus` `tidalList` `nugsList` | raw | the `open...` calls, `chooseSort`, `browserView`, `shelf` |
 | `setStationStream` | raw | `radioStreamDefault` |
 | `fetchObjects` `fetchTracks` `lyrics` `contentLocation` | raw | `fetchRows`, `trackSheet`, `goToFolder` |
 | `setListenLater` `listenLaterBulk` | raw | `itemAction`, `listenLaterMarkAllUnplayed`; `clearAll` is not offered, `loomd` clears only the played ones |

@@ -387,32 +387,18 @@ void Library::registerCalls(ipc::Server &server)
         if (args.contains("filterGenreIds"))
             body["filterGenreIds"] = args["filterGenreIds"];   // Qobuz
         const std::string route = ofGenre ? "/tidal/genre/" + list + "/" + http::urlEncode(genre) : "/" + service + "/" + list + "/" + category;
-        m_session.coreCall(route, body, [this, list, reply](CoreReply &r) {
-            if (!r.ok())
-                return reply(false, r.error.empty() ? "HTTP " + std::to_string(r.status) : r.error);
-            auto result = std::make_shared<Json>(r.value);
-            m_session.core().expandAll(*result);
-            std::vector<std::string> ids;
-            for (const auto &x : jget(*result, list))
-                for (const char *k : {"albumId", "trackId", "artistId"})
-                    if (const std::string id = jstr(x, k); !id.empty())
-                        ids.push_back(id);
-            (*result)["objects"] = Json::object();
-            if (ids.empty())
-                return reply(true, *result);
-            auto put = [result, reply](bool ok, const Json &objs) {
-                if (ok && objs.is_object())
-                    (*result)["objects"] = objs;
-                else if (ok && objs.is_array())
-                    for (const auto &t : objs)
-                        (*result)["objects"][jstr(t, "trackId")] = t;
-                reply(true, *result);
-            };
-            if (list == "tracks")
-                fetchTracks(ids, put);
-            else
-                fetchObjects(ids, put);
-        });
+        m_session.coreCall(route, body, withObjects(list, reply));
+    });
+    // nugs: the shows of a venue or with a song, the artists that played in a year.
+    server.addCall("nugsList", [this](const Json &args, ipc::Reply reply) {
+        const int venue = jint(args, "venue"), year = jint(args, "year");
+        const std::string song = jstr(args, "song");
+        if (!venue && !year && song.empty())
+            return reply(false, "venue, song or year required");
+        if (m_session.offline())
+            return reply(false, "offline");
+        const std::string route = venue ? "/shows/venue/" + std::to_string(venue) : year ? "/shows/artists/by_year/" + std::to_string(year) : "/shows/song/" + http::urlEncode(song);
+        m_session.coreCall(route, Json(), withObjects(year && !venue ? "artists" : "shows", reply));
     });
     server.addCall("fetchObjects", [this](const Json &args, ipc::Reply reply) {
         fetchObjects(jstringList(jget(args, "ids")), [reply](bool ok, const Json &objs) {
@@ -433,6 +419,37 @@ void Library::registerCalls(ipc::Server &server)
             reply(r.ok(), r.ok() ? r.value : Json(r.error.empty() ? "HTTP " + std::to_string(r.status) : r.error));
         });
     });
+}
+
+// The answer of a list route with the objects of its items: {<list>: [...], objects}.
+std::function<void(CoreReply &)> Library::withObjects(const std::string &list, ipc::Reply reply)
+{
+    return [this, list, reply](CoreReply &r) {
+        if (!r.ok())
+            return reply(false, r.error.empty() ? "HTTP " + std::to_string(r.status) : r.error);
+        auto result = std::make_shared<Json>(r.value);
+        m_session.core().expandAll(*result);
+        std::vector<std::string> ids;
+        for (const auto &x : jget(*result, list))
+            for (const char *k : {"albumId", "trackId", "artistId"})
+                if (const std::string id = jstr(x, k); !id.empty())
+                    ids.push_back(id);
+        (*result)["objects"] = Json::object();
+        if (ids.empty())
+            return reply(true, *result);
+        auto put = [result, reply](bool ok, const Json &objs) {
+            if (ok && objs.is_object())
+                (*result)["objects"] = objs;
+            else if (ok && objs.is_array())
+                for (const auto &t : objs)
+                    (*result)["objects"][jstr(t, "trackId")] = t;
+            reply(true, *result);
+        };
+        if (list == "tracks")
+            fetchTracks(ids, put);
+        else
+            fetchObjects(ids, put);
+    };
 }
 
 void Library::openPage(const std::string &kind, const Json &args, ipc::Reply reply)

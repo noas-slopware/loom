@@ -131,6 +131,18 @@ void Shelves::load(const Json &a, Reply reply)
             fill(key, from.list, jstr(a, "parent").empty() ? jget(part, from.list) : Json::array(), jget(r, "objects"));
         });
     }
+    if (service == "nugs" && (method == "GetSongReleases" || method == "GetReleasesByVenues" || method == "GetArtistsByYear")) {
+        const std::string venue = !jget(a, "venues").empty() ? jat(jget(a, "venues"), 0).is_number() ? std::to_string(jat(jget(a, "venues"), 0).get<int>()) : jstr(jat(jget(a, "venues"), 0)) : std::to_string(jint(a, "venue"));
+        const bool year = method == "GetArtistsByYear", song = method == "GetSongReleases";
+        const Json args = year ? Json {{"year", jint(a, "year")}} : song ? Json {{"song", jstr(a, "song")}} : Json {{"venue", int(parseInt64(venue).value_or(0))}};
+        return m_api.native("nugsList", args, [this, current, key, a, list = std::string(year ? "artists" : "shows")](bool ok, const Json &r) {
+            if (!current())
+                return;
+            if (!ok)
+                return fail(key, a, "NetworkError");
+            fill(key, list, jget(r, list), jget(r, "objects"));
+        });
+    }
     if (!genre && at == sources().end())
         return Loop::instance().invokeLater([this, current, key, a] {
             if (current())

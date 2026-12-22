@@ -382,4 +382,17 @@ Json mixRow(const Json &mix)
             {"subtitle", like.empty() ? std::string() : "Featuring " + join(like, ", ") + " and more"}, {"image", image}};
 }
 
+Json stationRow(const Json &s)
+{
+    const std::string id = jstr(s, "stationId");
+    return {{"key", id}, {"oid", id}, {"kind", "station"}, {"title", jstr(s, "name")}, {"subtitle", jstr(s, "location")}, {"detail", jstr(s, "frequency")}, {"image", imageKey(jget(s, "imageUri"))}};
+}
+
+Json playlistRow(const Json &p)
+{
+    const int tracks = jint(p, "itemCount");
+    return {{"kind", "playlist"}, {"key", jget(p, "playlistId")}, {"oid", jget(p, "playlistId")}, {"title", trimmed(jstr(p, "name"))},
+            {"subtitle", tracks == 1 ? std::string("1 track") : std::format("{} tracks", tracks)}, {"image", imageKey(jat(jget(p, "imageUris"), 0))}};
+}
+
 } // namespace arc::loomapi

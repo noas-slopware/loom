@@ -251,6 +251,10 @@ class H(http.server.BaseHTTPRequestHandler):
             what = {"47": "album", "50": "track"}.get(r[len("/link/"):].split(":")[0])
             if not what: return self.send(400)
             return self.send(200, f"https://roon.app/{what}/{r[len('/link/'):]}?linkId=mock".encode(), "text/plain")
+        if UI and r.startswith("/shows/"):   # nugs (API_shows_by_venue, _by_song, API_artists_shows_by_year): GET, ids only
+            if r.startswith("/shows/artists/by_year/"):
+                return self.sealed_json({"artists": [{"artistId": x, "nugsArtistId": i, "artistName": f"Tour Act {i}", "numShows": i + 2, "numAlbums": 0} for i, x in enumerate(sorted(U.artists)[:2])]})
+            return self.sealed_json({"shows": [{"albumId": x} for x in sorted(U.albums)[:3]]})
         if r == "/sync":
             S.sync_seq += 1; S.log.write("SYNC " + json.dumps(req.get("mutations", []), ensure_ascii=False) + "\n")
             S.log.write(f"SYNCLANG {req.get('uiLanguage')}\n")   # addition: Settings' app language (tests)

@@ -52,4 +52,8 @@ Json workRow(const Json &work);
 // A Daily Mix ({mixId, artistMixDescription | genreMixDescription}) as a card.
 Json mixRow(const Json &mix);
 
+Json stationRow(const Json &station);
+// A playlist with its number of tracks below its name.
+Json playlistRow(const Json &playlist);
+
 } // namespace arc::loomapi

@@ -761,7 +761,7 @@ def test_shelves():
         assert landings() == 1 and [a["showsText"] for a in artists] == ["1 show", "2 shows", "3 shows"] and artists[2]["name"] == "Tour Act 2"
         assert len(wait_model(c, "shelf:nugs/GetRecentReleases", lambda m: m["rows"])["rows"]) == 4
         assert wait_model(c, "shelf:nugs/GetAllPerformanceYears", lambda m: m["rows"])["rows"][0]["years"] == [1994, 1997]
-        c.call("shelf", {"service": "nugs", "method": "GetSongReleases", "song": "x", "key": "song"})
+        c.call("shelf", {"service": "nugs", "method": "GetNothing", "key": "song"})
         c.wait_prop(lambda p: p.get("modelStatus", {}).get("shelf:song"))
         assert c.props["modelStatus"]["shelf:song"]["status"] == "NotSupported"
 
@@ -1098,6 +1098,74 @@ def test_edits():
         queue = wait_model(c, "queue", lambda m: len(m["rows"]) == len(tracks))["rows"]
         c.call("itemAction", {"kind": "queue", "oid": queue[3]["id"], "action": "playNow"})
         wait_model(c, "queue", lambda m: [r["trackOid"] for r in m["rows"]][:3] == [tracks[0], tracks[3], tracks[1]] and m["rows"][1]["current"])
+
+
+def test_search():
+    """Search: results with the library half marked, instant results, recents, nugs' lists, and a search offline."""
+    with Env(ARCD, mock_args=("--ui",), speed=1) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"])
+        frags = json.load(open(os.path.join(FIX, "page-album.json")))
+        album = next(f["value"] for f in frags if f["type"] == "object.album")
+        name = album["title"]
+        c.call("search", {"terms": "  " + name.lower() + " "})
+        c.wait_prop(lambda p: p.get("searchView", {}).get("state") == "done")
+        v = c.props["searchView"]
+        assert v["terms"] == name.lower() and v["isClassical"] is False
+        hit = next(r for r in v["albums"] if r["key"] == album["albumId"])
+        assert hit["kind"] == "album" and hit["title"] == name and hit["subtitle"] == hit["artist"] and hit["sources"] == ["library"] and hit["lib"], hit
+        assert v["top"]["label"] == {"artist": "Artist", "album": "Album", "track": "Track"}[v["top"]["kind"]] and v["libTop"] == {}
+        assert v["tracks"] and all(r["kind"] == "track" and isinstance(r["lib"], bool) for r in v["tracks"])
+        assert sum(r["lib"] for r in v["tracks"]) == min(3, len(v["tracks"])), "the Core says which are in the library"
+
+        artist = album["mainArtists"][0]["name"] if album.get("mainArtists") else "Mina"
+        c.call("search", {"terms": artist[:4]})
+        c.call("search", {"terms": "a"})      # only the newest is shown
+        c.wait_prop(lambda p: p["searchView"].get("state") == "done")
+        v = c.props["searchView"]
+        assert v["terms"] == "a" and v["artists"] and v["composers"] and all(r["kind"] == "composer" and r["title"] for r in v["composers"])
+        assert all(r["kind"] == "work" for r in v["works"]) and all(g["kind"] == "genre" and g["key"] for g in v["genres"])
+        c.call("search", {"terms": ""})
+        c.wait_prop(lambda p: p["searchView"] == {})
+        c.send({"cmd": "search", "id": "q", "query": "a"})
+        r = c.wait_event(lambda ev: ev.get("event") == "searchResult", 10)
+        assert r["id"] == "q" and r["results"]["artists"]
+
+        c.call("searchSuggest", {"terms": "a"})
+        c.wait_prop(lambda p: p.get("searchSuggest", {}).get("state") == "Complete")
+        s = c.props["searchSuggest"]
+        assert s["terms"] == "a" and not s["loading"] and 0 < len(s["rows"]) <= 10 and {r["suggestKind"] for r in s["rows"]} <= {"artist", "album", "track", "work"}
+        c.call("searchSuggestClear")
+        c.wait_prop(lambda p: p["searchSuggest"] == {})
+
+        c.call("clearRecentSearches")
+        c.wait_prop(lambda p: p["recentSearches"] == [])
+        c.call("addRecentSearch", {"kind": "query", "title": " rain "})
+        c.call("addRecentSearch", dict(hit))
+        c.wait_prop(lambda p: len(p["recentSearches"]) == 2)
+        top, text = c.props["recentSearches"]
+        assert text["kind"] == "query" and text["title"] == "rain"
+        assert top["kind"] == "album" and top["oid"] == album["albumId"] and top["label"] == "Album" and top["title"] == name
+        c.wait_prop(lambda p: all(not r["id"].startswith("pending:") for r in p["recentSearches"]))
+        c.call("removeRecentSearch", {"id": c.props["recentSearches"][0]["id"]})
+        c.wait_prop(lambda p: [r["kind"] for r in p["recentSearches"]] == ["query"])
+
+        def nugs(key, method, **args):
+            c.call("shelf", {"service": "nugs", "method": method, "key": key, **args})
+            return wait_model(c, "shelf:" + key, lambda m: m["rows"] and not m["loading"])["rows"]
+        assert nugs("venue", "GetReleasesByVenues", venues=[7])[0]["kind"] == "album"
+        assert nugs("song", "GetSongReleases", song="Rain / Snow")[0]["kind"] == "album"
+        assert nugs("year", "GetArtistsByYear", year=1994)[0]["showsText"] == "2 shows"
+        assert "/shows/song/Rain%20%2F%20Snow" in e.mock.requests()
+
+        e.c.call("setOfflineMode", {"on": True})
+        c.call("search", {"terms": "a"})      # seen before: from the page cache
+        c.wait_prop(lambda p: p["searchView"].get("terms") == "a" and p["searchView"]["state"] == "done")
+        assert c.props["searchView"]["artists"]
+        c.call("search", {"terms": "never searched"})
+        c.wait_prop(lambda p: p["searchView"].get("terms") == "never searched" and p["searchView"]["state"] == "done")
+        assert c.props["searchView"]["albums"] == [] and c.props["searchView"]["playlists"] == []
 
 
 if __name__ == "__main__":

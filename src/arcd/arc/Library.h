@@ -75,6 +75,7 @@ private:
         uint64_t seq = 0;
         std::shared_ptr<bool> wentOffline;   // set when the session went offline while it waited
     };
+    std::function<void(CoreReply &)> withObjects(const std::string &list, ipc::Reply reply);
     void openPage(const std::string &kind, const Json &args, ipc::Reply reply);
     // Ids an artist or album page refers to without carrying their objects (read with /metadata before it completes).
     std::vector<std::string> missingRefs(const std::string &kind, const Json &page) const;

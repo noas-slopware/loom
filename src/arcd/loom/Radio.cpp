@@ -19,12 +19,6 @@ Json categoryRow(const Json &c)
 }
 } // namespace
 
-Json stationRow(const Json &s)
-{
-    const std::string id = jstr(s, "stationId");
-    return {{"key", id}, {"oid", id}, {"kind", "station"}, {"title", jstr(s, "name")}, {"subtitle", jstr(s, "location")}, {"detail", jstr(s, "frequency")}, {"image", imageKey(jget(s, "imageUri"))}};
-}
-
 Radio::Radio(LoomApi &api, Lists &lists) : m_api(api)
 {
     const auto front = [this](const Json &a) {
