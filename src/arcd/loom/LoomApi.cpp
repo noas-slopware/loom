@@ -71,6 +71,17 @@ const std::vector<Json> &LoomApi::arcRows(const std::string &model) const
     return m ? m->rows() : none;
 }
 
+Json LoomApi::playlist(const std::string &id) const
+{
+    for (const Json &p : arcRows("playlists"))
+        if (jstr(p, "playlistId") == id)
+            return p;
+    if (const Json &open = jget(jget(jget(arc("page:playlist"), "fragments"), "page.playlist.info"), "playlist"); jstr(open, "playlistId") == id)
+        return open;
+    const auto at = m_shownPlaylists.find(id);
+    return at == m_shownPlaylists.end() ? Json() : at->second;
+}
+
 void LoomApi::follow(std::set<std::string> props, std::function<void()> fn)
 {
     fn();

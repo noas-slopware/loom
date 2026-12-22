@@ -20,7 +20,6 @@ std::string modeOf(const std::string &how) { return how.starts_with("next") ? "n
 Play::Play(LoomApi &api, Folders &folders) : m_api(api)
 {
     const auto prop = [&api](const char *name) -> const Json & { return api.state().props.get(name); };
-    api.on("playSelection", [this](const Json &a, Reply reply) { play(jstr(a, "kind"), jstringList(jget(a, "oids")), jstr(a, "how"), m_api.told(reply)); });
     api.on("playAlbum", [this, prop](const Json &a, Reply reply) {
         container("album", textOr(a, "key", jstr(prop("album"), "key")), jstr(a, "how"), 0, m_api.told(reply));
     });

@@ -9,6 +9,7 @@ add_library(loom_daemon_server STATIC
     Controller.h Controller.cpp
     Instance.h Instance.cpp
     live/PlayActions2.h live/PlayActions2.cpp
+    live/ItemMenu2.h live/ItemMenu2.cpp
 )
 # Included as "daemon2/DaemonServer2.h": the include root is src/.
 target_include_directories(loom_daemon_server PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
@@ -51,7 +52,6 @@ add_library(loom_daemon2 STATIC
     live/LiveSource2Commands.cpp
     live/LiveSource2Search.cpp
     live/LiveSource2Folders.cpp
-    live/ItemMenu2.h live/ItemMenu2.cpp
     live/LiveMuse2.cpp
     live/LiveCoreSettings2.cpp
     live/LiveDeviceSetup2.cpp

@@ -23,7 +23,7 @@ struct CoreReply {
     long status = 0;
     Json value;           // opened JSON (null when there was no body)
     std::string error;    // transport or protocol error; empty on HTTP replies
-    std::string text;     // unsealed text body (errors)
+    std::string text;     // unsealed text body (errors, share links)
     bool ok() const { return error.empty() && status >= 200 && status < 300; }
 };
 

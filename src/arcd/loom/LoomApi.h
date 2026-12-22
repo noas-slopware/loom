@@ -48,6 +48,10 @@ public:
     loom::daemon2::Controller &controller() { return m_controller; }
     const Json &arc(const std::string &prop) const { return m_arcProps.get(prop); }
     const std::vector<Json> &arcRows(const std::string &model) const;
+    // A playlist by its id: the synced one, the open page's, or one a shelf showed (keepPlaylist): the Core syncs none of a
+    // service's or Roon's own that aren't in the library. null: nobody knows it.
+    Json playlist(const std::string &id) const;
+    void keepPlaylist(const Json &playlist) { m_shownPlaylists[loom::base::jstr(playlist, "playlistId")] = playlist; }
     // Runs fn now and whenever one of these props of arcd's changes, at most once per loop turn.
     void follow(std::set<std::string> props, std::function<void()> fn);
     // The same for the rows of one of arcd's models.
@@ -62,6 +66,7 @@ private:
     ipc::PropStore &m_arcProps;
     ipc::ModelStore &m_arcModels;
     std::map<std::string, Handler> m_handlers;
+    std::map<std::string, Json> m_shownPlaylists;
     std::vector<loom::base::ScopedConnection> m_conns;
     loom::base::Lifetime m_life;
 };

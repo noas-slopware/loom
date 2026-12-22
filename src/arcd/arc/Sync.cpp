@@ -88,6 +88,16 @@ void SyncManager::registerCalls(ipc::Server &server)
         addMutation(args, 0);
         reply(true, Json::object());
     });
+    // Many at once: one save, one /sync.
+    server.addCall("addMutations", [this](const Json &args, ipc::Reply reply) {
+        const Json &list = jget(args, "mutations");
+        for (const Json &m : list)
+            if (jstr(m, "mutationType").empty())
+                return reply(false, "mutationType required");
+        if (list.is_array() && !list.empty())
+            addMutations(list, 0);
+        reply(true, Json::object());
+    });
     // Listen Later (docs/arc-protocol.md 7.2): add or remove one object for the current profile.
     server.addCall("setListenLater", [this](const Json &args, ipc::Reply reply) {
         const std::string type = jstr(args, "objectType"), id = jstr(args, "objectId");
@@ -119,10 +129,52 @@ void SyncManager::registerCalls(ipc::Server &server)
             }
         reply(true, Json {{"count", n}});
     });
+    // A playlist with the edits still waiting on it, null when nobody knows it. Each edit sends the whole new list, so one
+    // made from the synced list would undo an edit that hasn't reached the Core yet.
+    const auto playlistOf = [this](const std::string &pid) {
+        const Json &synced = jget(jget(jget(m_state, "sections"), "playlists"), pid);
+        Json now = synced.is_object() ? synced : Json();
+        for (const Json &m : pendingOf(m_session.core().coreId())) {
+            if (jstr(m, "playlistId") != pid)
+                continue;
+            const std::string type = jstr(m, "mutationType");
+            if (type == "createPlaylist")
+                now = {{"playlistId", pid}, {"name", jget(m, "name")}, {"items", jget(m, "items")}, {"parentId", jget(m, "parentId")}};
+            else if (type == "deletePlaylist")
+                now = Json();
+            if (type != "editPlaylist" || !now.is_object())
+                continue;
+            if (jget(m, "items").is_object())
+                now["items"] = jget(jget(m, "items"), "newItems");
+            if (jget(m, "name").is_object())
+                now["name"] = jget(jget(m, "name"), "newName");
+            if (jget(m, "parentId").is_object())
+                now["parentId"] = jget(jget(m, "parentId"), "newParentId");
+        }
+        return now;
+    };
+    // Its items: /sync has them for some playlists, the page for the others.
+    const auto withItems = [this, playlistOf](const std::string &pid, const Json &pl, std::function<void(const Json &items)> then, ipc::Reply reply) {
+        if (jget(pl, "items").is_array())
+            return then(jget(pl, "items"));
+        auto items = std::make_shared<Json>(Json::array());
+        CoreConnection::PageHandlers h;
+        h.onFragment = [items](PageFragment &f) {
+            if (f.type == "page.playlist.items")
+                *items = jget(f.value, "items");
+        };
+        h.onDone = [playlistOf, pid, then, items, reply](bool ok, const std::string &err, long) {
+            if (!ok)
+                return reply(false, err);
+            const Json now = playlistOf(pid);   // edited while its page was read
+            then(jget(now, "items").is_array() ? jget(now, "items") : *items);
+        };
+        m_session.corePage("/pages/playlist", {{"playlistId", pid}, {"profileId", m_session.profileId()}}, h);
+    };
     // Add to playlist... (docs/arc-protocol.md 13.6): a new playlist (createPlaylist with a client-made "40:1:<uuid>"),
     // or an edit of one with the full old and new item lists. Old items come from /sync, else from the playlist's
     // page. Tracks already in it are reported first ({duplicates}) unless addDuplicates / skipDuplicates says what to do.
-    server.addCall("addToPlaylist", [this](const Json &args, ipc::Reply reply) {
+    server.addCall("addToPlaylist", [this, playlistOf, withItems](const Json &args, ipc::Reply reply) {
         const auto trackIds = jstringList(jget(args, "trackIds"));
         if (trackIds.empty() || m_session.profileId().empty())
             return reply(false, "trackIds required");
@@ -139,7 +191,7 @@ void SyncManager::registerCalls(ipc::Server &server)
             return reply(true, Json {{"playlistId", id}, {"name", name}, {"added", trackIds.size()}});
         }
         const std::string pid = jstr(args, "playlistId");
-        const Json &pl = jget(jget(jget(m_state, "sections"), "playlists"), pid);
+        const Json pl = playlistOf(pid);
         if (!pl.is_object())
             return reply(false, "unknown playlist");
         auto edit = [this, args, trackIds, pid, name = jstr(pl, "name"), reply](const Json &oldItems) {
@@ -167,42 +219,10 @@ void SyncManager::registerCalls(ipc::Server &server)
                              {"items", {{"oldItems", old}, {"newItems", neu}}}}, 0);
             reply(true, Json {{"playlistId", pid}, {"name", name}, {"added", added}});
         };
-        if (jget(pl, "items").is_array())
-            return edit(jget(pl, "items"));
-        auto items = std::make_shared<Json>(Json::array());
-        CoreConnection::PageHandlers h;
-        h.onFragment = [items](PageFragment &f) {
-            if (f.type == "page.playlist.items")
-                *items = jget(f.value, "items");
-        };
-        h.onDone = [edit, items, reply](bool ok, const std::string &err, long) {
-            if (!ok)
-                return reply(false, err);
-            edit(*items);
-        };
-        m_session.corePage("/pages/playlist", {{"playlistId", pid}, {"profileId", m_session.profileId()}}, h);
+        withItems(pid, pl, edit, reply);
     });
     // The playlist menu (docs/arc-protocol.md 13.6; CM 2.12 shapes): New playlist..., New folder..., Rename playlist...,
     // Move playlist..., Copy playlist, Delete playlist, Remove from playlist. Edits carry {old, new} pairs.
-    auto playlistOf = [this](const std::string &pid) -> const Json & {
-        return jget(jget(jget(m_state, "sections"), "playlists"), pid);
-    };
-    auto withItems = [this](const std::string &pid, const Json &pl, std::function<void(const Json &items)> then, ipc::Reply reply) {
-        if (jget(pl, "items").is_array())
-            return then(jget(pl, "items"));
-        auto items = std::make_shared<Json>(Json::array());
-        CoreConnection::PageHandlers h;
-        h.onFragment = [items](PageFragment &f) {
-            if (f.type == "page.playlist.items")
-                *items = jget(f.value, "items");
-        };
-        h.onDone = [then, items, reply](bool ok, const std::string &err, long) {
-            if (!ok)
-                return reply(false, err);
-            then(*items);
-        };
-        m_session.corePage("/pages/playlist", {{"playlistId", pid}, {"profileId", m_session.profileId()}}, h);
-    };
     server.addCall("createPlaylist", [this](const Json &args, ipc::Reply reply) {
         const std::string name = trimmed(jstr(args, "name"));
         if (name.empty() || m_session.profileId().empty())
@@ -230,7 +250,7 @@ void SyncManager::registerCalls(ipc::Server &server)
     });
     server.addCall("renamePlaylist", [this, playlistOf](const Json &args, ipc::Reply reply) {
         const std::string pid = jstr(args, "playlistId"), name = trimmed(jstr(args, "name"));
-        const Json &pl = playlistOf(pid);
+        const Json pl = playlistOf(pid);
         if (!pl.is_object() || name.empty())
             return reply(false, "playlistId and name required");
         addMutation({{"mutationType", "editPlaylist"}, {"modificationTime", isoNow()}, {"playlistId", pid},
@@ -240,7 +260,7 @@ void SyncManager::registerCalls(ipc::Server &server)
     });
     server.addCall("movePlaylist", [this, playlistOf](const Json &args, ipc::Reply reply) {
         const std::string pid = jstr(args, "playlistId");
-        const Json &pl = playlistOf(pid);
+        const Json pl = playlistOf(pid);
         if (!pl.is_object())
             return reply(false, "unknown playlist");
         const Json parent = jstr(args, "parentId").empty() ? Json() : Json(jstr(args, "parentId"));
@@ -263,14 +283,28 @@ void SyncManager::registerCalls(ipc::Server &server)
         addMutation({{"mutationType", "deletePlaylistFolder"}, {"playlistFolderId", fid}}, 0);
         reply(true, Json::object());
     });
+    // Rename or move a folder (13.6.1): `parentId` "" is the top level.
+    server.addCall("editPlaylistFolder", [this](const Json &args, ipc::Reply reply) {
+        const std::string fid = jstr(args, "playlistFolderId"), name = trimmed(jstr(args, "name"));
+        const Json &folder = jget(jget(jget(m_state, "sections"), "playlistFolders"), fid);
+        if (!folder.is_object())
+            return reply(false, "unknown folder");
+        if (name.empty() && !args.contains("parentId"))
+            return reply(false, "name or parentId required");
+        const Json parent = jstr(args, "parentId").empty() ? Json() : Json(jstr(args, "parentId"));
+        addMutation({{"mutationType", "editPlaylistFolder"}, {"modificationTime", isoNow()}, {"playlistFolderId", fid},
+                     {"name", name.empty() ? Json() : Json {{"oldName", jget(folder, "name")}, {"newName", name}}},
+                     {"parentId", args.contains("parentId") ? Json {{"oldParentId", jget(folder, "parentId")}, {"newParentId", parent}} : Json()}}, 0);
+        reply(true, Json::object());
+    });
     // Copy playlist: a new playlist "<name> Copy" (ARC's xCopy) with the same tracks, in the same folder.
     server.addCall("copyPlaylist", [this, playlistOf, withItems](const Json &args, ipc::Reply reply) {
         const std::string pid = jstr(args, "playlistId");
-        const Json &pl = playlistOf(pid);
-        if (!pl.is_object())
+        const Json pl = playlistOf(pid);
+        if (!safeRouteId(pid) || (!pl.is_object() && jstr(args, "name").empty()))   // one of a service isn't synced: its page has it
             return reply(false, "unknown playlist");
         const std::string name = jstrOr(args, "name", jstr(pl, "name") + " Copy");
-        const Json parent = jget(pl, "parentId");
+        const Json parent = !args.contains("parentId") ? jget(pl, "parentId") : jstr(args, "parentId").empty() ? Json() : args["parentId"];
         withItems(pid, pl, [this, name, parent, reply](const Json &old) {
             Json items = Json::array();
             for (const auto &i : old)
@@ -281,10 +315,40 @@ void SyncManager::registerCalls(ipc::Server &server)
             reply(true, Json {{"playlistId", id}, {"name", name}});
         }, reply);
     });
+    // A playlist's entry dropped on another: it takes that one's place, the others keep their ids and order.
+    server.addCall("movePlaylistItem", [this, playlistOf, withItems](const Json &args, ipc::Reply reply) {
+        const std::string pid = jstr(args, "playlistId"), item = jstr(args, "playlistItemId"), on = jstr(args, "onItemId");
+        const Json pl = playlistOf(pid);
+        if (!pl.is_object() || item.empty() || on.empty())
+            return reply(false, "playlistId, playlistItemId and onItemId required");
+        withItems(pid, pl, [this, pid, item, on, reply](const Json &items) {
+            Json old = Json::array();
+            int from = -1, to = -1;
+            for (const Json &i : items) {
+                const Json &id = jget(i, "playlistItemId");
+                const std::string key = id.is_number() ? std::to_string(jint64(i, "playlistItemId")) : jstr(id);
+                if (key == item)
+                    from = int(old.size());
+                if (key == on)
+                    to = int(old.size());
+                old.push_back({{"playlistItemId", id}, {"trackId", jget(i, "trackId")}});
+            }
+            if (from < 0 || to < 0)
+                return reply(false, "unknown playlist item");
+            Json neu = old;
+            const Json moved = neu[size_t(from)];
+            neu.erase(size_t(from));
+            neu.insert(neu.begin() + to, moved);
+            if (neu != old)
+                addMutation({{"mutationType", "editPlaylist"}, {"modificationTime", isoNow()}, {"playlistId", pid}, {"name", nullptr},
+                             {"profileId", nullptr}, {"parentId", nullptr}, {"items", {{"oldItems", old}, {"newItems", neu}}}}, 0);
+            reply(true, Json::object());
+        }, reply);
+    });
     // Remove from playlist (a track's menu on a playlist page): the entries by playlistItemId, or every entry of trackId.
     server.addCall("removeFromPlaylist", [this, playlistOf, withItems](const Json &args, ipc::Reply reply) {
         const std::string pid = jstr(args, "playlistId");
-        const Json &pl = playlistOf(pid);
+        const Json pl = playlistOf(pid);
         if (!pl.is_object())
             return reply(false, "unknown playlist");
         const auto itemIds = jstringList(jget(args, "playlistItemIds"));
@@ -313,35 +377,81 @@ void SyncManager::registerCalls(ipc::Server &server)
             reply(true, Json {{"removed", removed}});
         }, reply);
     });
-    // Add to tag... (13.6): createTag with "53:1:<uuid>", or editTag with the old and new item lists.
-    server.addCall("addToTag", [this](const Json &args, ipc::Reply reply) {
+    // Tags (13.6). The Core takes an edit's new items as the tag's whole contents, so every edit starts from the ones the
+    // edits still waiting leave behind. It has no composers of its own there: they come as artists and go back as such.
+    const auto itemsOf = [](const Json &items) {
+        Json out = Json::array();
+        for (const Json &i : items)
+            if (!jstr(i, "objectType").empty() && !jstr(i, "objectId").empty())
+                out.push_back({{"objectType", jget(i, "objectType")}, {"objectId", jget(i, "objectId")}});
+        return out;
+    };
+    // {name, items}, or null for a tag nobody knows
+    const auto tagNow = [this, itemsOf](const std::string &tid) {
+        const Json &tag = jget(jget(jget(m_state, "sections"), "tags"), tid);
+        Json now = tag.is_object() ? Json {{"name", jget(tag, "name")}, {"items", itemsOf(jget(tag, "items"))}} : Json();
+        for (const Json &m : pendingOf(m_session.core().coreId())) {
+            if (jstr(m, "tagId") != tid)
+                continue;
+            const std::string type = jstr(m, "mutationType");
+            if (type == "createTag")
+                now = {{"name", jget(m, "name")}, {"items", itemsOf(jget(m, "items"))}};
+            else if (type == "deleteTag")
+                now = Json();
+            else if (now.is_object() && jget(m, "items").is_object())
+                now["items"] = jget(jget(m, "items"), "newItems");
+            if (now.is_object() && jget(m, "name").is_object())
+                now["name"] = jget(jget(m, "name"), "newName");
+        }
+        return now;
+    };
+    const auto createTag = [this](const std::string &name, const Json &items, const ipc::Reply &reply) {
+        const std::string id = "53:1:" + uuidV4();
+        addMutation({{"mutationType", "createTag"}, {"tagId", id}, {"name", name}, {"items", items}, {"profileId", m_session.profileId()}}, 0);
+        reply(true, Json {{"tagId", id}, {"name", name}});
+    };
+    const auto editTag = [this, tagNow](const std::string &tid, const std::string &name, const Json &add, const Json &remove, const ipc::Reply &reply) {
+        const Json tag = tagNow(tid);
+        if (!tag.is_object())
+            return reply(false, "unknown tag");
+        const Json &old = tag["items"];
+        Json neu = Json::array();
+        for (const Json &i : old)
+            if (std::find(remove.begin(), remove.end(), i) == remove.end())
+                neu.push_back(i);
+        for (const Json &i : add)
+            if (std::find(neu.begin(), neu.end(), i) == neu.end())
+                neu.push_back(i);
+        const bool renamed = !name.empty() && name != jstr(tag, "name");
+        if (neu != old || renamed)
+            addMutation({{"mutationType", "editTag"}, {"modificationTime", isoNow()}, {"tagId", tid}, {"profileId", nullptr},
+                         {"name", renamed ? Json {{"oldName", tag["name"]}, {"newName", name}} : Json()},
+                         {"items", neu != old ? Json {{"oldItems", old}, {"newItems", neu}} : Json()}}, 0);
+        reply(true, Json {{"tagId", tid}, {"name", renamed ? Json(name) : tag["name"]}});
+    };
+    server.addCall("addToTag", [this, createTag, editTag](const Json &args, ipc::Reply reply) {
         const std::string type = jstr(args, "objectType"), oid = jstr(args, "objectId");
         if (type.empty() || !safeRouteId(oid) || m_session.profileId().empty())
             return reply(false, "objectType and objectId required");
-        const Json item = {{"objectType", type}, {"objectId", oid}};
-        if (const std::string name = trimmed(jstr(args, "newName")); !name.empty()) {
-            const std::string id = "53:1:" + uuidV4();
-            addMutation({{"mutationType", "createTag"}, {"tagId", id}, {"name", name}, {"items", Json::array({item})},
-                         {"profileId", m_session.profileId()}}, 0);
-            return reply(true, Json {{"tagId", id}, {"name", name}});
-        }
-        const std::string tid = jstr(args, "tagId");
-        const Json &tag = jget(jget(jget(m_state, "sections"), "tags"), tid);
-        if (!tag.is_object())
+        const Json item = Json::array({Json {{"objectType", type}, {"objectId", oid}}});
+        if (const std::string name = trimmed(jstr(args, "newName")); !name.empty())
+            return createTag(name, item, reply);
+        editTag(jstr(args, "tagId"), {}, item, Json::array(), reply);
+    });
+    server.addCall("createTag", [this, itemsOf, createTag](const Json &args, ipc::Reply reply) {
+        const std::string name = trimmed(jstr(args, "name"));
+        if (name.empty() || m_session.profileId().empty())
+            return reply(false, "name required");
+        createTag(name, itemsOf(jget(args, "items")), reply);
+    });
+    server.addCall("editTag", [itemsOf, editTag](const Json &args, ipc::Reply reply) {
+        editTag(jstr(args, "tagId"), trimmed(jstr(args, "name")), itemsOf(jget(args, "add")), itemsOf(jget(args, "remove")), reply);
+    });
+    server.addCall("deleteTag", [this, tagNow](const Json &args, ipc::Reply reply) {
+        if (!tagNow(jstr(args, "tagId")).is_object())
             return reply(false, "unknown tag");
-        Json old = Json::array();
-        bool there = false;
-        for (const auto &i : jget(tag, "items")) {
-            old.push_back({{"objectType", jget(i, "objectType")}, {"objectId", jget(i, "objectId")}});
-            there = there || (jstr(i, "objectType") == type && jstr(i, "objectId") == oid);
-        }
-        if (!there) {
-            Json neu = old;
-            neu.push_back(item);
-            addMutation({{"mutationType", "editTag"}, {"modificationTime", isoNow()}, {"tagId", tid}, {"name", nullptr},
-                         {"profileId", nullptr}, {"items", {{"oldItems", old}, {"newItems", neu}}}}, 0);
-        }
-        reply(true, Json {{"tagId", tid}, {"name", jstr(tag, "name")}});
+        addMutation({{"mutationType", "deleteTag"}, {"tagId", jstr(args, "tagId")}}, 0);
+        reply(true, Json::object());
     });
     // Search history: a submitted search ({text}) or a tapped instant result ({objectType, objectId}).
     server.addCall("addSearchRecent", [this](const Json &args, ipc::Reply reply) {
@@ -545,11 +655,16 @@ bool SyncManager::saveState()
     return m_store.saveFile("sync-" + m_coreId + ".json", m_state);
 }
 
-void SyncManager::addMutation(Json m, int delayMs)
+void SyncManager::addMutation(Json m, int delayMs) { addMutations(Json::array({std::move(m)}), delayMs); }
+
+void SyncManager::addMutations(Json list, int delayMs)
 {
-    if (!m.contains("timestamp"))
-        m["timestamp"] = isoNow();
-    pendingFor(m_session.core().coreId()).push_back(std::move(m));
+    Json &pending = pendingFor(m_session.core().coreId());
+    for (Json &m : list) {
+        if (!m.contains("timestamp"))
+            m["timestamp"] = isoNow();
+        pending.push_back(std::move(m));
+    }
     m_store.save();
     publish();   // pending Listen Later and search changes show at once
     if (!m_timer.isActive() || m_timer.remainingTime() > delayMs)

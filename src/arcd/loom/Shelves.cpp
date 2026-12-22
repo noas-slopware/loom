@@ -167,6 +167,7 @@ void Shelves::fill(const std::string &key, const std::string &member, const Json
     Json rows = Json::array();
     for (const Json &i : items) {
         if (member == "playlists") {
+            m_api.keepPlaylist(i);
             const int tracks = jint(i, "itemCount");
             rows.push_back({{"kind", "playlist"}, {"key", jget(i, "playlistId")}, {"oid", jget(i, "playlistId")}, {"title", trimmed(jstr(i, "name"))}, {"artist", tracks ? std::format("{} tracks", tracks) : std::string()},
                             {"subtitle", ""}, {"image", imageKey(jat(jget(i, "imageUris"), 0))}, {"tidal", jstr(i, "type") == "tidal"}});

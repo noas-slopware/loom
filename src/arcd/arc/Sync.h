@@ -24,6 +24,7 @@ public:
 
     // Queue a mutation (mutationType + fields; timestamp added when missing) and sync soon.
     void addMutation(Json mutation, int delayMs = 2000);
+    void addMutations(Json list, int delayMs = 2000);
     void syncNow(std::function<void(bool ok, const std::string &error)> done = {});
     // Delete a recent (search history entry); a pending one is dropped before it reaches the Core.
     void deleteRecent(const std::string &recentId);

@@ -182,10 +182,10 @@ the last one that was in ARC mode, with `--arc`.
 
 | Call | State | Notes |
 |---|---|---|
-| `itemMenu` | translated | `trackMenu`, built from what ARC allows for that object; entries of absent features are left out |
+| `itemMenu` | translated | `trackMenu`, built from what ARC allows for that object; entries of absent features are left out. Shuffle is not offered for an artist |
 | `itemAction` | translated | play actions, `favorite`, `unfavorite`, `ban`, `unban`, `listenLater`, `removeListenLater`, `addLibrary`, `playlist`, `newPlaylist`, `removeFromPlaylist`, `copy`, `delete`, `rename`, `credits`, `lyrics`, queue actions |
 | `trackAction` `albumAction` | translated | the same actions |
-| `selectionBar` `selectionBarClear` | translated | |
+| `selectionBar` `selectionBarClear` | translated | the same, for a selection or select-all with exceptions |
 | `albumRating` | translated | the `albumRating` mutation |
 | `clearTrackSheet` | same | |
 | `removeListenLater` `listenLaterMarkAllUnplayed` `listenLaterClearPlayed` `listenLaterSetState` | translated | mutations; `state: "played"` is refused |
@@ -347,8 +347,7 @@ Row roles are `loomd`'s. "ids" in the notes means the order comes at once and th
 | `library:folderItems` `list:folderRoots` `list:folderFavorites` | translated | |
 | `playlists` `railPlaylists` `list:playlist` | translated | |
 | `list:mixItems` `list:tagItems` | translated | |
-| `recent` | translated | `/sync` recents |
-| `dailyPicks` | translated | Home's daily picks |
+| `recent` `dailyPicks` | same | empty, as in `loomd`: frontends show `home.recents` and `home.dailyPicksBoxes` |
 | `list:<name>` `shelf:<key>` | translated | |
 | `library:history` | absent | `history` |
 | `library:editPickerArtists` | absent | `metadataEdit` |
@@ -409,8 +408,9 @@ events. Others get only the public ones.
 | `fetchObjects` `fetchTracks` `lyrics` `contentLocation` | raw | `fetchRows`, `trackSheet`, `goToFolder` |
 | `setListenLater` `listenLaterBulk` | raw | `itemAction`, `listenLaterMarkAllUnplayed`; `clearAll` is not offered, `loomd` clears only the played ones |
 | `addSearchRecent` `deleteRecent` | raw | `addRecentSearch`, `removeRecentSearch` |
-| `addToPlaylist` `createPlaylist` `renamePlaylist` `movePlaylist` `copyPlaylist` `deletePlaylist` `removeFromPlaylist` `createPlaylistFolder` `deletePlaylistFolder` `addToTag` | raw | the playlist and tag calls |
-| `addMutation` | raw | |
+| `addToPlaylist` `createPlaylist` `renamePlaylist` `movePlaylist` `copyPlaylist` `deletePlaylist` `removeFromPlaylist` `createPlaylistFolder` `deletePlaylistFolder` `editPlaylistFolder` `movePlaylistItem` `addToTag` `createTag` `editTag` `deleteTag` | raw | the playlist and tag calls |
+| `shareLink` | raw | `shareLink` |
+| `addMutation` `addMutations` | raw | hearts, bans, ratings, Listen Later and the library, for one item or a selection |
 
 ### Props (arc prop)
 

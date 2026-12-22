@@ -300,9 +300,11 @@ void Home::render()
     part("roon_editorial_playlists", [&](const Json &f) {
         Json rows = Json::array();
         for (const Json &p : jget(f, "playlists"))
-            if (rows.size() < 20)
+            if (rows.size() < 20) {
+                m_api.keepPlaylist(p);
                 rows.push_back({{"key", jget(p, "playlistId")}, {"oid", jget(p, "playlistId")}, {"kind", "playlist"}, {"title", jstr(p, "name")}, {"subtitle", "by " + jstr(p, "curatedBy")},
                                 {"image", imageKey(jat(jget(p, "imageUris"), 0))}});
+            }
         h["roonPlaylists"] = rows;
     });
     part("recent_listening", [&](const Json &f) {

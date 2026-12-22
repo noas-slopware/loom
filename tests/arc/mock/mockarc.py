@@ -247,6 +247,10 @@ class H(http.server.BaseHTTPRequestHandler):
                 info["hlsPlaylist"] = "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TARGETDURATION:9.960\n#EXT-X-VERSION:4\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-ROON-MEDIA-FORMAT:ogg/opus\n" + \
                     "".join(f"#EXTINF:9.960,\n__PLAYBACK_URI__/{transcode_for(t, r)}/{i:05}.opus\n" for i in range(3)) + "#EXT-X-ENDLIST\n"
             return self.sealed_json(info)
+        if r.startswith("/link/"):   # API_link_generate: albums and tracks, a bare URL that isn't sealed
+            what = {"47": "album", "50": "track"}.get(r[len("/link/"):].split(":")[0])
+            if not what: return self.send(400)
+            return self.send(200, f"https://roon.app/{what}/{r[len('/link/'):]}?linkId=mock".encode(), "text/plain")
         if r == "/sync":
             S.sync_seq += 1; S.log.write("SYNC " + json.dumps(req.get("mutations", []), ensure_ascii=False) + "\n")
             S.log.write(f"SYNCLANG {req.get('uiLanguage')}\n")   # addition: Settings' app language (tests)

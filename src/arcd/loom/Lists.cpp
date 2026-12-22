@@ -288,6 +288,7 @@ void Lists::publishTags()
     const std::string sort = jstr(view, "sort"), text = caseFolded(trimmed(jstr(view, "filter"))), me = jstr(m_api.arc("profileId"));
     const std::string profile = textOr(view, "profile", me);
     std::vector<Json> tags;
+    const Json target = tagTarget();
     Json all = Json::array();   // prop `tags`: the picker's, without the view
     for (const Json &t : m_api.arcRows("tags")) {
         const std::string id = jstr(t, "tagId"), name = jstr(t, "name"), owner = jstr(t, "profileId");
@@ -295,9 +296,12 @@ void Lists::publishTags()
             continue;
         const int count = jint(t, "itemCount");
         const int64_t created = ticksOf(jget(t, "creationTime")), modified = ticksOf(jget(t, "modificationTime"));
+        size_t has = 0;
+        for (const Json &i : jget(t, "items"))
+            has += std::any_of(target.begin(), target.end(), [&i](const Json &x) { return jstr(x, "objectId") == jstr(i, "objectId") && jstr(x, "objectType") == jstr(i, "objectType"); });
         if (owner.empty() || owner == me)
             all.push_back({{"id", id}, {"oid", id}, {"smart", false}, {"shared", owner.empty()}, {"mine", owner == me}, {"name", name}, {"count", count},
-                           {"created", created}, {"modified", modified}, {"editable", true}, {"checked", false}, {"partial", false}});
+                           {"created", created}, {"modified", modified}, {"editable", true}, {"checked", has > 0 && has >= target.size()}, {"partial", has > 0 && has < target.size()}});
         if ((owner.empty() ? !jbool(view, "shared") : owner != profile) || (!text.empty() && caseFolded(name).find(text) == std::string::npos))
             continue;
         tags.push_back({{"key", id}, {"oid", id}, {"kind", "tag"}, {"title", name}, {"subtitle", owner.empty() ? "Shared" : ""}, {"trailing", counted(count, "item", "items")},
@@ -317,6 +321,20 @@ void Lists::publishTags()
     m_api.controller().listModel("tags")->setRows(rows);
     m_api.controller().setTags(all);
     m_api.controller().setTagsReady(true);
+}
+
+void Lists::setTagTarget(Json items)
+{
+    m_tagTarget = std::move(items);
+    publishTags();
+}
+
+Json Lists::tagTarget() const
+{
+    if (!m_tagTarget.empty())
+        return m_tagTarget;
+    const std::string album = jstr(m_api.state().props.get("album"), "key");
+    return album.empty() ? Json::array() : Json::array({Json {{"objectType", "album"}, {"objectId", album}}});
 }
 
 void Lists::openTag(const std::string &id, Reply reply)

@@ -842,6 +842,264 @@ def test_play():
         assert any("one item only" in ev.get("text", "") for ev in c.events), "a refused play is told to the user"
 
 
+def menu(c, kind, oid=None, hint=None, **more):
+    """The menu of one object, and its entries' ids."""
+    if oid:
+        more["oid"] = oid
+    before = c.props.get("trackMenu", {})
+    c.props["trackMenu"] = {}   # the daemon sends it again even when it is the same
+    c.call("itemMenu", {"kind": kind, "hint": hint or {}, **more})
+    c.wait_prop(lambda p: p["trackMenu"].get("menu"))
+    m = c.props["trackMenu"]
+    return m, [x["id"] for x in m["menu"]["entries"]]
+
+
+def test_menus():
+    """The item menus and the selection bar: Roon's entries, without what ARC can't do."""
+    with Env(ARCD, mock_args=("--ui",)) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"])
+        frags = json.load(open(os.path.join(FIX, "page-album.json")))
+        obj = lambda t: next(f["value"] for f in frags if f["type"] == "object." + t)
+        album, track = obj("album"), obj("track")
+        tiles = lambda m: {q["id"]: q["enabled"] for q in m["menu"]["quick"]}
+
+        m, ids_ = menu(c, "album", album["albumId"], {"context": "grid"})
+        assert ids_ == ["addTag", "share", "goFolder", "ban"], ids_
+        assert m["title"] == m["menu"]["header"]["title"] == album["title"] and m["menu"]["header"]["heart"] == "favorite" and m["local"]
+        assert tiles(m) == {"library": False, "playlist": True, "listenLater": True}
+        assert [p["how"] for p in m["menu"]["play"]][0] == "now" and "radio" in [p["how"] for p in m["menu"]["play"]]
+        again, _ = menu(c, "album", album["albumId"], {"context": "grid"})
+        assert again == m
+
+        m, ids_ = menu(c, "track", track["trackId"], {"context": "history"})
+        assert ids_[:3] == ["addTag", "lyrics", "goAlbum"] and "goArtist" in ids_ and ids_[-1] == "ban" and not {"export", "edit", "fileInfo"} & set(ids_), ids_
+        assert m["albumKey"] == track["album"]["albumId"] and m["workKey"] == track["composition"]["compositionId"] and m["hasLyrics"]
+        go = next(x for x in m["menu"]["entries"] if x["id"] == "goArtist")
+        assert go["open"]["page"] == "artist" and go["open"]["key"] == go["open"]["oid"]
+        m, ids_ = menu(c, "track", track["trackId"], {"context": "albumTrack"})
+        assert "credits" in ids_ and "goWork" in ids_ and "goAlbum" not in ids_ and m["menu"]["header"]["heart"] == ""
+        assert any(p["how"].endswith("FromHere") for p in m["menu"]["play"]), m["menu"]["play"]
+
+        artist = track["credits"][0]["artist"]["artistId"]
+        m, ids_ = menu(c, "artist", artist, {"context": "artistPage"})
+        assert ids_ == ["addTag", "ban"] and m["round"] and tiles(m) == {"library": False, "playlist": False, "listenLater": True}
+        assert {p["how"] for p in m["menu"]["play"]} <= {"now", "radio"}
+        m, ids_ = menu(c, "work", track["composition"]["compositionId"], {"context": "grid"})
+        assert m["title"] and ids_[0] == "addTag" and ids_[-1] == "ban"
+
+        c.call("openAlbum", {"key": album["albumId"]})
+        c.wait_prop(lambda p: p["album"].get("tracks") and not p["album"].get("loading"))
+        assert menu(c, "album", hint={"context": "albumPage"})[0]["oid"] == album["albumId"]   # no oid: the open page's
+
+        c.wait_prop(lambda p: len(p["playlistRows"]) == 3)
+        rows = {r["title"]: r for r in c.props["playlistRows"]}
+        m, ids_ = menu(c, "playlist", rows["Songs for walking"]["oid"])
+        assert ids_ == ["addTag", "edit", "move", "copy", "deletePlaylist"] and m["editable"] and m["subtitle"] == "14 tracks", ids_
+        c.call("loadHome")
+        c.wait_prop(lambda p: p.get("home", {}).get("roonPlaylists"))
+        streamed = c.props["home"]["roonPlaylists"][0]   # Roon's own: not synced
+        m, ids_ = menu(c, "playlist", streamed["oid"])
+        assert ids_ == ["copy"] and m["readOnly"], ids_
+
+        c.call("playAlbum", {"key": album["albumId"], "how": "now"})
+        queue = wait_model(c, "queue", lambda m: len(m["rows"]) > 3)["rows"]
+        m, ids_ = menu(c, "queue", queue[1]["id"], {"context": "queue"})
+        assert "removeQueue" in ids_ and m["trackOid"] == queue[1]["trackOid"] and m["oid"] == queue[1]["id"] and m["menu"]["play"] == []
+        m, ids_ = menu(c, "queueAll")
+        assert ids_ == ["queuePlaylist", "queueTag"] and m["previous"] == 0 and m["upcoming"] == len(queue) - 1
+
+        assert "loaded any more" in refused(c, "itemMenu", {"kind": "track", "oid": "50:9:1"})
+        two = [t["oid"] for t in c.props["album"]["tracks"][:2]]
+        c.call("itemMenu", {"kind": "track", "oids": two, "hint": {"context": "tracks"}})
+        c.wait_prop(lambda p: p["trackMenu"].get("count") == 2)
+        m = c.props["trackMenu"]["menu"]
+        assert m["header"]["title"] == "2 tracks" and [x["id"] for x in m["entries"]] == ["addTag", "ban"] and "radio" not in [p["how"] for p in m["play"]]
+
+        c.call("selectionBar", {"surface": "tracks", "kind": "track", "oids": two})
+        c.wait_prop(lambda p: p.get("selectionBar", {}).get("count") == 2)
+        b = c.props["selectionBar"]
+        assert b["countText"] == "2 selected" and b["selectAll"] and b["more"] and b["play"] and "merge" not in b and "edit" not in b
+        total = wait_model(c, "albums", lambda m: m["total"] > 0 and not m["loading"])["total"]
+        c.call("selectionBar", {"surface": "albums", "kind": "album", "page": "albums", "all": True, "except": [album["albumId"]]})
+        c.wait_prop(lambda p: p.get("selectionBar", {}).get("count") == total - 1)
+        c.call("selectionBar", {"surface": "playlists", "kind": "playlist", "oids": [rows["Songs for walking"]["oid"]]})
+        c.wait_prop(lambda p: "delete" in p.get("selectionBar", {}))
+        assert c.props["selectionBar"]["delete"]["confirmText"].startswith('Are you sure you want to delete the playlist "Songs for walking"?')
+        c.call("selectionBar", {"surface": "playlists", "kind": "playlist", "oids": [streamed["oid"]]})
+        c.wait_prop(lambda p: p.get("selectionBar", {}).get("oids") == [streamed["oid"]])
+        assert "delete" not in c.props["selectionBar"]
+        c.call("selectionBarClear")
+        c.wait_prop(lambda p: p.get("selectionBar", {}) == {})
+
+
+def test_edits():
+    """Hearts, bans, Listen Later, tags, playlists, folders, ratings, links and leaving the library, as /sync mutations."""
+    with Env(ARCD, mock_args=("--ui",)) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"] and len(p["playlistRows"]) == 3)
+        sent = lambda: [m for line in re.findall(r"^SYNC (\[.*\])$", e.mock.requests(), re.M) for m in json.loads(line)]
+        def sync(want):
+            """The mutations the mock has got, once the newest of them are the wanted ones."""
+            for _ in range(40):
+                got = sent()
+                if [m["mutationType"] for m in got[-len(want):]] == want:
+                    return got
+                c.drain(0.1)
+            raise AssertionError((want, got[-5:]))
+        said = lambda text: any(text in ev.get("text", "") for ev in c.events)
+
+        def told(text):
+            import time
+            until = time.monotonic() + 10
+            while not said(text):
+                assert time.monotonic() < until, (text, c.events[-5:])
+                c._read(until - time.monotonic())
+
+        frags = json.load(open(os.path.join(FIX, "page-album.json")))
+        album = next(f["value"] for f in frags if f["type"] == "object.album")
+        key, name = album["albumId"], album["title"]
+        c.call("openAlbum", {"key": key})
+        c.wait_prop(lambda p: p["album"].get("tracks") and not p["album"].get("loading"))
+        tracks = [t["oid"] for t in c.props["album"]["tracks"]]
+
+        # A heart, then a ban: one takes the other away.
+        c.call("albumAction", {"action": "favorite"})
+        told(f"Added {name} to favourites.")
+        c.wait_prop(lambda p: p["album"]["favorite"])
+        assert menu(c, "album", key, {"context": "grid"})[0]["menu"]["header"]["heart"] == "unfavorite"
+        c.call("itemAction", {"kind": "album", "oid": key, "action": "ban"})
+        told(f"Banned {name}.")
+        c.wait_prop(lambda p: p["album"]["banned"] and not p["album"]["favorite"])
+        sync(["addMarker", "removeMarker", "addMarker"])
+        c.call("itemAction", {"kind": "album", "oid": key, "action": "unban"})
+        c.call("itemAction", {"kind": "track", "oids": tracks[:3], "action": "favorite"})
+        told("Added 3 tracks to favourites.")
+        c.call("albumRating", {"oid": key, "stars": 7})
+        assert sync(["albumRating"])[-1]["rating"] == 7
+
+        c.call("trackAction", {"oid": tracks[0], "action": "listenLater"})
+        wait_model(c, "list:listenlater", lambda m: tracks[0] in [r["oid"] for r in m["rows"]])
+        c.call("removeListenLater", {"itemOid": tracks[0], "title": "It"})
+        told("Removed It from Listen Later.")
+        assert "as played" in refused(c, "listenLaterSetState", {"items": [tracks[0]], "state": "played"})
+
+        c.call("trackAction", {"oid": tracks[0], "action": "credits"})
+        c.wait_prop(lambda p: p.get("trackSheet", {}).get("kind") == "credits")
+        s = c.props["trackSheet"]
+        assert s["albumKey"] == key and s["credits"] and all(x["role"] and x["section"] for x in s["credits"])
+
+        # Tags: the picker ticks what the item has.
+        ticks = lambda p: {t["name"]: (t["checked"], t["partial"]) for t in p["tags"]}
+        c.call("loadTagsFor", {"kind": "track", "oids": tracks[:2]})
+        c.call("createTag", {"name": "Rain", "forAlbum": True})
+        c.wait_prop(lambda p: ticks(p) == {"Rain": (True, False)})
+        rain = c.props["tags"][0]["oid"]
+        assert "already a tag" in refused(c, "createTag", {"name": "rain"})
+        c.call("loadTagsFor", {"kind": "track", "oid": tracks[1]})
+        c.call("tagTarget", {"tag": rain, "on": False})
+        c.call("tagTarget", {"tag": rain, "on": True})    # both before the Core has answered: neither undoes the other
+        c.call("tagTarget", {"tag": rain, "on": False})
+        c.wait_prop(lambda p: ticks(p) == {"Rain": (False, False)})
+        c.call("loadTagsFor", {"kind": "track", "oids": tracks[:2]})
+        c.wait_prop(lambda p: ticks(p) == {"Rain": (False, True)})
+        assert "can't tag" in refused(c, "loadTagsFor", {"kind": "mix", "oid": "4:0:x"})
+        c.call("renameTag", {"oid": rain, "name": "Rainy"})
+        c.wait_prop(lambda p: [t["name"] for t in p["tags"]] == ["Rainy"])
+        assert "open the tags again" in refused(c, "deleteTag", {"oid": "53:1:gone"})
+        c.call("deleteTags", {"oids": [rain]})
+        c.wait_prop(lambda p: p["tags"] == [])
+
+        # Playlists. Two adds before the Core answers: both are in the last one's list.
+        row = lambda title: next((r for r in c.props["playlistRows"] if r["title"] == title), None)
+        c.call("itemAction", {"kind": "album", "oid": key, "action": "newPlaylist", "args": {"name": "New one"}})
+        c.wait_prop(lambda p: row("New one"))
+        new = row("New one")["oid"]
+        c.call("openPlaylist", {"oid": new})
+        items = lambda n: wait_model(c, "list:playlist", lambda m: len(m["rows"]) == n)["rows"]
+        assert [r["oid"] for r in items(len(tracks))] == tracks
+        for t in tracks[:2]:
+            c.send({"cmd": "call", "id": 900 + tracks.index(t), "method": "itemAction", "args": {"kind": "track", "oid": t, "action": "playlist", "args": {"playlist": new}}})
+        rows = items(len(tracks) + 2)
+        assert {r["oid"] for r in rows[-2:]} == set(tracks[:2])
+        c.call("checkPlaylistDuplicates", {"playlist": new, "oids": [tracks[0]]})
+        c.wait_prop(lambda p: p.get("playlistDuplicates", {}).get("status") == "ok")
+        d = c.props["playlistDuplicates"]
+        assert d["duplicates"] == d["total"] == d["source"] == 1 and d["title"] == "Duplicate track found" and [b["action"] for b in d["buttons"]] == ["cancel", "add"]
+        c.call("playlistRemoveItems", {"items": [r["key"] for r in rows[-2:]]})
+        told("Removed 2 items from the playlist.")
+        rows = items(len(tracks))
+        c.call("movePlaylistItem", {"item": rows[0]["key"], "on": rows[2]["key"]})
+        wait_model(c, "list:playlist", lambda m: [r["oid"] for r in m["rows"]][:3] == [tracks[1], tracks[2], tracks[0]])
+        c.call("renamePlaylist", {"oid": new, "name": "Newer"})
+        c.wait_prop(lambda p: row("Newer") and p["playlistInfo"]["title"] == "Newer")
+
+        c.call("createPlaylistFolder", {"name": "Box"})
+        c.wait_prop(lambda p: any(f["name"] == "Box" for f in p["playlistFolders"]))
+        folder = lambda n: next((f for f in c.props["playlistFolders"] if f["name"] == n), None)
+        box, road = folder("Box")["id"], folder("Road trips")["id"]
+        c.call("playlistFolderMove", {"folder": box, "destination": road})
+        c.wait_prop(lambda p: folder("Box")["parentId"] == road)
+        assert "into itself" in refused(c, "playlistFolderMove", {"folder": road, "destination": box})
+        c.call("renamePlaylistFolder", {"folderId": box, "name": "Boxes"})
+        c.wait_prop(lambda p: folder("Boxes") and p.get("callResult", {}).get("ok"))
+        c.call("movePlaylist", {"oid": new, "folderId": box})
+        c.wait_prop(lambda p: row("Newer")["folderId"] == box)
+        c.call("copyPlaylistToFolder", {"oid": new, "name": "Twin", "folder": ""})
+        c.wait_prop(lambda p: row("Twin") and row("Twin")["folderId"] == "")
+        c.call("deletePlaylists", {"oids": [new, row("Twin")["oid"]]})
+        c.wait_prop(lambda p: len(p["playlistRows"]) == 3)
+
+        mix = next(f for f in json.load(open(os.path.join(FIX, "page-home.json"))) if f["type"] == "page.home.your_daily_mixes")["value"]["mixes"][0]
+        c.call("loadHome")
+        c.wait_prop(lambda p: p.get("home", {}).get("mixes"))
+        c.call("saveDailyMix", {"oid": mix["mixId"]})
+        c.wait_prop(lambda p: row("Daily Mix: " + mix["artistMixDescription"]["artistName"]))
+
+        c.call("shareLink", {"kind": "track", "oid": tracks[0]})
+        c.wait_prop(lambda p: p.get("shareLink", {}).get("url"))
+        assert c.props["shareLink"]["url"].startswith("https://roon.app/track/" + tracks[0]) and not c.props["shareLink"]["failed"]
+        assert "albums and tracks" in refused(c, "shareLink", {"kind": "artist", "oid": "94:9:1"})
+        c.wait_prop(lambda p: p["shareLink"]["failed"])
+
+        # The library: a file is never removed, and nothing is sent for one.
+        c.call("previewDelete", {"kind": "album", "oid": key})
+        c.wait_prop(lambda p: p.get("deletePreview", {}).get("open"))
+        d = c.props["deletePreview"]
+        assert d["count"] == 0 and d["counts"]["blocked"] == 1 and not d["items"][0]["selectable"] and d["summary"].startswith("No items selected")
+        c.call("setDeleteSelection", {"indexes": [0]})
+        c.call("confirmDelete")
+        c.wait_prop(lambda p: p.get("deletePreview", {}) == {})
+        c.drain(0.5)
+        assert not [m for m in sent() if m.get("marker") == "library"]
+        c.call("shelf", {"service": "tidal", "method": "GetTopAlbums", "key": "tidal/GetTopAlbums"})
+        shelf = wait_model(c, "shelf:tidal/GetTopAlbums", lambda m: m["rows"])["rows"]
+        far = next(r for r in shelf if not r.get("inLibrary"))
+        c.call("itemAction", {"kind": "album", "oid": far["oid"], "action": "addLibrary"})
+        told("Adding " + far["title"] + " to your library.")
+        assert sync(["addMarker"])[-1]["marker"] == "library"
+        m, _ = menu(c, "album", far["oid"], {"context": "grid"})
+        assert m["inLibrary"] and m["menu"]["quick"][0]["label"] == "Remove from library", m["menu"]["quick"]
+        c.call("previewDelete", {"kind": "album", "oid": far["oid"]})
+        c.wait_prop(lambda p: p.get("deletePreview", {}).get("count") == 1)
+        assert c.props["deletePreview"]["summary"] == "1 album will be removed from your library" and c.props["deletePreview"]["items"][0]["source"] == "TIDAL"
+        c.call("clearDeletePreview")
+        c.call("confirmDelete")
+        c.drain(0.5)
+        assert sent()[-1]["mutationType"] == "addMarker", "a closed dialog removes nothing"
+        c.call("previewDelete", {"kind": "album", "oid": far["oid"]})
+        c.call("confirmDelete")
+        told("Removed 1 item from your library.")
+        assert sync(["removeMarker"])[-1]["objectId"] == far["oid"]
+
+        c.call("playAlbum", {"key": key, "how": "now"})
+        queue = wait_model(c, "queue", lambda m: len(m["rows"]) == len(tracks))["rows"]
+        c.call("itemAction", {"kind": "queue", "oid": queue[3]["id"], "action": "playNow"})
+        wait_model(c, "queue", lambda m: [r["trackOid"] for r in m["rows"]][:3] == [tracks[0], tracks[3], tracks[1]] and m["rows"][1]["current"])
+
+
 if __name__ == "__main__":
     globals()["test_" + sys.argv[2]]()
     print("ok")

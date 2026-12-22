@@ -347,6 +347,20 @@ void Library::registerCalls(ipc::Server &server)
             });
         });
     });
+    // The public link of an album or track: POST /link/<id>, a bare URL. (The Core never answers /link/resolve.)
+    server.addCall("shareLink", [this](const Json &args, ipc::Reply reply) {
+        const std::string id = jstr(args, "objectId");
+        if (!safeRouteId(id))
+            return reply(false, "objectId required");
+        if (m_session.offline())
+            return reply(false, "offline");
+        m_session.coreCall("/link/" + id, Json::object(), [reply](CoreReply &r) {
+            const std::string url = trimmed(r.text);
+            if (!r.ok() || !url.starts_with("https://"))
+                return reply(false, r.error.empty() ? r.ok() ? std::string("no link") : "HTTP " + std::to_string(r.status) : r.error);
+            reply(true, Json {{"url", url}});
+        });
+    });
     // A streaming service's "view all" list (docs/arc-protocol.md 13.9): POST /<service>/<list>/<category>. The Core sends the
     // first hundred whatever `offset` and `count` say: {playlists|albums|tracks|mixes|artists}, plus their objects here.
     server.addCall("tidalList", [this](const Json &args, ipc::Reply reply) {

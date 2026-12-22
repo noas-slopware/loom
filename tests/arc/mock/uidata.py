@@ -863,7 +863,7 @@ class UI:
 
     def sync(self, req, resp, profile):
         removed, ll_added, ll_removed, rec_added, rec_removed = [], [], [], [], []
-        pl_changed, tag_changed, pl_removed, folders_changed, folders_removed = [], [], [], [], []
+        pl_changed, tag_changed, tags_removed, pl_removed, folders_changed, folders_removed = [], [], [], [], [], []
         for mu in req.get("mutations", []):
             t = mu.get("mutationType")
             key = (mu.get("objectType"), mu.get("objectId"), mu.get("marker"))
@@ -897,6 +897,9 @@ class UI:
                     rec_removed.append(mu.get("recentId"))
             elif t in ("createPlaylist", "editPlaylist", "createTag", "editTag"):
                 (pl_changed if "Playlist" in t else tag_changed).append(self.collection_mutation(t, mu, profile))
+            elif t == "deleteTag":
+                if self.tags.pop(mu.get("tagId"), None):
+                    tags_removed.append(mu["tagId"])
             elif t == "deletePlaylist":   # DeletePlaylistMutation {playlistId}
                 p = self.playlists.get(mu.get("playlistId"))
                 if p and p.get("type") == "roon":
@@ -959,8 +962,8 @@ class UI:
                 resp["playlistFolders"] = {"added": [x[1] for x in folders_changed if x[0] == "added"], "updated": [x[1] for x in folders_changed if x[0] == "updated"],
                                            "removed": folders_removed}
             tag_changed = [x for x in tag_changed if x]
-            if tag_changed:
-                resp["tags"] = {"added": [x[1] for x in tag_changed if x[0] == "added"], "updated": [x[1] for x in tag_changed if x[0] == "updated"], "removed": []}
+            if tag_changed or tags_removed:
+                resp["tags"] = {"added": [x[1] for x in tag_changed if x[0] == "added"], "updated": [x[1] for x in tag_changed if x[0] == "updated"], "removed": tags_removed}
             if req.get("supportsListenLater"):
                 resp["listenLaterItems"] = {"added": ll_added, "updated": [], "removed": ll_removed}
         resp["markers"] = {"added": list(self.markers.values()), "removed": removed}

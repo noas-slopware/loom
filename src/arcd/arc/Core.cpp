@@ -174,10 +174,12 @@ uint64_t CoreConnection::call(const std::string &route, const Json &body, std::f
         }
         std::string err;
         auto j = openReply(resp, &err);
-        if (!j)
-            out.error = err;
-        else
+        if (j)
             out.value = std::move(*j);
+        else if (resp.header("content-type").starts_with("text/plain"))
+            out.text = resp.body;   // unsealed: a share link
+        else
+            out.error = err;
         done(out);
     });
 }
