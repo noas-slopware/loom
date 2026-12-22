@@ -36,4 +36,8 @@ usually report 48 kHz and resample.
 
 `player/direct/BuiltinPort.kt` is the track, as a `DacPort`, so `UsbRoutingAudioSink` drives it like a USB DAC (draining,
 gapless reuse, seeking, changing outputs). `BuiltinOutput.kt` holds the switch and the route. `BuiltinOutputTest` compares
-every byte and format that reaches the AudioTrack layer with the decoder's output. No real DAP has been tested.
+every byte and format that reaches the AudioTrack layer with the decoder's output.
+
+Measured on an Android 17 emulator with a real Core (debug build, `OutputCapture`): a 96/24 FLAC went out as 96 kHz packed
+24-bit and a 44.1/16 one as 44.1 kHz 16-bit, and every sample equals what arcd decodes from the same files, from the
+first frame, across a seek, a pause and the rate change. No real DAP has been tested.

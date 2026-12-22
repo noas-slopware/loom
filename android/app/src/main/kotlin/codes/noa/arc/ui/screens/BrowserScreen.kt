@@ -70,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
@@ -139,17 +140,21 @@ private fun openRow(ui: BrowserUi, r: BrowserRow, actions: Actions) = when (ui.k
 @Composable
 fun BrowserScreen(ui: BrowserUi, actions: Actions, showBack: Boolean = true, cb: BrowserCallbacks = BrowserCallbacks(), pickedId: String? = null) {
     var searching by remember(ui.kind) { mutableStateOf(ui.text.isNotEmpty()) }
+    // Opened by its button the filter takes the keyboard at once; coming back to a filtered list doesn't.
+    var typeNow by remember(ui.kind) { mutableStateOf(false) }
+    val filterField = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(typeNow) { if (typeNow) { filterField.requestFocus(); typeNow = false } }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(ui.title, style = MaterialTheme.typography.headlineSmall) },
             navigationIcon = { if (showBack) IconButton(onClick = actions.back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
             actions = {
-                IconButton(onClick = { searching = !searching; if (!searching) cb.onText("") }) { Icon(if (searching) Icons.Rounded.SearchOff else Icons.Rounded.Search, "Search") }
+                IconButton(onClick = { searching = !searching; typeNow = searching; if (!searching) cb.onText("") }) { Icon(if (searching) Icons.Rounded.SearchOff else Icons.Rounded.Search, "Search") }
                 cb.onHeaderMenu?.let { m -> IconButton(onClick = m) { Icon(Icons.Rounded.MoreHoriz, "More") } }
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
         )
-        if (searching) OutlinedTextField(ui.text, cb.onText, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), singleLine = true,
+        if (searching) OutlinedTextField(ui.text, cb.onText, Modifier.focusRequester(filterField).fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), singleLine = true,
             placeholder = { Text("Filter ${ui.title.lowercase()}") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = { if (ui.text.isNotEmpty()) IconButton(onClick = { cb.onText("") }) { Icon(Icons.Rounded.Close, "Clear") } }, shape = MaterialTheme.shapes.extraLarge)
         FilterBar(ui, cb)
