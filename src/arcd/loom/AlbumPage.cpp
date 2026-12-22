@@ -28,6 +28,17 @@ Json rowsOf(const Json &list, const Json &objects, const Markers &markers, const
         Json row = type == "track" ? trackRow(o) : type == "composition" ? workRow(o) : type == "album" ? albumRow(o, prefs) : artistRow(o);
         if (type == "artist")
             row["title"] = row["name"];
+        row["kind"] = type == "composition" ? "work" : type;
+        if (type == "album") {   // what loomd's cards say more than its grid cells
+            row["type"] = albumTypeNumber(jstr(o, "albumType"));
+            const std::string service = jstr(row, "service");
+            row["source"] = service.empty() ? std::string("library") : service;
+            row["date"] = dateWords(jget(o, jstr(o, "releaseDate").empty() ? "originalReleaseDate" : "releaseDate"));
+        } else if (type == "artist") {
+            row["banner"] = imageKey(jget(o, "photoUri"));
+        } else if (type == "composition") {
+            row["composerKey"] = jstr(jat(jget(row, "composers"), 0), "key");
+        }
         markers.mark(row, type, id);
         if (const std::string review = simplified(withoutLinks(jstr(jget(item, "review"), "text"))); !review.empty())
             row["review"] = review;

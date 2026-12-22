@@ -64,6 +64,8 @@ std::string imageKey(const Json &v)
     // The same with the Core's address filled in. That address changes between home and away, the key must not.
     if (const size_t at = uri.find("/image/"); at != std::string::npos && uri.find("__ROON_IMAGE_SIZE") != std::string::npos)
         return encode(uri.substr(at + 7));
+    if (uri.starts_with("http://"))   // a streaming service's picture; they all answer over https
+        return "https://" + uri.substr(7);
     return uri.starts_with("https://") ? uri : std::string();
 }
 
@@ -126,6 +128,11 @@ int yearOf(const Json &date)
     if (d.size() < 4 || !std::all_of(d.begin(), d.begin() + 4, [](char c) { return c >= '0' && c <= '9'; }))
         return 0;
     return std::stoi(d.substr(0, 4));
+}
+
+int albumTypeNumber(const std::string &name)
+{
+    return name == "Single" ? 1 : name == "Compilation" ? 2 : name == "Other" ? 3 : name == "ExtendedPlay" ? 5 : name == "Soundtrack" ? 6 : name == "Show" ? 7 : 0;
 }
 
 std::string dateWords(const Json &date)

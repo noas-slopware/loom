@@ -179,10 +179,8 @@ Json Home::statsRows(const Json &fragment, const Json &objects, const std::strin
         if (row.empty())
             continue;
         row[0]["minutes"] = jint(x, "minutesPlayed");
-        if (kind == "albums") {
+        if (kind == "albums")
             row[0]["formatLine"] = jget(row[0], "formatString");
-            row[0]["inLibrary"] = jstr(row[0], "source") == "library" || jbool(jget(objects, jstr(row[0], "key")), "isInLibrary");
-        }
         out.push_back(std::move(row[0]));
     }
     return out;

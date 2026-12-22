@@ -1613,8 +1613,9 @@ def test_tidal_landing():
         assert "localTime" in pg["request"]
         a = f["page.tidallanding.suggested_new_albums"]["albums"][0]["albumId"]
         assert pg["objects"][a]["albumId"] == a
-        r = c.call("tidalList", {"list": "albums", "category": "topAlbums", "count": 5}, timeout=60)
-        assert len(r["albums"]) == 5 and all(r["objects"][x["albumId"]]["albumId"] == x["albumId"] for x in r["albums"]), r
+        r = c.call("tidalList", {"list": "albums", "category": "topAlbums"}, timeout=60)
+        shown = [x["albumId"] for x in f["page.tidallanding.top_albums"]["albums"]]
+        assert len(r["albums"]) == 20 and all(r["objects"][x]["albumId"] == x for x in shown), r
         r = c.call("tidalList", {"list": "tracks", "category": "topTracks"}, timeout=60)
         # (the capture has objects for the tracks the landing page showed: those come back with theirs)
         shown = [x["trackId"] for x in f["page.tidallanding.top_tracks"]["tracks"]]

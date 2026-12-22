@@ -43,6 +43,18 @@ void LoomApi::native(const std::string &method, const Json &args, Reply reply)
     });
 }
 
+void LoomApi::setModelStatus(const std::string &model, const std::string &status, const std::string &text)
+{
+    Json all = m_state.props.get("modelStatus");
+    if (!all.is_object())
+        all = Json::object();
+    if (status.empty())
+        all.erase(model);
+    else
+        all[model] = {{"failed", true}, {"status", status}, {"network", status == "NetworkError"}, {"text", text}};
+    m_state.props.set("modelStatus", all);
+}
+
 const std::vector<Json> &LoomApi::arcRows(const std::string &model) const
 {
     static const std::vector<Json> none;

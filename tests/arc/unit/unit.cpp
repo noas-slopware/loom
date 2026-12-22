@@ -431,7 +431,7 @@ static void testLoomRows()
     CHECK(imageUriOf(key) == "api:image/umlaaaaa.__ROON_IMAGE_SIZE__.jpg");
     CHECK(imageKey("https://192.0.2.7:9330/mobile/1/api/image/umlaaaaa.__ROON_IMAGE_SIZE__.jpg") == key);   // away from home
     CHECK(imageKey("https://example.org/a.jpg") == "https://example.org/a.jpg");
-    CHECK(imageKey("http://example.org/a.jpg").empty() && imageKey(Json()).empty());
+    CHECK(imageKey("http://example.org/a.jpg") == "https://example.org/a.jpg" && imageKey("file:///a.jpg").empty() && imageKey(Json()).empty());
     CHECK(imageUriOf("not a key").empty() && imageUriOf("").empty());
 
     const std::string line = "[[94:9:1014|Mina Alder]] feat. [[122:9:565363|Juno]] & [[x|y]]";

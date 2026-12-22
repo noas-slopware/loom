@@ -114,16 +114,10 @@ void Radio::ask(Want &want)
 
 void Radio::failed(const std::vector<std::string> &lists, const Json &page)
 {
-    const bool bad = !jbool(page, "loading") && !jbool(page, "complete") && !jbool(page, "cancelled");
-    Json all = m_api.state().props.get("modelStatus");
-    if (!all.is_object())
-        all = Json::object();
+    if (jbool(page, "loading") || jbool(page, "cancelled"))
+        return;
     for (const std::string &list : lists)
-        if (bad)
-            all["list:" + list] = {{"failed", true}, {"status", jbool(page, "notFound") ? "NotFound" : "NetworkError"}, {"network", !jbool(page, "notFound")}, {"text", ""}};
-        else if (jbool(page, "complete"))
-            all.erase("list:" + list);
-    m_api.state().props.set("modelStatus", all);
+        m_api.setModelStatus("list:" + list, jbool(page, "complete") ? "" : jbool(page, "notFound") ? "NotFound" : "NetworkError");
 }
 
 void Radio::renderPage()

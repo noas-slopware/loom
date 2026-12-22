@@ -699,7 +699,7 @@ def test_home():
         boxes = page["daily_picks"]["boxes"]
         assert len(h["dailyPicksBoxes"]) == len(boxes) and [len(b["albums"]) for b in h["dailyPicksBoxes"]] == [len(b["albums"]) for b in boxes]
         assert all(b["seed"]["title"] and b["displayAlbums"][0]["title"] for b in h["dailyPicksBoxes"])
-        assert len(h["newAlbums"]) == 30 and h["newAlbums"][0]["review"] and all(a["type"] in (1, 5) for a in h["newSingles"])
+        assert len(h["newAlbums"]) == 30 and h["newAlbums"][0]["review"] and h["newSingles"] and all(a["type"] in (1, 5) for a in h["newSingles"])
         assert h["mixes"][0]["title"] == page["your_daily_mixes"]["mixes"][0]["artistMixDescription"]["artistName"] + " Mix"
         assert h["mixes"][0]["subtitle"].startswith("Featuring ") and h["mixes"][0]["image"]
         assert len(h["roonPlaylists"]) == 20 and h["roonPlaylists"][0]["subtitle"] == "by Roon"
@@ -724,6 +724,46 @@ def test_home():
         assert homes() == asked + 1 and c.props["home"]["stats7"]["period"] == "week"
         c.call("homeStatsMoreClear")
         c.wait_prop(lambda p: p["homeStatsMore"] == {})
+
+
+def test_shelves():
+    """TIDAL, Qobuz and nugs shelves by loomd's method names, the services signed in, and a shelf ARC has no list for."""
+    with Env(ARCD, mock_args=("--ui",), speed=1) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["services"] == [{"id": "tidal", "name": "TIDAL"}])
+
+        def shelf(service, method, **args):
+            key = args.pop("key", f"{service}/{method}")
+            c.call("shelf", {"service": service, "method": method, "key": key, **args})
+            return wait_model(c, "shelf:" + key, lambda m: m["rows"] and not m["loading"])["rows"]
+
+        albums = shelf("tidal", "GetTopAlbums")
+        assert len(albums) == 18 and albums[0]["kind"] == "album" and albums[0]["tidal"] and albums[0]["title"] and c.models["shelf:tidal/GetTopAlbums"]["total"] == 18
+        track = shelf("tidal", "GetTopTracks")[0]
+        assert track["title"] and track["album"] and re.fullmatch(r"\d+:\d\d", track["length"]) and track["artistKey"]
+        playlist = shelf("tidal", "GetPopularPlaylists")[0]
+        assert playlist["artist"].endswith(" tracks") and playlist["image"].startswith("https://") and playlist["tidal"]
+        mix = shelf("tidal", "GetDailyMixes")[0]
+        assert mix["title"] == "My Mix 1" and mix["subtitle"].endswith(", and more") and mix["kind"] == "mix"
+        genre = shelf("tidal", "GetGenres")[0]
+        assert genre["kind"] == "genre" and genre["path"] == "Blues" and genre["image"]
+        assert shelf("tidal", "GetGenreAlbums", kind="genre", name=genre["name"], path=genre["path"], key="tidal/genre/Blues/albums")[0]["kind"] == "album"
+        mood = shelf("tidal", "GetMoods")[0]
+        assert mood["kind"] == "mood" and shelf("tidal", "GetMoodPlaylists", kind="mood", name=mood["name"], path=mood["path"], key="mood")[0]["kind"] == "playlist"
+
+        assert len(shelf("qobuz", "GetTopAlbums")) == 5 and len(shelf("qobuz", "GetTopAlbums", path="80,112", key="filtered")) == 2
+        assert [g["key"] for g in shelf("qobuz", "GetGenres")] == ["80", "112"]
+        landings = lambda: e.mock.requests().count('"POST /mobile/1/api/pages/landing-page/nugs HTTP')
+        for method in ("GetAllArtists", "GetRecentReleases", "GetAllPerformanceYears"):   # a page's shelves: one request
+            c.call("shelf", {"service": "nugs", "method": method, "key": "nugs/" + method})
+        artists = wait_model(c, "shelf:nugs/GetAllArtists", lambda m: m["rows"])["rows"]
+        assert landings() == 1 and [a["showsText"] for a in artists] == ["1 show", "2 shows", "3 shows"] and artists[2]["name"] == "Tour Act 2"
+        assert len(wait_model(c, "shelf:nugs/GetRecentReleases", lambda m: m["rows"])["rows"]) == 4
+        assert wait_model(c, "shelf:nugs/GetAllPerformanceYears", lambda m: m["rows"])["rows"][0]["years"] == [1994, 1997]
+        c.call("shelf", {"service": "nugs", "method": "GetSongReleases", "song": "x", "key": "song"})
+        c.wait_prop(lambda p: p.get("modelStatus", {}).get("shelf:song"))
+        assert c.props["modelStatus"]["shelf:song"]["status"] == "NotSupported"
 
 
 if __name__ == "__main__":

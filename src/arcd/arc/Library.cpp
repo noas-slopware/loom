@@ -347,26 +347,32 @@ void Library::registerCalls(ipc::Server &server)
             });
         });
     });
-    // A TIDAL landing section's MORE (docs/arc-protocol.md 13.9): POST /tidal/<list>/<category> with offset and count;
-    // the Core's {playlists|albums|tracks|mixes} plus the albums' and tracks' objects.
+    // A streaming service's "view all" list (docs/arc-protocol.md 13.9): POST /<service>/<list>/<category>. The Core sends the
+    // first hundred whatever `offset` and `count` say: {playlists|albums|tracks|mixes|artists}, plus their objects here.
     server.addCall("tidalList", [this](const Json &args, ipc::Reply reply) {
         static const std::map<std::string, std::set<std::string>> kCategories = {
-            {"playlists", {"new", "staffPicks", "popular", "essentials", "justUpdated", "hiresHeadphone"}},
-            {"albums", {"suggestedNewAlbums", "staffPicksAlbums", "risingAlbums", "topAlbums", "favoriteAlbums"}},
-            {"tracks", {"recommendedNewTracks", "staffPicksTracks", "risingTracks", "topTracks", "favoriteTracks"}},
-            {"mixes", {"mixesForYou", "historyMixes"}}};
-        const std::string list = jstr(args, "list"), category = jstr(args, "category"), genre = jstr(args, "genrePath");
-        auto it = kCategories.find(list);
-        // A TIDAL genre's MORE: /tidal/genre/{playlists,albums,tracks}/<genrePath> (13.9).
-        if (!genre.empty() && (list == "playlists" || list == "albums" || list == "tracks"))
-            it = kCategories.end();
-        else if (it == kCategories.end() || !it->second.count(category))
-            return reply(false, "unknown TIDAL list " + list + "/" + category);
+            {"tidal/playlists", {"new", "staffPicks", "popular", "essentials", "justUpdated", "hiresHeadphone"}},
+            {"tidal/albums", {"suggestedNewAlbums", "staffPicksAlbums", "risingAlbums", "topAlbums", "favoriteAlbums"}},
+            {"tidal/tracks", {"recommendedNewTracks", "staffPicksTracks", "risingTracks", "topTracks", "favoriteTracks"}},
+            {"tidal/mixes", {"mixesForYou", "historyMixes"}},
+            {"qobuz/albums", {"grandSelection", "stillTrending", "pressAwards", "topAlbums", "idealDiscography", "qobuzissimes", "favoriteAlbums"}},
+            {"qobuz/playlists", {"newReleases", "focus", "listeningWith", "labelStories", "moods", "qobuzArtists", "eventsAndMedia", "hifiPartners", "myPlaylists"}},
+            {"qobuz/artists", {"favoriteArtists"}},
+            {"qobuz/tracks", {"favoriteTracks"}},
+            {"kkbox/playlists", {"becauseYouListened", "dailyPicks", "newHits", "sessions", "featured", "genre", "mood", "favoritePlaylists"}},
+            {"kkbox/albums", {"favoriteAlbums"}},
+            {"kkbox/tracks", {"favoriteTracks"}}};
+        const std::string service = jstrOr(args, "service", "tidal"), list = jstr(args, "list"), category = jstr(args, "category"), genre = jstr(args, "genrePath");
+        // A TIDAL genre's lists: /tidal/genre/{playlists,albums,tracks}/<genrePath> (13.9).
+        const bool ofGenre = service == "tidal" && !genre.empty() && (list == "playlists" || list == "albums" || list == "tracks");
+        if (const auto it = kCategories.find(service + "/" + list); !ofGenre && (it == kCategories.end() || !it->second.count(category)))
+            return reply(false, "unknown " + std::string(service == "tidal" ? "TIDAL" : service) + " list " + list + "/" + category);
         if (m_session.offline())
             return reply(false, "offline");
-        const Json body = {{"profileId", m_session.profileId()}, {"browseSettings", browseSettings()},
-                           {"offset", jint(args, "offset")}, {"count", args.contains("count") ? jint(args, "count") : 100}};
-        const std::string route = genre.empty() ? "/tidal/" + list + "/" + category : "/tidal/genre/" + list + "/" + http::urlEncode(genre);
+        Json body = {{"profileId", m_session.profileId()}, {"browseSettings", browseSettings()}};
+        if (args.contains("filterGenreIds"))
+            body["filterGenreIds"] = args["filterGenreIds"];   // Qobuz
+        const std::string route = ofGenre ? "/tidal/genre/" + list + "/" + http::urlEncode(genre) : "/" + service + "/" + list + "/" + category;
         m_session.coreCall(route, body, [this, list, reply](CoreReply &r) {
             if (!r.ok())
                 return reply(false, r.error.empty() ? "HTTP " + std::to_string(r.status) : r.error);
@@ -374,7 +380,7 @@ void Library::registerCalls(ipc::Server &server)
             m_session.core().expandAll(*result);
             std::vector<std::string> ids;
             for (const auto &x : jget(*result, list))
-                for (const char *k : {"albumId", "trackId"})
+                for (const char *k : {"albumId", "trackId", "artistId"})
                     if (const std::string id = jstr(x, k); !id.empty())
                         ids.push_back(id);
             (*result)["objects"] = Json::object();

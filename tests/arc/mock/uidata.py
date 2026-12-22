@@ -1122,8 +1122,24 @@ class UI:
         body = t["lists"].get(f"{kind}-{category}")
         if body is None:
             body = next((f.get("value") for f in t["landing"] if f["type"] == "page.tidallanding." + frag), None) or {kind: []}
-        off, n = int(req.get("offset") or 0), int(req.get("count") or 50)
-        return {kind: (body.get(kind) or [])[off:off + n]}
+        return {kind: (body.get(kind) or [])[:100]}
+
+    # Qobuz and nugs (invented; the shapes of the Core's landing pages), of the library's own albums and artists.
+    def service_list(self, service, kind, category, req):
+        if (service, kind, category) == ("qobuz", "albums", "topAlbums"):
+            return {"albums": [{"albumId": a} for a in sorted(self.albums)[:2 if req.get("filterGenreIds") else 5]]}
+        return None
+
+    def service_landing(self, service):
+        frag = lambda t, v: {"type": f"page.{service}landing.{t}", "id": None, "value": v}
+        if service == "qobuz":
+            return [frag("genres", {"genres": [{"name": "Jazz", "id": 80}, {"name": "Rock", "id": 112}]})]
+        artists = sorted(self.performer_objs)[:3]
+        shows = sorted(self.albums)[:4]
+        return self.objects_for(shows + artists[:1]) + [
+            frag("browse_artists", {"artists": [{"artistId": a, "nugsArtistId": i, "artistName": f"Tour Act {i}", "numShows": i + 1, "numAlbums": 0} for i, a in enumerate(artists)]}),
+            frag("recently_added_shows", {"shows": [{"albumId": a} for a in shows]}), frag("my_shows", None),
+            frag("browse_years", {"decades": [{"decadeText": "1990s", "years": [1994, 1997]}]})]
 
     def tidal_objects(self, ids):
         """The landing's own album and track objects for /metadata and /tracks."""

@@ -9,7 +9,7 @@ namespace arc::loomapi {
 
 using loom::base::Json;
 
-// An image URI as a key the frontends can put in /image/<key>.jpg (ImageServer.h); a public https picture stays its URL.
+// An image URI as a key the frontends can put in /image/<key>.jpg (ImageServer.h); a service's own picture is its https URL.
 std::string imageKey(const Json &uri);
 // The Core's image URI behind a key ("api:image/..."), "" when it isn't one.
 std::string imageUriOf(const std::string &key);
@@ -22,6 +22,9 @@ Json creditsOf(const Json &track);
 std::string formatText(const std::string &format, int sampleRate, int bits, int channels = 0);
 // The year of a date of the Core's ("20260909", "1984"), 0 when there is none.
 int yearOf(const Json &date);
+
+// The Core's AlbumType by its name, as loomd's rows number it: 0 main, 1 single, 2 compilation, 3 other, 5 EP, 6 soundtrack, 7 show.
+int albumTypeNumber(const std::string &name);
 
 // "5 December 2022", "December 2022" or "2022", as Roon's pages write a date.
 std::string dateWords(const Json &date);

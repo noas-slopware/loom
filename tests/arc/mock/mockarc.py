@@ -311,6 +311,10 @@ class H(http.server.BaseHTTPRequestHandler):
             S.log.write("TIDALGENRE " + r + "\n")
             v = next((f.get("value") for f in U.tidal_landing("landing-page/tidal/genre") if f["type"] == "page.tidallanding.genre.new_" + kind), None)
             return self.sealed_json({kind: (v or {}).get(kind) or []})
+        if UI and re.fullmatch(r"/pages/landing-page/(qobuz|nugs)", r): return self.stream(U.service_landing(r.split("/")[3]))
+        if UI and re.fullmatch(r"/(qobuz|kkbox)/(playlists|albums|tracks|artists)/[A-Za-z]+", r):
+            body = U.service_list(*r.split("/")[1:4], req)
+            return self.sealed_json(body) if body is not None else self.send(404)
         if UI and r.startswith("/pages/landing-page/tidal"): return self.stream(U.tidal_landing(r[len("/pages/"):]))
         if UI and re.fullmatch(r"/tidal/(mixes|playlists|albums|tracks)/[A-Za-z]+", r):
             body = U.tidal_list(*r.split("/")[2:4], req)
