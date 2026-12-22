@@ -400,11 +400,12 @@ events. Others get only the public ones.
 | `sync` | public | `arcAccount`; "Sync now" |
 | `image` | raw | `artBase` |
 | `selectCore` `disconnectCore` `reconnect` | raw | `chooseCore`, `disconnectCore`, `reconnect` |
-| `play` `playAlbum` `playPlaylist` `playMix` `playList` `playFolder` `queueContainer` `queueTracks` `fetchContainerTracks` | raw | the `play...` calls and `itemAction` |
+| `play` `playAlbum` `playPlaylist` `playMix` `playList` `playFolder` `playStation` `queueContainer` `queueTracks` `fetchContainerTracks` | raw | the `play...` calls and `itemAction` |
 | `pause` `resume` `playpause` `stop` `next` `previous` `seek` `setShuffle` `setRepeat` | raw | the calls of the same meaning |
 | `jump` `jumpToRow` `removeFromQueue` `removeQueueRows` `moveQueueRows` `clearUpcoming` `clearQueue` | raw | `queueFrom`, `removeQueueItem`, `queueMoveItems` and the other moves, `clearQueueAuto`, `clearQueue` |
 | `startRadio` `setRoonRadio` `endRadio` `radioFeedback` `radioTake` | raw | `radio`, `how: "radio"`, `setRadioLibraryOnly`, `setRadioExplicitFilter`, `endRadio`, `radioThumb` and the other feedback, `radioAddToQueue` |
 | `openPage` `openBrowser` `setBrowserSort` `browse` `focus` `tidalList` | raw | the `open...` calls, `chooseSort`, `browserView`, `shelf` |
+| `setStationStream` | raw | `radioStreamDefault` |
 | `fetchObjects` `fetchTracks` `lyrics` `contentLocation` | raw | `fetchRows`, `trackSheet`, `goToFolder` |
 | `setListenLater` `listenLaterBulk` | raw | `itemAction`, `listenLaterMarkAllUnplayed`; `clearAll` is not offered, `loomd` clears only the played ones |
 | `addSearchRecent` `deleteRecent` | raw | `addRecentSearch`, `removeRecentSearch` |
@@ -421,6 +422,7 @@ events. Others get only the public ones.
 | `muse` | public | `arcMuse` |
 | `daemon` | raw | |
 | `coreId` `profileId` `profiles` | raw | the same names |
+| `stationStreams` | raw | `radioStation.streams` |
 | `nowPlaying` `radio` | raw | `zones`, `nowPlayingInfo`, `signalPath`, `radioInfo` |
 | `markers` `albumRatings` `profileSettings` | raw | row fields |
 | `page:` `browser:` | raw | page props, sorts, Focus |

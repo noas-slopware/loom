@@ -525,7 +525,7 @@ def test_tags():
         e.c.call("addToTag", {"objectType": "artist", "objectId": artist, "tagId": first})
         e.c.call("addToTag", {"objectType": "album", "objectId": album, "newName": "Autumn"})
         rows = wait_model(c, "list:tags", lambda m: [r["trailing"] for r in m["rows"]] == ["1 item", "2 items"])["rows"]
-        assert [r["title"] for r in rows] == ["Autumn", "Road trip"] and all(r["kind"] == "tag" and r["oid"] == r["key"] for r in rows)
+        assert [r["title"] for r in rows] == ["Autumn", "Road trip"] and all(r["kind"] == "tag" and r["oid"] == r["key"] for r in rows), rows
         c.wait_prop(lambda p: [t["name"] for t in p["tags"]] == ["Autumn", "Road trip"])
         c.call("loadList", {"name": "tags", "filter": "road"})
         wait_model(c, "list:tags", lambda m: [r["title"] for r in m["rows"]] == ["Road trip"])
@@ -634,6 +634,53 @@ def test_folders():
         c.call("goToFolder", {"kind": "track", "oid": track})
         ev = c.wait_event(lambda ev: ev.get("event") == "folderResolved")
         assert ev["location"] == root["location"] and "/" in ev["path"]
+
+
+def test_live_radio():
+    """Live Radio's lists, a category, a station, and playing it: its title, pause, and no seeking or play history."""
+    with Env(ARCD, mock_args=("--ui",), speed=1) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"])
+        names = lambda m: [r["title"] for r in m["rows"]]
+        for name in ("liveradio", "localradio", "recentradio", "radiocategories"):
+            c.call("loadList", {"name": name})
+        assert names(wait_model(c, "list:liveradio", lambda m: m["rows"])) == ["Harbor FM 1", "Harbor FM 2", "Harbor FM 3"]
+        assert names(wait_model(c, "list:recentradio", lambda m: m["rows"])) == ["Harbor FM 3"]
+        category = wait_model(c, "list:radiocategories", lambda m: m["rows"])["rows"][0]
+        assert category["title"] == "News" and category["kind"] == "category"
+        c.wait_prop(lambda p: p["liveRadio"].get("languages") == ["English", "日本語"])
+        c.call("loadList", {"name": "liveradio", "languages": ["日本語"]})
+        station = wait_model(c, "list:liveradio", lambda m: len(m["rows"]) == 1)["rows"][0]
+        assert station["subtitle"] == "Seoul" and station["detail"] == "93.1"
+        c.call("radioCategoryOpen", {"key": category["key"]})
+        c.wait_prop(lambda p: p.get("radioCategory", {}).get("name") == "News")
+        assert c.props["radioCategory"]["stationsTitle"] == "News stations"
+        assert len(wait_model(c, "list:radiocategorystations", lambda m: m["rows"])["rows"]) == 3 and len(c.models["list:liveradio"]["rows"]) == 1
+
+        c.call("radioStationOpen", {"key": station["key"]})
+        c.wait_prop(lambda p: p.get("radioStation", {}).get("name"))
+        s = c.props["radioStation"]
+        assert s["frequencyBand"] == "93.1 FM" and not s["adFree"] and s["keywords"] == ["harbor", "talk"] and [x["title"] for x in s["categories"]] == ["News", "Jazz"]
+        gone, live, other = s["streams"]
+        assert gone["unavailableText"] and live["default"] and other["label"] == "Make default"
+        c.call("radioStreamDefault", {"oid": other["oid"]})
+        c.wait_prop(lambda p: [x["default"] for x in p["radioStation"]["streams"]] == [False, False, True])
+        c.call("radioStreamPlay", {"oid": live["oid"]})
+        zone = lambda p: p["zones"][0] if p["zones"] else {}
+        c.wait_prop(lambda p: zone(p).get("state") == "playing" and zone(p)["nowPlaying"].get("artist") == "Vera Penrose - Tide Table", 20)
+        z = zone(c.props)
+        assert z["nowPlaying"]["title"] == "Harbor FM 3" and z["nowPlaying"]["length"] == 0 and not z["canSeek"] and z["canPause"], z
+        c.call("playpause")
+        c.wait_prop(lambda p: zone(p)["state"] == "paused")
+        before = e.mock.requests().count("GET /radio/live")
+        c.call("playpause")
+        c.wait_prop(lambda p: zone(p)["state"] == "playing", 20)
+        e.mock.wait_log(lambda log: log.count("GET /radio/live") > before)   # live: joined anew
+        assert '"playHistory"' not in e.mock.requests()
+        c.call("radioStationOpen", {"key": "34:0:gone"})
+        c.wait_prop(lambda p: p.get("radioStation", {}).get("failed"))
+        assert c.props["radioStation"]["error"] == {"title": "Station no longer exists"}
 
 
 if __name__ == "__main__":

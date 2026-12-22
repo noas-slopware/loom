@@ -175,7 +175,7 @@ void Playback::publish()
 void Playback::publishZone()
 {
     const Json &now = m_api.arc("nowPlaying"), &player = m_api.arc("player");
-    const bool any = !jstr(now, "trackId").empty();
+    const bool station = !jstr(now, "stationId").empty(), any = station || !jstr(now, "trackId").empty();
     std::string state = textOr(player, "state", "stopped");
     if (state == "buffering")
         state = "loading";
@@ -185,14 +185,14 @@ void Playback::publishZone()
     const Json output = jget(m_api.arc("muse"), "output");
     Json np = Json::object();
     if (any)
-        np = {{"title", jget(now, "title")}, {"artist", jget(now, "artist")}, {"album", jget(now, "album")},
+        np = {{"title", jget(now, "title")}, {"artist", station ? jget(now, "liveTitle") : jget(now, "artist")}, {"album", jget(now, "album")},
               {"image", imageKey(jget(now, "imageUri"))}, {"length", int(jdouble(now, "lengthSeconds"))},
               {"position", state == "playing" ? m_state.position() : jhas(now, "position") ? jdouble(now, "position") : m_state.position()}};
     const std::string outName = textOr(output, "name", "Output");
     Json zone = {{"id", kZoneId}, {"name", m_zoneName}, {"state", state}, {"device", "speaker"}, {"mode", "Track"},
                  {"loop", repeat == "all" ? "loop" : repeat == "one" ? "loop_one" : "disabled"},
                  {"shuffle", jbool(player, "shuffle")}, {"radio", jbool(m_api.arc("radio"), "autoRadio")},
-                 {"canPlay", any && state != "playing"}, {"canPause", state == "playing" || state == "loading"}, {"canSeek", any},
+                 {"canPlay", any && state != "playing"}, {"canPause", state == "playing" || state == "loading"}, {"canSeek", any && !station},
                  {"canNext", jbool(player, "canNext")}, {"canPrevious", jbool(player, "canPrevious")}, {"canSkip", false}, {"canUndo", false},
                  {"outputs", Json::array({{{"id", kZoneId}, {"name", outName}, {"endpointName", outName}, {"hasVolume", false}, {"volumeType", ""},
                                            {"volume", 0}, {"min", 0}, {"max", 100}, {"step", 1}, {"muted", false}, {"available", true},

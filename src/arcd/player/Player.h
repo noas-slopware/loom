@@ -175,6 +175,7 @@ private:
     // A library list's header Play now / Shuffle (albums, tracks, downloads): the first album plays at once, the rest
     // follow album by album while nothing else replaced the queue.
     void playList(const std::string &kind, const std::vector<std::string> &view, bool shuffle, ipc::Reply reply);
+    void playStation(const Json &args, ipc::Reply reply);
     void appendAlbums(std::shared_ptr<std::vector<std::string>> albums, size_t next, uint64_t job);
     uint64_t m_listJob = 0;
     std::vector<Item> itemsFrom(const Json &tracks) const;

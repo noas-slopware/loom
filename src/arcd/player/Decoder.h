@@ -32,6 +32,7 @@ struct TrackJob {
     bool endOfStream = false;   // no track: tell the sink nothing follows
     http::Request request;      // the direct URL, or the template (TLS) for HLS segments
     bool hls = false;
+    bool live = false;          // a radio station's own stream (request.url): FFmpeg fetches it, no seeking
     HlsPlaylist playlist;
     double start = 0;           // seconds into the track
     float gain = 1.0f;          // linear, 1 = off

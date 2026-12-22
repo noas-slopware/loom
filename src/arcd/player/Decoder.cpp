@@ -380,6 +380,15 @@ bool Decoder::decode(const TrackJob &job)
     double decoded = 0;
     m_streamError.clear();
     m_streamStatus = 0;
+    if (job.live) {
+        ok = decodeFfmpeg(job, nullptr, 0, 0, true, true, &decoded);
+        if (!ok) {
+            // Always the network's fault: the station may be back when play is pressed again.
+            m_streamError = decoded > 0 ? "the station stopped sending" : "the station doesn't answer";
+            failed(job, m_streamError);
+        }
+        return ok;
+    }
     if (!job.hls) {
         auto src = openSource(job);
         ok = decodeFfmpeg(job, src, job.start, 0, true, true, &decoded);
@@ -433,11 +442,20 @@ bool Decoder::decodeFfmpeg(const TrackJob &job, const std::shared_ptr<HttpSource
 {
     IoCtx io {src.get(), this, [this, &job] { return cancelled(job); }};
     constexpr int kBuf = 64 * 1024;
-    auto *buf = static_cast<uint8_t *>(av_malloc(kBuf));
-    AVIOContext *avio = avio_alloc_context(buf, kBuf, 0, &io, ioRead, nullptr, ioSeek);
+    AVIOContext *avio = nullptr;
     AVFormatContext *fmt = avformat_alloc_context();
-    fmt->pb = avio;
-    fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
+    AVDictionary *options = nullptr;
+    if (job.live) {
+        // The address is the station's, from the Core: the network only, never a file. A dropped connection is made again.
+        for (const auto &[k, v] : std::initializer_list<std::pair<const char *, const char *>> {
+                 {"protocol_whitelist", "http,https,tls,tcp,hls,crypto"}, {"reconnect", "1"}, {"reconnect_streamed", "1"}, {"reconnect_at_eof", "1"},
+                 {"reconnect_on_network_error", "1"}, {"reconnect_delay_max", "8"}, {"rw_timeout", "15000000"}})
+            av_dict_set(&options, k, v, 0);
+    } else {
+        avio = avio_alloc_context(static_cast<uint8_t *>(av_malloc(kBuf)), kBuf, 0, &io, ioRead, nullptr, ioSeek);
+        fmt->pb = avio;
+        fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
+    }
     fmt->interrupt_callback = {ioInterrupt, &io};
     AVCodecContext *cc = nullptr;
     std::unique_ptr<AppleAlac> alac;   // ALAC: Apple's decoder instead of FFmpeg's (docs/arc-protocol.md 15)
@@ -460,7 +478,9 @@ bool Decoder::decodeFfmpeg(const TrackJob &job, const std::shared_ptr<HttpSource
         }
     };
     do {
-        if (avformat_open_input(&fmt, "", nullptr, nullptr) < 0)
+        const int opened = avformat_open_input(&fmt, job.live ? job.request.url.c_str() : "", nullptr, &options);
+        av_dict_free(&options);
+        if (opened < 0)
             break;
         if (avformat_find_stream_info(fmt, nullptr) < 0)
             break;
@@ -493,7 +513,9 @@ bool Decoder::decodeFfmpeg(const TrackJob &job, const std::shared_ptr<HttpSource
         const int64_t st0 = st->start_time == AV_NOPTS_VALUE ? 0 : st->start_time;
         if (first) {
             double dur = 0;
-            if (st->duration != AV_NOPTS_VALUE)
+            if (job.live)
+                ;   // it has none
+            else if (st->duration != AV_NOPTS_VALUE)
                 dur = double(st->duration) * tb;
             else if (fmt->duration != AV_NOPTS_VALUE)
                 dur = double(fmt->duration) / AV_TIME_BASE;
@@ -517,7 +539,7 @@ bool Decoder::decodeFfmpeg(const TrackJob &job, const std::shared_ptr<HttpSource
         // Keeps [from, from + count) of `n` decoded frames that start at `ts` (stream time base), like the frame path.
         auto emit = [&](int64_t ts, int64_t n, const std::function<bool(int64_t from, int64_t count, std::vector<float> &out)> &get) {
             if (posFrames < 0) {
-                posFrames = ts == AV_NOPTS_VALUE || posBase > 0 ? 0 : std::llround(double(ts - st0) * tb * pf.rate);
+                posFrames = ts == AV_NOPTS_VALUE || posBase > 0 || job.live ? 0 : std::llround(double(ts - st0) * tb * pf.rate);
                 if (posFrames < 0)
                     posFrames = 0;
             }
@@ -579,10 +601,26 @@ bool Decoder::decodeFfmpeg(const TrackJob &job, const std::shared_ptr<HttpSource
             break;
         }
         bool fail = false, eof = false;
+        std::string title;
         while (!fail && !cancelled(job)) {
+            // What a station says it plays (ICY "StreamTitle", or the ID3 title of an HLS one).
+            if (job.live && ((fmt->event_flags & AVFMT_EVENT_FLAG_METADATA_UPDATED) || (st->event_flags & AVSTREAM_EVENT_FLAG_METADATA_UPDATED))) {
+                fmt->event_flags &= ~AVFMT_EVENT_FLAG_METADATA_UPDATED;
+                st->event_flags &= ~AVSTREAM_EVENT_FLAG_METADATA_UPDATED;
+                const AVDictionaryEntry *t = av_dict_get(fmt->metadata, "StreamTitle", nullptr, 0);
+                if (!t)
+                    t = av_dict_get(st->metadata, "title", nullptr, 0);
+                if (t && title != t->value) {
+                    title = t->value;
+                    post([this, s = job.serial, title] {
+                        if (onInfo)
+                            onInfo(s, Json {{"liveTitle", title}});
+                    });
+                }
+            }
             if (!eof) {
                 const int r = av_read_frame(fmt, pkt);
-                if (r == AVERROR_EOF) {
+                if (r == AVERROR_EOF && !job.live) {   // a station has no end: gone is an error
                     eof = true;
                     avcodec_send_packet(cc, nullptr);
                 } else if (r < 0) {
@@ -624,6 +662,7 @@ bool Decoder::decodeFfmpeg(const TrackJob &job, const std::shared_ptr<HttpSource
         *decodedSeconds = double(std::max<int64_t>(0, posFrames - skipUntil)) / pf.rate;
     if (ok && markEnd)
         endTrack(job, pf);
+    av_dict_free(&options);
     cleanup();
     return ok;
 }

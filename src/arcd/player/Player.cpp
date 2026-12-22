@@ -83,6 +83,9 @@ const std::map<std::string, std::string> kRadioTypes = {{"trackRadio", "track"},
 constexpr size_t kRadioBufferMax = 100, kRadioRefillAt = 80, kRadioBatch = 20;
 
 // /folder/tracks sortBy values (FolderDetails.GetFolderItemComparerBySortBy, [core]).
+// A Live Radio station in the queue: {stationId, title, stream, album {imageUri}}, without a track id.
+bool isStation(const Json &meta) { return !jstr(meta, "stationId").empty() && !jstr(meta, "stream").empty(); }
+
 const std::set<std::string> kFolderSorts = {"name", "length", "album_artist", "album", "format", "release_date",
                                             "date_added", "date_modified", "size", "most_played", "last_played"};
 
@@ -421,6 +424,18 @@ void Player::registerCalls(ipc::Server &server)
     server.addCall("continueFrom", [this](const Json &, ipc::Reply r) { continueFrom(r); });
     server.addCall("dismissContinueListening", [this](const Json &, ipc::Reply r) { dismissContinueListening(r); });
     server.addCall("playFolder", [this](const Json &a, ipc::Reply r) { playFolder(a, r); });
+    server.addCall("playStation", [this](const Json &a, ipc::Reply r) { playStation(a, r); });
+    server.addCall("setStationStream", [this](const Json &a, ipc::Reply r) {
+        if (jstr(a, "stationId").empty() || jstr(a, "streamId").empty())
+            return r(false, "stationId and streamId required");
+        Json chosen = jget(m_store.data(), "stationStreams").is_object() ? jget(m_store.data(), "stationStreams") : Json::object();
+        chosen[jstr(a, "stationId")] = jget(a, "streamId");
+        m_store["stationStreams"] = chosen;
+        m_store.save();
+        m_props.set("stationStreams", chosen);
+        r(true, Json::object());
+    });
+    m_props.set("stationStreams", jget(m_store.data(), "stationStreams").is_object() ? jget(m_store.data(), "stationStreams") : Json::object());
     // Roon Radio. The session's zone is always arcd's own ARC zone; no argument can change it.
     server.addCall("startRadio", [this](const Json &a, ipc::Reply r) { startRadio(jstr(a, "type"), jstr(a, "objectId"), r); });
     server.addCall("endRadio", [this, ok](const Json &, ipc::Reply r) {
@@ -619,7 +634,7 @@ std::vector<Player::Item> Player::itemsFrom(const Json &tracks) const
         }
         if (!it.meta.is_object())
             it.meta = Json::object();
-        if (safeRouteId(it.trackId))
+        if (safeRouteId(it.trackId) || isStation(it.meta))
             out.push_back(std::move(it));
     }
     return out;
@@ -842,7 +857,7 @@ void Player::restoreQueue()
         Item it;
         it.trackId = jstr(x, "trackId");
         it.meta = jget(x, "meta").is_object() ? jget(x, "meta") : Json::object();
-        if (!safeRouteId(it.trackId))
+        if (!safeRouteId(it.trackId) && !isStation(it.meta))
             return;   // not ours: start empty
         it.uid = ++m_nextUid;
         items.push_back(std::move(it));
@@ -979,7 +994,7 @@ void Player::play(const Json &tracks, int index, double start, const Json &conte
     // nothing, like ARC (its Track tile play left no recent on a real Core).
     const std::string ctxType = jstr(m_context, "type"), ctxId = jstr(m_context, "id");
     const bool recorded = keepRadio ? (ctxType == "track" || ctxType == "album" || ctxType == "artist")
-                                    : (ctxType == "album" || ctxType == "playlist" || ctxType == "artist" || ctxType == "composition");
+                                    : (ctxType == "album" || ctxType == "playlist" || ctxType == "artist" || ctxType == "composition" || ctxType == "station");
     if (recorded && !ctxId.empty() && !m_session.profileId().empty())
         m_sync.addMutation({{"mutationType", "recent"}, {"profileId", m_session.profileId()}, {"type", keepRadio ? "radio" : "play"},
                             {"objectType", ctxType}, {"objectId", ctxId}, {"text", nullptr}});
@@ -1061,6 +1076,23 @@ void Player::resolve(const Item &item, uint64_t serial, double start, std::funct
     }
     if (m_session.offline()) {
         Loop::instance().invokeLater([done] { done(false, "not downloaded (offline)", true); }, m_life.guard());
+        return;
+    }
+    if (isStation(item.meta)) {
+        Loop::instance().invokeLater([this, serial, done, url = jstr(item.meta, "stream")] {
+            const auto it = m_playing.find(serial);
+            if (it == m_playing.end())
+                return;
+            TrackJob job;
+            job.serial = serial;
+            job.live = true;
+            job.request.url = url;
+            if (m_muse)
+                job.dsp = m_muse->plan(Json::object(), false);
+            it->second.job = job;
+            it->second.resolved = true;
+            done(true, {}, false);
+        }, m_life.guard());
         return;
     }
     std::string playbackId = jstr(item.meta, "playbackTrackId");
@@ -1293,6 +1325,11 @@ void Player::pause()
     if (m_state != "playing" && m_state != "buffering")
         return;
     m_pausedPos = position();
+    if (Playing *p = current(); p && p->job.live && !p->failed) {
+        p->failed = true;   // live: play joins the station where it is then
+        m_decoder->reset();
+        m_sink->flush();
+    }
     m_sink->setPaused(true);
     if (Playing *p = current(); p && p->started)
         p->ranges.playedTo(m_pausedPos);
@@ -1306,7 +1343,7 @@ void Player::resume()
 {
     if (Playing *p = current(); m_state == "paused" && p && p->failed) {
         // The stream had failed: a new one, from here.
-        if (!p->resolved)
+        if (!p->resolved || p->job.live)
             return startAt(m_cur, m_pausedPos);
         seek(m_pausedPos);
     }
@@ -1356,7 +1393,7 @@ void Player::stop()
 void Player::seek(double seconds)
 {
     Playing *p = current();
-    if (!p || !p->resolved)
+    if (!p || !p->resolved || p->job.live)
         return;
     seconds = std::max(0.0, seconds);
     if (p->length > 0)
@@ -1574,6 +1611,8 @@ void Player::finishHistory(uint64_t serial, double endPos)
         logDebug("arcd: play history: track {} has no queue item", serial);
         return;
     }
+    if (isStation(item->meta))
+        return;
     double length = jdouble(item->meta, "lengthSeconds");
     if (length <= 0)
         length = p.length;
@@ -1655,6 +1694,10 @@ void Player::publish()
                {"artists", artistRefs(item->meta)},
                {"composition", jget(item->meta, "composition")},
                {"fromRadio", item->fromRadio}};
+        if (isStation(item->meta)) {
+            now["stationId"] = jget(item->meta, "stationId");
+            now["liveTitle"] = jstr(p->info, "liveTitle");
+        }
         ensureMeta(*item);
         const std::string uri = jstr(album, "imageUri");
         if (!uri.empty() && jstr(m_now, "imageUri") != uri) {
@@ -1691,6 +1734,8 @@ void Player::publish()
                {"artists", artistRefs(it.meta)},
                {"composition", jget(it.meta, "composition")},
                {"fromRadio", false}};
+        if (isStation(it.meta))
+            now["stationId"] = jget(it.meta, "stationId");
         const std::string uri = jstr(album, "imageUri");
         if (!uri.empty() && jstr(m_now, "imageUri") != uri) {
             m_artPath.clear();
@@ -1733,6 +1778,8 @@ void Player::reportSession()
     for (int i : m_order)
         trackIds.push_back(m_items[size_t(i)].trackId);
     const Item &cur = m_items[size_t(m_order[size_t(m_cur)])];
+    if (isStation(cur.meta))
+        return;   // no tracks another device could go on with
     const Json &album = jget(cur.meta, "album");
     Json artists = Json::array(), lineArtists = Json::array();
     for (const auto &a : jget(album, "mainArtists")) {
@@ -1832,6 +1879,39 @@ void Player::dismissContinueListening(ipc::Reply reply)
         if (!r.ok())
             return reply(false, r.error.empty() ? "HTTP " + std::to_string(r.status) : r.error);
         m_props.set("continueListening", Json());
+        reply(true, Json::object());
+    });
+}
+
+void Player::playStation(const Json &args, ipc::Reply reply)
+{
+    const std::string id = jstr(args, "stationId"), want = jstr(args, "streamId");
+    if (!safeRouteId(id))
+        return reply(false, "stationId required");
+    m_session.coreCall("/stations/" + id, Json(), [this, id, want, reply](CoreReply &r) {
+        if (!r.ok())
+            return reply(false, r.status == 404 ? std::string("Station no longer exists") : r.error.empty() ? "HTTP " + std::to_string(r.status) : r.error);
+        Json info = r.value;
+        m_session.core().expandAll(info);
+        // The stream asked for, else the one chosen here before, the station's default, or any that is available.
+        const std::string chosen = jstr(jget(m_store.data(), "stationStreams"), id);
+        std::string url;
+        int best = 0;
+        for (const Json &s : jget(info, "streams")) {
+            const std::string uri = jstr(s, "uri"), sid = jstr(s, "streamId");
+            if (!uri.starts_with("http://") && !uri.starts_with("https://"))
+                continue;
+            const int rank = !want.empty() ? (sid == want ? 4 : 0) : !jbool(s, "isAvailable") ? 0 : sid == chosen ? 3 : jbool(s, "isDefault") ? 2 : 1;
+            if (rank > best) {
+                best = rank;
+                url = uri;
+            }
+        }
+        if (url.empty())
+            return reply(false, "No streams available for this station");
+        const Json &station = jget(info, "station");
+        play(Json::array({{{"stationId", id}, {"title", jstr(station, "name")}, {"stream", url}, {"album", {{"imageUri", jget(station, "imageUri")}}}}}), 0, 0,
+             {{"type", "station"}, {"id", id}});
         reply(true, Json::object());
     });
 }
@@ -2168,7 +2248,7 @@ void Player::endRadio()
 
 bool Player::radioCanContinue() const
 {
-    if (m_repeat != "off" || m_cur < 0 || m_cur >= int(m_order.size()))
+    if (m_repeat != "off" || m_cur < 0 || m_cur >= int(m_order.size()) || isStation(m_items[size_t(m_order[size_t(m_cur)])].meta))
         return false;
     if (m_radio.state == "starting")
         return true;

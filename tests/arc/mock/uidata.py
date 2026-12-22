@@ -364,6 +364,8 @@ class UI:
                        {"type": "page.composition.parts", "id": None, "value": {"parts": []}}])
         if name == "genre":   # addition (doc 20.3)
             return self.genre_page(req)
+        if name in ("liveradio", "station", "stationbrowser"):
+            return self.radio_page(name, req)
         if name == "folderbrowser":
             return self.folder_browser
         if name == "folderdetails":
@@ -664,6 +666,44 @@ class UI:
                   {"type": "page.genre.popular_stations", "id": None, "value": None},
                   {"type": "page.genre.local_stations", "id": None, "value": None}]
         return frags
+
+    # Live Radio (ChannelToApi, RadioCategoryToApi and the station page's fields of the Core), all invented.
+    CATEGORIES = {"35:0:mock-news": "News", "35:0:mock-jazz": "Jazz"}
+    LANGUAGES = {"English": (1, 2), "日本語": (3,)}
+    stream_base = ""   # set by the mock: where /radio/... is served
+
+    def station(self, n):
+        return {"stationId": f"34:0:mock-{n}", "name": f"Harbor FM {n}", "isExplicit": False, "hasAdvertising": n != 1, "location": "Seoul",
+                "frequency": f"9{n}.1", "band": "FM", "imageUri": None}
+
+    def station_info(self, sid):
+        n = next((n for n in (1, 2, 3) if self.station(n)["stationId"] == sid), None)
+        if n is None:
+            return None
+        streams = [{"streamId": f"36:0:{n}-gone", "format": "MP3 320", "uri": self.stream_base + "/radio/gone", "isAvailable": False, "isDefault": False},
+                   {"streamId": f"36:0:{n}-live", "format": "FLAC", "uri": self.stream_base + "/radio/live", "isAvailable": True, "isDefault": True},
+                   {"streamId": f"36:0:{n}-other", "format": "AAC 128", "uri": self.stream_base + "/radio/other", "isAvailable": True, "isDefault": False}]
+        return {"station": self.station(n), "website": "https://example.org/", "keywords": ["harbor", "talk"], "description": "A mock station.",
+                "categories": [{"categoryId": c, "name": t, "imageUri": None, "description": None} for c, t in self.CATEGORIES.items()], "streams": streams}
+
+    def radio_page(self, name, req):
+        frag = lambda t, v: {"type": t, "id": None, "value": v}
+        if name == "stationbrowser":
+            return [frag("page.stationbrowser.items", {"items": [{"station": self.station(2), "sortKeys": {"name": "harbor"}, "textFilterKeys": []}]})]
+        if name == "station":
+            info = self.station_info(req.get("stationId"))
+            return [frag("page.station.info", info) if info else {"type": "page.not_found", "id": req.get("stationId"), "value": None}]
+        want, cat = req.get("requireLanguages") or list(self.LANGUAGES), req.get("categoryId")
+        found = [self.station(n) for l in want for n in self.LANGUAGES.get(l, ())]
+        out = [frag("page.liveradio.languages", {"languages": list(self.LANGUAGES)}), frag("page.liveradio.local_stations", {"stations": found[:1]} if found else None)]
+        if cat:
+            if cat not in self.CATEGORIES:
+                return out
+            info = {"categoryId": cat, "name": self.CATEGORIES[cat], "imageUri": None, "description": "Mock category"}
+            return [frag("page.liveradio.category_info", {"category": info})] + out + [frag("page.liveradio.categories", None), frag("page.liveradio.stations", {"stations": found})]
+        cats = [{"categoryId": c, "name": t, "imageUri": None, "description": None} for c, t in self.CATEGORIES.items()]
+        return out + [frag("page.liveradio.recently_played", {"stations": [self.station(3)]}), frag("page.liveradio.categories", {"categories": cats}),
+                      frag("page.liveradio.popular_stations", {"stations": found})]
 
     def folder_tracks(self, loc):
         """A folder below the root holds 6 mock tracks; the root holds only folders (as on a real Core)."""

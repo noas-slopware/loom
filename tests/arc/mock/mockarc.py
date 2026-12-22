@@ -173,6 +173,21 @@ class H(http.server.BaseHTTPRequestHandler):
         if p.startswith("/cdn/tidal.flac"):   # a signed URL that ran out is a 403
             if p.partition("token=")[2] != S.cdn_token: S.log.write("CDN-EXPIRED\n"); return self.send(403)
             return self.file(os.path.join(FIX, "sine-12s.flac"), "audio/flac")
+        if UI and p.startswith("/radio/"):   # a station's own server: Shoutcast-style titles between the audio, then silence
+            if p != "/radio/live" and p != "/radio/other": return self.send(404)
+            audio, step = open(os.path.join(FIX, "sine-12s.flac"), "rb").read(), 8192
+            self.send_response(200); self.send_header("Content-Type", "audio/flac"); self.send_header("icy-metaint", str(step)); self.send_header("Connection", "close"); self.end_headers()
+            title = b"StreamTitle='Vera Penrose - Tide Table';"
+            title = bytes([(len(title) + 15) // 16]) + title.ljust((len(title) + 15) // 16 * 16, b"\0")
+            try:
+                for i in range(0, len(audio), step):
+                    part = audio[i:i + step]
+                    self.wfile.write(part + (b"" if len(part) < step else title if i == 0 else b"\0"))
+                self.wfile.flush()
+                self.connection.recv(1)   # the listener hangs up
+            except OSError: pass
+            self.close_connection = True
+            return
         if UI and p.startswith("/opra/"):   # doc 19.5: OPRA stand-in (--ui)
             f = UI.opra_file(p[len("/opra/"):].split("?")[0])
             return self.send(200, b"" if self.command == "HEAD" else f[1], f[0]) if f else self.send(404)
@@ -267,6 +282,9 @@ class H(http.server.BaseHTTPRequestHandler):
             try: info = U.focus(path, req)
             except ValueError as e: S.log.write(f"FOCUS-ERROR {e}\n"); return self.send(400)   # criteria of the wrong type
             return self.sealed_json(info) if info is not None else self.send(404)
+        if UI and r.startswith("/stations/"):
+            info = U.station_info(r[len("/stations/"):])
+            return self.sealed_json(info) if info else self.send(404)
         if UI and r.startswith("/contentlocation/track/"):
             loc = U.content_location(r[len("/contentlocation/track/"):])
             return self.sealed_json(loc) if loc else self.send(404)
@@ -438,6 +456,10 @@ if __name__ == "__main__":
     port = srv.server_address[1]
     der = ssl.PEM_cert_to_DER_cert(open(crt).read())
     base = f"https://127.0.0.1:{port}"
+    if U:   # a radio station's server isn't the Core's: plain HTTP, its own port
+        radio = TS(("127.0.0.1", 0), H); radio.daemon_threads = True
+        threading.Thread(target=radio.serve_forever, daemon=True).start()
+        U.stream_base = f"http://127.0.0.1:{radio.server_address[1]}"
     bases = {"account": base, "accounts": base, "auth": base, "roonservice": base, "events": base, "bits": base, "download": base}
     if a.ui: bases["opra"] = base + "/opra/"   # doc 19.5 OPRA stand-in
     print(json.dumps({"port": port, "coreId": CORE_ID, "profileId": PROFILE, "coreCertSha256": hashlib.sha256(der).hexdigest(),
