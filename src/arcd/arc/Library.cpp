@@ -460,7 +460,7 @@ void Library::openPage(const std::string &kind, const Json &args, ipc::Reply rep
             if (f.type == "page.not_found")
                 acc->page["notFound"] = true;
         }
-        m_server.broadcast({{"event", "pageFragment"}, {"page", kind}, {"seq", seq}, {"type", f.type},
+        m_server.broadcastRaw({{"event", "pageFragment"}, {"page", kind}, {"seq", seq}, {"type", f.type},
                             {"id", f.id.empty() ? Json() : Json(f.id)}, {"value", value}});
     };
     auto finish = [this, kind, seq, acc, prop, reply, wentOffline](bool ok, const std::string &err0, long status) {
@@ -480,7 +480,7 @@ void Library::openPage(const std::string &kind, const Json &args, ipc::Reply rep
         Json done = {{"event", "pageDone"}, {"page", kind}, {"seq", seq}, {"ok", ok}};
         if (cancelled)
             done["cancelled"] = true;
-        m_server.broadcast(done);
+        m_server.broadcastRaw(done);
         if (ok)
             reply(true, Json {{"seq", seq}, {"fragments", acc->page["order"].size()}, {"objects", acc->page["objects"].size()}});
         else
@@ -499,7 +499,7 @@ void Library::openPage(const std::string &kind, const Json &args, ipc::Reply rep
         fetchObjects(missing, [this, kind, seq, acc, finish, reply, status](bool fetched, const Json &objs) {
             if (m_latestSeq[kind] != seq) {
                 // A newer request of this kind took the prop over meanwhile: this one ends as cancelled, prop untouched.
-                m_server.broadcast({{"event", "pageDone"}, {"page", kind}, {"seq", seq}, {"ok", false}, {"cancelled", true}});
+                m_server.broadcastRaw({{"event", "pageDone"}, {"page", kind}, {"seq", seq}, {"ok", false}, {"cancelled", true}});
                 return reply(false, "cancelled");
             }
             if (fetched)
@@ -510,7 +510,7 @@ void Library::openPage(const std::string &kind, const Json &args, ipc::Reply rep
                                                                      : o.contains("albumId") ? "album" : "artist");
                     acc->page["objects"][id] = o;
                     acc->frags.push_back({{"type", type}, {"id", id}, {"value", o}});
-                    m_server.broadcast({{"event", "pageFragment"}, {"page", kind}, {"seq", seq}, {"type", type}, {"id", id}, {"value", o}});
+                    m_server.broadcastRaw({{"event", "pageFragment"}, {"page", kind}, {"seq", seq}, {"type", type}, {"id", id}, {"value", o}});
                 }
             finish(true, {}, status);
         });

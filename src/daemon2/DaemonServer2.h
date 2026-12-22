@@ -21,6 +21,7 @@
 #include "base/Socket.h"
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <set>
@@ -29,6 +30,25 @@
 
 namespace loom::daemon2 {
 
+// What another daemon on this server (arcd) adds to loomd's protocol; loomd sets none of it. docs/arc-ipc.md.
+struct ServerExtension {
+    using Reply = std::function<void(bool ok, const Json &resultOrError)>;
+
+    std::string prefix;   // of every name of its own on the wire ("arc:")
+    Json hello = Json::object();   // members added to `hello`
+    // Its own props and models, sent with the prefix. A client gets the public ones; one that said `raw` in its hello
+    // gets all of them, and the events of broadcastRaw().
+    PropStore *props = nullptr;
+    ModelStore *models = nullptr;
+    std::set<std::string> publicProps, publicModels;
+    // Every `call`, before loomd's own handling; false = not taken. With an extension, a call that carries an `id` is
+    // answered with a `result` event.
+    std::function<bool(const std::string &method, const Json &args, Reply reply)> call;
+    // setProp on a prefixed name (given without the prefix); false = rejected, the current value goes out again.
+    std::function<bool(const std::string &name, const Json &value)> setProp;
+    std::vector<std::string> frontendArgs;   // for a frontend started by an open request
+};
+
 class DaemonServer2 {
 public:
     // version: what `hello` reports (QCoreApplication::applicationVersion, LOOM_VERSION).
@@ -36,6 +56,11 @@ public:
     ~DaemonServer2();
     DaemonServer2(const DaemonServer2 &) = delete;
     DaemonServer2 &operator=(const DaemonServer2 &) = delete;
+
+    // Before listen().
+    void setExtension(ServerExtension extension);
+    // To the clients that said `raw` in their hello.
+    void broadcastRaw(const Json &event) { broadcastFull(event, true); }
 
     // A name without a directory lives in /tmp. The file is removed first (QLocalServer::removeServer).
     bool listen(const std::string &socketName);
@@ -53,6 +78,7 @@ private:
         std::string role;   // "ui", "bridge", "cli"
         std::string buf;
         std::string lastMini;   // the last `state` line it got
+        bool raw = false;       // wants the extension's own data too
     };
 
     void onNewConnection(std::unique_ptr<loom::base::UnixConnection> sock);
@@ -69,7 +95,11 @@ private:
     void sendMiniState(Client &c, bool force);
     Json buildMiniState() const;
     void pushMini();
-    void broadcastFull(const Json &obj);
+    void broadcastFull(const Json &obj, bool rawOnly = false);
+    Json extensionProps(const Json &values, bool raw) const;
+    bool hiddenModel(const std::string &wireId) const;
+    Model *findModel(const std::string &wireId) const;
+    ServerExtension::Reply replyTo(uint64_t client, const Json &requestId, const std::string &method);
 
     void watchModel(const std::string &id, Model *m);
     void scheduleModelSync(const std::string &id, bool reset);
@@ -79,6 +109,7 @@ private:
     DaemonState &m_state;
     DaemonCommands &m_commands;
     std::string m_version;
+    ServerExtension m_ext;
     loom::base::Loop &m_loop;
     loom::base::UnixServer m_server;
     std::string m_socketName;

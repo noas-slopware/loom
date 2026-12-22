@@ -5,6 +5,7 @@
 #pragma once
 
 #include "DaemonState.h"
+#include "Instance.h"
 
 #include <functional>
 #include <memory>
@@ -32,22 +33,5 @@ int runDaemon(int argc, char **argv, const std::string &version, const SourceFac
 
 // migrateFromDuxRoon(): copy DuxRoon.conf to Loom.conf and the old pairing file, when the new one is missing.
 void migrateFromDuxRoon();
-
-// QLockFile(path) with staleLockTime 0 and tryLock(0): held until destroyed. A lock is stale when
-// its holder (same host) is dead or runs another program; never by age.
-class InstanceLock {
-public:
-    explicit InstanceLock(std::string path);
-    ~InstanceLock();
-    InstanceLock(const InstanceLock &) = delete;
-    InstanceLock &operator=(const InstanceLock &) = delete;
-    bool tryLock();
-    bool isLocked() const { return m_fd >= 0; }
-
-private:
-    bool isStale() const;
-    std::string m_path;
-    int m_fd = -1;
-};
 
 } // namespace loom::daemon2

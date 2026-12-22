@@ -1186,7 +1186,7 @@ void Player::pause()
         p->ranges.playedTo(m_pausedPos);
     setState("paused");
     m_tick.stop();
-    m_server.broadcast({{"event", "position"}, {"sec", m_pausedPos}, {"playing", false}});
+    m_server.position(m_pausedPos, false);
     reportSession();    saveQueueSoon();
 }
 
@@ -1268,7 +1268,7 @@ void Player::seek(double seconds)
         m_sink->start();
         setState(p->started ? "playing" : "buffering");
     }
-    m_server.broadcast({{"event", "position"}, {"sec", seconds}, {"playing", !paused}, {"seeked", true}});
+    m_server.position(seconds, !paused, true);
     seeked.emit(seconds);    if (paused)
         saveQueueSoon();
 }
@@ -1385,13 +1385,13 @@ void Player::onStreamFinished()
         m_pausedPos = p->length;
     setState("stopped");
     reportSession();
-    m_server.broadcast({{"event", "position"}, {"sec", m_pausedPos}, {"playing", false}});
+    m_server.position(m_pausedPos, false);
 }
 
 void Player::onDecodeError(uint64_t serial, const std::string &err, bool unplayable)
 {
     logWarning("arcd: track {} failed: {}", serial, err);
-    m_server.broadcast({{"event", "message"}, {"text", "Playback failed: " + err}});
+    m_server.message("Playback failed: " + err);
     auto it = m_playing.find(serial);
     if (it == m_playing.end())
         return;
@@ -1509,7 +1509,7 @@ void Player::tick()
     const double pos = position();
     if (Playing *p = current(); p && p->started && m_queue.playingSerial() == m_current)
         p->ranges.playedTo(pos);
-    m_server.broadcast({{"event", "position"}, {"sec", pos}, {"playing", true}});
+    m_server.position(pos, true);
 }
 
 void Player::publish()

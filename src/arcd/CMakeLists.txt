@@ -1,4 +1,4 @@
-# arcd: the Roon ARC client daemon (docs/arcd-ipc.md). Qt-free, on loom_base like loomd.
+# arcd: the Roon ARC client daemon (docs/arc-ipc.md, docs/arcd-ipc.md). Qt-free, on loomd's server library.
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(ARC_SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
 pkg_check_modules(ARC_SODIUM REQUIRED IMPORTED_TARGET libsodium)
@@ -28,11 +28,12 @@ add_library(arc_core STATIC
     arc/AppConstants.cpp arc/Cloud.cpp arc/Config.cpp arc/Core.cpp arc/Crypto.cpp arc/Downloads.cpp arc/Environment.cpp
     arc/History.cpp arc/Hls.cpp arc/Http.cpp arc/Images.cpp arc/Library.cpp arc/Multipart.cpp arc/Muse.cpp
     arc/Session.cpp arc/Store.cpp arc/Sync.cpp
-    ipc/Models.cpp ipc/PropStore.cpp ipc/Server.cpp
+    ipc/Server.cpp
+    loom/LoomApi.cpp
     player/AppleAlac.cpp player/AudioQueue.cpp player/Decoder.cpp player/Dsp.cpp player/HttpSource.cpp player/Mpris.cpp
     player/Player.cpp player/Sink.cpp player/StreamLease.cpp)
 target_include_directories(arc_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(arc_core PUBLIC loom_base applealac PkgConfig::ARC_SYSTEMD PkgConfig::ARC_SODIUM
+target_link_libraries(arc_core PUBLIC loom_daemon_server applealac PkgConfig::ARC_SYSTEMD PkgConfig::ARC_SODIUM
     PkgConfig::ARC_CURL PkgConfig::ARC_FFMPEG PkgConfig::ARC_PIPEWIRE PkgConfig::ARC_SOXR PkgConfig::ARC_BS2B
     OpenSSL::SSL OpenSSL::Crypto ZLIB::ZLIB Threads::Threads)
 target_compile_definitions(arc_core PUBLIC ARCD_VERSION="${PROJECT_VERSION}")

@@ -1,6 +1,8 @@
-// arcd: the Roon ARC client daemon. Frontends talk to it over IPC (docs/ipc.md).
+// arcd: the Roon ARC client daemon. Frontends talk to it as they do to loomd (docs/arc-ipc.md).
 //
-//   arcd [--socket <path>]          run the daemon
+//   arcd [--socket <path>]          run the daemon (one per socket and per state directory)
+//   arcd --replace                  the same, after asking the one that runs to quit
+//   arcd --quit                     ask the running one to quit
 //   arcd --callback <roonarc-url>    hand a login callback URL to the running daemon (the
 //                                    x-scheme-handler/roonarc desktop entry runs this)
 #include "arc/Config.h"
@@ -16,14 +18,22 @@
 #include "arc/Sync.h"
 #include "base/Json.h"
 #include "base/Log.h"
+#include "loom/LoomApi.h"
+
 #include "base/Loop.h"
+#include "base/Paths.h"
 #include "base/Socket.h"
+#include "base/System.h"
+#include "daemon2/Controller.h"
+#include "daemon2/DaemonState.h"
+#include "daemon2/Instance.h"
 #include "ipc/Models.h"
 #include "ipc/PropStore.h"
 #include "ipc/Server.h"
 #include "player/Mpris.h"
 #include "player/Player.h"
 
+#include <cerrno>
 #include <csignal>
 #include <cstdio>
 #include <cstring>
@@ -62,7 +72,7 @@ int sendCallback(const std::string &socketPath, const std::string &url)
     }
     const std::string msg = dumpJson(Json {{"v", 1}, {"cmd", "hello"}, {"client", "arcd-callback"}, {"role", "cli"},
                                            {"subscribe", "none"}}) + "\n"
-        + dumpJson(Json {{"cmd", "call"}, {"method", "loginCallback"}, {"id", 1}, {"args", {{"url", url}}}}) + "\n";
+        + dumpJson(Json {{"cmd", "call"}, {"method", "arc:loginCallback"}, {"id", 1}, {"args", {{"url", url}}}}) + "\n";
     if (::write(fd, msg.data(), msg.size()) != ssize_t(msg.size())) {
         ::close(fd);
         return 2;
@@ -105,11 +115,16 @@ int main(int argc, char **argv)
 {
     std::string socketPath = defaultSocketPath();
     std::string callback;
+    bool quit = false, replace = false;
     bool callbackMode = false;   // --callback never starts a daemon, even with an empty URL
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--socket" && i + 1 < argc)
             socketPath = argv[++i];
+        else if (a == "--quit")
+            quit = true;
+        else if (a == "--replace")
+            replace = true;
         else if (a == "--callback") {
             callbackMode = true;
             if (i + 1 < argc)
@@ -122,7 +137,7 @@ int main(int argc, char **argv)
             callbackMode = true;
             callback = a;
         } else {
-            std::fprintf(stderr, "usage: arcd [--socket <path>] | --callback <roonarc-url> | --version\n");
+            std::fprintf(stderr, "usage: arcd [--socket <path>] [--replace | --quit] | --callback <roonarc-url> | --version\n");
             return 64;
         }
     }
@@ -136,6 +151,10 @@ int main(int argc, char **argv)
     }
 
     std::signal(SIGPIPE, SIG_IGN);
+    Loop &loop = Loop::instance();
+    loom::daemon2::InstanceLock instanceLock(socketPath + ".lock");
+    if (!loom::daemon2::claimSocket(loop, socketPath, instanceLock, quit, replace))
+        return 0;
     if (!crypto::init()) {
         logError("arcd: libsodium failed to initialise");
         return 1;
@@ -147,11 +166,22 @@ int main(int argc, char **argv)
     if (!config.constantsPath.empty() && !config.hasConstants())
         logWarning("arcd: {}", config.constantsError);
 
-    Loop &loop = Loop::instance();
+    // The state directory holds the sign-in and the edits not sent yet: only one arcd may write it.
+    mkpath(config.stateDir, 0700);
+    loom::daemon2::InstanceLock stateLock(config.stateDir + "/arcd.lock");
+    if (!stateLock.tryLock()) {
+        logError("arcd: another arcd already runs with {}", config.stateDir);
+        return 1;
+    }
     Store store(config.stateDir);
+    // loomd's half: its props and models, and the settings every Loom frontend has, in a file of ARC mode's own.
+    loom::daemon2::DaemonState state(paths::configHome() + "/noa.codes/LoomArc.conf", loop);
+    state.applicationVersion = ARCD_VERSION;
+    loom::daemon2::Controller controller(state);
+    // arcd's half ("arc:" on the socket).
     ipc::PropStore props(loop);
-    ipc::ModelStore models;
-    ipc::Server server(props, models, ARCD_VERSION);
+    ipc::ModelStore models(ipc::ModelStore::Fixed::None);
+    ipc::Server server(state, controller, props, models);
     Session session(config, store, props);
     Library library(session, store, props, models, server);
     SyncManager sync(session, store, props, models);
@@ -183,16 +213,14 @@ int main(int argc, char **argv)
     player.registerCalls(server);
     muse.registerCalls(server);
     downloads.registerCalls(server);
+    loomapi::LoomApi loomApi(server, state, controller, props, models);
     server.setPropHandler([&](const std::string &name, const Json &value) { return session.setProp(name, value); });
-    server.setSnapshotExtras([&] {
-        return Json {{"position", {{"sec", player.position()}, {"playing", player.state() == "playing"}}}};
-    });
-    server.quitRequested.connect([&] { loop.quit(0); });
+    server.quitRequested().connect([&] { loop.quit(0); });
     props.set("daemon", {{"version", ARCD_VERSION}, {"socket", socketPath}, {"stateDir", config.stateDir},
                          {"cacheDir", config.cacheDir}, {"mpris", mpris != nullptr}});
 
     if (!server.listen(socketPath)) {
-        logError("arcd: cannot listen on {}: {}", socketPath, server.errorString());
+        logError("arcd: cannot listen on {}: {}", socketPath, std::strerror(errno));
         return 1;
     }
     logInfo("arcd {} listening on {}", ARCD_VERSION, socketPath);

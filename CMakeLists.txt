@@ -98,7 +98,9 @@ endif()
 
 if(LOOM_BUILD_DAEMON)
     add_subdirectory(src/roon2)
-    add_subdirectory(src/daemon2)
+endif()
+if(LOOM_BUILD_DAEMON OR LOOM_BUILD_ARC)
+    add_subdirectory(src/daemon2)   # loomd, and the server library arcd shares with it
 endif()
 
 if(LOOM_BUILD_ARC)

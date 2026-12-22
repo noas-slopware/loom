@@ -398,7 +398,7 @@ void Downloads::request(const std::string &type, const std::string &id, const st
     }
     Json obj = m_library.cachedObject(id);
     if (type == "playlist" && !obj.is_object())
-        if (auto *pl = m_models.find("playlists"))
+        if (auto *pl = m_models.rows("playlists"))
             for (const auto &row : pl->rows())
                 if (jstr(row, "playlistId") == id)
                     obj = row;

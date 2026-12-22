@@ -152,22 +152,43 @@ class Arcd:
 
 
 class Client:
-    """IPC v1 client: hello + snapshot, props kept current, results by id, events queued."""
+    """IPC v1 client: hello + snapshot, props kept current, results by id, events queued.
 
-    def __init__(self, path):
+    By default it sees arcd's own API, whose names are "arc:<name>" on the socket: call("login") sends "arc:login", and
+    props["session"] is "arc:session". loom=True is a Loom frontend's view: loomd's names as they are, no raw data.
+    """
+
+    PREFIX = "arc:"
+
+    def __init__(self, path, loom=False, subscribe="full"):
+        self.loom = loom
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.sock.connect(path)
         self.buf = b""
         self.props, self.models, self.events = {}, {}, []
         self.next_id = 0
-        self.send({"v": 1, "cmd": "hello", "client": "arc-tests", "role": "cli", "subscribe": "full"})
-        self.wait_event(lambda e: e.get("event") == "snapshot", 10)
+        self.send({"v": 1, "cmd": "hello", "client": "arc-tests", "role": "cli", "subscribe": subscribe, "raw": not loom})
+        self.hello = self.wait_event(lambda e: e.get("event") == "hello", 10)
+        if subscribe == "full":
+            self.wait_event(lambda e: e.get("event") == "snapshot", 10)
 
     def close(self):
         self.sock.close()
 
     def send(self, obj):
         self.sock.sendall((json.dumps(obj) + "\n").encode())
+
+    def _own(self, e):
+        """The event with arcd's own names without their prefix, and loomd's left out."""
+        def strip(d):
+            return {k[len(self.PREFIX):]: v for k, v in d.items() if k.startswith(self.PREFIX)}
+        e = dict(e)
+        for k in ("props", "models", "changes"):
+            if k in e:
+                e[k] = strip(e[k])
+        if e.get("event") in ("modelReset", "modelMeta", "modelRows"):
+            e["id"] = e["id"][len(self.PREFIX):] if e["id"].startswith(self.PREFIX) else None
+        return e
 
     def _apply(self, e):
         ev = e.get("event")
@@ -176,8 +197,11 @@ class Client:
             self.models = dict(e["models"])
         elif ev == "props":
             self.props.update(e["changes"])
-        elif ev in ("modelReset", "modelMeta"):
-            self.models[e["id"]] = e
+        elif ev == "modelRows" and "rows" in self.models.get(e["id"], {}):   # rows that changed in place
+            rows = self.models[e["id"]]["rows"]
+            rows[e["start"]:e["start"] + len(e["rows"])] = e["rows"]
+        elif ev in ("modelReset", "modelMeta") and e["id"]:
+            self.models[e["id"]] = e if "rows" in e or e.get("reset") else {**self.models.get(e["id"], {}), **e}
 
     def _read(self, timeout):
         r, _, _ = select.select([self.sock], [], [], max(0.0, timeout))
@@ -190,6 +214,8 @@ class Client:
         while b"\n" in self.buf:
             line, self.buf = self.buf.split(b"\n", 1)
             e = json.loads(line)
+            if not self.loom:
+                e = self._own(e)
             self._apply(e)
             self.events.append(e)
         return True
@@ -219,12 +245,29 @@ class Client:
     def call(self, method, args=None, timeout=30):
         self.next_id += 1
         rid = self.next_id
-        self.send({"cmd": "call", "method": method, "args": args or {}, "id": rid})
+        self.start(method, args, rid)
         e = self.wait_event(lambda e: e.get("event") == "result" and e.get("id") == rid, timeout, consume=False)
         self.events.remove(e)
         if not e["ok"]:
             raise RuntimeError(f"{method} failed: {e.get('error')}")
         return e.get("result")
+
+    def start(self, method, args=None, rid=None):
+        """Sends a call without waiting for its result."""
+        self.send({"cmd": "call", "method": method if self.loom else self.PREFIX + method, "args": args or {}, "id": rid})
+
+    def rows(self, model):
+        """Every row of a model, also one too big to come inline (fetchRows, 250 at a time as the frontends do)."""
+        m = self.models[model]
+        if "rows" in m:
+            return m["rows"]
+        out = []
+        while len(out) < m["count"]:
+            wire = model if self.loom else self.PREFIX + model
+            self.send({"cmd": "fetchRows", "id": wire, "start": len(out), "count": 250})
+            ev = self.wait_event(lambda e, at=len(out): e.get("event") == "modelRows" and e.get("id") == model and e["start"] == at, 20)
+            out += ev["rows"]
+        return out
 
     def drain(self, seconds):
         """Read whatever arrives for `seconds` (a bounded wait on the socket, not a sleep loop)."""

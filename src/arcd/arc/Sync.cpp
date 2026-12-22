@@ -103,7 +103,7 @@ void SyncManager::registerCalls(ipc::Server &server)
         if (m_session.profileId().empty())
             return reply(false, "no profile");
         int n = 0;
-        if (auto *m = m_models.find("listenLater"))
+        if (auto *m = m_models.rows("listenLater"))
             for (const auto &row : std::vector<Json>(m->rows())) {
                 if (action == "markAllUnplayed" && jstr(row, "status") != "played")
                     continue;

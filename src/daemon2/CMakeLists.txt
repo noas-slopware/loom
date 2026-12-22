@@ -1,3 +1,25 @@
+# loom_daemon_server: the half of loomd that knows nothing about Roon's protocols, shared with arcd: the IPC v1 server,
+# props and models, zones and the playback clock (DaemonState), settings, sorts and views (Controller). Links loom_base only.
+add_library(loom_daemon_server STATIC
+    Ipc.h Ipc.cpp
+    PropStore.h PropStore.cpp
+    Models.h Models.cpp
+    DaemonState.h DaemonState.cpp
+    DaemonServer2.h DaemonServer2.cpp
+    Controller.h Controller.cpp
+    Instance.h Instance.cpp
+    live/PlayActions2.h live/PlayActions2.cpp
+)
+# Included as "daemon2/DaemonServer2.h": the include root is src/.
+target_include_directories(loom_daemon_server PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries(loom_daemon_server PUBLIC loom_base)
+target_compile_options(loom_daemon_server PRIVATE -Wall -Wextra)
+set_target_properties(loom_daemon_server PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF POSITION_INDEPENDENT_CODE ON)
+
+if(NOT LOOM_BUILD_DAEMON)
+    return()   # only arcd is built
+endif()
+
 # loom_daemon2: loomd's services without Qt (phase 2a): the IPC v1 server, props and models, the
 # extension link over moo2, MPRIS on sd-bus, the embedded RAAT endpoint and main's startup logic.
 # The Roon source (LiveSource and the RoonController logic) plugs in through DaemonState.h in
@@ -15,16 +37,10 @@ if(LOOM_ENABLE_RAAT_ENDPOINT AND NOT LOOM_HAS_RAAT_ENDPOINT)
 endif()
 
 add_library(loom_daemon2 STATIC
-    Ipc.h Ipc.cpp
-    PropStore.h PropStore.cpp
-    Models.h Models.cpp
-    DaemonState.h DaemonState.cpp
-    DaemonServer2.h DaemonServer2.cpp
     PublicLink2.h PublicLink2.cpp
     MprisService2.h MprisService2.cpp
     RaatEndpointManager2.h RaatEndpointManager2.cpp
     Daemon2.h Daemon2.cpp
-    Controller.h Controller.cpp
     live/PagedQuery2.h live/PagedQuery2.cpp
     live/LiveRows2.h
     live/LiveSource2.h
@@ -60,7 +76,6 @@ add_library(loom_daemon2 STATIC
     live/RoonMedia2.h live/RoonMedia2.cpp live/ExportNaming2.h live/ExportNaming2.cpp live/ExportCover2.h live/ExportCover2.cpp live/HttpFetch2.h live/HttpFetch2.cpp live/RoonDiscovery2.h live/RoonDiscovery2.cpp
     live/MusicTags2.h live/MusicTags2.cpp
     live/LiveBookmarks2.h live/LiveBookmarks2.cpp live/LiveBookmarkPages2.cpp
-    live/PlayActions2.h live/PlayActions2.cpp
     live/LivePlay2.cpp
     live/LiveTransport2.cpp
     live/LiveDiscography2.cpp
@@ -73,7 +88,6 @@ add_library(loom_daemon2 STATIC
     live/RowExtras2.h live/RowExtras2.cpp live/Xlsx2.h live/Xlsx2.cpp
 )
 
-# Included as "daemon2/DaemonServer2.h": the include root is src/.
 target_include_directories(loom_daemon2 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 # TagLib: reading and writing file tags for import / export (live/RoonMedia2.cpp).
 find_package(PkgConfig REQUIRED)
@@ -86,7 +100,7 @@ pkg_check_modules(LOOM_OPENSSL REQUIRED IMPORTED_TARGET openssl)
 find_library(LOOM_GIF_LIBRARY gif REQUIRED)
 find_path(LOOM_GIF_INCLUDE gif_lib.h REQUIRED)
 target_include_directories(loom_daemon2 PRIVATE ${LOOM_GIF_INCLUDE})
-target_link_libraries(loom_daemon2 PUBLIC loom_roon2 PkgConfig::LOOM_TAGLIB PkgConfig::LOOM_IMAGES PkgConfig::LOOM_OPENSSL ${LOOM_GIF_LIBRARY})
+target_link_libraries(loom_daemon2 PUBLIC loom_daemon_server loom_roon2 PkgConfig::LOOM_TAGLIB PkgConfig::LOOM_IMAGES PkgConfig::LOOM_OPENSSL ${LOOM_GIF_LIBRARY})
 if(LOOM_HAS_RAAT_ENDPOINT)
     target_compile_definitions(loom_daemon2 PRIVATE LOOM_HAS_RAAT_ENDPOINT=1)
     target_include_directories(loom_daemon2 PRIVATE "${RAAT_ENDPOINT_INCLUDE_DIR}")

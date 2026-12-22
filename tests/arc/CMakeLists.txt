@@ -24,6 +24,13 @@ foreach(t ${ARC_INTEGRATION_TESTS})
     set_tests_properties(arc_${t} PROPERTIES TIMEOUT 180 ENVIRONMENT "ARC_FAKE_SYSTEM_BUS=$<TARGET_FILE:arc-fake-system-bus>")
 endforeach()
 
+# loomd's IPC as arcd serves it (docs/arc-ipc.md), seen by a Loom frontend.
+set(ARC_LOOM_TESTS contract settings one_daemon)
+foreach(t ${ARC_LOOM_TESTS})
+    add_test(NAME arc_loom_${t} COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_loom.py $<TARGET_FILE:arcd> ${t})
+    set_tests_properties(arc_loom_${t} PROPERTIES TIMEOUT 120)
+endforeach()
+
 add_test(NAME arc_no_qt COMMAND ${CMAKE_COMMAND} -DBIN=$<TARGET_FILE:arcd> -P ${CMAKE_CURRENT_SOURCE_DIR}/no_qt.cmake)
 
 # Private PipeWire + WirePlumber (never the user's session) and a private D-Bus.

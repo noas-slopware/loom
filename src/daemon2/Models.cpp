@@ -120,8 +120,10 @@ const std::vector<std::string> &ModelStore::fixedIds()
     return ids;
 }
 
-ModelStore::ModelStore()
+ModelStore::ModelStore(Fixed fixed)
 {
+    if (fixed == Fixed::None)
+        return;
     for (const std::string &id : fixedIds())
         m_models[id] = ownRows(id, fixedRoles(id));
 }
@@ -159,6 +161,16 @@ RowModel *ModelStore::rows(const std::string &id) const
 {
     const auto it = m_owned.find(id);
     return it == m_owned.end() ? nullptr : it->second.get();
+}
+
+RowModel *ModelStore::rows(const std::string &id, const std::vector<std::string> &roles)
+{
+    if (RowModel *m = rows(id))
+        return m;
+    RowModel *m = ownRows(id, roles);
+    m_models[id] = m;
+    modelSet.emit(id, m);
+    return m;
 }
 
 void ModelStore::setModel(const std::string &id, Model *m)

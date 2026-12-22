@@ -81,7 +81,9 @@ private:
 
 class ModelStore {
 public:
-    ModelStore();
+    // Empty: without loomd's fixed models (arcd's own store, next to loomd's).
+    enum class Fixed { All, None };
+    explicit ModelStore(Fixed fixed = Fixed::All);
     ~ModelStore();
     ModelStore(const ModelStore &) = delete;
     ModelStore &operator=(const ModelStore &) = delete;
@@ -96,6 +98,8 @@ public:
     void setModel(const std::string &id, Model *m);
     // The store's own row models.
     RowModel *rows(const std::string &id) const;
+    // The same, created with these roles on first use.
+    RowModel *rows(const std::string &id, const std::vector<std::string> &roles);
     // list:<name> and shelf:<key>, created on first use (RoonController::listModel / shelfModel).
     RowModel *listModel(const std::string &name);
     RowModel *shelfModel(const std::string &key);

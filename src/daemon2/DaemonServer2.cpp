@@ -97,6 +97,64 @@ DaemonServer2::DaemonServer2(DaemonState &state, DaemonCommands &commands, std::
     m_server.onNewConnection = [this](std::unique_ptr<UnixConnection> sock) { onNewConnection(std::move(sock)); };
 }
 
+void DaemonServer2::setExtension(ServerExtension extension)
+{
+    m_ext = std::move(extension);
+    if (m_ext.props)
+        m_conns.push_back(m_ext.props->flushed.scoped([this](const Json &changes) {
+            const Json all = extensionProps(changes, true), open = extensionProps(changes, false);
+            for (auto &[id, c] : m_clients) {
+                const Json &mine = c.raw ? all : open;
+                if (c.mode == SubMode::Full && connected(c) && !mine.empty())
+                    c.sock->write(ipc::encodeMessage(Json{{"event", "props"}, {"changes", mine}}));
+            }
+        }));
+    if (m_ext.models) {
+        m_conns.push_back(m_ext.models->modelSet.scoped([this](const std::string &id, Model *m) { watchModel(m_ext.prefix + id, m); }));
+        for (const auto &[id, m] : m_ext.models->all())
+            watchModel(m_ext.prefix + id, m);
+    }
+}
+
+// The extension's props under their wire names: all of them (raw), or the public ones.
+Json DaemonServer2::extensionProps(const Json &values, bool raw) const
+{
+    Json out = Json::object();
+    for (const auto &[name, value] : values.items())
+        if (raw || m_ext.publicProps.contains(name))
+            out[m_ext.prefix + name] = value;
+    return out;
+}
+
+// A model of the extension that only raw clients get.
+bool DaemonServer2::hiddenModel(const std::string &wireId) const
+{
+    return m_ext.models && wireId.starts_with(m_ext.prefix) && !m_ext.publicModels.contains(wireId.substr(m_ext.prefix.size()));
+}
+
+Model *DaemonServer2::findModel(const std::string &wireId) const
+{
+    if (m_ext.models && wireId.starts_with(m_ext.prefix))
+        return m_ext.models->model(wireId.substr(m_ext.prefix.size()));
+    return m_state.models.model(wireId);
+}
+
+// The `result` event for a call that carried an id. Safe to call after the client has gone.
+ServerExtension::Reply DaemonServer2::replyTo(uint64_t client, const Json &requestId, const std::string &method)
+{
+    return [this, client, requestId, method, alive = m_life.guard()](bool ok, const Json &value) {
+        if (!alive)
+            return;
+        if (!ok)
+            logInfo("call {} failed: {}", method, value.is_string() ? value.get<std::string>() : dumpJson(value));
+        const auto it = m_clients.find(client);
+        if (requestId.is_null() || it == m_clients.end())
+            return;
+        send(it->second, ipc::encodeMessage(Json{{"event", "result"}, {"id", requestId}, {"method", method}, {"ok", ok},
+                                                 {ok ? "result" : "error", value}}));
+    };
+}
+
 DaemonServer2::~DaemonServer2()
 {
     m_life.reset();
@@ -192,11 +250,11 @@ void DaemonServer2::send(Client &c, const std::string &line)
         c.sock->write(line);
 }
 
-void DaemonServer2::broadcastFull(const Json &obj)
+void DaemonServer2::broadcastFull(const Json &obj, bool rawOnly)
 {
     std::string line;
     for (auto &[id, c] : m_clients) {
-        if (c.mode != SubMode::Full || !connected(c))
+        if (c.mode != SubMode::Full || !connected(c) || (rawOnly && !c.raw))
             continue;
         if (line.empty())
             line = ipc::encodeMessage(obj);
@@ -221,14 +279,19 @@ void DaemonServer2::handleMessage(uint64_t id, const Json &req)
         c.role = qjString(req, "role", "ui");
         const std::string sub = qjString(req, "subscribe", "full");
         c.mode = sub == "mini" ? SubMode::Mini : SubMode::Full;
-        send(c, ipc::encodeMessage(Json{{"v", ipc::kProtocolVersion},
-                                        {"event", "hello"},
-                                        {"version", m_version},
-                                        {"protocol", ipc::kProtocolVersion},
-                                        {"apiLevel", loom::kApiLevel}}));
+        if (m_ext.call && sub == "none")
+            c.mode = SubMode::None;   // one-shot clients: calls and their results only
+        c.raw = m_ext.props && qjBool(req, "raw", false);
+        Json hello{{"v", ipc::kProtocolVersion},
+                   {"event", "hello"},
+                   {"version", m_version},
+                   {"protocol", ipc::kProtocolVersion},
+                   {"apiLevel", loom::kApiLevel}};
+        hello.update(m_ext.hello);
+        send(c, ipc::encodeMessage(hello));
         if (c.mode == SubMode::Full)
             sendSnapshot(c);
-        else
+        else if (c.mode == SubMode::Mini)
             sendMiniState(c, true);
         if (c.mode == SubMode::Full && c.role == "ui") {
             if (!c.name.empty()) {
@@ -253,13 +316,29 @@ void DaemonServer2::handleMessage(uint64_t id, const Json &req)
     }
 
     if (cmd == "call") {
-        handleCall(id, qjString(req, "method", {}), qjObject(member(req, "args")));
+        const std::string method = qjString(req, "method", {});
+        const Json args = qjObject(member(req, "args"));
+        if (m_ext.call) {
+            const ServerExtension::Reply reply = replyTo(id, member(req, "id"), method);
+            if (m_ext.call(method, args, reply))
+                return;
+            handleCall(id, method, args);
+            reply(true, Json::object());
+            return;
+        }
+        handleCall(id, method, args);
         return;
     }
 
     if (cmd == "setProp") {
         const std::string name = qjString(req, "name", {});
-        const Json &val = member(req, "value");
+        const Json val = member(req, "value");
+        if (m_ext.setProp && name.starts_with(m_ext.prefix)) {
+            const std::string own = name.substr(m_ext.prefix.size());
+            if (!m_ext.setProp(own, val) && m_ext.props)
+                m_ext.props->resend(own);
+            return;
+        }
         if (name == "currentZoneId")
             m_state.setCurrentZoneId(jstr(val));
         else if (name == "autoApproveExtensions")
@@ -279,8 +358,8 @@ void DaemonServer2::handleMessage(uint64_t id, const Json &req)
         const std::string mid = qjString(req, "id", {});
         const int start = std::max(0, qjInt(req, "start", 0));
         const int count = std::clamp(qjInt(req, "count", 100), 1, 250);
-        Model *m = m_state.models.model(mid);
-        if (!m) {
+        Model *m = findModel(mid);
+        if (!m && !(m_ext.models && mid.starts_with(m_ext.prefix))) {
             // Lists and shelves are created on demand.
             if (mid.starts_with("list:"))
                 m = m_state.models.listModel(mid.substr(5));
@@ -443,7 +522,7 @@ void DaemonServer2::handleOpen(const std::string &cmd, const Json &req)
     m_pendingOpen = req;
     m_pendingOpenAt = Loop::nowMs();
     if (!starting)
-        spawnDetached(bin, {});
+        spawnDetached(bin, m_ext.frontendArgs);
 }
 
 // The frontend to start when none is connected: the one that connected last, else the one that
@@ -489,6 +568,10 @@ void DaemonServer2::sendSnapshot(Client &c)
             continue;
         models[id] = modelPayload(id, *m, m->inlineRows() && m->count() <= kInlineRowLimit);
     }
+    if (m_ext.models)
+        for (const auto &[id, m] : m_ext.models->all())
+            if (m && (c.raw || m_ext.publicModels.contains(id)))
+                models[m_ext.prefix + id] = modelPayload(m_ext.prefix + id, *m, m->inlineRows() && m->count() <= kInlineRowLimit);
     // Never replay transient sheets/menus into a newly opened frontend's initial snapshot, nor the last play's
     // toast (playFeedback is one toast per play: a frontend that starts later showed an old "Playing N tracks").
     Json props = m_state.props.all();
@@ -496,6 +579,8 @@ void DaemonServer2::sendSnapshot(Client &c)
     props["trackMenu"] = Json::object();
     if (props.contains("playFeedback"))
         props["playFeedback"] = Json::object();
+    if (m_ext.props)
+        props.update(extensionProps(m_ext.props->all(), c.raw));
     const Json snap{
         {"event", "snapshot"},
         {"props", std::move(props)},
@@ -595,7 +680,7 @@ void DaemonServer2::watchModel(const std::string &id, Model *m)
         Json rows = Json::array();
         for (int i = first; i <= last; ++i)
             rows.push_back(m->get(i));
-        broadcastFull(Json{{"event", "modelRows"}, {"id", id}, {"start", first}, {"rows", rows}});
+        broadcastFull(Json{{"event", "modelRows"}, {"id", id}, {"start", first}, {"rows", rows}}, hiddenModel(id));
     }));
     conns.push_back(m->destroyed.scoped([this, id, m] {
         if (m_watched.contains(id) && m_watched[id] == m)
@@ -642,7 +727,7 @@ void DaemonServer2::flushModelSync()
         Json obj = modelPayload(id, m, inlineRows);
         obj["event"] = inlineRows ? "modelReset" : "modelMeta";
         obj["reset"] = true;
-        broadcastFull(obj);
+        broadcastFull(obj, hiddenModel(id));
     }
     for (const std::string &id : metas) {
         const auto it = m_watched.find(id);
@@ -651,7 +736,7 @@ void DaemonServer2::flushModelSync()
         Json obj = modelPayload(id, *it->second, false);
         obj["event"] = "modelMeta";
         obj["reset"] = false;
-        broadcastFull(obj);
+        broadcastFull(obj, hiddenModel(id));
     }
 }
 

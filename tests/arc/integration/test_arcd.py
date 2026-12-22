@@ -61,7 +61,7 @@ def test_login():
             assert needle in log, needle
         assert "/coreupdate" not in log
         # Profiles: only a known one can be picked.
-        c.send({"cmd": "setProp", "name": "profileId", "value": "00000000-0000-0000-0000-000000000000"})
+        c.send({"cmd": "setProp", "name": "arc:profileId", "value": "00000000-0000-0000-0000-000000000000"})
         c.wait_event(lambda ev: ev.get("event") == "props" and ev["changes"].get("profileId") == e.mock.info["profileId"], 10)
         # Continue Listening: the mock offers no session.
         assert c.call("continueListening") == {"session": None}
@@ -678,8 +678,8 @@ def test_cancelled_page():
         c = e.c
         album, _ = album_fixture()
         # Two album pages back to back: the first is cancelled and its caller is answered.
-        c.send({"cmd": "call", "method": "openPage", "args": {"page": "album", "albumId": album}, "id": 901})
-        c.send({"cmd": "call", "method": "openPage", "args": {"page": "album", "albumId": "166:9:95081605"}, "id": 902})
+        c.start("openPage", {"page": "album", "albumId": album}, 901)
+        c.start("openPage", {"page": "album", "albumId": "166:9:95081605"}, 902)
         first = c.wait_event(lambda ev: ev.get("event") == "result" and ev.get("id") == 901, 30, consume=False)
         assert first["ok"] is False and first["error"] == "cancelled", first
         done = c.wait_event(lambda ev: ev.get("event") == "pageDone" and ev.get("cancelled"), 30, consume=False)
@@ -688,14 +688,14 @@ def test_cancelled_page():
         assert second["ok"], second
         c.wait_prop(lambda p: p.get("page:album", {}).get("complete") and p["page:album"]["request"]["albumId"] == "166:9:95081605")
         # A browser opened again cancels the first request the same way.
-        c.send({"cmd": "call", "method": "openBrowser", "args": {"kind": "albums"}, "id": 903})
-        c.send({"cmd": "call", "method": "openBrowser", "args": {"kind": "albums", "sort": "album_title"}, "id": 904})
+        c.start("openBrowser", {"kind": "albums"}, 903)
+        c.start("openBrowser", {"kind": "albums", "sort": "album_title"}, 904)
         r = c.wait_event(lambda ev: ev.get("event") == "result" and ev.get("id") == 903, 30, consume=False)
         assert r["ok"] is False and r["error"] == "cancelled", r
         assert c.wait_event(lambda ev: ev.get("event") == "result" and ev.get("id") == 904, 60, consume=False)["ok"]
         # Signing out ends what is still loading, and answers it.
-        c.send({"cmd": "call", "method": "openPage", "args": {"page": "home"}, "id": 905})
-        c.send({"cmd": "call", "method": "logout", "args": {}, "id": 906})
+        c.start("openPage", {"page": "home"}, 905)
+        c.start("logout", {}, 906)
         r = c.wait_event(lambda ev: ev.get("event") == "result" and ev.get("id") == 905, 30, consume=False)
         assert r["ok"] is False and r["error"] == "cancelled", r
         c.wait_prop(lambda p: p.get("page:home", {}).get("loading") is False and p["page:home"].get("cancelled"))
@@ -908,8 +908,8 @@ def test_apk_constants_fallback():
         c = e.c
         c.wait_prop(lambda p: p.get("constants", {}).get("state") == "candidates", 30)
         # Asked again and cancelled at once (both lines reach arcd before any answer can).
-        c.send({"cmd": "call", "method": "fetchConstants", "args": {}, "id": 701})
-        c.send({"cmd": "call", "method": "cancelConstants", "args": {}, "id": 702})
+        c.start("fetchConstants", {}, 701)
+        c.start("cancelConstants", {}, 702)
         r = c.wait_event(lambda ev: ev.get("event") == "result" and ev.get("id") == 702, 10, consume=False)
         assert r["ok"] and r["result"] == {"cancelled": True}, r
         c.wait_prop(lambda p: p["constants"]["state"] == "candidates")
@@ -1399,13 +1399,7 @@ def test_focus_genre():
 # ---- round 3 survey (docs/arc-ux-linux.md) --------------------------------------------------------------
 
 def all_rows(c, mid):
-    """Every row of a model, also one too big for modelReset (fetchRows, answered by modelRows)."""
-    m = c.models.get(mid) or {}
-    if m.get("event") != "modelMeta":
-        return m.get("rows") or []
-    c.send({"cmd": "fetchRows", "id": mid, "start": 0, "count": 1000})
-    ev = c.wait_event(lambda e: e.get("event") == "modelRows" and e.get("id") == mid, 20)
-    return ev["rows"]
+    return c.rows(mid) if mid in c.models else []
 
 
 def test_browsers_r3():
