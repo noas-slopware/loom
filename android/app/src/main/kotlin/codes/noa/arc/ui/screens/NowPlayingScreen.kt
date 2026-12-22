@@ -105,8 +105,9 @@ import codes.noa.arc.ui.model.TrackItem
 
 /** Queue sheet: Roon Radio toggle, Queue, Clear upcoming / Clear all, Upcoming rows (arc-ux.md, Now Playing). */
 @Composable
-fun QueueSheetContent(np: NowPlaying, actions: Actions, radio: Boolean = true, onRadio: (Boolean) -> Unit = actions.setAutoRadio) {
-    LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
+fun QueueSheetContent(np: NowPlaying, actions: Actions, radio: Boolean = true, onRadio: (Boolean) -> Unit = actions.setAutoRadio,
+                      state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState()) {
+    LazyColumn(Modifier.fillMaxWidth(), state, contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             ListItem(headlineContent = { Text("Roon Radio") }, supportingContent = { Text("Starts after the music ends") },
                 leadingContent = { Icon(Icons.Rounded.Radio, null) }, trailingContent = { Switch(checked = radio, onCheckedChange = null) },

@@ -171,7 +171,9 @@ data class RecentSearch(val recentId: String, val label: String, val kind: Strin
                         /** The object's picture (ARC draws it in the row; a typed search gets the search icon). */
                         val image: String? = null, val subtitle: String? = null)
 /** One instant-search row: "Artist | ..." and the object it opens. */
-data class InstantRow(val kind: String, val text: String, val objectType: String? = null, val objectId: String? = null)
+data class InstantRow(val kind: String, val text: String, val objectType: String? = null, val objectId: String? = null,
+                       /** Second line (an album's artist, a track's artists) and the object's picture. */
+                       val subtitle: String = "", val image: String? = null)
 
 data class CompositionData(
     val id: String, val title: String, val composers: List<ArtistCard>, val image: String?, val meta: List<Pair<String, String>>,

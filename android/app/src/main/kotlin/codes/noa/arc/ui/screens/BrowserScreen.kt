@@ -81,7 +81,6 @@ import codes.noa.arc.ui.components.Adaptive
 import codes.noa.arc.ui.components.Artwork
 import codes.noa.arc.ui.components.EmptyState
 import codes.noa.arc.ui.components.Loading
-import codes.noa.arc.ui.components.tileMin
 import codes.noa.arc.ui.model.BrowserPage
 import codes.noa.arc.ui.model.BrowserPrefs
 import codes.noa.arc.ui.model.BrowserRow
@@ -138,7 +137,7 @@ private fun openRow(ui: BrowserUi, r: BrowserRow, actions: Actions) = when (ui.k
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BrowserScreen(ui: BrowserUi, actions: Actions, showBack: Boolean = true, cb: BrowserCallbacks = BrowserCallbacks()) {
+fun BrowserScreen(ui: BrowserUi, actions: Actions, showBack: Boolean = true, cb: BrowserCallbacks = BrowserCallbacks(), pickedId: String? = null) {
     var searching by remember(ui.kind) { mutableStateOf(ui.text.isNotEmpty()) }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
@@ -174,7 +173,7 @@ fun BrowserScreen(ui: BrowserUi, actions: Actions, showBack: Boolean = true, cb:
         }
         val round = ui.kind == "artist" || ui.kind == "composer"
         Adaptive { w ->
-            val grid = w.twoPane && ui.kind in setOf("album", "artist", "composer")
+            val grid = w.width >= 500.dp && ui.kind in setOf("album", "artist", "composer")
             val state = rememberLazyGridState()
             // Randomize again: the grid stays where it is and the tiles move to their new places in view.
             codes.noa.arc.ui.components.KeepIndexOnReorder(state, ui.seed)
@@ -185,7 +184,7 @@ fun BrowserScreen(ui: BrowserUi, actions: Actions, showBack: Boolean = true, cb:
                     cb.onVisible(ids.subList(first, (first + vis.size + 40).coerceAtMost(ids.size)))
                 }
             }
-            LazyVerticalGrid(if (grid) GridCells.Adaptive(tileMin(w.width)) else GridCells.Adaptive(if (w.twoPane) 340.dp else 600.dp), Modifier.fillMaxSize(), state,
+            LazyVerticalGrid(if (grid) GridCells.Fixed(codes.noa.arc.ui.components.tileColumns(w.width)) else GridCells.Adaptive(if (w.twoPane) 340.dp else 600.dp), Modifier.fillMaxSize(), state,
                 contentPadding = if (grid) PaddingValues(20.dp) else PaddingValues(bottom = 24.dp),
                 horizontalArrangement = if (grid) Arrangement.spacedBy(16.dp) else Arrangement.Start,
                 verticalArrangement = if (grid) Arrangement.spacedBy(20.dp) else Arrangement.Top) {
@@ -200,7 +199,7 @@ fun BrowserScreen(ui: BrowserUi, actions: Actions, showBack: Boolean = true, cb:
                     // Items move to their new places when the order changes (a new random order, another sort).
                     Box(Modifier.animateItem()) {
                         if (grid) GridTile(r, round, ui.kind, { r?.let { openRow(ui, it, actions) } }) { r?.let(cb.onRowMenu) }
-                        else BrowserListRow(r, round, ui.kind, { r?.let { openRow(ui, it, actions) } }) { r?.let(cb.onRowMenu) }
+                        else BrowserListRow(r, round, ui.kind, id == pickedId, { r?.let { openRow(ui, it, actions) } }) { r?.let(cb.onRowMenu) }
                     }
                 }
             }
@@ -210,7 +209,7 @@ fun BrowserScreen(ui: BrowserUi, actions: Actions, showBack: Boolean = true, cb:
 
 @Composable
 private fun FilterBar(ui: BrowserUi, cb: BrowserCallbacks) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    val filters: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         cb.onFocus?.let { f ->
             if (ui.focusCount > 0) FilledTonalButton(onClick = f, enabled = !ui.offline) { Icon(Icons.Rounded.FilterList, null); Spacer(Modifier.width(6.dp)); Text("Focus (${ui.focusCount})") }
             else OutlinedButton(onClick = f, enabled = !ui.offline) { Icon(Icons.Rounded.FilterList, null); Spacer(Modifier.width(6.dp)); Text("Focus") }
@@ -221,7 +220,8 @@ private fun FilterBar(ui: BrowserUi, cb: BrowserCallbacks) {
             Icon(Icons.AutoMirrored.Rounded.Label, if (ui.tags > 0) "Tags (${ui.tags})" else "Tags", tint = if (ui.tags > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) } }
         cb.onDownloaded?.let { set -> IconToggleButton(ui.downloaded, set, enabled = !ui.offline) {
             Icon(if (ui.downloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download, if (ui.downloaded) "Downloaded only" else "Downloaded", tint = if (ui.downloaded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) } }
-        Spacer(Modifier.weight(1f))
+    }
+    val sort: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         // Loom extra: the count next to the sort.
         // Weighted, so it is measured after the buttons and gives way on a narrow screen (the dice never gets squeezed).
         ui.page?.let { Text("${ui.ids.size} · ", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium,
@@ -229,6 +229,15 @@ private fun FilterBar(ui: BrowserUi, cb: BrowserCallbacks) {
         SortMenu(ui.kind, ui.prefs, cb.onPrefs)
         // Random has no direction: Loom (Roon's update_random_seed) puts "Randomize again" next to it, a new order each tap.
         if (ui.prefs.sort == BrowserSorts.RANDOM) RandomizeAgain { cb.onPrefs(ui.prefs) }
+    }
+    // A narrow pane (the list half beside a page) has no room for both: the count and sort stand under the filters.
+    androidx.compose.foundation.layout.BoxWithConstraints {
+        if (maxWidth >= 400.dp) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            filters(); Spacer(Modifier.weight(1f)); sort()
+        } else Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp), content = filters)
+            Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically, content = sort)
+        }
     }
 }
 
@@ -315,7 +324,7 @@ fun Collage(images: List<String?>, modifier: Modifier) {
 }
 
 @Composable
-private fun BrowserListRow(r: BrowserRow?, round: Boolean, kind: String, onClick: () -> Unit, onMore: () -> Unit) {
+private fun BrowserListRow(r: BrowserRow?, round: Boolean, kind: String, picked: Boolean, onClick: () -> Unit, onMore: () -> Unit) {
     Column {
         ListItem(
             headlineContent = { Text(r?.title ?: " ", maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -323,7 +332,7 @@ private fun BrowserListRow(r: BrowserRow?, round: Boolean, kind: String, onClick
             leadingContent = { RowArt(r, round, kind, Modifier.size(56.dp)) },
             trailingContent = { if (r != null && r.kind != "folder") IconButton(onClick = onMore) { Icon(Icons.Rounded.MoreHoriz, "More") } },
             modifier = Modifier.clickable(enabled = r != null, onClick = onClick),
-            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+            colors = ListItemDefaults.colors(containerColor = if (picked) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent),
         )
         HorizontalDivider(Modifier.padding(start = 88.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
     }
@@ -331,7 +340,7 @@ private fun BrowserListRow(r: BrowserRow?, round: Boolean, kind: String, onClick
 
 @Composable
 private fun GridTile(r: BrowserRow?, round: Boolean, kind: String, onClick: () -> Unit, onMore: () -> Unit) {
-    Column(Modifier.clip(MaterialTheme.shapes.large).clickable(enabled = r != null, onClick = onClick)) {
+    Column(Modifier.clickable(enabled = r != null, onClick = onClick)) {
         RowArt(r, round, kind, Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).padding(top = 8.dp)) {

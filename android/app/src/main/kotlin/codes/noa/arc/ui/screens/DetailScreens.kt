@@ -117,7 +117,6 @@ import codes.noa.arc.ui.components.Portrait
 import codes.noa.arc.ui.components.SectionHeader
 import codes.noa.arc.ui.components.TrackRow
 import codes.noa.arc.ui.components.formatTotal
-import codes.noa.arc.ui.components.tileMin
 import codes.noa.arc.ui.model.AlbumCard
 import codes.noa.arc.ui.model.ArtistData
 import codes.noa.arc.ui.model.CompositionData
@@ -151,7 +150,7 @@ fun ArtistScreen(data: ArtistData?, playingId: String?, actions: Actions, listen
         val marks = LocalMarks.current
         val fav = data != null && marks.isFavorite("artist", data.artist.id)
         val canFav = data != null && marks.canFavorite("artist", data.artist.id, data.artist.source)
-        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+        val list = rememberDetailList()
         DetailTopBar(actions, title = collapsedTitle(list, data?.artist?.name)) {
             if (data != null) {
                 ListenLaterButton(ll) { ll = it; actions.listenLater("artist", data.artist.id, it) }
@@ -195,14 +194,16 @@ fun ArtistScreen(data: ArtistData?, playingId: String?, actions: Actions, listen
                             TextButton(onClick = { actions.openTrackList("POPULAR TRACKS BY\n${data.artist.name}", list) }) { Text("MORE") }
                         }
                         // ARC: a grid two rows high that scrolls sideways.
+                        // As many columns as fit, with a bit of the next one showing that there is more.
+                        androidx.compose.foundation.layout.BoxWithConstraints { val col = popularColumn(maxWidth, list.size)
                         androidx.compose.foundation.lazy.grid.LazyHorizontalGrid(androidx.compose.foundation.lazy.grid.GridCells.Fixed(2),
-                            Modifier.fillMaxWidth().height(152.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Modifier.fillMaxWidth().height(152.dp)) {
                             items(list.size, key = { "p" + list[it].id }) { i -> val t = list[i]
-                                Box(Modifier.width(if (wide) 420.dp else 340.dp)) {
+                                Box(Modifier.width(col)) {
                                     TrackRow(t, playing = t.id == playingId, showArt = true, onClick = { actions.playFrom(list, i, "artist", data.artist.id) }, onMore = { actions.trackMenu(t) })
                                 }
                             }
-                        }
+                        } }
                     }
                     if (data.libraryAlbumsSorted.isNotEmpty()) item {
                         fun sortedOf(l: List<codes.noa.arc.ui.model.LibAlbum>) = when (libSort) { 1 -> l.sortedBy { it.date }; 2 -> l.sortedBy { it.title.lowercase() }; else -> l }
@@ -301,7 +302,14 @@ private fun ArtistHero(data: ArtistData, canFav: Boolean, fav: Boolean, wide: Bo
             if (canFav) FavoriteButton(fav, onFav)
         }
     }
-    if (photo != null && !wide) Box(Modifier.fillMaxWidth()) {
+    if (LocalHeroBeside.current) Row(Modifier.fillMaxWidth().padding(horizontal = codes.noa.arc.ui.components.GUTTER), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Portrait(data.artist.image ?: photo, Modifier.size(160.dp), data.artist.name)
+        Column(Modifier.weight(1f)) {
+            name(MaterialTheme.colorScheme.onSurface)
+            data.nativeName?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Spacer(Modifier.height(16.dp)); buttons()
+        }
+    } else if (photo != null && !wide) Box(Modifier.fillMaxWidth()) {
         Artwork(photo, Modifier.fillMaxWidth(), androidx.compose.ui.graphics.RectangleShape, size = 1080, aspect = "4by3", fallback = Icons.Rounded.Person)
         Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
             0.45f to androidx.compose.ui.graphics.Color.Transparent, 1f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f))))
@@ -463,7 +471,7 @@ fun PlaylistScreen(data: PlaylistData?, playingId: String?, actions: Actions, ca
         // pl_page: back, download (library tracks only, 16.4), ⋯ = the playlist menu (pl_page_more).
         val dl = data?.let { actions.downloadStatus("playlist", it.playlist.id) }
         val local = data?.tracks?.any { it.isLocal } == true
-        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+        val list = rememberDetailList()
         DetailTopBar(actions, title = collapsedTitle(list, data?.playlist?.name)) {
             if (data != null) {
                 if (local) IconButton(onClick = { when (dl) { null -> actions.download("playlist", data.playlist.id, data.playlist.name, data.playlist.subtitle, data.playlist.image)
@@ -524,7 +532,7 @@ fun PlaylistScreen(data: PlaylistData?, playingId: String?, actions: Actions, ca
 fun CompositionScreen(data: CompositionData?, actions: Actions, onOptions: (codes.noa.arc.ui.model.RecordingOptions) -> Unit = {}, initialTab: Int = 0) {
     Column(Modifier.fillMaxSize()) {
         val marks = LocalMarks.current
-        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+        val list = rememberDetailList()
         DetailTopBar(actions, title = collapsedTitle(list, data?.title)) {
             if (data != null) IconButton(onClick = { actions.compositionMenu(codes.noa.arc.ui.CompositionTarget(data.id, data.title,
                 data.composers.map { codes.noa.arc.ui.model.ArtistLink(it.id, it.name) }, data.image, data.source)) }) { Icon(Icons.Rounded.MoreHoriz, "More") }
@@ -784,7 +792,7 @@ fun GenreScreen(data: codes.noa.arc.ui.model.GenreData?, actions: Actions, onMor
                         data.description?.takeIf { w.twoPane }?.let { Text(plainText(it), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 4) }
                     }
                 }
-                val tile = if (w.twoPane) 168.dp else 152.dp
+                val tile = codes.noa.arc.ui.components.tileWidth(w.width)
                 if (data.albums.isNotEmpty()) item { SectionHeader("Albums in my library", action = "MORE", onAction = { onMore("album") }); AlbumRow(data.albums, { actions.openAlbum(it.id) }, tile) }
                 if (data.artists.isNotEmpty()) item { SectionHeader("Artists in my library", action = "MORE", onAction = { onMore("artist") }); ArtistRow(data.artists) { actions.openArtist(it.id) } }
                 if (data.newReleases.isNotEmpty()) item { SectionHeader("New releases for fans of ${data.label.uppercase()}"); AlbumRow(data.newReleases, { actions.openAlbum(it.id) }, tile) }
@@ -893,4 +901,10 @@ fun ErrorBox(message: String, onRetry: () -> Unit) = CenteredBox {
         Text(message, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
         TextButton(onClick = onRetry) { Text("Try again") }
     }
+}
+
+/** The width of one column of track rows that scrolls sideways in a pane of [width]: whole columns, less a peek at the next one when there is one. */
+private fun popularColumn(width: androidx.compose.ui.unit.Dp, tracks: Int): androidx.compose.ui.unit.Dp {
+    val n = (width / 340.dp).toInt().coerceAtLeast(1)
+    return if (tracks <= n * 2) width / n else (width - 32.dp) / n
 }

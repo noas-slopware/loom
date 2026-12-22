@@ -211,9 +211,9 @@ object Fixtures {
     }
     val searchInstant: SearchData by lazy {
         val p = homePage
-        SearchData(instant = p.artists.values.take(2).map { InstantRow("Artist", it.displayName, "artist", it.artistId) } +
-            p.albums.values.take(3).map { InstantRow("Album", "${it.title} · ${it.albumArtist}", "album", it.albumId) } +
-            p.tracks.values.take(3).map { InstantRow("Track", "${it.title} · ${it.performers.joinToString(", ")}", "track", it.trackId) })
+        SearchData(instant = p.artists.values.take(2).map { InstantRow("Artist", it.displayName, "artist", it.artistId, image = it.photoUri ?: it.avatarUri) } +
+            p.albums.values.take(3).map { InstantRow("Album", it.title ?: "", "album", it.albumId, it.albumArtist ?: "", it.imageUri) } +
+            p.tracks.values.take(3).map { InstantRow("Track", it.title ?: "", "track", it.trackId, it.performers.joinToString(", "), it.album?.imageUri) })
     }
     val searchFull: SearchData by lazy {
         val p = homePage

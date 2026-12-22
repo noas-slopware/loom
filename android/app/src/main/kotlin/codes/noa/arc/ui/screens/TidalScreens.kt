@@ -65,7 +65,6 @@ import codes.noa.arc.ui.components.Artwork
 import codes.noa.arc.ui.components.Loading
 import codes.noa.arc.ui.components.SectionHeader
 import codes.noa.arc.ui.components.TrackRow
-import codes.noa.arc.ui.components.tileMin
 import codes.noa.arc.ui.model.MixCard
 import codes.noa.arc.ui.model.PlaylistCard
 import codes.noa.arc.ui.model.TidalData
@@ -105,7 +104,7 @@ fun TidalSubScreen(data: TidalSubPage?, actions: Actions) {
 @Composable
 private fun TidalSections(sections: List<TidalSection>, actions: Actions, genrePath: String?) {
     Adaptive { w ->
-        val tile = if (w.twoPane) 176.dp else 150.dp
+        val tile = codes.noa.arc.ui.components.tileWidth(w.width)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             sections.forEach { s ->
                 item(key = s.key) {
@@ -192,7 +191,7 @@ fun TidalListScreen(data: TidalList?, title: String, actions: Actions) {
         Adaptive { w ->
             if (data.tracks.isNotEmpty()) LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 itemsIndexed(data.tracks, key = { i, t -> "$i:${t.id}" }) { i, t -> TrackRow(t, showArt = true, onClick = { actions.play(data.tracks, i) }, onMore = { actions.trackMenu(t) }) }
-            } else LazyVerticalGrid(GridCells.Adaptive(tileMin(w.width)), Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
+            } else LazyVerticalGrid(GridCells.Fixed(codes.noa.arc.ui.components.tileColumns(w.width)), Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 if (data.mixes.isEmpty() && data.albums.isEmpty() && data.playlists.isEmpty())
                     item(span = { GridItemSpan(maxLineSpan) }) { Text("Nothing here", color = MaterialTheme.colorScheme.onSurfaceVariant) }

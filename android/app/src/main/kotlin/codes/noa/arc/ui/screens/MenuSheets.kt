@@ -208,7 +208,7 @@ fun CreditsSheetContent(t: TrackItem, onArtist: (String) -> Unit) {
  * dimmed, top and bottom fade out, auto-scroll; a tap on a line seeks there. Plain text when there is no LRC.
  */
 @Composable
-fun InlineLyrics(state: LyricsState, positionMs: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
+fun InlineLyrics(state: LyricsState, positionMs: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier, background: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.surface) {
     Box(modifier) {
         when (state) {
             LyricsState.Loading -> Loading(Modifier.fillMaxSize())
@@ -219,7 +219,7 @@ fun InlineLyrics(state: LyricsState, positionMs: Long, onSeek: (Long) -> Unit, m
                 val list = rememberLazyListState()
                 val current = if (d.lines.isNotEmpty()) Lrc.indexAt(d.lines, positionMs) else -1
                 if (current >= 0) LaunchedEffect(current) { list.animateScrollToItem((current - 1).coerceAtLeast(0)) }
-                val bg = MaterialTheme.colorScheme.surface
+                val bg = background
                 LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(vertical = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (d.lines.isNotEmpty()) itemsIndexed(d.lines) { i, line ->
                         Text(line.text.ifEmpty { "♪" }, Modifier.fillMaxWidth().clickable { onSeek(line.ms) },

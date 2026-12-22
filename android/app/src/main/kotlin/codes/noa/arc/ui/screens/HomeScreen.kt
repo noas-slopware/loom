@@ -22,7 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.MoreTime
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Settings
@@ -68,9 +68,10 @@ import codes.noa.arc.ui.model.HomeSection
 fun HomeScreen(data: HomeData?, actions: Actions, wide: Boolean = false, recentTab: Int = 0) {
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("ARC", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black) },
+            title = { Text("ARC", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black) },
             actions = {
-                IconButton(onClick = {}) { Icon(Icons.Rounded.History, "History") }
+                // The clock is Listen Later, not a history page (docs/arc-ux.md).
+                IconButton(onClick = actions.openListenLater) { Icon(Icons.Rounded.MoreTime, "Listen Later") }
                 IconButton(onClick = actions.openDownloads) { Icon(Icons.Rounded.Download, "Downloads") }
                 IconButton(onClick = actions.openSettings) { Icon(Icons.Rounded.Settings, "Settings") }
             },
@@ -153,7 +154,7 @@ private fun HomeSectionView(s: HomeSection, actions: Actions, wide: Boolean, rec
             AlbumRow(s.albums, { actions.openAlbum(it.id) }, tile)
         }
         is HomeSection.DailyPicks -> {
-            Card(onClick = actions.openDailyPicks, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), shape = MaterialTheme.shapes.extraLarge,
+            Card(onClick = actions.openDailyPicks, modifier = Modifier.fillMaxWidth().padding(horizontal = codes.noa.arc.ui.components.GUTTER, vertical = 12.dp), shape = MaterialTheme.shapes.extraLarge,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
                 Column(Modifier.padding(vertical = 16.dp)) {
                     Text("Daily Picks", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
@@ -220,7 +221,7 @@ private fun HomeSectionView(s: HomeSection, actions: Actions, wide: Boolean, rec
         }
         is HomeSection.Artists -> { SectionHeader(s.title, action = "MORE") { actions.openArtistList(s.title, s.artists) }; ArtistRow(s.artists) { actions.openArtist(it.id) } }
         is HomeSection.Feature -> {
-            Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), shape = MaterialTheme.shapes.extraLarge,
+            Card(Modifier.fillMaxWidth().padding(horizontal = codes.noa.arc.ui.components.GUTTER, vertical = 12.dp), shape = MaterialTheme.shapes.extraLarge,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Portrait(s.image, Modifier.size(88.dp))
@@ -288,7 +289,7 @@ private fun ContinueTile(left: Int, from: String, with: String, width: Dp, onDis
 @Composable
 private fun Banner(title: String, action: String?, body: String?, sub: String?, onAction: () -> Unit = {}, content: @Composable () -> Unit = {}) {
     val c = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+    Box(Modifier.fillMaxWidth().padding(horizontal = codes.noa.arc.ui.components.GUTTER, vertical = 12.dp)
         .background(Brush.linearGradient(listOf(c.primaryContainer, c.tertiaryContainer)), MaterialTheme.shapes.extraLarge).padding(20.dp)) {
         Column(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -58,7 +58,7 @@ import codes.noa.arc.AppGraph
 import codes.noa.arc.BuildConfig
 import codes.noa.arc.data.Phase
 import codes.noa.arc.player.NowPlaying
-import codes.noa.arc.ui.components.MiniPlayer
+import codes.noa.arc.ui.components.PlayerBar
 import codes.noa.arc.ui.model.SearchData
 import codes.noa.arc.ui.model.TrackItem
 import codes.noa.arc.ui.screens.AlbumScreen
@@ -108,6 +108,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -149,20 +150,14 @@ sealed interface Route {
     data class TidalSub(val link: codes.noa.arc.ui.model.TidalLink, val genre: Boolean) : Route
 }
 
-/** How the page changed: shared axis forward or back, a fade-through between tabs and side-by-side swaps. */
-private enum class Nav { Push, Pop, Fade }
-
-/** M3's emphasized decelerate easing (page enter). */
-private val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
-
-/** A page's key for its saved UI state (scroll positions come back with the page). */
-private fun routeKey(r: Route): String = "${r::class.simpleName}:${r.hashCode()}"
+/** The album, artist, playlist or composition a page is of (marked in the list it was picked from). */
+val Route.objectId: String? get() = when (this) { is Route.Album -> id; is Route.Artist -> id; is Route.Playlist -> id; is Route.Composition -> id; else -> null }
 
 /** The last pages read, so a page shows at once when it comes back (back, predictive back) while it is read again. */
-private class PageCache : LinkedHashMap<Any, Any?>(16, 0.75f, true) {
+class PageCache : LinkedHashMap<Any, Any?>(16, 0.75f, true) {
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any, Any?>?) = size > 24
 }
-private val LocalPageCache = androidx.compose.runtime.staticCompositionLocalOf<PageCache?> { null }
+val LocalPageCache = androidx.compose.runtime.staticCompositionLocalOf<PageCache?> { null }
 
 /** The bottom sheet on top of everything: a track menu, the pickers, lyrics, credits. */
 sealed interface Sheet {
@@ -202,33 +197,30 @@ private sealed interface Prompt {
 @Composable
 fun ArcShell(tab: Tab, onTab: (Tab) -> Unit, np: NowPlaying, actions: Actions, showChrome: Boolean = true, offline: Boolean = false,
              /** Now Playing's open/closed transition: the mini player leaves as Now Playing grows out of it (null: always shown). */
-             npTransition: androidx.compose.animation.core.Transition<Boolean>? = null, content: @Composable (wide: Boolean) -> Unit) {
+             npTransition: androidx.compose.animation.core.Transition<Boolean>? = null, onOutput: () -> Unit = {}, content: @Composable (wide: Boolean) -> Unit) {
     val mini: @Composable () -> Unit = {
-        if (npTransition == null) MiniPlayer(np, actions.openNowPlaying, actions.toggle, onSkip = actions.skipTo)
+        if (npTransition == null) PlayerBar(np, actions, onOutput)
         else npTransition.AnimatedVisibility(visible = { !it }, enter = androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
             exit = androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())) {
-            CompositionLocalProvider(codes.noa.arc.ui.components.LocalNpVisibility provides this) { MiniPlayer(np, actions.openNowPlaying, actions.toggle, onSkip = actions.skipTo) }
+            CompositionLocalProvider(codes.noa.arc.ui.components.LocalNpVisibility provides this) { PlayerBar(np, actions, onOutput) }
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            if (wide) Row(Modifier.fillMaxSize().safeDrawingPadding()) {
-                if (showChrome) NavigationRail(Modifier.fillMaxHeight(), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    Tab.entries.forEach { t -> NavigationRailItem(selected = t == tab, onClick = { onTab(t) }, icon = { Icon(t.icon, null) }, label = { Text(t.label) }) }
-                }
-                Column(Modifier.weight(1f)) {
-                    Box(Modifier.weight(1f)) { content(true) }
-                    if (showChrome) mini()
-                    if (offline) OfflineBar()
-                }
-            } else Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Box(Modifier.weight(1f)) { content(false) }
-                if (showChrome) {
-                    mini()
-                    ShortNavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                        Tab.entries.forEach { t -> ShortNavigationBarItem(selected = t == tab, onClick = { onTab(t) }, icon = { Icon(t.icon, null) }, label = { Text(t.label) }) }
+            // One place for the pages in both shapes: a fold only adds or removes what is around them.
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                Row(Modifier.weight(1f)) {
+                    if (wide && showChrome) NavigationRail(Modifier.fillMaxHeight(), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                        Tab.entries.forEach { t -> NavigationRailItem(selected = t == tab, onClick = { onTab(t) }, icon = { Icon(t.icon, null) }, label = { Text(t.label) }) }
                     }
+                    Column(Modifier.weight(1f)) {
+                        Box(Modifier.weight(1f)) { content(wide) }
+                        if (showChrome) mini()
+                    }
+                }
+                if (!wide && showChrome) ShortNavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                    Tab.entries.forEach { t -> ShortNavigationBarItem(selected = t == tab, onClick = { onTab(t) }, icon = { Icon(t.icon, null) }, label = { Text(t.label) }) }
                 }
                 if (offline) OfflineBar()
             }
@@ -265,7 +257,11 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
         } else Box(Modifier.statusBarsPadding()) { OnboardingScreen(conn, onboarding) }
         return
     }
-    val np by graph.player.state.collectAsStateWithLifecycle()
+    // The position ticks twice a second and only the seek bars and the lyrics follow it ([LocalPosition]); the pages see
+    // the player without it, or every tick would build all of them again.
+    val live = graph.player.state.collectAsStateWithLifecycle()
+    val np by remember { androidx.compose.runtime.derivedStateOf { live.value.copy(positionMs = 0) } }
+    val position = remember { { live.value.positionMs } }
     val usbState by graph.usb.state.collectAsStateWithLifecycle()
     val directState by graph.direct.state.collectAsStateWithLifecycle()
     val settings by graph.settings.flow.collectAsStateWithLifecycle(initialValue = graph.currentSettingsValue())
@@ -291,11 +287,17 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
     var notWifiSize by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val stack = remember { mutableStateListOf<Route>(Route.Root(Tab.Home)) }
-    var nav by remember { mutableStateOf(Nav.Push) }
+    var shownScene by remember { mutableStateOf(sceneOf(stack, 0.dp)) }
     /** Now Playing is a layer over the pages (ARC's modal Now Playing): open or closed, never a page in the stack. */
     var npOpen by remember { mutableStateOf(false) }
     /** A page on top of the stack. From Now Playing, Now Playing closes first (ARC: a tap on the cover closes it and opens the album). */
-    fun push(r: Route) { npOpen = false; nav = Nav.Push; stack += r }
+    fun push(r: Route) {
+        npOpen = false
+        // Beside My library its albums are there already (sceneOf): what was picked from them opens over that browser.
+        if (shownScene.panes.firstOrNull()?.route == Route.Root(Tab.Library) && stack.last() == Route.Root(Tab.Library) && shownScene.paired && r !is Route.Browser &&
+            r != Route.Folders && r != Route.Downloads) stack += Route.Browser("album")
+        stack += r
+    }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var prompt by remember { mutableStateOf<Prompt?>(null) }
     val snack = remember { SnackbarHostState() }
@@ -304,9 +306,8 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
     /** Runs a menu action; failures surface as a snackbar instead of vanishing. */
     fun act(block: suspend () -> Unit) { scope.launch { runCatching { block() }.onFailure { say(it.message ?: "Something went wrong") } } }
     var queueOpen by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    var searchMode by remember { mutableStateOf(SearchMode.Empty) }
-    var searchData by remember { mutableStateOf<SearchData?>(null) }
+    val search = remember { SearchState(scope, graph.repo::instantSearch, graph.repo::search, graph.repo::searchLanding) }
+    var outputOpen by remember { mutableStateOf(false) }
     var recentSearches by remember { mutableStateOf<List<RecentSearch>>(emptyList()) }
     var dismissed by remember { mutableStateOf<Set<Pair<String, String?>>>(emptySet()) }
     /** Bumped by playlist edits from a menu: the open playlist page loads again. */
@@ -325,18 +326,14 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
             "track" -> scope.launch { runCatching { graph.repo.tracks(listOf(id)) }.getOrNull()?.map { it.item(subtitleWithAlbum = true) }?.let { graph.player.play(it, 0) } }
         }
     }
-    fun runSearch(q: String) {
-        searchMode = SearchMode.Full; searchData = null
-        scope.launch { graph.repo.recordSearch(q) }
-        scope.launch { searchData = runCatching { graph.repo.search(q) }.getOrElse { SearchData() } }
-    }
+    fun runSearch(q: String) { scope.launch { graph.repo.recordSearch(q) }; search.submit(q) }
 
     val actions = Actions(
         openAlbum = { push(Route.Album(it)); sheet = null }, openArtist = { push(Route.Artist(it)) }, openPlaylist = { push(Route.Playlist(it)) },
-        openBrowser = { k -> if (stack.last() is Route.Browser || stack.last() is Route.Folders || stack.last() == Route.Downloads) { nav = Nav.Fade; stack[stack.lastIndex] = Route.Browser(k) } else push(Route.Browser(k)) },
+        openBrowser = { k -> if (stack.last() is Route.Browser || stack.last() is Route.Folders || stack.last() == Route.Downloads) { stack[stack.lastIndex] = Route.Browser(k) } else push(Route.Browser(k)) },
         openNowPlaying = { npOpen = true }, closeNowPlaying = { npOpen = false }, openSettings = { push(Route.Settings) },
-        openDownloads = { if (stack.last() is Route.Browser || stack.last() is Route.Folders) { nav = Nav.Fade; stack[stack.lastIndex] = Route.Downloads } else push(Route.Downloads) },
-        back = { if (npOpen) npOpen = false else if (stack.size > 1) { nav = Nav.Pop; stack.removeAt(stack.lastIndex) } },
+        openDownloads = { if (stack.last() is Route.Browser || stack.last() is Route.Folders) { stack[stack.lastIndex] = Route.Downloads } else push(Route.Downloads) },
+        back = { if (npOpen) npOpen = false else if (stack.size > 1) { stack.removeAt(stack.lastIndex) } },
         play = { l, i -> graph.player.play(l, i) }, playFrom = { l, i, t, id -> graph.player.play(l, i, from = t to id) }, trackMenu = { sheet = Sheet.Track(it) }, toggle = graph.player::toggle, next = graph.player::next,
         previous = graph.player::previous, skipTo = graph.player::skipTo, seek = graph.player::seekTo, shuffle = graph.player::setShuffle, repeat = graph.player::cycleRepeat,
         openQueue = { queueOpen = true }, clearUpcoming = graph.player::clearUpcoming, clearAll = graph.player::clearAll, addNext = graph.player::addNext, addToQueue = graph.player::addToQueue,
@@ -355,15 +352,15 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
         openArtistList = { t, a -> push(Route.ArtistList(t, a)) },
         openTrackList = { t, l -> push(Route.TrackList(t, l)) },
         openComposition = { push(Route.Composition(it)) },
-        openFolders = { if (stack.last() is Route.Browser || stack.last() == Route.Downloads) { nav = Nav.Fade; stack[stack.lastIndex] = Route.Folders } else push(Route.Folders) },
+        openFolders = { if (stack.last() is Route.Browser || stack.last() == Route.Downloads) { stack[stack.lastIndex] = Route.Folders } else push(Route.Folders) },
         openFolder = { push(Route.Folder(it)) },
         playFolder = { loc, sort, shuffle -> scope.launch { runCatching { graph.repo.folderTracks(loc, sort, shuffle) }.getOrNull()?.let { graph.player.play(it, 0) } } },
         openTile = { open(it.kind, it.id) },
         removeRecentSearch = { r -> recentSearches = recentSearches - r; scope.launch { runCatching { graph.repo.deleteRecent(r.recentId) } } },
-        openRecentSearch = { r -> if (r.kind == null) { query = r.label; runSearch(r.label) } else r.objectId?.let { open(r.kind, it) } },
+        openRecentSearch = { r -> if (r.kind == null) runSearch(r.label) else r.objectId?.let { open(r.kind, it) } },
         openInstant = { row ->
             val t = row.objectType; val id = row.objectId
-            if (t != null && id != null) { scope.launch { graph.repo.recordSearchResult(t, id) }; open(t, id) } else runSearch(query)
+            if (t != null && id != null) { scope.launch { graph.repo.recordSearchResult(t, id) }; open(t, id) } else runSearch(search.query)
         },
         favorite = { type, id, on -> act { graph.repo.setFavorite(type, id, on); say(if (on) "Added to favorites" else "Removed from favorites") } },
         library = { type, id, source, on -> act { graph.repo.setInLibrary(type, id, on, source); say(if (on) "Added to library" else "Removed from library") } },
@@ -429,21 +426,10 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
         } },
         removeAll = { list -> list.forEach { graph.downloads.remove(it.objectType, it.objectId) }; say("Removed from downloads") },
     )
-    // Pages: one seekable transition, driven by the stack and, during a predictive back gesture, by the finger.
-    val pageSeek = remember { androidx.compose.animation.core.SeekableTransitionState<Route>(stack.last()) }
+    // Pages: one seekable transition (PaneHost), driven by the stack and, during a predictive back gesture, by the finger.
     var backProgress by remember { mutableStateOf<Float?>(null) }
     var pageSettle by remember { mutableStateOf(0) }
-    val pageStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val pageCache = remember { PageCache() }
-    val keptStates = remember { mutableSetOf<String>() }
-    LaunchedEffect(stack.last(), pageSettle) {
-        pageSeek.animateTo(stack.last())
-        // Saved UI state goes with the pages that left the stack (tabs keep theirs).
-        val live = stack.map(::routeKey).toSet()
-        keptStates += live
-        keptStates.filter { it !in live && !it.startsWith("Root:") }.forEach { pageStates.removeState(it); keptStates -= it }
-    }
-    LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow { backProgress }.collect { p -> if (p != null && stack.size > 1) pageSeek.seekTo(p, stack[stack.lastIndex - 1]) } }
     // Now Playing: the same for opening and closing it, a drag down and predictive back.
     val npSeek = remember { androidx.compose.animation.core.SeekableTransitionState(false) }
     var npProgress by remember { mutableStateOf<Float?>(null) }
@@ -451,7 +437,7 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
     LaunchedEffect(npOpen, npSettle) { npSeek.animateTo(npOpen) }
     LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow { npProgress }.collect { p -> if (p != null && npSeek.currentState) npSeek.seekTo(p.coerceIn(0f, 1f), targetState = false) } }
     androidx.activity.compose.PredictiveBackHandler(enabled = !npOpen && stack.size > 1) { progress ->
-        try { nav = Nav.Pop; progress.collect { backProgress = it.progress }; backProgress = null; stack.removeAt(stack.lastIndex) }
+        try { progress.collect { backProgress = it.progress }; backProgress = null; stack.removeAt(stack.lastIndex) }
         catch (e: kotlin.coroutines.cancellation.CancellationException) { backProgress = null; pageSettle++; throw e }
     }
     androidx.activity.compose.PredictiveBackHandler(enabled = npOpen) { progress ->
@@ -460,13 +446,13 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
     }
 
     /** A library browser (or a playlist folder's list) with its sheets: Focus, tags, header ⋯. */
-    @Composable fun browser(kind: String, showBack: Boolean, folderId: String?) {
+    @Composable fun browser(kind: String, showBack: Boolean, folderId: String?, picked: Route?) {
         val folder = folderId?.let { lib.playlistFolders[it] }
         BrowserPane(kind, graph, actions, showBack, settings, filters, onSettings = { f -> scope.launch { graph.settings.update(f, settings) } },
             onFocus = { if (kind == "album") { focusDraft = filters.albumFocus; sheet = Sheet.Focus }
                 else { genericDraft = filters.focus[kind] ?: codes.noa.arc.ui.model.GenericFocus(kind); sheet = Sheet.GenericFocusSheet(kind) } },
             onTags = { sheet = Sheet.Tags(kind) }, onHeader = { sheet = Sheet.Header(it) }, folderId = folderId,
-            title = folder?.let { if (it.folderType == "tidal") "TIDAL playlists" else it.name })
+            title = folder?.let { if (it.folderType == "tidal") "TIDAL playlists" else it.name }, pickedId = picked?.objectId)
     }
 
     /** Header ⋯ Play now / Shuffle of the album browser: album after album (the first plays at once, the next ones follow; 50 at most). */
@@ -528,35 +514,17 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
 
 
     val tab = stack.filterIsInstance<Route.Root>().lastOrNull()?.tab ?: Tab.Home
-    val pageTransition = androidx.compose.animation.core.rememberTransition(pageSeek, label = "pages")
     val npTransition = androidx.compose.animation.core.rememberTransition(npSeek, label = "nowplaying")
-    val ms = MaterialTheme.motionScheme
     androidx.compose.animation.SharedTransitionLayout {
-    CompositionLocalProvider(LocalMarks provides marks, codes.noa.arc.ui.components.LocalSharedScope provides this, LocalPageCache provides pageCache) {
+    CompositionLocalProvider(LocalMarks provides marks, codes.noa.arc.ui.components.LocalPosition provides position, codes.noa.arc.ui.components.LocalSharedScope provides this, LocalPageCache provides pageCache) {
     Box(Modifier.fillMaxSize()) {
-    ArcShell(tab, { t -> npOpen = false; nav = Nav.Fade; stack.clear(); stack += Route.Root(t) }, np, actions, offline = settings.offlineMode, npTransition = npTransition) { wide ->
-        pageTransition.AnimatedContent(transitionSpec = {
-            // M3 shared axis X forward and back (with predictive back seeking through it), fade-through between tabs.
-            when (nav) {
-                Nav.Push -> (slideInHorizontally(tween(400, easing = EmphasizedDecelerate)) { it / 10 } + fadeIn(tween(250, 50))) togetherWith
-                    (slideOutHorizontally(tween(400, easing = EmphasizedDecelerate)) { -it / 10 } + fadeOut(tween(150)))
-                Nav.Pop -> ((slideInHorizontally(tween(400, easing = EmphasizedDecelerate)) { -it / 10 } + fadeIn(tween(250, 50))) togetherWith
-                    (slideOutHorizontally(tween(400, easing = EmphasizedDecelerate)) { it / 10 } + fadeOut(tween(150)))).apply { targetContentZIndex = -1f }
-                Nav.Fade -> (fadeIn(ms.defaultEffectsSpec()) + androidx.compose.animation.scaleIn(ms.defaultSpatialSpec(), 0.96f)) togetherWith fadeOut(ms.fastEffectsSpec())
-            }
-        }, contentKey = { routeKey(it) }) { r ->
-            pageStates.SaveableStateProvider(routeKey(r)) {
-            // My library on the main screen is list-detail: the library list stays beside the browser it opened.
-            val libraryDetail: (@Composable () -> Unit)? = if (!wide || tab != Tab.Library) null else when (r) {
-                is Route.Browser -> { { browser(r.kind, false, null) } }
-                is Route.PlaylistFolder -> { { browser("playlists", false, r.id) } }
-                Route.Folders -> { { Loaded(r, { graph.repo.folderRoot() }) { FolderBrowserScreen(it, actions, showTopBar = false) } } }
-                Route.Downloads -> { { DownloadsScreen(dlUi, dlActions, showBack = false) } }
-                else -> null
-            }
-            val selected = when (r) { is Route.Browser -> r.kind; is Route.PlaylistFolder -> "playlists"; Route.Folders -> "folders"; Route.Downloads -> "downloads"; else -> null }
+    ArcShell(tab, { t -> npOpen = false; stack.clear(); stack += Route.Root(t) }, np, actions, offline = settings.offlineMode, npTransition = npTransition,
+        onOutput = { outputOpen = true }) { wide ->
+        PaneHost(stack.toList(), backProgress = { backProgress }, settle = pageSettle, onScene = { shownScene = it }) { r, slot, scene ->
+            // Beside its list a browser needs no way back to it; a list that covers another one does.
+            val showBack = slot != Slot.Detail
+            val picked = scene.panes.last().route.takeIf { slot == Slot.List }
             when {
-                libraryDetail != null -> LibraryScreen(actions, selected, libraryDetail)
                 r is Route.Root -> when (r.tab) {
                     // Offline (18.2): Home is the offline notice and the downloads; Daily Picks and Core sections are hidden.
                     // Offline (18.2): Home as it was last seen (the cached page, offline_home); never seen: the offline notice and the downloads.
@@ -566,20 +534,14 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
                             else -> OfflineHome(dlUi, dlActions) { scope.launch { graph.settings.update({ it.copy(offlineMode = false) }, settings) } } }
                     } else Loaded(r to settings.showListenLater, { graph.repo.home(settings.showListenLater) }, seed = seed.first) { HomeScreen(it?.withRecent(recent)?.withoutDismissed(dismissed), actions, wide) }
                     Tab.Search -> {
-                        LaunchedEffect(Unit) { if (searchMode == SearchMode.Empty) searchData = runCatching { graph.repo.searchLanding() }.getOrNull() }
-                        LaunchedEffect(query) {
-                            if (query.isBlank()) { searchMode = SearchMode.Empty; return@LaunchedEffect }
-                            if (searchMode == SearchMode.Full) return@LaunchedEffect
-                            delay(250); searchMode = SearchMode.Instant
-                            searchData = runCatching { graph.repo.instantSearch(query) }.getOrNull()
-                        }
+                        LaunchedEffect(Unit) { search.open() }
                         // Offline (offline_radio): a search answers from the cached pages; tracks that are not downloaded say "Unavailable".
-                        val sd = (searchData ?: SearchData()).let { d -> if (!settings.offlineMode) d else { val have = dlUi.state.tracks.filterValues { it.status == "completed" }.keys
+                        val sd = search.data.let { d -> if (!settings.offlineMode) d else { val have = dlUi.state.tracks.filterValues { it.status == "completed" }.keys
                             d.copy(tracks = d.tracks.map { t -> if (t.id in have) t else t.copy(subtitle = "Unavailable · " + t.subtitle) }) } }
-                        SearchScreen(query, searchMode, sd.copy(recent = recentSearches), actions,
-                            onQuery = { query = it; if (searchMode == SearchMode.Full) searchMode = SearchMode.Instant })
+                        SearchScreen(search.query, search.mode, sd.copy(recent = recentSearches, services = search.services), actions, onQuery = search::type,
+                            loading = search.loading, error = search.error, onRetry = search::retry, picked = picked)
                     }
-                    Tab.Library -> LibraryScreen(actions)
+                    Tab.Library -> LibraryScreen(actions, when (val d = scene.panes.last().route) { is Route.Browser -> d.kind; is Route.PlaylistFolder -> "playlists"; Route.Folders -> "folders"; Route.Downloads -> "downloads"; else -> null })
                     Tab.Dsp -> MuseScreen(museUi, museActions, directState.active && usbState.active == null)
                 }
                 r is Route.Album -> Loaded(r to settings.offlineMode, { if (settings.offlineMode) graph.downloads.store.loadPage("album", r.id)?.let { codes.noa.arc.ui.model.AlbumMapper.map(it, r.id) } else graph.repo.album(r.id) }) { AlbumScreen(it, np.current?.id, actions, listenLater = graph.repo.isListenLater("album", r.id)) }
@@ -597,14 +559,14 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
                     val f = failed
                     if (comp == null && f != null) ErrorBox(f) { attempt++ } else CompositionScreen(comp, actions, onOptions = { compOpts = it })
                 }
-                r is Route.Browser -> browser(r.kind, true, null)
-                r is Route.PlaylistFolder -> browser("playlists", true, r.id)
+                r is Route.Browser -> browser(r.kind, showBack, null, picked)
+                r is Route.PlaylistFolder -> browser("playlists", true, r.id, picked)
                 r is Route.Mix -> Loaded(r, { graph.repo.mix(r.id) }) { codes.noa.arc.ui.screens.MixScreen(it, np.current?.id, actions) { t, l -> sheet = Sheet.MixMenu(t, l) } }
                 r == Route.DailyPicks -> Loaded(r, { graph.repo.dailyPicks() }) { codes.noa.arc.ui.screens.DailyPicksScreen(it, actions) }
                 r == Route.Tidal -> Loaded(r, { graph.repo.tidalLanding() }) { codes.noa.arc.ui.screens.TidalScreen(it, actions) }
                 r is Route.TidalList -> Loaded(r, { graph.repo.tidalList(r.kind, r.category, r.title, genrePath = r.genrePath) }) { codes.noa.arc.ui.screens.TidalListScreen(it, r.title, actions) }
                 r is Route.TidalSub -> Loaded(r, { graph.repo.tidalSubPage(r.link, r.genre) }) { codes.noa.arc.ui.screens.TidalSubScreen(it, actions) }
-                r == Route.Folders -> Loaded(r, { graph.repo.folderRoot() }) { FolderBrowserScreen(it, actions) }
+                r == Route.Folders -> Loaded(r, { graph.repo.folderRoot() }) { FolderBrowserScreen(it, actions, showTopBar = showBack) }
                 r is Route.Folder -> Loaded(r, { graph.repo.folder(r.location) }) { FolderScreen(it, np.current?.id, actions, coverArt = settings.folderCoverArt) }
                 r is Route.AlbumList -> codes.noa.arc.ui.screens.AlbumListScreen(r.title, r.albums, r.singles, actions)
                 r is Route.ArtistList -> codes.noa.arc.ui.screens.ArtistListScreen(r.title, r.artists, actions)
@@ -632,10 +594,9 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
                         graph.muse.edit { s -> val l = s.leveling!!; s.copy(leveling = l.copy(enabled = v != "off", mode = if (v == "off") l.mode else v)) } },
                     storage = graph.downloads.storage(), onRemoveAllDownloads = { graph.downloads.removeAll() }, onSmartDownloads = { push(Route.SmartDownloads) },
                     onEditorialSources = { push(Route.EditorialSources) }, onNameLanguages = { push(Route.NameLanguages) })
-                r == Route.Downloads -> DownloadsScreen(dlUi, dlActions)
+                r == Route.Downloads -> DownloadsScreen(dlUi, dlActions, showBack = showBack)
                 r == Route.EditorialSources -> codes.noa.arc.ui.screens.EditorialSourcesScreen(settings, actions.back) { f -> scope.launch { graph.settings.update(f, settings) } }
                 r == Route.NameLanguages -> codes.noa.arc.ui.screens.NameLanguagesScreen(settings, actions.back) { f -> scope.launch { graph.settings.update(f, settings) } }
-            }
             }
         }
     }
@@ -651,10 +612,11 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
             // The pill names the worst tier on the path (section 22): MUSE's stages when they run.
             val tiers = museUi.active?.stages?.map { it.quality }.orEmpty()
             val pill = when { tiers.isEmpty() -> np.qualityLabel; "low" in tiers -> "Low Quality"; "high" in tiers -> "High Quality"; "enhanced" in tiers -> "Enhanced"; else -> "Lossless" }
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                NowPlayingScreen(np.copy(qualityLabel = pill), actions, maxWidth >= 600.dp, usbState, graph.usb::setVolume, museUi.active, lyr,
+            Box(Modifier.fillMaxSize()) {
+                NowPlayingScreen(np.copy(qualityLabel = pill), actions, usbState, graph.usb::setVolume, museUi.active, lyr,
                     onLyrics = { lyricsOn = it }, onMuse = { push(Route.Root(Tab.Dsp)) },
-                    dismiss = codes.noa.arc.ui.screens.NpDismiss(onDrag = { npProgress = it }, onEnd = { close -> npProgress = null; if (close) npOpen = false else npSettle++ }), direct = directState)
+                    dismiss = codes.noa.arc.ui.screens.NpDismiss(onDrag = { npProgress = it }, onEnd = { close -> npProgress = null; if (close) npOpen = false else npSettle++ }), direct = directState,
+                    radio = settings.autoRadio || np.radioActive)
             }
         }
     }
@@ -728,7 +690,7 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
                     val state by produceState<LyricsState>(LyricsState.Loading, sh.t.id) {
                         value = runCatching { graph.repo.lyrics(sh.t.id) }.fold({ it?.let { d -> LyricsState.Loaded(d) } ?: LyricsState.None }, { LyricsState.Failed })
                     }
-                    LyricsSheetContent(sh.t, state, np.positionMs.takeIf { np.current?.id == sh.t.id }, actions.seek)
+                    LyricsSheetContent(sh.t, state, position().takeIf { np.current?.id == sh.t.id }, actions.seek)
                 }
                 is Sheet.Credits -> CreditsSheetContent(sh.t) { id -> sheet = null; actions.openArtist(id) }
             }
@@ -768,6 +730,7 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
             dismissButton = { androidx.compose.material3.TextButton(onClick = { notWifi = null; graph.downloads.download(kind, id, meta.first, meta.second, meta.third) }) { Text("Download on Wi-Fi") } },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { notWifi = null; graph.downloads.download(kind, id, meta.first, meta.second, meta.third, anyNetwork = true) }) { Text("Download anyway") } })
     }
+    if (outputOpen) ModalBottomSheet(onDismissRequest = { outputOpen = false }) { codes.noa.arc.ui.screens.SignalPathContent(np, usbState, graph.usb::setVolume, museUi.active, directState) }
     if (queueOpen) ModalBottomSheet(onDismissRequest = { queueOpen = false }) { QueueSheetContent(np, actions, radio = settings.autoRadio || np.radioActive) }
     }
     }
@@ -822,6 +785,7 @@ private fun <T> Loaded(key: Any, load: suspend () -> T?, seed: T? = null, conten
     val cached: Result<T?>? = remember(key) { (cache?.get(key) as T? ?: seed)?.let { Result.success<T?>(it) } }
     val result by produceState(cached, key, attempt) {
         val r = runCatching { load() }
+        coroutineContext.ensureActive()   // replaced by a newer load: not a failure to show
         // A failed refresh keeps the cached page on screen.
         if (r.isSuccess || value == null) value = r
         r.getOrNull()?.let { cache?.put(key, it) }

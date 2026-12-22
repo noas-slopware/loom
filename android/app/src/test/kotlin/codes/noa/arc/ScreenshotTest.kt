@@ -97,6 +97,8 @@ import java.io.File
 const val FOLD8_COVER = "w475dp-h751dp-420dpi"
 const val FOLD8_COVER_ZOOM = "w416dp-h657dp-480dpi"
 const val FOLD8_MAIN = "w933dp-h704dp-420dpi"
+/** An 11" tablet lying down (2560x1600 at 320 dpi). */
+const val TABLET = "w1281dp-h801dp-320dpi"
 
 @Config(sdk = [36], application = TestApp::class, qualifiers = FOLD8_COVER) class Fold8CoverLightScreenshots : ScreenshotTest("fold8-cover", false)
 @Config(sdk = [36], application = TestApp::class, qualifiers = FOLD8_COVER) class Fold8CoverDarkScreenshots : ScreenshotTest("fold8-cover", true)
@@ -105,11 +107,14 @@ const val FOLD8_MAIN = "w933dp-h704dp-420dpi"
 @Config(sdk = [36], application = TestApp::class, qualifiers = FOLD8_MAIN) class Fold8MainLightScreenshots : ScreenshotTest("fold8-main", false)
 @Config(sdk = [36], application = TestApp::class, qualifiers = FOLD8_MAIN) class Fold8MainDarkScreenshots : ScreenshotTest("fold8-main", true)
 
+@Config(sdk = [36], application = TestApp::class, qualifiers = TABLET) class TabletLightScreenshots : ScreenshotTest("tablet", false)
+@Config(sdk = [36], application = TestApp::class, qualifiers = TABLET) class TabletDarkScreenshots : ScreenshotTest("tablet", true)
+
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 abstract class ScreenshotTest(private val device: String, private val dark: Boolean) {
     companion object {
-        val SIZES = mapOf("fold8-cover" to (1246 to 1970), "fold8-cover-zoom" to (1248 to 1970), "fold8-main" to (2448 to 1848))
+        val SIZES = mapOf("fold8-cover" to (1246 to 1970), "fold8-cover-zoom" to (1248 to 1970), "fold8-main" to (2448 to 1848), "tablet" to (2560 to 1600))
         val OUT = File(System.getProperty("arc.screenshots") ?: "screenshots")
     }
 
@@ -166,15 +171,21 @@ abstract class ScreenshotTest(private val device: String, private val dark: Bool
             alts = listOf(DacAlt(1, 1, 2, 24, 4, true, sync = 1, rates = listOf(44100, 48000, 88200, 96000, 176400, 192000)))),
         stream = UsbStream(96000, 24, 4, 24, true, null), volume = 0.6f)
     /** My library entry [kind]: alone on the cover screen, list-detail on the main screen (as ArcApp shows it). */
-    @Composable private fun lib(kind: String, detail: @Composable () -> Unit) { LibraryScreen(a, kind, detail) }
+    @Composable private fun lib(kind: String, detail: @Composable () -> Unit) {
+        val route = when (kind) { "folders" -> codes.noa.arc.ui.Route.Folders; "downloads" -> codes.noa.arc.ui.Route.Downloads; else -> codes.noa.arc.ui.Route.Browser(kind) }
+        codes.noa.arc.ui.PaneHost(listOf(codes.noa.arc.ui.Route.Root(Tab.Library), route)) { r, _, _ -> if (r == route) detail() else LibraryScreen(a, kind) } }
 
+    @Composable private fun search(mode: SearchMode, data: codes.noa.arc.ui.model.SearchData) = shell(Tab.Search) {
+        val album = codes.noa.arc.ui.Route.Album(Fixtures.album.album.id)
+        codes.noa.arc.ui.PaneHost(listOf(codes.noa.arc.ui.Route.Root(Tab.Search), album)) { r, _, _ ->
+            if (r == album) AlbumScreen(Fixtures.album, null, a) else SearchScreen("yui", mode, data, a, {}, picked = album) } }
     @Composable private fun shell(tab: Tab, np: NowPlaying = this.np, content: @Composable (Boolean) -> Unit) { ArcShell(tab, {}, np, a, content = content) }
 
     /** A browser's controls as ArcApp wires them: Focus, the heart and tag toggles, the download toggle and header ⋯ where ARC has them. */
     private fun cb(album: Boolean = false, download: Boolean = album, header: Boolean = album) = codes.noa.arc.ui.screens.BrowserCallbacks(
         onFavorites = {}, onTags = {}, onFocus = {}, onDownloaded = if (download) { _ -> } else null, onHeaderMenu = if (header) { {} } else null)
 
-    private val main get() = device == "fold8-main"
+    private val main get() = device == "fold8-main" || device == "tablet"
 
     @Test fun screens() {
         val ob = OnboardingActions()
@@ -203,7 +214,14 @@ abstract class ScreenshotTest(private val device: String, private val dark: Bool
         shot("23e-tidal-genre") { shell(Tab.Search) { codes.noa.arc.ui.screens.TidalSubScreen(Fixtures2.tidalBlues, a) } }
         shot("23b-tidal-more") { shell(Tab.Search) { codes.noa.arc.ui.screens.TidalListScreen(Fixtures2.tidalPopular, "Popular playlists on TIDAL", a) } }
         shot("22-search-full") { shell(Tab.Search) { SearchScreen("yui", SearchMode.Full, Fixtures.searchFull, a, {}) } }
-        shot("30-library") { shell(Tab.Library) { LibraryScreen(a) } }
+        // What a pick from the results opens: beside them with room, over them on the cover screen.
+        shot("22b-search-instant-album") { search(SearchMode.Instant, Fixtures.searchInstant) }
+        shot("22c-search-full-album") { search(SearchMode.Full, Fixtures.searchFull) }
+        shot("22d-search-failed") { shell(Tab.Search) { SearchScreen("yui", SearchMode.Instant, Fixtures.searchInstant, a, {}, error = "The Core did not answer") } }
+        shot("22e-search-none") { shell(Tab.Search) { SearchScreen("zzz", SearchMode.Instant, codes.noa.arc.ui.model.SearchData(), a, {}) } }
+        shot("32b-albums-album") { shell(Tab.Library) { val b = codes.noa.arc.ui.Route.Browser("album"); codes.noa.arc.ui.PaneHost(listOf(codes.noa.arc.ui.Route.Root(Tab.Library), b, codes.noa.arc.ui.Route.Album("x"))) { r, _, _ ->
+            if (r == b) BrowserScreen(Fixtures.albumBrowser, a, true, cb(album = true)) else AlbumScreen(Fixtures.album, null, a) } } }
+        shot("30-library") { if (main) shell(Tab.Library) { lib("album") { BrowserScreen(Fixtures.albumBrowser, a, false, cb(album = true)) } } else shell(Tab.Library) { LibraryScreen(a) } }
         shot("31-library-albums") { shell(Tab.Library) { lib("album") { BrowserScreen(Fixtures.albumBrowser, a, !main, cb(album = true)) } } }
         shot("31c-albums-random") { shell(Tab.Library) { lib("album") { BrowserScreen(Fixtures.albumBrowser.copy(prefs = codes.noa.arc.ui.model.BrowserPrefs("random"), seed = 7, randomTip = true, focusCount = 0), a, !main, cb(album = true)) } } }
         shot("31d-albums-header-menu") { Sheet { codes.noa.arc.ui.screens.BrowserHeaderMenuContent("ALBUMS", "776 albums", {}, {},
@@ -250,14 +268,14 @@ abstract class ScreenshotTest(private val device: String, private val dark: Bool
         shot("60-playlist") { shell(Tab.Home) { PlaylistScreen(Fixtures.playlist, null, a, canEdit = true) } }
         shot("61-daily-mix") { shell(Tab.Home) { codes.noa.arc.ui.screens.MixScreen(Fixtures2.mix, null, a) } }
         shot("62-daily-picks") { shell(Tab.Home) { codes.noa.arc.ui.screens.DailyPicksScreen(Fixtures2.dailyPicks, a) } }
-        shot("70-now-playing") { NowPlayingScreen(np, a, main) }
+        shot("70-now-playing") { NowPlayingScreen(np, a) }
         // With covers: the backdrop takes the cover's colour (ARC's palette container).
-        shot("70c-now-playing-cover") { NowPlayingScreen(np.copy(queue = np.queue.mapIndexed { i, t -> t.copy(image = "cover-$i") }), a, main) }
-        shot("71-now-playing-empty") { NowPlayingScreen(NowPlaying(), a, main) }
+        shot("70c-now-playing-cover") { NowPlayingScreen(np.copy(queue = np.queue.mapIndexed { i, t -> t.copy(image = "cover-$i") }), a) }
+        shot("71-now-playing-empty") { NowPlayingScreen(NowPlaying(), a) }
         shot("72-queue-sheet") { Sheet { QueueSheetContent(np, a) } }
         shot("73-track-menu") { Sheet { TrackMenuContent(np.queue[1], 2993.0, a) } }
         shot("73b-track-menu-playlist") { Sheet { TrackMenuContent(np.queue[1], 2993.0, a, ctx = codes.noa.arc.ui.TrackContext.Playlist("130:0:p1", 1, true)) } }
-        shot("70b-now-playing-lyrics") { NowPlayingScreen(np, a, main, lyrics = LyricsState.Loaded(Fixtures.lyrics), onLyrics = {}) }
+        shot("70b-now-playing-lyrics") { NowPlayingScreen(np, a, lyrics = LyricsState.Loaded(Fixtures.lyrics), onLyrics = {}) }
         shot("74-queue-sheet-radio") { Sheet(Fixtures.nowPlayingRadio) { QueueSheetContent(Fixtures.nowPlayingRadio, a) } }
         shot("75-lyrics") { Sheet { LyricsSheetContent(np.current!!, LyricsState.Loaded(Fixtures.lyrics), np.positionMs) {} } }
         shot("76-credits") { Sheet { CreditsSheetContent(np.current!!) {} } }
@@ -295,13 +313,13 @@ abstract class ScreenshotTest(private val device: String, private val dark: Bool
             val img = javax.imageio.ImageIO.read(f)
             org.junit.Assert.assertEquals("${f.name} size", w to h, img.width to img.height)
         }
-        org.junit.Assert.assertEquals(99, written.size)
+        org.junit.Assert.assertEquals(104, written.size)
     }
 
     /** A bottom sheet as it sits over Now Playing: scrim, then the sheet surface. */
     @Composable private fun Sheet(under: NowPlaying = np, content: @Composable () -> Unit) {
         Box(Modifier.fillMaxSize()) {
-            NowPlayingScreen(under, a, main)
+            NowPlayingScreen(under, a)
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f)))
             // M3 bottom sheets stop at 640 dp wide.
             Surface(Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).fillMaxWidth().fillMaxHeight(0.82f),

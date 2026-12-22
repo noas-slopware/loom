@@ -40,13 +40,16 @@ import androidx.compose.ui.text.withLink
 
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, overline: String? = null, action: String? = null, onAction: () -> Unit = {}) {
-    Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 20.dp, bottom = 8.dp)) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Row(modifier.fillMaxWidth().padding(start = GUTTER, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
         // The action sits on the title's baseline (bottom-aligned, the button's 48 dp box put its label above the title).
         Column(Modifier.weight(1f).alignBy(androidx.compose.ui.layout.LastBaseline)) {
             overline?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (action != null) TextButton(onClick = onAction, Modifier.alignByBaseline()) { Text(action) }
+        // The room a button takes, also without one: headers side by side stand on one line.
+        else Spacer(Modifier.height(48.dp).alignBy { with(density) { 29.dp.roundToPx() } })
     }
 }
 
@@ -70,7 +73,7 @@ fun AlbumTile(a: AlbumCard, width: Dp = 152.dp, round: Boolean = false, onClick:
 
 @Composable
 fun AlbumRow(albums: List<AlbumCard>, onOpen: (AlbumCard) -> Unit, tileWidth: Dp = 152.dp) {
-    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyRow(contentPadding = PaddingValues(horizontal = GUTTER), horizontalArrangement = Arrangement.spacedBy(TILE_GAP)) {
         items(albums, key = { it.kind + it.id }) { AlbumTile(it, tileWidth, round = it.kind == "artist") { onOpen(it) } }
     }
 }
@@ -169,8 +172,16 @@ fun Adaptive(modifier: Modifier = Modifier, content: @Composable (WindowSize) ->
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize()) { content(WindowSize(maxWidth, maxHeight)) }
 }
 
-/** Album/artist tile grid cell width for a pane of [width]: 2 columns on the cover screen, more as it widens. */
-fun tileMin(width: Dp): Dp = if (width < 600.dp) 140.dp else 168.dp
+/** The left and right margin of every page: headers, rows, tiles, cards and the search bar start on it. */
+val GUTTER = 20.dp
+/** The gap between tiles. */
+val TILE_GAP = 16.dp
+
+/** How many tiles fit side by side in a pane of [width]: two on the cover screen, then one more for every ~180 dp. */
+fun tileColumns(width: Dp): Int = ((width - GUTTER * 2 + TILE_GAP) / (164.dp + TILE_GAP)).toInt().coerceAtLeast(2)
+
+/** The width of one tile in a pane of [width], the same in grids and in sideways rows, so they line up. */
+fun tileWidth(width: Dp): Dp = tileColumns(width).let { n -> (width - GUTTER * 2 - TILE_GAP * (n - 1)) / n }
 
 /**
  * ARC's AlbumArtistNameLinks: the text stays as written ("Vera / Ruth Birch") and each artist's name in it

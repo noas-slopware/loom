@@ -1,5 +1,9 @@
 package codes.noa.arc.ui.screens
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Surface
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -113,9 +117,9 @@ class NpDismiss(val onDrag: (Float) -> Unit, val onEnd: (Boolean) -> Unit)
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun NowPlayingScreen(np: NowPlaying, actions: Actions, wide: Boolean = false, usb: UsbDacState = UsbDacState(), onUsbVolume: (Float) -> Unit = {},
+fun NowPlayingScreen(np: NowPlaying, actions: Actions, usb: UsbDacState = UsbDacState(), onUsbVolume: (Float) -> Unit = {},
                      muse: codes.noa.arc.player.muse.MusePlan? = null, lyrics: LyricsState? = null, onLyrics: ((Boolean) -> Unit)? = null, onMuse: () -> Unit = {},
-                     dismiss: NpDismiss? = null, direct: codes.noa.arc.player.direct.DirectState = codes.noa.arc.player.direct.DirectState()) {
+                     dismiss: NpDismiss? = null, direct: codes.noa.arc.player.direct.DirectState = codes.noa.arc.player.direct.DirectState(), radio: Boolean = true) {
     val ms = MaterialTheme.motionScheme
 
     var path by remember { mutableStateOf(false) }
@@ -151,27 +155,48 @@ fun NowPlayingScreen(np: NowPlaying, actions: Actions, wide: Boolean = false, us
             if (lyrics != null) lastLyrics = lyrics
             val lyricsOn = lyrics != null
             val pager = rememberQueuePager(np, actions.skipTo)
-            // Landscape main screen: cover and controls side by side. Cover screen: a column whose cover gives way first,
-            // so the controls always fit (the zoomed cover screen is only ~650 dp tall).
-            if (wide) Row(Modifier.fillMaxSize().padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(40.dp)) {
-                Crossfade(lyricsOn, Modifier.weight(1f).fillMaxHeight(), animationSpec = ms.defaultEffectsSpec(), label = "lyrics") { on ->
-                    if (on) InlineLyrics(lastLyrics ?: LyricsState.Loading, np.positionMs, actions.seek, Modifier.fillMaxSize())
-                    else QueuePager(np, pager, actions, Modifier.fillMaxSize(), details = false)
+            val queue = rememberLazyListState()
+            // Room for two (the unfolded main screen, tablets): the player, and the queue or the lyrics beside it. Low and
+            // wide (a phone on its side): cover and controls side by side. Cover screen: a column whose cover gives way
+            // first, so the controls always fit (the zoomed cover screen is only ~650 dp tall).
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val beside = maxWidth >= 700.dp && maxHeight >= 480.dp
+                if (beside) Row(Modifier.fillMaxSize().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                    Column(Modifier.weight(1f).widthIn(max = 560.dp).fillMaxHeight()) {
+                        QueuePager(np, pager, actions, Modifier.weight(1f).fillMaxWidth(), details = true)
+                        NowPlayingControls(np, t, actions, lyricsOn, onLyrics, queueBeside = true)
+                    }
+                    Surface(Modifier.weight(1f).fillMaxHeight(), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Crossfade(lyricsOn, animationSpec = ms.defaultEffectsSpec(), label = "lyrics") { on ->
+                            if (on) LiveLyrics(lastLyrics ?: LyricsState.Loading, np, actions.seek, Modifier.fillMaxSize().padding(horizontal = 24.dp), MaterialTheme.colorScheme.surfaceContainerLow)
+                            else QueueSheetContent(np, actions, radio, state = queue)
+                        }
+                    }
+                } else if (maxWidth >= 600.dp) Row(Modifier.fillMaxSize().padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+                    Crossfade(lyricsOn, Modifier.weight(1f).fillMaxHeight(), animationSpec = ms.defaultEffectsSpec(), label = "lyrics") { on ->
+                        if (on) LiveLyrics(lastLyrics ?: LyricsState.Loading, np, actions.seek, Modifier.fillMaxSize())
+                        else QueuePager(np, pager, actions, Modifier.fillMaxSize(), details = false)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        if (lyricsOn) SmallCoverRow(t) else SwappingDetails(t) { TrackDetails(it, actions, large = true) }
+                        NowPlayingControls(np, t, actions, lyricsOn, onLyrics)
+                    }
+                } else Column(Modifier.fillMaxSize().padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Crossfade(lyricsOn, Modifier.weight(1f).fillMaxWidth(), animationSpec = ms.defaultEffectsSpec(), label = "lyrics") { on ->
+                        if (on) Column { LiveLyrics(lastLyrics ?: LyricsState.Loading, np, actions.seek, Modifier.weight(1f).fillMaxWidth()); SmallCoverRow(t) }
+                        else QueuePager(np, pager, actions, Modifier.fillMaxSize(), details = true)
+                    }
+                    Column { NowPlayingControls(np, t, actions, lyricsOn, onLyrics) }
                 }
-                Column(Modifier.weight(1f)) {
-                    if (lyricsOn) SmallCoverRow(t) else SwappingDetails(t) { TrackDetails(it, actions, large = true) }
-                    NowPlayingControls(np, t, actions, lyricsOn, onLyrics)
-                }
-            } else Column(Modifier.fillMaxSize().padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Crossfade(lyricsOn, Modifier.weight(1f).fillMaxWidth(), animationSpec = ms.defaultEffectsSpec(), label = "lyrics") { on ->
-                    if (on) Column { InlineLyrics(lastLyrics ?: LyricsState.Loading, np.positionMs, actions.seek, Modifier.weight(1f).fillMaxWidth()); SmallCoverRow(t) }
-                    else QueuePager(np, pager, actions, Modifier.fillMaxSize(), details = true)
-                }
-                Column { NowPlayingControls(np, t, actions, lyricsOn, onLyrics) }
             }
         }
     }
 }
+
+/** [InlineLyrics] that follows the music: only this is built again as the position moves. */
+@Composable
+private fun LiveLyrics(state: LyricsState, np: NowPlaying, onSeek: (Long) -> Unit, modifier: Modifier, background: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.surface) =
+    InlineLyrics(state, codes.noa.arc.ui.components.positionOf(np), onSeek, modifier, background)
 
 /**
  * The pager over the queue that follows the queue's current index and skips when the user settles on another page
@@ -246,24 +271,35 @@ private fun SmallCoverRow(t: TrackItem) {
 
 /** Seek bar: the thumb glides between the player's half-second ticks, follows the finger while dragged and seeks once on release. */
 @Composable
-private fun SeekBar(np: NowPlaying, durMs: Long, onSeek: (Long) -> Unit) {
-    val frac = if (durMs > 0) (np.positionMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
+fun SeekBar(np: NowPlaying, durMs: Long, onSeek: (Long) -> Unit, inline: Boolean = false) {
+    val positionMs = codes.noa.arc.ui.components.positionOf(np)
+    val frac = if (durMs > 0) (positionMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
     val shown = remember { Animatable(frac) }
     // Ticks arrive only while playing; a jump (seek, new track) snaps instead of sweeping across the bar.
     LaunchedEffect(frac) { if (abs(frac - shown.value) > 0.02f || !np.isPlaying) shown.snapTo(frac) else shown.animateTo(frac, tween(500, easing = LinearEasing)) }
     var dragging by remember { mutableStateOf<Float?>(null) }
     val value = dragging ?: shown.value
-    Slider(value = value, onValueChange = { dragging = it }, onValueChangeFinished = { dragging?.let { onSeek((it * durMs).toLong()) }; dragging = null })
-    Row(Modifier.fillMaxWidth()) {
-        Text(formatDuration(if (dragging != null) value * durMs / 1000.0 else np.positionMs / 1000.0), style = MaterialTheme.typography.labelMedium)
-        Spacer(Modifier.weight(1f))
-        Text(formatDuration(durMs / 1000.0), style = MaterialTheme.typography.labelMedium)
+    val at = formatDuration(if (dragging != null) value * durMs / 1000.0 else positionMs / 1000.0)
+    // In the player bar the rest of the line needs a colour of its own: the default one is the bar's.
+    val colors = if (inline) androidx.compose.material3.SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.18f))
+        else androidx.compose.material3.SliderDefaults.colors()
+    val slider: @Composable (Modifier) -> Unit = { m -> Slider(value = value, onValueChange = { dragging = it }, modifier = m, colors = colors,
+        onValueChangeFinished = { dragging?.let { onSeek((it * durMs).toLong()) }; dragging = null }) }
+    if (inline) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(at, style = MaterialTheme.typography.labelMedium); slider(Modifier.weight(1f)); Text(formatDuration(durMs / 1000.0), style = MaterialTheme.typography.labelMedium)
+    } else {
+        slider(Modifier)
+        Row(Modifier.fillMaxWidth()) {
+            Text(at, style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.weight(1f))
+            Text(formatDuration(durMs / 1000.0), style = MaterialTheme.typography.labelMedium)
+        }
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun NowPlayingControls(np: NowPlaying, t: TrackItem, actions: Actions, lyricsOn: Boolean = false, onLyrics: ((Boolean) -> Unit)? = null) {
+private fun NowPlayingControls(np: NowPlaying, t: TrackItem, actions: Actions, lyricsOn: Boolean = false, onLyrics: ((Boolean) -> Unit)? = null, queueBeside: Boolean = false) {
     val ms = MaterialTheme.motionScheme
 
     Spacer(Modifier.height(12.dp))
@@ -294,7 +330,10 @@ private fun NowPlayingControls(np: NowPlaying, t: TrackItem, actions: Actions, l
     }
     Spacer(Modifier.height(16.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = actions.openQueue, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue") }
+        // With the queue beside the player, this button and the mic choose what is shown there.
+        if (queueBeside) IconToggleButton(checked = !lyricsOn, onCheckedChange = { onLyrics?.invoke(false) }, shapes = IconButtonDefaults.toggleableShapes(), colors = modeToggleColors()) {
+            Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue") }
+        else IconButton(onClick = actions.openQueue, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue") }
         val marks = LocalMarks.current
         val fav = marks.isFavorite("track", t.id)
         if (marks.canFavorite("track", t.id, t.source)) IconToggleButton(checked = fav, onCheckedChange = { actions.favorite("track", t.id, it) }, shapes = IconButtonDefaults.toggleableShapes()) {

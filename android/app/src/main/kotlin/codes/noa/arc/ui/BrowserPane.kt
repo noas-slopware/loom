@@ -24,6 +24,7 @@ import codes.noa.arc.ui.screens.BrowserCallbacks
 import codes.noa.arc.ui.screens.BrowserScreen
 import codes.noa.arc.ui.screens.BrowserUi
 import codes.noa.arc.ui.screens.ErrorBox
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /** The filters each library browser keeps while the app runs: heart, tags, download, Focus, text. */
@@ -55,7 +56,7 @@ fun downloadedIds(ui: DownloadsUi, type: String): List<String> = ui.state.items.
 @Composable
 fun BrowserPane(kind: String, graph: AppGraph, actions: Actions, showBack: Boolean, settings: UserSettings, filters: LibraryFilters,
                 onSettings: ((UserSettings) -> UserSettings) -> Unit, onFocus: () -> Unit, onTags: () -> Unit, onHeader: (HeaderRequest) -> Unit,
-                folderId: String? = null, title: String? = null) {
+                folderId: String? = null, title: String? = null, pickedId: String? = null) {
     val scope = rememberCoroutineScope()
     val dl by graph.downloads.ui.collectAsStateWithLifecycle()
     val lib by graph.repo.library.collectAsStateWithLifecycle()
@@ -69,7 +70,10 @@ fun BrowserPane(kind: String, graph: AppGraph, actions: Actions, showBack: Boole
     val playlistsKey = if (kind == "playlists") lib.playlists.hashCode() * 31 + lib.playlistFolders.hashCode() else 0
     // The browse settings (names and dates for sorting, hidden items, languages) change the Core's lists: load again.
     val key = listOf(kind, folderId, fav, tags, downloaded, focus, offline, playlistsKey, if (downloaded) dlAlbums else null, settings.browse())
-    var page by remember(key) { mutableStateOf<BrowserPage?>(null) }
+    // As last read, at once: without its rows the list had nothing to scroll back to when the page came back.
+    val cache = LocalPageCache.current
+    @Suppress("UNCHECKED_CAST")
+    var page by remember(key) { mutableStateOf(cache?.get(key) as BrowserPage?) }
     var error by remember(key) { mutableStateOf<String?>(null) }
     var attempt by remember(key) { mutableStateOf(0) }
     LaunchedEffect(key, attempt) {
@@ -86,9 +90,11 @@ fun BrowserPane(kind: String, graph: AppGraph, actions: Actions, showBack: Boole
                         val keep = if (kind == "track") dl.state.tracks.filterValues { it.status == "completed" }.keys else dlAlbums.toSet()
                         p.copy(sorts = p.sorts.mapValues { (_, ids) -> ids.filter { it in keep } }) } }
             }
-        }.onSuccess { page = it }.onFailure { error = it.message ?: "Something went wrong" }
+        }.onSuccess { page = it; cache?.put(key, it) }.onFailure { ensureActive(); error = it.message ?: "Something went wrong" }
     }
-    val rows = remember(kind, settings.browse()) { mutableStateMapOf<String, BrowserRow>() }
+    @Suppress("UNCHECKED_CAST")
+    val rows = remember(kind, settings.browse()) { val k = listOf("rows", kind, settings.browse())
+        cache?.get(k) as androidx.compose.runtime.snapshots.SnapshotStateMap<String, BrowserRow>? ?: mutableStateMapOf<String, BrowserRow>().also { cache?.put(k, it) } }
     val pending = remember(kind, settings.browse()) { HashSet<String>() }
     val tipShown = settings.browserPrefs["tip.random"] == "shown"
     var tipVisible by remember { mutableStateOf(false) }
@@ -131,7 +137,7 @@ fun BrowserPane(kind: String, graph: AppGraph, actions: Actions, showBack: Boole
         onFolder = { f -> actions.openPlaylistFolder(f.id) },
         onDismissTip = { tipVisible = false },
         onReset = { filters.reset(kind) },
-    ))
+    ), pickedId)
 }
 
 /** Offline (18.2): the album and playlist browsers list what is downloaded, rows from the download store; the rest are empty. */

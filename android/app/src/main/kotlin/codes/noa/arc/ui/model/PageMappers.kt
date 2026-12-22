@@ -101,12 +101,12 @@ object PageMappers {
         val rows = items.mapNotNull { i ->
             val ar = i.artist; val al = i.album; val tr = i.track; val co = i.composition; val ge = i.genre; val pl = i.playlist
             when {
-                ar != null -> (ar.artistId ?: ar.id)?.let { id -> p.artists[id]?.let { InstantRow("Artist", it.displayName, "artist", id) } }
-                al != null -> (al.albumId ?: al.id)?.let { id -> p.albums[id]?.let { InstantRow("Album", "${it.title} · ${it.albumArtist ?: ""}", "album", id) } }
-                tr != null -> (tr.trackId ?: tr.id)?.let { id -> p.tracks[id]?.let { InstantRow("Track", "${it.title} · ${it.performers.joinToString(", ")}", "track", id) } }
-                co != null -> (co.compositionId ?: co.id)?.let { id -> p.compositions[id]?.let { InstantRow("Composition", it.title ?: "", "composition", id) } }
+                ar != null -> (ar.artistId ?: ar.id)?.let { id -> p.artists[id]?.let { InstantRow("Artist", it.displayName, "artist", id, image = it.photoUri ?: it.avatarUri) } }
+                al != null -> (al.albumId ?: al.id)?.let { id -> p.albums[id]?.let { InstantRow("Album", it.title ?: "", "album", id, it.albumArtist ?: "", it.imageUri) } }
+                tr != null -> (tr.trackId ?: tr.id)?.let { id -> p.tracks[id]?.let { InstantRow("Track", it.title ?: "", "track", id, it.performers.joinToString(", "), it.album?.imageUri) } }
+                co != null -> (co.compositionId ?: co.id)?.let { id -> p.compositions[id]?.let { InstantRow("Composition", it.title ?: "", "composition", id, it.composers.joinToString(", ") { c -> c.displayName }, it.imageUri) } }
                 ge != null -> InstantRow("Genre", ge.localizedName ?: ge.name ?: "")
-                pl != null -> InstantRow("Playlist", pl.name ?: "", "playlist", pl.playlistId)
+                pl != null -> InstantRow("Playlist", pl.name ?: "", "playlist", pl.playlistId, image = pl.image)
                 else -> null
             }
         }

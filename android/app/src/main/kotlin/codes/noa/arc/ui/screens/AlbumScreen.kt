@@ -123,8 +123,14 @@ fun DetailTopBar(actions: Actions, title: String = "", menu: List<MenuEntry> = e
  * ARC's collapsed top bar: once the hero has scrolled away (single column; two panes keep the hero in view), the bar
  * shows the page's title, an album's with its artist above ("TIN ENGINE\nQuiet Window").
  */
-fun collapsedTitle(state: androidx.compose.foundation.lazy.LazyListState, title: String?): String =
-    if (title != null && state.firstVisibleItemIndex > 0) title else ""
+fun collapsedTitle(state: DetailList, title: String?): String =
+    if (title != null && !state.side && state.list.firstVisibleItemIndex > 0) title else ""
+
+/** A detail page's list, and whether its hero is in the [side] pane (the title is on screen then, the bar needs none). */
+class DetailList(val list: androidx.compose.foundation.lazy.LazyListState) { var side by mutableStateOf(false) }
+
+@Composable
+fun rememberDetailList(startAt: Int = 0): DetailList { val l = androidx.compose.foundation.lazy.rememberLazyListState(startAt); return remember(l) { DetailList(l) } }
 
 /** Listen Later toggle for a top bar (clock with plus; a filled clock once the item is on the list). */
 @Composable
@@ -136,27 +142,45 @@ fun ListenLaterButton(on: Boolean, onChange: (Boolean) -> Unit) {
 
 /** Hero block shared by album, playlist and composition: cover, title, subtitle, date, Play now pill plus a second action. */
 @Composable
+private fun HeroText(title: String, subtitle: String, meta: String?, subtitleWithLinks: String?, onArtist: (String) -> Unit, align: TextAlign) {
+    Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, textAlign = align, maxLines = if (align == TextAlign.Start) 3 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+    Spacer(Modifier.height(4.dp))
+    // The album's artists: each name opens its artist (ARC's AlbumArtistNameLinks).
+    if (subtitleWithLinks != null) Text(codes.noa.arc.ui.components.linkedTokens(subtitleWithLinks, onArtist), style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = align)
+    else if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = align)
+    meta?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = align) }
+}
+
+/** A pane wide and low (beside a list on the main screen): the cover stands beside its title, so the tracks are in view. */
+val LocalHeroBeside = androidx.compose.runtime.compositionLocalOf { false }
+
+@Composable
 fun Hero(image: String?, title: String, subtitle: String, meta: String?, onPlay: (() -> Unit)?, maxArt: Dp = 280.dp, icon: ImageVector? = null,
          subtitleWithLinks: String? = null, onArtist: (String) -> Unit = {}, secondary: @Composable () -> Unit) {
     val maxArt = heroArt(maxArt)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (icon == null) Artwork(image, Modifier.widthIn(max = maxArt).fillMaxWidth(), MaterialTheme.shapes.extraLarge, size = 600)
-        else Artwork(image, Modifier.widthIn(max = maxArt).fillMaxWidth(), MaterialTheme.shapes.extraLarge, size = 600, fallback = icon)
-        Spacer(Modifier.height(20.dp))
-        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(4.dp))
-        // The album's artists: each name opens its artist (ARC's AlbumArtistNameLinks).
-        if (subtitleWithLinks != null) Text(codes.noa.arc.ui.components.linkedTokens(subtitleWithLinks, onArtist), style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        else if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        meta?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
-        Spacer(Modifier.height(16.dp))
+    val buttons: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onPlay != null) Button(onClick = onPlay, contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp)) {
                 Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Play now", style = MaterialTheme.typography.titleMedium)
             }
             secondary()
         }
+    }
+    if (LocalHeroBeside.current) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = codes.noa.arc.ui.components.GUTTER), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (icon == null) Artwork(image, Modifier.size(176.dp), MaterialTheme.shapes.extraLarge, size = 600) else Artwork(image, Modifier.size(176.dp), MaterialTheme.shapes.extraLarge, size = 600, fallback = icon)
+            Column(Modifier.weight(1f)) { HeroText(title, subtitle, meta, subtitleWithLinks, onArtist, TextAlign.Start); Spacer(Modifier.height(16.dp)); buttons() }
+        }
+        return
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (icon == null) Artwork(image, Modifier.widthIn(max = maxArt).fillMaxWidth(), MaterialTheme.shapes.extraLarge, size = 600)
+        else Artwork(image, Modifier.widthIn(max = maxArt).fillMaxWidth(), MaterialTheme.shapes.extraLarge, size = 600, fallback = icon)
+        Spacer(Modifier.height(20.dp))
+        HeroText(title, subtitle, meta, subtitleWithLinks, onArtist, TextAlign.Center)
+        Spacer(Modifier.height(16.dp))
+        buttons()
     }
 }
 
@@ -170,18 +194,25 @@ fun heroArt(max: Dp): Dp = min(max, (androidx.compose.ui.platform.LocalConfigura
  * screen): the hero stays in a side pane and the content scrolls next to it, so nothing is a stretched phone column.
  */
 @Composable
-fun DetailLayout(hero: @Composable (wide: Boolean) -> Unit, startAt: Int = 0, state: androidx.compose.foundation.lazy.LazyListState? = null,
+fun DetailLayout(hero: @Composable (wide: Boolean) -> Unit, startAt: Int = 0, state: DetailList? = null,
                  content: LazyListScope.(wide: Boolean) -> Unit) {
+    val detail = state ?: rememberDetailList(startAt)
     Adaptive { w ->
-        if (w.twoPane) Row(Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.width(min(380.dp, w.width * 0.4f)).fillMaxHeight(), contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
-                item { hero(true) }
+        androidx.compose.runtime.SideEffect { detail.side = w.twoPane }
+        val beside = !w.twoPane && w.width >= 500.dp && w.height < w.width * 1.4f
+        // The content is the same list in both shapes and counts the same items (the hero, or nothing in its place), so an
+        // unfold keeps the scroll position.
+        Row(Modifier.fillMaxSize()) {
+            if (w.twoPane) {
+                LazyColumn(Modifier.width(min(380.dp, w.width * 0.4f)).fillMaxHeight(), contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
+                    item { hero(true) }
+                }
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             }
-            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = 24.dp)) { content(true) }
-        } else LazyColumn(Modifier.fillMaxSize(), state = state ?: androidx.compose.foundation.lazy.rememberLazyListState(startAt), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item { hero(false) }
-            content(false)
+            LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = detail.list, contentPadding = PaddingValues(bottom = 24.dp)) {
+                item(key = "hero", contentType = w.twoPane) { if (w.twoPane) Spacer(Modifier.fillMaxWidth().height(1.dp)) else androidx.compose.runtime.CompositionLocalProvider(LocalHeroBeside provides beside) { Column { hero(false) } } }
+                content(w.twoPane)
+            }
         }
     }
 }
@@ -192,7 +223,7 @@ fun AlbumScreen(data: AlbumData?, playingId: String?, actions: Actions, initialT
     Column(Modifier.fillMaxSize()) {
         var ll by remember(data?.album?.id, listenLater) { mutableStateOf(listenLater) }
         val marks = LocalMarks.current
-        val list = androidx.compose.foundation.lazy.rememberLazyListState(if (startAtTabs) 1 else 0)
+        val list = rememberDetailList(if (startAtTabs) 1 else 0)
         DetailTopBar(actions, title = collapsedTitle(list, data?.let { it.album.subtitle.uppercase() + "\n" + it.album.title })) {
             if (data != null) {
                 // Download (16.4): the icon shows the state; library albums only (streaming albums are never download-supported).
