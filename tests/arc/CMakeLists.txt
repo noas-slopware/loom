@@ -10,8 +10,6 @@ add_executable(arc-decode-test unit/decode_test.cpp)
 target_link_libraries(arc-decode-test PRIVATE arc_core)
 
 add_test(NAME arc_unit COMMAND arc-unit all)
-# Every loomd call, prop, list and model has a line in docs/arc-ipc.md.
-add_test(NAME arc_ipc_map COMMAND ${Python3_EXECUTABLE} -I ${PROJECT_SOURCE_DIR}/tools/arc/check-ipc-map.py)
 add_test(NAME arc_alac_decode COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/unit/decode_test.py $<TARGET_FILE:arc-decode-test>)
 set_tests_properties(arc_alac_decode PROPERTIES TIMEOUT 300)
 add_test(NAME arc_unit_mock_vectors COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/unit/check_mock_vectors.py $<TARGET_FILE:arc-unit>)

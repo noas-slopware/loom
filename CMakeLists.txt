@@ -149,6 +149,14 @@ if(LOOM_BUILD_TESTS AND LOOM_BUILD_DAEMON)
     add_subdirectory(tests/qtfree)
 endif()
 
+# docs/arc-ipc.md has a line for every call, prop, list and model of loomd and arcd. Only reads sources, so it runs
+# whichever daemon is built: a new loomd call fails here too.
+if(LOOM_BUILD_TESTS AND (LOOM_BUILD_DAEMON OR LOOM_BUILD_ARC))
+    enable_testing()
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME arc_ipc_map COMMAND ${Python3_EXECUTABLE} -I ${PROJECT_SOURCE_DIR}/tools/arc/check-ipc-map.py)
+endif()
+
 if(LOOM_BUILD_TESTS AND LOOM_BUILD_ARC)
     enable_testing()
     add_subdirectory(tests/arc)

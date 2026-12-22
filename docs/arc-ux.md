@@ -384,4 +384,4 @@ Wire and mock: `tests/arc/mock/uidata.py` now sends playlist folders, `profileSe
 
 ## Not covered yet
 
-TIDAL sub-pages beyond the landing (genre/mood), live radio (not present in 1.88), the Focus sheets of the Artists, Tracks, Composers and Compositions browsers (only their buttons were seen), the tag filter picker.
+TIDAL sub-pages beyond the landing (genre/mood), live radio (not on the surveyed screens; the app has its pages and plays the stream URL itself), the Focus sheets of the Artists, Tracks, Composers and Compositions browsers (only their buttons were seen), the tag filter picker.

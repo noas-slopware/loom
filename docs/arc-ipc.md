@@ -9,13 +9,14 @@ States:
 - **same**: same name, arguments and shape, with the same meaning.
 - **translated**: same name, arguments and shape; `arcd` builds it from what ARC has. Fields ARC doesn't send are left out,
   as `loomd` leaves out fields an older Core doesn't send.
-- **absent**: ARC has no such thing. The prop is not in the snapshot, the call answers `ok: false` with the error
-  `"notInArc"`, and the frontend hides the control by its feature (below).
+- **absent**: ARC has no such thing. The prop keeps its empty default, the call answers `ok: false` with the error
+  `"notInArc"`, and the frontend hides the control by its feature (the first word of the note).
 
 ## Rules
 
 **Names.** A plain name always means what it means in `loomd`. Everything only ARC has starts with `arc:`, for props, calls
-and models alike (`arc:session`, `arc:login`, `arc:downloads`). The two can't collide, whatever `loomd` gains later.
+and models alike (`arc:session`, `arc:login`, `arc:downloads`). The two can't collide, whatever `loomd` gains later. Every
+name in docs/arcd-ipc.md goes over the socket with that prefix; "`arcd`'s own names" below lists them all.
 
 **Ids.** `key` and `oid` are opaque strings to every frontend. In ARC mode both are the ARC id of the object
 (`"47:9:154535"`). Things ARC has no id for get one from `arcd`: a genre is its name, a folder `<locationId>:<relativePath>`, a
@@ -40,7 +41,8 @@ props at once, so they work offline. If the Core refuses one, the props go back 
 
 **Offline.** Pages and lists come from downloads and the page cache. A row that can't play carries `available: false`.
 
-**Never.** `arcd` never calls the Core's `/coreupdate` or `/link/resolve` (docs/arc-protocol.md 5.7).
+**Never.** `arcd` never calls the Core's `/coreupdate` or `/link/resolve` (docs/arc-protocol.md 5.7). It never removes the
+`library` marker of a local file: the Core would delete the file (13.5). Only streaming albums and tracks can leave the library.
 
 ## Hello and features
 
@@ -65,7 +67,7 @@ and nothing in the second; with one, only what is listed.
 | `bookmarks` | bookmarks |
 | `history` | the History page and its edits (Home's recents stay) |
 | `listeningDetails` | the calendar's detail dialog |
-| `liveRadio` | Live Radio pages and stations (ARC 1.88 has none) |
+| `liveRadioEdit` | adding, editing and removing stations (Live Radio itself is there) |
 | `discover` | the Discover page |
 | `essentials` | Drops and concerts on artist pages |
 | `waveform` | the waveform in the seek bar (a plain bar instead) |
@@ -87,14 +89,18 @@ and nothing in the second; with one, only what is listed.
 | | `loomd` | `arcd` |
 |---|---|---|
 | Socket | `/tmp/codes.noa.Loomd-<uid>`, `$LOOM_DAEMON_SOCKET` | `/tmp/codes.noa.Arcd-<uid>`, `$ARC_DAEMON_SOCKET` |
-| Config, state, cache | `loom/` | `arc/` |
+| Config, state, cache | `loomd`'s | `arc/` |
+| UI settings (`prefs`, sorts, play actions, ...) | `noa.codes/Loom.conf` | `noa.codes/LoomArc.conf` |
 | MPRIS | `org.mpris.MediaPlayer2.loom` | `org.mpris.MediaPlayer2.Arc` |
 | Single instance | its own lock and socket | its own lock and socket |
 
-A frontend is in ARC mode when it is started with `--arc` (the "Loom ARC" launcher). It then uses `arcd`'s socket, starts
+A frontend is in ARC mode when it is started with `--arc` (the "Loom ARC" launcher). The Qt frontends read and write a few
+settings themselves, so `--arc` also switches their application name to `LoomArc` before anything reads a setting: frontend and
+daemon then share one file, as they do with `loomd`, and neither touches `Loom.conf`. The frontend uses `arcd`'s socket, starts
 `arcd` when nothing listens there, and replaces it only when the listening program is an `arcd` whose file on disk is newer.
 Each mode checks `backend` in `hello` before anything else and disconnects from the wrong daemon with a message; it never
-stops, replaces or starts the other one. Both can run at the same time.
+stops, replaces or starts the other one. Both can run at the same time. When `arcd` opens a frontend itself (`open`), it starts
+the last one that was in ARC mode, with `--arc`.
 
 ## Commands (command)
 
@@ -114,7 +120,7 @@ stops, replaces or starts the other one. Both can run at the same time.
 | Call | State | Notes |
 |---|---|---|
 | `playpause` `next` `previous` `stop` `seek` `shuffle` | same | |
-| `loop` | same | `loop`, `loop_one`, `disabled` to ARC's `all`, `one`, `off` |
+| `loop` | same | `{mode}`: `loop`, `loop_one`, `disabled` are ARC's `all`, `one`, `off` |
 | `mute` `volume` `volumeStep` | translated | the output's volume; none on an output without one (`hasVolume: false`) and in exclusive mode without a hardware control |
 | `muteAll` `pauseAllZones` | translated | the one zone |
 | `playAlbum` `playPlaylist` `playArtist` `playGenre` `playWork` `playRecording` `playTag` `playFolder` `playHome` | translated | tracks from the Core, or from a download offline; `how` as in `loomd` (`now`, `next`, `queue`, `shuffle`, `radio` and the `...FromHere` ones) |
@@ -170,7 +176,7 @@ stops, replaces or starts the other one. Both can run at the same time.
 | `artistExtrasLoad` `essentialsDeckLoad` `essentialsDeckClear` `essentialsHiddenCount` `essentialsHide` `essentialsListenLater` `essentialsShowAll` | absent | `essentials` |
 | `listeningDetails` `listeningDetailsClear` | absent | `listeningDetails` |
 | `historyDelete` `historyMove` | absent | `history` |
-| `dismissRecommendations` | absent | `metadataEdit` |
+| `dismissRecommendations` | absent | `metadataEdit`; ARC has no route for it |
 
 ## Calls: menus and edits (call)
 
@@ -211,9 +217,9 @@ stops, replaces or starts the other one. Both can run at the same time.
 
 | Call | State | Notes |
 |---|---|---|
-| `chooseCore` `disconnectCore` `reconnect` | same | `chooseCore` takes a `cores` row's `id` |
+| `chooseCore` `disconnectCore` `reconnect` | same | `chooseCore {id}`: a `cores` row's `id` |
 | `profile` | same | |
-| `setPref` `setSetting` | same | kept in `arcd.conf`; `nameLanguages` and `editorialList` also set ARC's `browseSettings` |
+| `setPref` `setSetting` | same | kept in `LoomArc.conf`; `nameLanguages` and `editorialList` also set ARC's `browseSettings` |
 | `setMprisEnabled` | same | |
 | `connectManualCore` `forgetPairing` `pairExtension` | absent | `coreAdmin` |
 | `createProfile` `deleteProfile` `editProfile` `renameProfile` `profileScrobbleRadio` | absent | `profileEdit` |
@@ -238,10 +244,16 @@ stops, replaces or starts the other one. Both can run at the same time.
 
 ## Calls: Live Radio (call)
 
+ARC plays a station's stream itself: `GET /stations/<id>`, then the URL of the stream the user chose for it, else the Core's
+default. No next, previous or seek while one plays.
+
 | Call | State | Notes |
 |---|---|---|
-| `addRadioStation` `stationLibrary` `liveRadioAddErrorClear` `liveRadioLanguages` `liveRadioStationAdd` `liveRadioStationClose` `liveRadioStationEdit` `liveRadioStationSave` | absent | `liveRadio` |
-| `radioCategoryOpen` `radioCategoryClose` `radioStationOpen` `radioStationClose` `radioStreamDefault` `radioStreamPlay` | absent | `liveRadio` |
+| `radioStationOpen` `radioStationClose` | translated | `/pages/station` |
+| `radioCategoryOpen` `radioCategoryClose` `liveRadioLanguages` | translated | `/pages/liveradio` |
+| `radioStreamPlay` | translated | |
+| `radioStreamDefault` | translated | kept in `arcd` (ARC keeps it in the app) |
+| `addRadioStation` `stationLibrary` `liveRadioAddErrorClear` `liveRadioStationAdd` `liveRadioStationClose` `liveRadioStationEdit` `liveRadioStationSave` | absent | `liveRadioEdit` |
 
 ## Names for `loadList` (list)
 
@@ -251,7 +263,8 @@ stops, replaces or starts the other one. Both can run at the same time.
 | `tags` | translated | `/sync` |
 | `listenlater` | translated | `/sync` |
 | `folders` | translated | `/pages/folderbrowser` |
-| `liveradio` `myliveradio` `localradio` `recentradio` `radiocategories` `radiocategorychildren` `radiocategorylocal` `radiocategorystations` | absent | `liveRadio` |
+| `liveradio` `localradio` `recentradio` `radiocategories` `radiocategorychildren` `radiocategorylocal` `radiocategorystations` | translated | `/pages/liveradio` |
+| `myliveradio` | translated | `/pages/stationbrowser` |
 
 ## Props: playback (prop)
 
@@ -296,7 +309,7 @@ stops, replaces or starts the other one. Both can run at the same time.
 | `discover` | absent | `discover` |
 | `artistExtras` `essentialsDeck` `dropsCreate` | absent | `essentials` |
 | `listeningDetails` | absent | `listeningDetails` |
-| `liveRadio` `radioCategory` `radioStation` | absent | `liveRadio` |
+| `liveRadio` `radioCategory` `radioStation` | translated | no `stationEdit` |
 | `shareCard` `shareLinkOpen` `shareSupport` | absent | `shareCards` |
 | `smartPlaylistFocus` | absent | `smartPlaylists` |
 | `playlistImprover` `playlistImproverItems` | absent | `playlistTools` |
@@ -317,7 +330,7 @@ stops, replaces or starts the other one. Both can run at the same time.
 | `nameLanguages` `editorialList` | same | |
 | `composerCredits` `composersClassicalOnly` `showTrackNumbers` `showPlaylistLinks` `showTagLinks` `homeStatsPeriod` `listenLaterOnHome` | same | |
 | `nowPlayingPages` `nowPlayingLyrics` `nowPlayingFormat` `lyricsFromDms` `lyricsRoonFallback` `playlistsInRail` `railStartsExpanded` `radioPopups` | same | |
-| `mprisStatus` | same | `arcd`'s own service name |
+| `mprisStatus` | translated | from `arcd`'s own MPRIS service |
 | `coreVersionMismatch` `corePrefs` `serverSettings` `storage` `storageBrowse` `backups` `libraryMaintenance` `libraryMappings` `listenLaterPrefs` `serviceLogins` `roonOs` `extensions` `extensionAuthorizations` `autoApproveExtensions` `selfExtensionId` `manualCoreHost` `webDisplayUrl` | absent | `coreAdmin` |
 | `updates` | absent | `loomUpdates` |
 | `alerts` `coreMessages` | absent | `coreMessages` |
@@ -368,27 +381,62 @@ ARC names in the right column are fragments and object fields of docs/arc-protoc
 | `home` | `recentPlayed` `recentAdded` | `/sync` recents |
 | `home` | the rest | `page.home.*` fragments of the same meaning |
 
-## ARC only
+## `arcd`'s own names
 
-Named as in docs/arcd-ipc.md with the prefix, same arguments and results.
+Arguments, results and shapes are in docs/arcd-ipc.md; on the socket each name has the prefix `arc:`. **public** names are the
+ARC-only API every frontend uses. **raw** names are what the translation above is built from; they stay for `arcd`'s tests and
+tools. A client that says `"raw": true` in `hello` also gets the raw props and models and the `pageFragment` and `pageDone`
+events. Others get only the public ones.
 
-- **Account** (`arcAccount`): props `arc:session`, `arc:loginUrl`, `arc:constants`, `arc:connection`, `arc:cores` (with the
-  account, machine and update status `cores` has no room for). Calls `arc:login`, `arc:loginCallback`, `arc:logout`,
-  `arc:discover`, `arc:fetchConstants`, `arc:cancelConstants`, `arc:importConstants`.
-- **Offline** (`arcOffline`): props `arc:offline`, `arc:downloadState`, `arc:environment`; model `arc:downloads`. Calls
-  `arc:setOfflineMode`, `arc:download`, `arc:removeDownload`, `arc:removeAllDownloads`, `arc:removeQueuedDownloads`,
-  `arc:removeFailedDownloads`, `arc:retryFailedDownloads`, `arc:setDownloadsPaused`, `arc:setDownloadSettings`,
-  `arc:downloadStatus`, `arc:playDownload`, `arc:setSmartDownloads`, `arc:smartDownloadsEstimate`, `arc:smartDownloadsUpdate`.
-- **Playback** (`arcStreaming`): props `arc:player` (quality per network, volume leveling), `arc:continueListening`. Calls
-  `arc:setQuality`, `arc:setStreamingQuality`, `arc:setReplayGain`, `arc:continueListening`, `arc:continueFrom`,
-  `arc:dismissContinueListening`.
-- **MUSE** (`arcMuse`): prop `arc:muse`. Calls `arc:setDspSettings`, `arc:selectDspPreset`, `arc:newDspPreset`,
-  `arc:updateDspPreset`, `arc:deleteDspPreset`, `arc:reorderDspPresets`, `arc:saveEqPreset`, `arc:applyEqPreset`,
-  `arc:deleteEqPreset`, `arc:setDeviceSettings`, `arc:opra`, `arc:selectHeadphoneEq`, `arc:clearHeadphoneEq`, `arc:museSync`.
-- **Outputs** (`arcOutputs`): prop `arc:outputs`, call `arc:setOutput`. Their shapes are in the audio output section of
-  docs/arcd-ipc.md.
-- **Raw ARC data**, for `arcd`'s own tests and tools: the other props, models and calls of docs/arcd-ipc.md, and the
-  `pageFragment` / `pageDone` events. Only a client that says `"raw": true` in `hello` gets those props, models and events.
+### Calls (arc call)
+
+| Call | State | Feature or `loomd` name |
+|---|---|---|
+| `login` `loginCallback` `logout` `discover` `fetchConstants` `cancelConstants` `importConstants` | public | `arcAccount` |
+| `setOfflineMode` `download` `removeDownload` `removeAllDownloads` `removeQueuedDownloads` `removeFailedDownloads` `retryFailedDownloads` `setDownloadsPaused` `setDownloadSettings` `downloadStatus` `playDownload` `setSmartDownloads` `smartDownloadsEstimate` `smartDownloadsUpdate` | public | `arcOffline` |
+| `setQuality` `setStreamingQuality` `setReplayGain` `continueListening` `continueFrom` `dismissContinueListening` | public | `arcStreaming` |
+| `setDspSettings` `selectDspPreset` `newDspPreset` `updateDspPreset` `deleteDspPreset` `reorderDspPresets` `saveEqPreset` `applyEqPreset` `deleteEqPreset` `setDeviceSettings` `opra` `selectHeadphoneEq` `clearHeadphoneEq` `museSync` | public | `arcMuse` |
+| `setBrowseSettings` | public | `arcAccount`; the BROWSING settings `loomd` has no setting for. Languages and text sources come from `nameLanguages` and `editorialList` |
+| `sync` | public | `arcAccount`; "Sync now" |
+| `image` | raw | `artBase` |
+| `selectCore` `disconnectCore` `reconnect` | raw | `chooseCore`, `disconnectCore`, `reconnect` |
+| `play` `playAlbum` `playPlaylist` `playMix` `playList` `playFolder` `queueContainer` `queueTracks` `fetchContainerTracks` | raw | the `play...` calls and `itemAction` |
+| `pause` `resume` `playpause` `stop` `next` `previous` `seek` `setShuffle` `setRepeat` | raw | the calls of the same meaning |
+| `jump` `removeFromQueue` `clearUpcoming` `clearQueue` | raw | `queueFrom`, `removeQueueItem`, `clearQueueAuto`, `clearQueue` |
+| `startRadio` `setRoonRadio` | raw | `radio`, `how: "radio"`, `setRadioLibraryOnly`, `setRadioExplicitFilter` |
+| `openPage` `openBrowser` `setBrowserSort` `browse` `focus` `tidalList` | raw | the `open...` calls, `chooseSort`, `browserView`, `shelf` |
+| `fetchObjects` `fetchTracks` `lyrics` `contentLocation` | raw | `fetchRows`, `trackSheet`, `goToFolder` |
+| `setListenLater` `listenLaterBulk` | raw | `itemAction`, `listenLaterMarkAllUnplayed`; `clearAll` is not offered, `loomd` clears only the played ones |
+| `addSearchRecent` `deleteRecent` | raw | `addRecentSearch`, `removeRecentSearch` |
+| `addToPlaylist` `createPlaylist` `renamePlaylist` `movePlaylist` `copyPlaylist` `deletePlaylist` `removeFromPlaylist` `createPlaylistFolder` `deletePlaylistFolder` `addToTag` | raw | the playlist and tag calls |
+| `addMutation` | raw | |
+
+### Props (arc prop)
+
+| Prop | State | Feature or `loomd` name |
+|---|---|---|
+| `session` `loginUrl` `constants` `connection` `cores` `sync` `browseSettings` | public | `arcAccount`; `arc:cores` has the account, machine and update status `cores` has no room for |
+| `offline` `downloads` `environment` | public | `arcOffline` |
+| `player` `continueListening` | public | `arcStreaming` |
+| `muse` | public | `arcMuse` |
+| `daemon` | raw | |
+| `coreId` `profileId` `profiles` | raw | the same names |
+| `nowPlaying` `radio` | raw | `zones`, `nowPlayingInfo`, `signalPath`, `radioInfo` |
+| `markers` `profileSettings` | raw | row fields |
+| `page:` `browser:` | raw | page props, sorts, Focus |
+
+### Models (arc model)
+
+| Model | State | Feature or `loomd` name |
+|---|---|---|
+| `downloads` | public | `arcOffline` |
+| `queue` `playlists` | raw | the same names |
+| `playlistFolders` `tags` | raw | `playlistFolders`, `tags` |
+| `recents` `recentlyAdded` `searchRecents` | raw | `recent`, `home.recentPlayed`, `home.recentAdded`, `recentSearches` |
+| `listenLater` | raw | `list:listenlater` |
+| `browser:` | raw | `albums`, `artists`, `library:...` |
+
+Coming with audio output (`arcOutputs`): prop `arc:outputs`, call `arc:setOutput`.
 
 Qt frontends get every `arc:` prop through one map, `Roon.arc` (`Roon.arc.session`); C++ and terminal frontends read the prop
 store as usual.
