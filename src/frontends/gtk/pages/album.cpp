@@ -964,7 +964,7 @@ void render(const Page &p, GtkWidget *holder, JsonObject *a, View *view)
     json_array_unref(filtered);
     gtk_box_append(GTK_BOX(holder), rowsShelf("Recommended for you", jarr(a, "recommended"), co));
     gtk_box_append(GTK_BOX(holder), rowsShelf("Similar albums", jarr(a, "similar"), co));
-    albumDiscRuler(p.overlay, GTK_SCROLLED_WINDOW(p.scroll), holder, a);   // the box-set ruler
+    albumDiscRuler(p.overlay, GTK_SCROLLED_WINDOW(p.scroll), holder, stack, a);   // the box-set ruler
     if (GtkWidget *more = albumMoreSections(a))
         gtk_box_append(GTK_BOX(holder), more);
     g_idle_add_once(+[](gpointer d) {

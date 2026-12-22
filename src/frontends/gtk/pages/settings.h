@@ -103,10 +103,10 @@ AdwNavigationPage *serverSubpage(const std::string &name);
 GtkWidget *backupsPrefs();                        // settings_backups.cpp
 GtkWidget *libraryPrefs();                        // settings_library.cpp
 AdwNavigationPage *librarySubpage(const std::string &name);
-// The folder picker of the Storage page, for anything that needs a folder of the Core's own filesystem
+// The folder picker of the Storage page for backup folders: the Core's own filesystem and its Dropbox
 // (done(entry oid, path)). Sends storageCloseBrowse when it closes. `title` is Roon's caller title.
 void pickCoreFolder(std::function<void(const std::string &entry, const std::string &path)> done,
-                    const std::string &title = "Choose music storage folder");
+                    const std::string &title = "Choose folder to backup to");
 // --- shared bits of the tabs -------------------------------------------------------------------
 std::string whenText(double ms);                  // local "YYYY-MM-DD HH:MM"
 AdwNavigationPage *subpageOf(const char *title, GtkWidget *prefsPage);

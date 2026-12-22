@@ -202,8 +202,9 @@ JsonNode *albumFocusColumns(JsonObject *a)
 }
 
 // The box-set ruler (albumdetails_ruler_label): a rail of "Disc N" at the right of the page; a click jumps to that
-// disc, the one in view is marked, and a flag with the disc's title shows while the page scrolls.
-void albumDiscRuler(GtkWidget *overlay, GtkScrolledWindow *sw, GtkWidget *content, JsonObject *a)
+// disc, the one in view is marked, and a flag with the disc's title shows while the page scrolls. The discs are in the
+// Tracks tab (`stack`), so the other tabs have neither.
+void albumDiscRuler(GtkWidget *overlay, GtkScrolledWindow *sw, GtkWidget *content, GtkWidget *stack, JsonObject *a)
 {
     // drop the previous render's rail and flag
     for (GtkWidget *c = gtk_widget_get_first_child(overlay); c;) {
@@ -266,8 +267,10 @@ void albumDiscRuler(GtkWidget *overlay, GtkScrolledWindow *sw, GtkWidget *conten
         delete static_cast<guint *>(p);
     });
     GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(sw);
-    const gulong id = on(adj, "value-changed", [sw, findHeader, buttons, flag, held, discs, hide] {
-        // the disc in view: the last header above the top of the page
+    auto onTracks = [stack] { return g_strcmp0(adw_view_stack_get_visible_child_name(ADW_VIEW_STACK(stack)), "tracks") == 0; };
+    gtk_widget_set_visible(rail, onTracks());
+    // marks the disc in view: the last header above the top of the page
+    auto mark = [sw, findHeader, buttons, discs] {
         int cur = 1;
         for (int d = 1; d <= discs; ++d)
             if (GtkWidget *h = findHeader(d)) {
@@ -281,6 +284,27 @@ void albumDiscRuler(GtkWidget *overlay, GtkScrolledWindow *sw, GtkWidget *conten
             else
                 gtk_widget_remove_css_class((*buttons)[i], "accent");
         }
+        return cur;
+    };
+    // the content moved under the page (another tab shown, rows laid out): mark again on the next frame, when it has its place
+    auto markSoon = [rail, mark, onTracks] {
+        if (!onTracks())
+            return;
+        gtk_widget_add_tick_callback(rail, +[](GtkWidget *, GdkFrameClock *, gpointer p) -> gboolean {
+            (*static_cast<std::function<void()> *>(p))();
+            return G_SOURCE_REMOVE;
+        }, new std::function<void()>([mark] { mark(); }), +[](gpointer p) { delete static_cast<std::function<void()> *>(p); });
+    };
+    const gulong tabId = on(stack, "notify::visible-child-name", [rail, flag, onTracks, markSoon] {
+        gtk_widget_set_visible(rail, onTracks());
+        gtk_widget_set_visible(flag, FALSE);
+        markSoon();
+    });
+    const gulong sizeId = on(adj, "changed", markSoon);
+    const gulong id = on(adj, "value-changed", [mark, flag, held, hide, onTracks] {
+        if (!onTracks())
+            return;
+        const int cur = mark();
         const std::string title = jstr(jobj(jobj(held.obj(), "discHeaders"), std::to_string(cur).c_str()), "title");
         gtk_label_set_text(GTK_LABEL(flag), ("Disc " + std::to_string(cur) + (title.empty() ? "" : ": " + title)).c_str());
         gtk_widget_set_visible(flag, TRUE);
@@ -293,13 +317,18 @@ void albumDiscRuler(GtkWidget *overlay, GtkScrolledWindow *sw, GtkWidget *conten
             return G_SOURCE_REMOVE;
         }, flag);
     });
-    // the handler goes with the rail
-    g_object_set_data_full(G_OBJECT(rail), "adj-handler", new std::pair<GtkAdjustment *, gulong>(GTK_ADJUSTMENT(g_object_ref(adj)), id), +[](gpointer p) {
-        auto *h = static_cast<std::pair<GtkAdjustment *, gulong> *>(p);
-        g_signal_handler_disconnect(h->first, h->second);
-        g_object_unref(h->first);
-        delete h;
-    });
+    // the handlers go with the rail
+    auto drop = [rail](const char *key, gpointer from, gulong handler) {
+        g_object_set_data_full(G_OBJECT(rail), key, new std::pair<GObject *, gulong>(G_OBJECT(g_object_ref(from)), handler), +[](gpointer p) {
+            auto *h = static_cast<std::pair<GObject *, gulong> *>(p);
+            g_signal_handler_disconnect(h->first, h->second);
+            g_object_unref(h->first);
+            delete h;
+        });
+    };
+    drop("adj-handler", adj, id);
+    drop("size-handler", adj, sizeId);
+    drop("tab-handler", stack, tabId);
 }
 
 GtkWidget *albumHeaderExtras(JsonObject *a)

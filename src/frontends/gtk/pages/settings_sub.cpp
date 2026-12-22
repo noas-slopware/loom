@@ -104,7 +104,9 @@ GtkWidget *propSwitch(GtkWidget *g, const char *title, const char *key, bool def
 GtkWidget *prefSwitch(GtkWidget *g, const char *title, const char *pref, bool def, const char *subtitle)
 {
     const std::string k = pref;
-    return switchRow(g, title, subtitle, [k, def] { return st().pref(k.c_str(), def); }, [k](bool on) { st().setSetting("prefs." + k, Jv(on)); }, {"prefs"});
+    GtkWidget *row = switchRow(g, title, subtitle, [k, def] { return st().pref(k.c_str(), def); }, [k](bool on) { st().setSetting("prefs." + k, Jv(on)); }, {"prefs"});
+    gtk_widget_set_name(row, ("pref-" + k).c_str());
+    return row;
 }
 
 GtkWidget *comboRow(GtkWidget *g, const char *title, const char *subtitle, const std::vector<Choice> &choices, std::function<std::string()> get,

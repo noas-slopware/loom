@@ -45,7 +45,7 @@ GtkWidget *albumHeaderExtras(JsonObject *album);         // Unidentified / Dupli
 JsonNode *albumFocusColumns(JsonObject *album);
 bool albumTrackHas(JsonObject *track, const std::string &column, const std::string &id);
 GtkWidget *albumCompleteBanners(JsonObject *album);      // "View complete album on ..."
-void albumDiscRuler(GtkWidget *overlay, GtkScrolledWindow *scroller, GtkWidget *content, JsonObject *album);
+void albumDiscRuler(GtkWidget *overlay, GtkScrolledWindow *scroller, GtkWidget *content, GtkWidget *stack, JsonObject *album);
 GtkWidget *albumMoreSections(JsonObject *album);         // collaborators, similar performers, Explore <genre>, nugs shows
 GtkWidget *albumReleaseInformation(JsonObject *album);   // the Credits tab's Release information
 GtkWidget *albumDiscExtras(JsonObject *album, int disc); // the disc header's cover, song count and "Other versions"

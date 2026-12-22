@@ -308,16 +308,12 @@ GtkWidget *alertsButton(bool headerCopy)
         JsonObject *a = S().propObj("alerts");
         const gint64 n = jint(a, "count", 0), total = jint(a, "total", 0);
         // Roon's top bar icon (topbar.broo 431-466): the alert (red) wins, then the spinner while work runs, then "Completed"
-        // while a finished job waits; paused exports show the paused icon.
-        bool working = false, completed = false;
+        // while a finished job waits; paused exports show the paused icon. Long quiet work (the metadata improver, audio
+        // analysis) has its row in the list, but doesn't spin.
+        bool working = jbool(a, "working"), completed = false;
         JsonArray *items = jarr(a, "items");
-        for (guint i = 0; i < jlen(items); ++i) {
-            JsonObject *it = jat(items, i);
-            if (jbool(it, "complete"))
-                completed = true;
-            else if (jstr(it, "severity") == "progress")
-                working = true;
-        }
+        for (guint i = 0; i < jlen(items); ++i)
+            completed = completed || jbool(jat(items, i), "complete");
         JsonObject *er = S().propObj("exportRun");
         working = working || jbool(er, "running");
         const bool paused = !jbool(er, "running") && jstr(er, "status") == "Paused";
@@ -327,7 +323,8 @@ GtkWidget *alertsButton(bool headerCopy)
         gtk_widget_set_visible(count, n > 0);
         gtk_widget_set_visible(icon, n > 0 || !working);
         gtk_widget_set_visible(spin, n == 0 && working);
-        gtk_image_set_from_icon_name(GTK_IMAGE(icon), n > 0 ? "dialog-warning-symbolic" : paused ? "media-playback-pause-symbolic" : "object-select-symbolic");
+        gtk_image_set_from_icon_name(GTK_IMAGE(icon), n > 0 ? "dialog-warning-symbolic" : paused ? "media-playback-pause-symbolic"
+                                      : completed ? "object-select-symbolic" : "view-refresh-symbolic");
         if (n > 0)
             gtk_widget_add_css_class(b, "error");
         else
@@ -336,7 +333,7 @@ GtkWidget *alertsButton(bool headerCopy)
             gtk_widget_add_css_class(b, "accent");
         else
             gtk_widget_remove_css_class(b, "accent");
-        gtk_widget_set_tooltip_text(b, n > 0 ? "Alerts" : working ? "Background work" : paused ? "Paused" : "Completed");
+        gtk_widget_set_tooltip_text(b, n > 0 ? "Alerts" : working ? "Background work" : paused ? "Paused" : completed ? "Completed" : "Background work");
     };
     S().watchMany(b, {"alerts", "exportRun"}, refresh);
     onCollapsedChanged(b, refresh);

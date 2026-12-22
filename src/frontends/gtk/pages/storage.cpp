@@ -383,7 +383,7 @@ void pickerRebuild(const std::shared_ptr<Picker> &p)
     g_object_set_data_full(G_OBJECT(p->select), "pick-path", g_strdup(path.c_str()), g_free);
 }
 
-void openPicker(std::function<void(const std::string &, const std::string &)> done, bool closeBrowse = false, const std::string &title = "Choose music storage folder")
+void openPicker(std::function<void(const std::string &, const std::string &)> done, bool closeBrowse = false, const std::string &title = "Choose music storage folder", bool dropbox = false)
 {
     auto p = std::make_shared<Picker>();
     p->done = std::move(done);
@@ -417,7 +417,7 @@ void openPicker(std::function<void(const std::string &, const std::string &)> do
             p->done(e, pa ? pa : "");
         adw_dialog_close(p->dlg);   // the form's closing sends storageCloseBrowse, not this one
     });
-    st().call("storageDrives");
+    st().call("storageDrives", J{{"dropbox", dropbox}});
     st().watch(p->content, "storageBrowse", [p] { pickerRebuild(p); });
     if (closeBrowse)
         on(p->dlg, "closed", [] { st().call("storageCloseBrowse"); });
@@ -841,7 +841,7 @@ GtkWidget *storagePage()
 
 void openStorageForm(JsonObject *loc) { openForm(loc); }
 
-void pickCoreFolder(std::function<void(const std::string &, const std::string &)> done, const std::string &title) { openPicker(std::move(done), true, title); }
+void pickCoreFolder(std::function<void(const std::string &, const std::string &)> done, const std::string &title) { openPicker(std::move(done), true, title, true); }
 
 } // namespace sui
 } // namespace loom::gtk
