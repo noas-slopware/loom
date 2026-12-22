@@ -40,6 +40,7 @@ public:
     std::function<bool(const std::string &method, const Json &args, Reply reply)> handleLoom;
     // setProp on one of arcd's own props: false = rejected (the current value goes out again).
     void setPropHandler(std::function<bool(const std::string &name, const Json &value)> h) { m_setProp = std::move(h); }
+    bool setProp(const std::string &name, const Json &value) { return m_setProp && m_setProp(name, value); }
 
     // The playback clock and messages every frontend follows.
     void position(double seconds, bool playing, bool seeked = false) { m_state.setPlayback(seconds, playing, seeked); }

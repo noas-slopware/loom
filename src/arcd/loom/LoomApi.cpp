@@ -1,6 +1,7 @@
 #include "LoomApi.h"
 
-#include <set>
+#include <memory>
+#include <utility>
 
 namespace arc::loomapi {
 
@@ -32,6 +33,49 @@ bool LoomApi::shared(const std::string &method, const Json &args)
 void LoomApi::alias(const std::string &method, const std::string &native)
 {
     on(method, [this, native](const Json &args, Reply reply) { m_server.call(native, args, std::move(reply)); });
+}
+
+void LoomApi::native(const std::string &method, const Json &args, Reply reply)
+{
+    m_server.call(method, args, reply ? std::move(reply) : [this, g = m_life.guard()](bool ok, const Json &r) {
+        if (g && !ok && r.is_string())
+            m_state.notify(r.get<std::string>());
+    });
+}
+
+const std::vector<Json> &LoomApi::arcRows(const std::string &model) const
+{
+    static const std::vector<Json> none;
+    const auto *m = m_arcModels.rows(model);
+    return m ? m->rows() : none;
+}
+
+void LoomApi::follow(std::set<std::string> props, std::function<void()> fn)
+{
+    fn();
+    m_conns.push_back(m_arcProps.flushed.scoped([props = std::move(props), fn = std::move(fn)](const Json &changes) {
+        for (const auto &[name, value] : changes.items())
+            if (props.contains(name))
+                return fn();
+    }));
+}
+
+void LoomApi::followModel(const std::string &model, std::function<void()> fn)
+{
+    fn();
+    auto queued = std::make_shared<bool>(false);
+    const auto soon = [this, queued, fn = std::move(fn)] {
+        if (std::exchange(*queued, true))
+            return;
+        m_state.loop().invokeLater([queued, fn] {
+            *queued = false;
+            fn();
+        }, m_life.guard());
+    };
+    auto *m = m_arcModels.rows(model, {"id"});
+    m_conns.push_back(m->rowsInserted.scoped(soon));
+    m_conns.push_back(m->rowsRemoved.scoped(soon));
+    m_conns.push_back(m->dataChanged.scoped([soon](int, int) { soon(); }));
 }
 
 void LoomApi::dispatch(const std::string &method, const Json &args, Reply reply)

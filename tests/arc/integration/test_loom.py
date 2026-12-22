@@ -3,7 +3,7 @@
 
   test_loom.py <arcd binary> <test name>
 """
-import json, os, re, subprocess, sys
+import http.client, json, os, re, subprocess, sys, urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import Client, Env  # noqa: E402
@@ -93,6 +93,131 @@ def test_one_daemon():
         assert e.arcd.proc.poll() is None
         run("--socket", e.arcd.socket, "--quit")
         assert e.arcd.proc.wait(10) == 0
+
+
+def ids(c):
+    return [r["id"] for r in c.rows("queue")]
+
+
+def test_playback():
+    """The zone, now playing, transport and queue as loomd's frontends use them."""
+    with Env(ARCD, mock_args=("--ui",), speed=1) as e:
+        c = loom(e)
+        zone = lambda p: p["zones"][0]
+        assert [z["id"] for z in c.props["zones"]] == ["arc"] and c.props["currentZoneId"] == "arc", c.props["zones"]
+        assert zone(c.props)["name"] and zone(c.props)["state"] == "stopped" and zone(c.props)["nowPlaying"] == {}
+        assert c.props["internalLink"] == "searching"
+        e.login()
+        c.wait_prop(lambda p: p["internalLink"] == "connected" and p["profileId"] and p["profiles"])
+        core = next(x for x in c.props["cores"] if x["id"] == c.props["coreId"])
+        assert core["name"] == c.props["coreName"] and core["host"] == "" and c.props["coreVersion"], core
+        assert set(c.props["profiles"][0]) == {"id", "oid", "name", "image"}, c.props["profiles"]
+
+        lite = [f["value"] for f in json.load(open(os.path.join(ROOT, "tests/arc/fixtures/page-album.json"))) if f["type"] == "object.track"][:4]
+        tracks = [dict(t, trackId=i) for t, i in zip(lite, ("50:9:1", "50:9:2", "168:0:3", "50:9:1"))]
+        e.c.call("play", {"tracks": tracks, "index": 0})
+        c.wait_prop(lambda p: zone(p)["state"] in ("playing", "loading") and p["nowPlayingInfo"].get("oid") == "50:9:1", 30)
+        z, info = zone(c.props), c.props["nowPlayingInfo"]
+        assert z["nowPlaying"]["title"] == lite[0]["title"] and z["nowPlaying"]["length"] > 0 and z["canPause"] and z["canNext"], z
+        assert info["mainPerformers"] and info["composedBy"] and all(set(x) == {"key", "oid", "name"} for x in info["mainPerformers"]), info
+        assert info["albumKey"] == lite[0]["album"]["albumId"] and info["favorite"] is False, info
+        c.wait_prop(lambda p: (p["signalPath"].get("endpoints") or [{}])[0].get("stages"), 30)
+        stages = c.props["signalPath"]["endpoints"][0]["stages"]
+        assert stages[-1]["kind"] == "Output" and all(s["title"] and s["tone"] for s in stages), stages
+
+        # The queue: rows, order, and a playing row that stays.
+        c.wait_prop(lambda p: p["queueInfo"].get("count") == 4)
+        c.drain(0.2)
+        a, b, d, f = ids(c)
+        row = c.rows("queue")[1]
+        assert row["kind"] == "upcoming" and not row["current"] and row["artists"] and c.rows("queue")[0]["current"], row
+        assert c.props["queueInfo"]["clearLabel"] == "Clear upcoming" and c.props["queueInfo"]["trackCountRemaining"] == 4
+        c.call("moveQueueItem", {"id": f, "on": b})
+        wait_ids(c, [a, f, b, d])
+        c.call("queueMoveItems", {"ids": [f, b], "where": "after", "relativeTo": d})
+        wait_ids(c, [a, d, f, b])
+        c.call("queueMoveTo", {"ids": [b], "to": "next"})
+        wait_ids(c, [a, b, d, f])
+        c.call("moveQueueItem", {"id": a, "on": f})   # the playing row
+        c.call("removeQueueItem", {"id": d})
+        wait_ids(c, [a, b, f])
+        # Shuffle on and off again keeps the order the rows were put in.
+        c.call("shuffle", {"on": True})
+        c.wait_prop(lambda p: zone(p)["shuffle"])
+        c.call("shuffle", {"on": False})
+        c.wait_prop(lambda p: not zone(p)["shuffle"])
+        wait_ids(c, [a, b, f])
+
+        for mode in ("loop", "loop_one", "disabled"):
+            c.call("loop", {"mode": mode})
+            c.wait_prop(lambda p: zone(p)["loop"] == mode)
+        c.call("seek", {"seconds": 5})
+        c.call("playpause")
+        c.wait_prop(lambda p: zone(p)["state"] == "paused")
+        assert "this machine only" in refused(c, "playpause", {"zone": "0110203040"})
+        c.call("queueFrom", {"id": b})
+        c.wait_prop(lambda p: p["nowPlayingInfo"].get("oid") == "50:9:2", 30)
+        c.call("clearQueueAuto")
+        wait_ids(c, [a, b])
+        c.wait_prop(lambda p: p["queueInfo"]["clearLabel"] == "Clear all" and p["queueInfo"]["count"] == 2)
+        c.call("clearQueueAuto")
+        wait_ids(c, [])
+        c.wait_prop(lambda p: p["nowPlayingInfo"] == {} and zone(p)["nowPlaying"] == {})
+
+
+def wait_ids(c, want):
+    import time
+    until = time.monotonic() + 10
+    while ids(c) != want:
+        left = until - time.monotonic()
+        assert left > 0, (ids(c), want)
+        c._read(left)
+
+
+def test_lyrics():
+    with Env(ARCD, mock_args=("--ui",)) as e:
+        c = loom(e)
+        e.login()
+        lite = next(f["value"] for f in json.load(open(os.path.join(ROOT, "tests/arc/fixtures/page-album.json")))
+                    if f["type"] == "object.track")
+        e.c.call("play", {"tracks": [dict(lite, trackId="50:9:1", hasLyrics=True, hasLRC=True)]})
+        ev = c.wait_event(lambda x: x.get("event") == "lyrics" and x["plain"], 20)
+        assert "first line" in ev["plain"] and ev["source"] == "Roon" and "[00:" in ev["lrc"], ev
+        assert c.props.get("lyricsCredit", {}).get("trackOid") in (None, "50:9:1")
+
+
+def test_images():
+    """artBase: only Core images, only with the token; the same key at home and away."""
+    with Env(ARCD, mock_args=("--ui",)) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"])
+        lite = next(f["value"] for f in json.load(open(os.path.join(ROOT, "tests/arc/fixtures/page-album.json")))
+                    if f["type"] == "object.track" and f["value"]["composition"])
+        track = dict(lite, trackId="50:9:1")
+        track["album"] = dict(track["album"], imageUri="api:image/umlaaaaa.__ROON_IMAGE_SIZE__.jpg")
+        e.c.call("play", {"tracks": [track]})
+        c.wait_prop(lambda p: p["zones"][0]["nowPlaying"].get("image"), 20)
+        key = c.props["zones"][0]["nowPlaying"]["image"]
+        assert re.fullmatch(r"[A-Za-z0-9_-]+", key), key
+        url = urllib.parse.urlsplit(c.props["artBase"])
+        assert url.hostname == "127.0.0.1" and len(url.path) == 33, c.props["artBase"]
+        h = http.client.HTTPConnection(url.hostname, url.port, timeout=10)
+
+        def get(path, method="GET"):
+            h.request(method, path)
+            r = h.getresponse()
+            return r.status, r.read(), r.headers
+
+        for path in (f"/image/{key}.jpg", f"/image/{key}.1by1_300.jpg", f"/image/{key}.16by7_1000.jpg", f"/api/image/{key}?scale=fit&width=96&height=96"):
+            status, body, headers = get(url.path + path)
+            assert status == 200 and body and headers["Content-Type"].startswith("image/"), (path, status)
+        assert get(url.path + f"/image/{key}.1by1_300.jpg", "HEAD")[1] == b""
+        import base64
+        evil = [base64.urlsafe_b64encode(x).decode().rstrip("=") for x in (b"../hello", b"https://example.org/a.jpg", b"x/../../etc")]
+        for path in [url.path + "/image/" + x + ".jpg" for x in evil] + [url.path + "/", url.path + "/image/", url.path + "/hello"]:
+            assert get(path)[0] == 404, path
+        assert get("/" + "0" * 32 + f"/image/{key}.jpg")[0] == 404
 
 
 if __name__ == "__main__":

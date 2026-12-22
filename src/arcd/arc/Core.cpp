@@ -283,7 +283,7 @@ std::string fillImageTokens(std::string url, const std::string &scale)
     std::string px;
     for (size_t i = hasAspect ? scale.find('_') + 1 : 0; i < scale.size() && std::isdigit(static_cast<unsigned char>(scale[i])); ++i)
         px += scale[i];
-    const std::string aspect = hasAspect ? scale : "1by1_" + (px.empty() ? scale : px + "sq");
+    const std::string aspect = hasAspect ? scale : px.empty() ? scale : "1by1_" + px + "sq";
     for (const auto &[tok, val] : {std::pair<std::string, std::string>{"__ROON_IMAGE_SIZE_ASPECT__", aspect},
                                    {"__ROON_IMAGE_SIZE__", px.empty() ? scale : px}})
         for (size_t p; (p = url.find(tok)) != std::string::npos;)

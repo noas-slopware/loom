@@ -402,8 +402,8 @@ events. Others get only the public ones.
 | `selectCore` `disconnectCore` `reconnect` | raw | `chooseCore`, `disconnectCore`, `reconnect` |
 | `play` `playAlbum` `playPlaylist` `playMix` `playList` `playFolder` `queueContainer` `queueTracks` `fetchContainerTracks` | raw | the `play...` calls and `itemAction` |
 | `pause` `resume` `playpause` `stop` `next` `previous` `seek` `setShuffle` `setRepeat` | raw | the calls of the same meaning |
-| `jump` `removeFromQueue` `clearUpcoming` `clearQueue` | raw | `queueFrom`, `removeQueueItem`, `clearQueueAuto`, `clearQueue` |
-| `startRadio` `setRoonRadio` | raw | `radio`, `how: "radio"`, `setRadioLibraryOnly`, `setRadioExplicitFilter` |
+| `jump` `jumpToRow` `removeFromQueue` `removeQueueRows` `moveQueueRows` `clearUpcoming` `clearQueue` | raw | `queueFrom`, `removeQueueItem`, `queueMoveItems` and the other moves, `clearQueueAuto`, `clearQueue` |
+| `startRadio` `setRoonRadio` `endRadio` `radioFeedback` `radioTake` | raw | `radio`, `how: "radio"`, `setRadioLibraryOnly`, `setRadioExplicitFilter`, `endRadio`, `radioThumb` and the other feedback, `radioAddToQueue` |
 | `openPage` `openBrowser` `setBrowserSort` `browse` `focus` `tidalList` | raw | the `open...` calls, `chooseSort`, `browserView`, `shelf` |
 | `fetchObjects` `fetchTracks` `lyrics` `contentLocation` | raw | `fetchRows`, `trackSheet`, `goToFolder` |
 | `setListenLater` `listenLaterBulk` | raw | `itemAction`, `listenLaterMarkAllUnplayed`; `clearAll` is not offered, `loomd` clears only the played ones |

@@ -26,6 +26,11 @@ const std::vector<std::pair<std::string, std::string>> kSections = {
 
 // ARC's ListenLaterItem.key(): "<objectType> :: <objectId> :: <profileId>" (one object can be on several profiles'
 // lists, and an album and a track never share an entry). Removed items carry the same three fields.
+std::string markerKey(const Json &m)
+{
+    return jstr(m, "marker") + "|" + jstr(m, "objectType") + "|" + jstr(m, "objectId") + "|" + jstr(m, "profileId");
+}
+
 std::string listenLaterKey(const Json &item)
 {
     return jstr(item, "objectType") + " :: " + jstr(item, "objectId") + " :: " + jstr(item, "profileId");
@@ -669,13 +674,10 @@ void SyncManager::apply(const Json &reply)
         auto &dst = next["markers"];
         if (!dst.is_object())
             dst = Json::object();
-        auto key = [](const Json &m) {
-            return jstr(m, "marker") + "|" + jstr(m, "objectType") + "|" + jstr(m, "objectId") + "|" + jstr(m, "profileId");
-        };
         for (const auto &m : jget(mk, "added"))
-            dst[key(m)] = m;
+            dst[markerKey(m)] = m;
         for (const auto &m : jget(mk, "removed"))
-            dst.erase(key(m));
+            dst.erase(markerKey(m));
     }
     if (const Json &ps = jget(reply, "profileSettings"); ps.is_array())
         next["profileSettings"] = ps;
@@ -858,8 +860,18 @@ void SyncManager::publish()
     m_models.rows("playlists", {"id"})->setRows(rowsOf("playlists", "playlistId", false));
     m_models.rows("tags", {"id"})->setRows(rowsOf("tags", "tagId", false));
     m_models.rows("playlistFolders", {"id"})->setRows(rowsOf("playlistFolders", "playlistFolderId", false));
+    // Markers, with the hearts and bans not sent yet.
+    Json marks = jget(m_state, "markers").is_object() ? jget(m_state, "markers") : Json::object();
+    for (const auto &m : pending) {
+        const std::string t = jstr(m, "mutationType");
+        if (t == "addMarker")
+            marks[markerKey(m)] = {{"objectType", jget(m, "objectType")}, {"objectId", jget(m, "objectId")}, {"profileId", jget(m, "profileId")},
+                                   {"marker", jget(m, "marker")}};
+        else if (t == "removeMarker")
+            marks.erase(markerKey(m));
+    }
     Json markers = Json::array();
-    for (const auto &[k, m] : jget(m_state, "markers").items())
+    for (const auto &[k, m] : marks.items())
         markers.push_back(m);
     m_props.set("markers", markers);
     m_props.set("profileSettings", jget(m_state, "profileSettings").is_array() ? jget(m_state, "profileSettings") : Json::array());

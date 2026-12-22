@@ -18,7 +18,11 @@
 #include "arc/Sync.h"
 #include "base/Json.h"
 #include "base/Log.h"
+#include "loom/Account.h"
+#include "loom/ImageServer.h"
 #include "loom/LoomApi.h"
+#include "loom/Markers.h"
+#include "loom/Playback.h"
 
 #include "base/Loop.h"
 #include "base/Paths.h"
@@ -214,6 +218,21 @@ int main(int argc, char **argv)
     muse.registerCalls(server);
     downloads.registerCalls(server);
     loomapi::LoomApi loomApi(server, state, controller, props, models);
+    loomapi::ImageServer imageServer(images);
+    if (imageServer.start())
+        controller.setArtBase(imageServer.base());
+    else
+        logError("arcd: no artwork for the frontends: {}", imageServer.errorString());
+    loomapi::Account loomAccount(loomApi);
+    loomapi::Markers loomMarkers(loomApi);
+    loomapi::Playback loomPlayback(loomApi);
+    loomPlayback.marked = [&loomMarkers](const std::string &marker, const std::string &type, const std::string &id) {
+        return loomMarkers.has(marker, type, id);
+    };
+    loomMarkers.changed.connect([&loomPlayback] { loomPlayback.publish(); });
+    loomPlayback.publish();
+    state.setMprisStatus({{"enabled", config.mpris}, {"active", mpris != nullptr}, {"dmsDetected", false}, {"autoDisabled", false},
+                          {"serviceName", "org.mpris.MediaPlayer2.Arc"}});
     server.setPropHandler([&](const std::string &name, const Json &value) { return session.setProp(name, value); });
     server.quitRequested().connect([&] { loop.quit(0); });
     props.set("daemon", {{"version", ARCD_VERSION}, {"socket", socketPath}, {"stateDir", config.stateDir},

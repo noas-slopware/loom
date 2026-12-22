@@ -546,6 +546,53 @@ void UnixServer::close()
     }
 }
 
+// ---- TcpServer -----------------------------------------------------------------------------------
+
+TcpConnection::TcpConnection(int connectedFd, Loop &loop) : StreamSocket(loop) { attach(connectedFd); }
+
+TcpServer::TcpServer(Loop &loop) : m_loop(loop) {}
+
+TcpServer::~TcpServer()
+{
+    m_watch.reset();
+    if (m_fd >= 0)
+        ::close(m_fd);
+}
+
+bool TcpServer::listenLoopback(uint16_t port)
+{
+    const int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    sockaddr_in addr {};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = htons(port);
+    socklen_t len = sizeof addr;
+    if (fd < 0 || ::bind(fd, reinterpret_cast<sockaddr *>(&addr), len) < 0 || ::listen(fd, 50) < 0
+        || ::getsockname(fd, reinterpret_cast<sockaddr *>(&addr), &len) < 0) {
+        m_error = errnoString(errno);
+        if (fd >= 0)
+            ::close(fd);
+        return false;
+    }
+    m_fd = fd;
+    m_port = ntohs(addr.sin_port);
+    m_watch = std::make_unique<IoWatch>(fd, EPOLLIN, [this](uint32_t) {
+        const Guard g = m_life.guard();
+        while (g) {
+            const int c = ::accept4(m_fd, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
+            if (c < 0) {
+                if (errno == EINTR)
+                    continue;
+                return;
+            }
+            auto conn = std::make_unique<TcpConnection>(c, m_loop);
+            if (onNewConnection)
+                onNewConnection(std::move(conn));
+        }
+    }, m_loop);
+    return true;
+}
+
 // ---- UdpSocket -----------------------------------------------------------------------------------
 
 UdpSocket::UdpSocket(Loop &loop) : m_loop(loop) {}

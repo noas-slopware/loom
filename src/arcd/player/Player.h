@@ -141,6 +141,7 @@ private:
         std::string state = "off";     // off, starting, active
         bool autoSession = false;      // started because the queue ran out
         std::string sessionId;
+        bool feedback = false;         // the session takes thumbs and feedback
         Json seed;                     // {type, objectId} for Continue Listening's radioSeed
         Json description;
         std::deque<Json> buffer;       // TrackLites the session sent, not in the queue yet
@@ -159,6 +160,11 @@ private:
     void endRadio();
     void publishRadio();
     void saveRadioSettings();
+    void radioTake(const std::string &trackId, ipc::Reply reply);
+    void moveInQueue(const std::vector<std::string> &ids, const std::string &relativeTo, bool after);
+    int orderOf(const std::string &uid) const;   // a queue row's place, by its id
+    void settleOrder();
+    void nextMayDiffer();
     bool radioCanContinue() const;
     Json radioTracks(const Json &reply) const;
     int takeRadioIntoQueue();

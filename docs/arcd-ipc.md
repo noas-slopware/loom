@@ -270,6 +270,12 @@ the reply's presets replace the local ones (docs/arc-protocol.md 19.6).
 | `fetchConstants` | | Download the APK's constant candidates again (stops after the end record when its ETag is the cached one). Refused with `constants=`. |
 | `cancelConstants` | | Stop a download; result `{cancelled: bool}`. |
 | `importConstants` | `{path}` | The fallback when the download fails: a constants JSON the user has; kept in `state.json`. |
+| `jumpToRow` | `{id}` | Plays from the queue row with that id. |
+| `removeQueueRows` | `{ids}` | Removes rows by id; the playing one stays. |
+| `moveQueueRows` | `{ids, relativeTo, where: before\|after}` | Moves rows before or after another; `relativeTo: ""` = to the end. The playing row stays. |
+| `endRadio` | | Ends the running Roon Radio session (the switch stays as it is). |
+| `radioFeedback` | `{op: thumbsup\|thumbsdown\|feedback\|pickanother, trackIds, value?, feedbackType?}` | The Core's `/radio/session/<id>/<op>`; `pickanother` also drops the picks from what comes next. |
+| `radioTake` | `{trackId}` | Puts one of `radio.upcoming` in the queue now (`notifypicked`). |
 | `addMutation` | a mutation object | Queues any `/sync` mutation (`mutationType` required, `timestamp` added). |
 
 App constants: without `constants=`, arcd reads them from Roon's public ARC APK at its first start (Range requests

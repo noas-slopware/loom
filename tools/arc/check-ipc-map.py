@@ -45,7 +45,8 @@ def inventory():
     models = {f"library:{n}" for n in re.findall(r'setLibraryModel\("([A-Za-z]+)"', code)}
     models |= {f"list:{n}" for n in re.findall(r'(?:listModel|m_roon\.list|fillList)\("([A-Za-z]+)"', code)} - {f"list:{n}" for n in lists}
     models |= {"albums", "artists", "dailyPicks", "playlists", "railPlaylists", "queue", "recent", "list:<name>", "shelf:<key>"}
-    arcd = "\n".join((read("src/arcd/**/*.cpp") | read("src/arcd/**/*.h")).values())
+    # arcd's own half; src/arcd/loom is the translation, which uses loomd's names.
+    arcd = "\n".join((read("src/arcd/arc/*.cpp") | read("src/arcd/player/*.cpp") | read("src/arcd/main.cpp")).values())
     prefixes = set(re.findall(r'"((?:page|browser):)" \+', arcd))
     return {"command": commands, "call": calls, "list": lists, "prop": props, "model": models,
             "arc call": set(re.findall(r'\baddCall\("([A-Za-z]+)"', arcd)),

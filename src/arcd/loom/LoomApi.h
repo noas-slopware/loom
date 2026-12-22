@@ -12,9 +12,11 @@
 #include "base/Json.h"
 #include "base/Signal.h"
 
-#include <initializer_list>
+#include <functional>
 #include <map>
+#include <set>
 #include <string>
+#include <vector>
 
 namespace arc::loomapi {
 
@@ -33,7 +35,19 @@ public:
     void on(const std::string &method, Handler h) { m_handlers[method] = std::move(h); }
     // One of loomd's calls that is one of arcd's own, with the same arguments.
     void alias(const std::string &method, const std::string &native);
+    // One of arcd's own calls from a translation. A failure without a reply of its own is told to the user.
+    void native(const std::string &method, const Json &args, Reply reply = {});
     void dispatch(const std::string &method, const Json &args, Reply reply);
+    bool setArcProp(const std::string &name, const Json &value) { return m_server.setProp(name, value); }
+
+    loom::daemon2::DaemonState &state() { return m_state; }
+    loom::daemon2::Controller &controller() { return m_controller; }
+    const Json &arc(const std::string &prop) const { return m_arcProps.get(prop); }
+    const std::vector<Json> &arcRows(const std::string &model) const;
+    // Runs fn now and whenever one of these props of arcd's changes, at most once per loop turn.
+    void follow(std::set<std::string> props, std::function<void()> fn);
+    // The same for the rows of one of arcd's models.
+    void followModel(const std::string &model, std::function<void()> fn);
 
 private:
     static bool shared(const std::string &method, const Json &args);
@@ -44,6 +58,7 @@ private:
     ipc::PropStore &m_arcProps;
     ipc::ModelStore &m_arcModels;
     std::map<std::string, Handler> m_handlers;
+    std::vector<loom::base::ScopedConnection> m_conns;
     loom::base::Lifetime m_life;
 };
 

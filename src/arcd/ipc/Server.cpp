@@ -29,7 +29,7 @@ Server::Server(loom::daemon2::DaemonState &state, loom::daemon2::DaemonCommands 
         }
         return handleLoom && handleLoom(method, args, std::move(reply));
     };
-    ext.setProp = [this](const std::string &name, const Json &value) { return m_setProp && m_setProp(name, value); };
+    ext.setProp = [this](const std::string &name, const Json &value) { return setProp(name, value); };
     m_server.setExtension(std::move(ext));
 }
 

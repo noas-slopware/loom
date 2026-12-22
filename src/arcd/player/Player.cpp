@@ -322,15 +322,31 @@ void Player::registerCalls(ipc::Server &server)
         m_order.erase(m_order.begin() + i);
         if (i < m_cur)
             --m_cur;
-        // The track after the current one may have changed: queue it again.
-        if (dropPrefetched()) {
-            if (m_state == "playing" || m_state == "paused")
-                prefetchNext();
-        } else if (m_prefetched) {
-            seek(position());
+        nextMayDiffer();
+        ok(r);
+    });
+    // Rows by their id: a frontend's positions may be older than the queue.
+    server.addCall("removeQueueRows", [this, ok](const Json &a, ipc::Reply r) {
+        for (const auto &id : jstringList(jget(a, "ids"))) {
+            const int i = orderOf(id);
+            if (i < 0 || i == m_cur)
+                continue;
+            m_order.erase(m_order.begin() + i);
+            if (i < m_cur)
+                --m_cur;
         }
-        publishQueue();
-        publish();
+        nextMayDiffer();
+        ok(r);
+    });
+    server.addCall("jumpToRow", [this, ok](const Json &a, ipc::Reply r) {
+        const int i = orderOf(jstr(a, "id"));
+        if (i < 0)
+            return r(false, "that row is no longer in the queue");
+        startAt(i, 0);
+        ok(r);
+    });
+    server.addCall("moveQueueRows", [this, ok](const Json &a, ipc::Reply r) {
+        moveInQueue(jstringList(jget(a, "ids")), jstr(a, "relativeTo"), jstr(a, "where") == "after");
         ok(r);
     });
     // ARC's "Clear upcoming": everything after the playing track goes, in one step (the frontend cannot do it row by
@@ -339,14 +355,7 @@ void Player::registerCalls(ipc::Server &server)
         if (m_cur < 0 || m_cur + 1 >= int(m_order.size()))
             return ok(r);
         m_order.erase(m_order.begin() + m_cur + 1, m_order.end());
-        if (dropPrefetched()) {
-            if (m_state == "playing" || m_state == "paused")
-                prefetchNext();   // repeat (or Roon Radio) may still have a next track
-        } else if (m_prefetched) {
-            seek(position());
-        }
-        publishQueue();
-        publish();
+        nextMayDiffer();   // repeat (or Roon Radio) may still have a next track
         ok(r);
     });
     server.addCall("clearQueue", [this, ok](const Json &, ipc::Reply r) {
@@ -414,6 +423,38 @@ void Player::registerCalls(ipc::Server &server)
     server.addCall("playFolder", [this](const Json &a, ipc::Reply r) { playFolder(a, r); });
     // Roon Radio. The session's zone is always arcd's own ARC zone; no argument can change it.
     server.addCall("startRadio", [this](const Json &a, ipc::Reply r) { startRadio(jstr(a, "type"), jstr(a, "objectId"), r); });
+    server.addCall("endRadio", [this, ok](const Json &, ipc::Reply r) {
+        endRadio();
+        nextMayDiffer();
+        ok(r);
+    });
+    // What the listener thinks of the session's picks: op thumbsup {value}, thumbsdown, feedback {feedbackType}, pickanother.
+    server.addCall("radioFeedback", [this, ok](const Json &a, ipc::Reply r) {
+        const std::string op = jstr(a, "op");
+        if (op != "thumbsup" && op != "thumbsdown" && op != "feedback" && op != "pickanother")
+            return r(false, "op is thumbsup, thumbsdown, feedback or pickanother");
+        if (m_radio.sessionId.empty())
+            return r(false, "Roon Radio is not running");
+        const auto ids = jstringList(jget(a, "trackIds"));
+        Json body = {{"trackIds", ids}};
+        if (op == "thumbsup")
+            body["value"] = jbool(a, "value");
+        if (op == "feedback")
+            body["feedbackType"] = jstr(a, "feedbackType");
+        radioOp(m_radio.sessionId, op, body);
+        if (op == "pickanother") {
+            const bool held = prefetchedIsRadio() && !dropPrefetched();
+            std::erase_if(m_radio.buffer, [&](const Json &t) { return std::find(ids.begin(), ids.end(), jstr(t, "trackId")) != ids.end(); });
+            if (held)
+                seek(position());   // it was already being decoded behind the playing track
+            publishRadio();
+            radioRequestMore();
+            if (!m_prefetched && current() && current()->started)
+                prefetchNext();
+        }
+        ok(r);
+    });
+    server.addCall("radioTake", [this](const Json &a, ipc::Reply r) { radioTake(jstr(a, "trackId"), r); });
     server.addCall("setRoonRadio", [this, ok](const Json &a, ipc::Reply r) {
         for (const char *k : {"on", "limitToLibrary", "filterExplicitContent"})
             if (a.contains(k) && !jget(a, k).is_boolean())
@@ -617,6 +658,74 @@ void Player::rebuildOrder(int keepItem)
             m_cur = int(i);
 }
 
+int Player::orderOf(const std::string &uid) const
+{
+    for (size_t i = 0; i < m_order.size(); ++i)
+        if (std::to_string(m_items[size_t(m_order[i])].uid) == uid)
+            return int(i);
+    return -1;
+}
+
+// Without shuffle the item list follows the queue's order, so that shuffle on and off again keeps rows that were
+// moved or added in the middle where they are. Entries outside the queue (a radio track decoded ahead) stay last.
+void Player::settleOrder()
+{
+    if (m_shuffle)
+        return;
+    std::vector<Item> items;
+    std::vector<bool> used(m_items.size());
+    for (int &i : m_order) {
+        if (used[size_t(i)])
+            return;
+        used[size_t(i)] = true;
+        items.push_back(m_items[size_t(i)]);
+        i = int(items.size()) - 1;
+    }
+    for (size_t i = 0; i < m_items.size(); ++i)
+        if (!used[i])
+            items.push_back(m_items[i]);
+    m_items = std::move(items);
+}
+
+// The rows after the playing one changed: what was prepared to follow it is prepared again.
+void Player::nextMayDiffer()
+{
+    if (Playing *p = current(); p && p->orderPos >= 0)
+        p->orderPos = m_cur;
+    if (dropPrefetched()) {
+        if (m_state == "playing" || m_state == "paused")
+            prefetchNext();
+    } else if (m_prefetched || (m_prefetchedEnd && nextOrderPos())) {
+        seek(position());
+    } else if (current() && current()->started) {
+        prefetchNext();
+    }
+    publishQueue();
+    publish();
+}
+
+// Moves rows, in the given order, before or after another one ("" = to the end). The playing row stays.
+void Player::moveInQueue(const std::vector<std::string> &ids, const std::string &relativeTo, bool after)
+{
+    const int playing = m_cur >= 0 && m_cur < int(m_order.size()) ? m_order[size_t(m_cur)] : -1;
+    std::vector<int> moved;
+    for (const auto &id : ids)
+        if (const int at = orderOf(id); at >= 0 && id != relativeTo && m_order[size_t(at)] != playing
+            && std::find(moved.begin(), moved.end(), m_order[size_t(at)]) == moved.end())
+            moved.push_back(m_order[size_t(at)]);
+    const int anchorAt = orderOf(relativeTo);
+    if (moved.empty() || (!relativeTo.empty() && anchorAt < 0))
+        return;
+    const int anchor = anchorAt >= 0 ? m_order[size_t(anchorAt)] : -1;
+    std::erase_if(m_order, [&](int i) { return std::find(moved.begin(), moved.end(), i) != moved.end(); });
+    auto to = anchor < 0 ? m_order.end() : std::find(m_order.begin(), m_order.end(), anchor) + (after ? 1 : 0);
+    m_order.insert(to, moved.begin(), moved.end());
+    if (playing >= 0)
+        m_cur = int(std::find(m_order.begin(), m_order.end(), playing) - m_order.begin());
+    settleOrder();
+    nextMayDiffer();
+}
+
 void Player::addTracks(const Json &tracks, const std::string &mode)
 {
     auto items = itemsFrom(tracks);
@@ -641,6 +750,7 @@ void Player::addTracks(const Json &tracks, const std::string &mode)
         m_order.insert(m_order.begin() + m_cur + 1, idx.begin(), idx.end());
     else
         m_order.insert(m_order.end(), idx.begin(), idx.end());
+    settleOrder();
     if (wasEmpty) {
         m_cur = 0;
         startAt(0, 0);
@@ -667,7 +777,9 @@ void Player::publishQueue()
         const Json &album = jget(it.meta, "album");
         rows.push_back({{"id", std::to_string(it.uid)}, {"index", i}, {"trackId", it.trackId}, {"title", jstr(it.meta, "title")},
                         {"artist", artistsOf(it.meta)}, {"album", jstr(album, "title")}, {"imageUri", jget(album, "imageUri")},
-                        {"lengthSeconds", jget(it.meta, "lengthSeconds")}, {"current", int(i) == m_cur}});
+                        {"lengthSeconds", jget(it.meta, "lengthSeconds")}, {"current", int(i) == m_cur},
+                        {"artists", artistRefs(it.meta)}, {"fromRadio", it.fromRadio},
+                        {"hasLyrics", jbool(it.meta, "hasLyrics") || jbool(it.meta, "hasLRC")}});
     }
     m_models.rows("queue", {})->setRows(rows);
     saveQueueSoon();
@@ -1905,6 +2017,7 @@ void Player::startRadio(const std::string &type, const std::string &objectId, ip
         }
         m_radio.sessionId = jstr(r, "sessionId");
         m_radio.description = jget(r, "description");
+        m_radio.feedback = jbool(r, "supportsFeedback");
         m_radio.state = "active";
         m_radio.ended = false;
         m_radio.buffer.assign(tracks.begin() + 1, tracks.end());
@@ -1945,6 +2058,7 @@ void Player::startAutoRadio()
         if (ok) {
             m_radio.sessionId = jstr(r, "sessionId");
             m_radio.description = jget(r, "description");
+            m_radio.feedback = jbool(r, "supportsFeedback");
             m_radio.state = "active";
             for (auto &t : radioTracks(r))
                 m_radio.buffer.push_back(std::move(t));
@@ -2001,6 +2115,37 @@ void Player::radioRequestMore()
             prefetchNext();
         radioRequestMore();
     });
+}
+
+// A pick of the session the listener wants in the queue now. It leaves the buffer; the session goes on.
+void Player::radioTake(const std::string &trackId, ipc::Reply reply)
+{
+    const bool held = prefetchedIsRadio() && !dropPrefetched();
+    if (held)
+        returnRadioPrefetch();
+    const auto it = std::find_if(m_radio.buffer.begin(), m_radio.buffer.end(), [&](const Json &t) { return jstr(t, "trackId") == trackId; });
+    const bool found = it != m_radio.buffer.end();
+    if (found) {
+        Item item;
+        item.uid = ++m_nextUid;
+        item.trackId = trackId;
+        item.meta = *it;
+        item.fromRadio = true;
+        item.radioGen = m_radio.gen;
+        m_radio.buffer.erase(it);
+        m_items.push_back(std::move(item));
+        m_order.push_back(int(m_items.size()) - 1);
+        radioOp(m_radio.sessionId, "notifypicked", {{"trackIds", Json::array({trackId})}});
+    }
+    if (held)
+        seek(position());
+    else if (current() && current()->started)
+        prefetchNext();
+    publishQueue();
+    publish();
+    publishRadio();
+    radioRequestMore();
+    reply(found, found ? Json::object() : Json("that pick is gone"));
 }
 
 void Player::endRadio()
@@ -2098,14 +2243,19 @@ int Player::takeRadioIntoQueue()
 
 void Player::publishRadio()
 {
-    Json next;
-    const Json *meta = nullptr;
+    // The next picks; the first may already be decoded ahead.
+    std::vector<const Json *> metas;
     if (prefetchedIsRadio())
         if (const Item *i = itemByUid(m_playing.at(m_prefetched).uid))
-            meta = &i->meta;
-    if (!meta && !m_radio.buffer.empty())
-        meta = &m_radio.buffer.front();
-    if (meta)
+            metas.push_back(&i->meta);
+    for (const Json &t : m_radio.buffer)
+        if (metas.size() < 2)
+            metas.push_back(&t);
+    Json upcoming = Json::array();
+    for (const Json *m : metas)
+        upcoming.push_back(*m);
+    Json next;
+    if (const Json *meta = metas.empty() ? nullptr : metas.front())
         next = {{"trackId", jstr(*meta, "trackId")}, {"title", jstr(*meta, "title")}, {"artist", artistsOf(*meta)},
                 {"album", jstr(jget(*meta, "album"), "title")}, {"imageUri", jget(jget(*meta, "album"), "imageUri")},
                 {"lengthSeconds", jget(*meta, "lengthSeconds")}};
@@ -2119,6 +2269,9 @@ void Player::publishRadio()
                           {"description", m_radio.description},
                           {"buffered", m_radio.buffer.size()},
                           {"next", next},
+                          {"upcoming", upcoming},
+                          {"requesting", m_radio.requesting || m_radio.state == "starting"},
+                          {"supportsFeedback", m_radio.feedback},
                           {"error", m_radio.error.empty() ? Json() : Json(m_radio.error)}});
 }
 

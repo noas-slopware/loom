@@ -105,6 +105,34 @@ public:
     int peerUid() const;
 };
 
+// A connection accepted by TcpServer.
+class TcpConnection : public StreamSocket {
+public:
+    TcpConnection(int connectedFd, Loop &loop);   // takes ownership
+};
+
+// A TCP listener on 127.0.0.1, for this machine only.
+class TcpServer {
+public:
+    explicit TcpServer(Loop &loop = Loop::instance());
+    ~TcpServer();
+    TcpServer(const TcpServer &) = delete;
+    TcpServer &operator=(const TcpServer &) = delete;
+
+    bool listenLoopback(uint16_t port = 0);   // 0 = any free port
+    uint16_t port() const { return m_port; }
+    std::string errorString() const { return m_error; }
+    std::function<void(std::unique_ptr<TcpConnection>)> onNewConnection;
+
+private:
+    Loop &m_loop;
+    int m_fd = -1;
+    uint16_t m_port = 0;
+    std::string m_error;
+    std::unique_ptr<IoWatch> m_watch;
+    Lifetime m_life;
+};
+
 class UnixServer {
 public:
     explicit UnixServer(Loop &loop = Loop::instance());
