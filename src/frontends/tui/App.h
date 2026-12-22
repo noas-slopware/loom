@@ -292,7 +292,7 @@ private:
     void openEditorialSources();
     void openSettingsStorage();
     void openStorageMenu(const Json &loc);
-    void openStorageBrowse(std::function<void(const std::string &)> picked);
+    void openStorageBrowse(std::function<void(const std::string &)> picked, bool dropbox = false);   // dropbox: the backup choosers
     void openHelp();
     void openStorageOptions(const Json &loc, const std::string &entry);
     void openAddShare();

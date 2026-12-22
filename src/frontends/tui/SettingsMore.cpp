@@ -440,7 +440,7 @@ void App::openBackupScheduleEditor(const Json &existing)
             openStorageBrowse([st](const std::string &entry) {
                 st->entry = entry;
                 st->path = entry;
-            });
+            }, true);
         }));
         if (!st->error.empty()) {
             rows.push_back(pText(sanitize(st->error)));

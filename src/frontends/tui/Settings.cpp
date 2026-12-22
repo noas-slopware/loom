@@ -322,9 +322,9 @@ void App::openStorageMenu(const Json &loc)
         openMenu(s(loc, "name"), std::move(items));
 }
 
-void App::openStorageBrowse(std::function<void(const std::string &)> picked)
+void App::openStorageBrowse(std::function<void(const std::string &)> picked, bool dropbox)
 {
-    m_ipc.call("storageDrives");
+    m_ipc.call("storageDrives", Json{{"dropbox", dropbox}});
     pushPanel("Choose a folder", [this, picked](std::vector<PRow> &rows) {
         const Json &b = m_store.prop("storageBrowse");
         if (jget(b, "entries").is_array() || jstr(b, "drive").size()) {
@@ -711,7 +711,7 @@ void App::openSettingsBackups()
             openStorageBrowse([this](const std::string &entry) {
                 popPanel();
                 confirm("Confirm backup: back up the database now? (y/n)", [this, entry] { m_ipc.call("backupNowManual", Json{{"entry", entry}}); });
-            });
+            }, true);
         }));
         if (jbool(b, "restoreSupported")) {
             rows.push_back(pItem("Find backups…", "", [this] {
@@ -719,7 +719,7 @@ void App::openSettingsBackups()
                     popPanel();
                     m_ipc.call("backupsFind", Json{{"location", entry}});
                     openBackupList(entry);
-                });
+                }, true);
             }));
             const Json &rs = jget(b, "restore");
             if (rs.is_object() && !s(rs, "text").empty())
