@@ -29,7 +29,7 @@ add_library(arc_core STATIC
     arc/History.cpp arc/Hls.cpp arc/Http.cpp arc/Images.cpp arc/Library.cpp arc/Multipart.cpp arc/Muse.cpp
     arc/Session.cpp arc/Store.cpp arc/Sync.cpp
     ipc/Server.cpp
-    loom/Account.cpp loom/Browsers.cpp loom/IdModel.cpp loom/ImageServer.cpp loom/LoomApi.cpp loom/Markers.cpp loom/Playback.cpp loom/Rows.cpp
+    loom/Account.cpp loom/Browsers.cpp loom/IdModel.cpp loom/ImageServer.cpp loom/LoomApi.cpp loom/AlbumPage.cpp loom/Markers.cpp loom/Playback.cpp loom/Rows.cpp
     player/AppleAlac.cpp player/AudioQueue.cpp player/Decoder.cpp player/Dsp.cpp player/HttpSource.cpp player/Mpris.cpp
     player/Player.cpp player/Sink.cpp player/StreamLease.cpp)
 target_include_directories(arc_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

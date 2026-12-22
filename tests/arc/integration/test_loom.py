@@ -323,6 +323,45 @@ def test_browsers():
         assert "everything in that view" in refused(c, "playBrowserView", {"page": "artists", "how": "now"})
 
 
+def test_album():
+    """The album page's prop: the header, the tracks with their people, credits, versions, hearts and ratings."""
+    with Env(ARCD, mock_args=("--ui",)) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"])
+        fixture = json.load(open(os.path.join(ROOT, "tests/arc/fixtures/page-album.json")))
+        frag = {f["type"]: f["value"] for f in fixture if not f["type"].startswith("object.")}
+        key = frag["page.album.info"]["albumId"]
+        c.call("openAlbum", {"key": key})
+        c.wait_prop(lambda p: p["album"].get("key") == key and p["album"].get("status") == "Loaded", 20)
+        a = c.props["album"]
+        obj = next(f["value"] for f in fixture if f["type"] == "object.album" and f["value"]["albumId"] == key)
+        assert a["title"] == obj["title"] and a["artist"] == "Various Artists" and a["artists"] == [{"name": "Various Artists"}], a["artists"]
+        assert a["date"] == "9 September 2026" and a["year"] == "2026" and a["added"] == "23 September 2026", a["added"]
+        assert a["formatName"] == "FLAC 44.1kHz 16bit" and a["format"].startswith("FLAC 44/16 | "), a["format"]
+        assert a["labels"] and a["catalogNumber"] and a["typeName"] == "Album" and not a["multiDisc"] and a["reviews"] == []
+        wire = frag["page.album.tracks"]["tracks"]
+        assert [t["key"] for t in a["tracks"]] == [t["trackId"] for t in wire] and a["lengthSeconds"] == sum(t["length"] for t in a["tracks"])
+        t = a["tracks"][0]
+        assert t["performedBy"] and t["mainPerformers"] and t["disc"] is None and t["albumKey"] == key and t["available"], t
+        # Another client's prop is the same page; what a frontend's Loom reads is all there.
+        golden = json.load(open(os.path.join(ROOT, "tests/qtfree/data/live-golden.json")))
+        want = max((x["state"]["props"]["album"] for x in golden if (x["state"].get("props") or {}).get("album")), key=len)
+        assert set(want) <= set(a), sorted(set(want) - set(a))
+        assert set(want["tracks"][0]) - {"arrangedBy", "plays"} <= set(t), sorted(set(want["tracks"][0]) - set(t))
+        assert set(want["versions"][0]) <= set(a["versions"][0]), sorted(set(want["versions"][0]) - set(a["versions"][0]))
+        assert set(want["credited"][0]) <= set(a["credited"][0]) and a["credited"][0]["rank"] == 0
+        assert a["versions"][0]["current"] and a["versions"][0]["primary"] and a["recommended"], a["versions"]
+
+        profile = c.props["profileId"]
+        e.c.call("addMutation", {"mutationType": "addMarker", "objectType": "track", "objectId": t["key"], "profileId": profile, "marker": "favorite"})
+        e.c.call("addMutation", {"mutationType": "albumRating", "albumId": key, "profileId": profile, "rating": 7})
+        c.wait_prop(lambda p: p["album"]["tracks"][0]["favorite"] and p["album"]["profileRating"] == 7)
+        assert c.props["album"]["rating"] == -1
+
+        assert "no album" in refused(c, "openAlbum", {"key": ""})
+
+
 if __name__ == "__main__":
     globals()["test_" + sys.argv[2]]()
     print("ok")

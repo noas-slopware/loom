@@ -23,6 +23,20 @@ std::string formatText(const std::string &format, int sampleRate, int bits, int 
 // The year of a date of the Core's ("20260909", "1984"), 0 when there is none.
 int yearOf(const Json &date);
 
+// "5 December 2022", "December 2022" or "2022", as Roon's pages write a date.
+std::string dateWords(const Json &date);
+// "[[94:9:1014|Mina Alder]] feat. ..." as Roon's texts and artist lines carry links: the parts of a line [{key?, oid?, name}],
+// the text without them, and as Markdown links (what loomd's texts have).
+Json linkParts(const std::string &text);
+std::string withoutLinks(const std::string &text);
+std::string markdownLinks(const std::string &text);
+// The artists, albums and compositions a text links to: [{kind, key, name}].
+Json mentions(const std::string &text, bool works);
+// Reviews and biographies (page.<x>.<name>v2.<source>:<language>, else page.<x>.<name>) as loomd's texts.
+Json editorialTexts(const Json &fragments, const std::string &type, const Json &editorialList);
+// "artist", "album", "composition" or "track" by the type in front of an ARC id, "" for another.
+std::string typeOfId(const std::string &id);
+
 // loomd's rows (albumRow, artistRow, trackRow, workRow) from the Core's lite objects. The profile's hearts and the like come
 // from Markers::mark. `prefs` is loomd's prop: what the album cells show.
 Json albumRow(const Json &album, const Json &prefs);

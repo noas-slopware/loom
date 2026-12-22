@@ -1,9 +1,13 @@
 #include "Rows.h"
 
+#include "base/Locale.h"
 #include "base/Strings.h"
 
 #include <algorithm>
 #include <format>
+#include <map>
+#include <set>
+#include <vector>
 
 namespace arc::loomapi {
 
@@ -116,6 +120,128 @@ int yearOf(const Json &date)
     if (d.size() < 4 || !std::all_of(d.begin(), d.begin() + 4, [](char c) { return c >= '0' && c <= '9'; }))
         return 0;
     return std::stoi(d.substr(0, 4));
+}
+
+std::string dateWords(const Json &date)
+{
+    const std::string d = jstr(date);
+    const int year = yearOf(date);
+    const auto two = [&d](size_t at) { return d.size() >= at + 2 ? parseInt32(d.substr(at, 2)).value_or(0) : 0; };
+    if (!year)
+        return {};
+    const Date full {year, two(4), two(6)};
+    if (full.isValid())
+        return localeDateFormat(full, "d MMMM yyyy");
+    const std::string month = englishMonthName(two(4));
+    return month.empty() ? std::to_string(year) : std::format("{} {}", month, year);
+}
+
+namespace {
+struct Link {
+    size_t start, end;
+    std::string id, name;
+};
+std::vector<Link> linksIn(const std::string &s)
+{
+    std::vector<Link> out;
+    for (size_t at = s.find("[["); at != std::string::npos; at = s.find("[[", at)) {
+        const size_t bar = s.find('|', at), close = s.find("]]", at);
+        const std::string id = bar < close && close != std::string::npos ? s.substr(at + 2, bar - at - 2) : std::string();
+        if (id.empty() || id.find_first_not_of("0123456789:") != std::string::npos) {
+            at += 2;
+            continue;
+        }
+        out.push_back({at, close + 2, id, s.substr(bar + 1, close - bar - 1)});
+        at = close + 2;
+    }
+    return out;
+}
+
+template<typename F>
+std::string replaceLinks(const std::string &s, F with)
+{
+    std::string out;
+    size_t at = 0;
+    for (const Link &l : linksIn(s)) {
+        out.append(s, at, l.start - at);
+        out += with(l);
+        at = l.end;
+    }
+    return out.append(s, at, std::string::npos);
+}
+} // namespace
+
+Json linkParts(const std::string &s)
+{
+    Json parts = Json::array();
+    size_t at = 0;
+    for (const Link &l : linksIn(s)) {
+        if (l.start > at)
+            parts.push_back({{"name", s.substr(at, l.start - at)}});
+        parts.push_back({{"key", l.id}, {"oid", l.id}, {"name", l.name}});
+        at = l.end;
+    }
+    if (at < s.size())
+        parts.push_back({{"name", s.substr(at)}});
+    return parts;
+}
+
+std::string withoutLinks(const std::string &s) { return replaceLinks(s, [](const Link &l) { return l.name; }); }
+std::string markdownLinks(const std::string &s) { return replaceLinks(s, [](const Link &l) { return "[" + l.name + "](" + l.id + ")"; }); }
+
+std::string typeOfId(const std::string &id)
+{
+    // The Sooid types of BrokerPerformer, BrokerAlbum, BrokerWork and their Rovi, MusicBrainz, TIDAL, Qobuz... siblings.
+    static const std::map<std::string, std::set<int>> types = {{"artist", {191, 167, 201, 206, 220, 49, 122, 172, 94, 99}},
+                                                               {"album", {195, 166, 200, 205, 219, 47, 121, 171, 62}},
+                                                               {"composition", {193, 116, 124, 174, 100}},
+                                                               {"track", {50, 168}}};
+    const int type = parseInt32(id.substr(0, id.find(':'))).value_or(-1);
+    for (const auto &[name, ids] : types)
+        if (ids.contains(type))
+            return name;
+    return {};
+}
+
+Json mentions(const std::string &text, bool works)
+{
+    Json out = Json::array();
+    std::set<std::string> seen;
+    for (const Link &l : linksIn(text)) {
+        const std::string type = typeOfId(l.id);
+        if ((type == "artist" || type == "album" || (works && type == "composition")) && seen.insert(l.id).second)
+            out.push_back({{"kind", type == "composition" ? "work" : type}, {"key", l.id}, {"name", l.name}});
+    }
+    return out;
+}
+
+Json editorialTexts(const Json &fragments, const std::string &type, const Json &editorialList)
+{
+    // In the user's order of sources; the Core sends one fragment per source it was asked for, null when it has nothing.
+    std::map<std::string, std::string> titles;
+    std::vector<std::string> order;
+    for (const Json &e : editorialList) {
+        const std::string id = toLowerAscii(jstr(e, "source"));
+        titles[id] = jstr(e, "name");
+        order.push_back(id);
+    }
+    const std::string prefix = type + "v2.";
+    std::vector<std::pair<std::string, Json>> found;
+    for (const auto &[name, value] : fragments.items())
+        if (name.starts_with(prefix) && !jstr(value, "text").empty())
+            found.emplace_back(toLowerAscii(name.substr(prefix.size())), value);
+    const auto rank = [&order](const std::string &id) { return std::find(order.begin(), order.end(), id) - order.begin(); };
+    std::stable_sort(found.begin(), found.end(), [&rank](const auto &a, const auto &b) { return rank(a.first) < rank(b.first); });
+    if (const Json &plain = jget(fragments, type); found.empty() && !jstr(plain, "text").empty())
+        found.emplace_back("", plain);
+    Json out = Json::array();
+    for (const auto &[id, v] : found) {
+        const std::string text = jstr(v, "text"), title = jstr(v, "sourceTitle");
+        out.push_back({{"text", markdownLinks(text)}, {"author", jstr(v, "author")}, {"url", jstr(v, "sourceUrl")},
+                       {"source", titles.contains(id) ? titles[id] : title}, {"language", jstr(v, "language")}, {"sourceId", id},
+                       {"mentions", mentions(text, false)}});
+    }
+    return out;
 }
 
 namespace {

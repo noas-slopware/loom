@@ -5,6 +5,7 @@
 //   arc-unit multipart <file> <pk-hex> <sk-hex>   parses mock multipart bytes (fed in odd chunk sizes)
 #include "arc/Config.h"
 #include "arc/Downloads.h"
+#include "loom/Rows.h"
 #include "player/Dsp.h"
 #include "arc/Crypto.h"
 #include "arc/History.h"
@@ -420,6 +421,32 @@ static int cmdMultipart(int argc, char **argv)
     return g_failures ? 1 : 0;
 }
 
+// What Loom's frontends get for the Core's image URIs, links and dates.
+static void testLoomRows()
+{
+    using namespace arc::loomapi;
+    const std::string key = imageKey("api:image/umlaaaaa.__ROON_IMAGE_SIZE__.jpg");
+    CHECK(imageUriOf(key) == "api:image/umlaaaaa.__ROON_IMAGE_SIZE__.jpg");
+    CHECK(imageKey("https://192.0.2.7:9330/mobile/1/api/image/umlaaaaa.__ROON_IMAGE_SIZE__.jpg") == key);   // away from home
+    CHECK(imageKey("https://example.org/a.jpg") == "https://example.org/a.jpg");
+    CHECK(imageKey("http://example.org/a.jpg").empty() && imageKey(Json()).empty());
+    CHECK(imageUriOf("not a key").empty() && imageUriOf("").empty());
+
+    const std::string line = "[[94:9:1014|Mina Alder]] feat. [[122:9:565363|Juno]] & [[x|y]]";
+    CHECK(withoutLinks(line) == "Mina Alder feat. Juno & [[x|y]]");
+    CHECK(markdownLinks(line) == "[Mina Alder](94:9:1014) feat. [Juno](122:9:565363) & [[x|y]]");
+    CHECK(linkParts(line) == Json::parse(R"([{"key":"94:9:1014","oid":"94:9:1014","name":"Mina Alder"},{"name":" feat. "},
+                                             {"key":"122:9:565363","oid":"122:9:565363","name":"Juno"},{"name":" & [[x|y]]"}])"));
+    CHECK(linkParts("Various Artists") == Json::parse(R"([{"name":"Various Artists"}])"));
+    CHECK(withoutLinks("[[94:9:1014|open") == "[[94:9:1014|open");
+    const std::string text = "[[94:9:1|A]] wrote [[116:9:2|B]] on [[47:9:3|C]], says [[94:9:1|A]].";
+    CHECK(mentions(text, false) == Json::parse(R"([{"kind":"artist","key":"94:9:1","name":"A"},{"kind":"album","key":"47:9:3","name":"C"}])"));
+    CHECK(mentions(text, true).size() == 3);
+
+    CHECK(dateWords("20260909") == "9 September 2026" && dateWords("202609") == "September 2026" && dateWords("2026") == "2026");
+    CHECK(dateWords(Json()).empty() && dateWords("20260000") == "2026" && dateWords("20261399") == "2026");
+}
+
 int main(int argc, char **argv)
 {
     if (!crypto::init())
@@ -436,6 +463,7 @@ int main(int argc, char **argv)
     testBoottimeTimer();
     testEtdp();
     testDsp();
+    testLoomRows();
     if (g_failures) {
         std::fprintf(stderr, "%d failure(s)\n", g_failures);
         return 1;

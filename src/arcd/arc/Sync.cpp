@@ -18,7 +18,7 @@ namespace {
 // What the kept sync state holds (raise it whenever that changes): 1 = before playlist folders were kept by
 // playlistFolderId, 2 = playlist folders, 3 = the token is kept only with the library it belongs to (a state an older
 // build wrote may hold a token whose changes never landed, docs/arc-ux.md 40: dropped once).
-constexpr int kSyncStateVersion = 3;
+constexpr int kSyncStateVersion = 4;   // 4: album ratings
 // Section name -> the id field of its items.
 const std::vector<std::pair<std::string, std::string>> kSections = {
     {"profiles", "profileId"}, {"playlists", "playlistId"}, {"playlistFolders", "playlistFolderId"}, {"tags", "tagId"},
@@ -679,6 +679,18 @@ void SyncManager::apply(const Json &reply)
         for (const auto &m : jget(mk, "removed"))
             dst.erase(markerKey(m));
     }
+    if (const Json &ratings = jget(reply, "albumRatings"); ratings.is_object()) {
+        auto &dst = next["albumRatings"];   // "<album>|<profile>" -> half stars 0..10
+        if (!dst.is_object())
+            dst = Json::object();
+        for (const auto &r : jget(ratings, "updated")) {
+            const std::string key = jstr(r, "albumId") + "|" + jstr(r, "profileId");
+            if (jget(r, "rating").is_number())
+                dst[key] = r["rating"];
+            else
+                dst.erase(key);
+        }
+    }
     if (const Json &ps = jget(reply, "profileSettings"); ps.is_array())
         next["profileSettings"] = ps;
     if (const Json &mo = jget(reply, "metadataObjects"); mo.is_object())
@@ -860,7 +872,20 @@ void SyncManager::publish()
     m_models.rows("playlists", {"id"})->setRows(rowsOf("playlists", "playlistId", false));
     m_models.rows("tags", {"id"})->setRows(rowsOf("tags", "tagId", false));
     m_models.rows("playlistFolders", {"id"})->setRows(rowsOf("playlistFolders", "playlistFolderId", false));
-    // Markers, with the hearts and bans not sent yet.
+    // The profile's album ratings and the markers, with what is not sent yet.
+    Json ratings = Json::object();
+    const std::string mine = "|" + m_session.profileId();
+    for (const auto &[k, v] : jget(m_state, "albumRatings").items())
+        if (k.ends_with(mine))
+            ratings[k.substr(0, k.size() - mine.size())] = v;
+    for (const auto &m : pending)
+        if (jstr(m, "mutationType") == "albumRating" && jstr(m, "profileId") == m_session.profileId()) {
+            if (jget(m, "rating").is_number())
+                ratings[jstr(m, "albumId")] = m["rating"];
+            else
+                ratings.erase(jstr(m, "albumId"));
+        }
+    m_props.set("albumRatings", ratings);
     Json marks = jget(m_state, "markers").is_object() ? jget(m_state, "markers") : Json::object();
     for (const auto &m : pending) {
         const std::string t = jstr(m, "mutationType");

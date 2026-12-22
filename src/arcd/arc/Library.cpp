@@ -587,6 +587,9 @@ std::vector<std::string> Library::missingRefs(const std::string &kind, const Jso
         artists("page.album.similar_artists");
         for (const auto &c : jget(jget(frags, "page.album.credits"), "creditedOn"))
             add(jstr(c, "artistId"));
+        for (const auto &group : jget(frags, "page.album.versions"))
+            for (const auto &v : group)
+                add(jstr(v, "albumId"));
     }
     return out;
 }

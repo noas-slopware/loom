@@ -1677,7 +1677,7 @@ def test_sync_state_version():
         e.c.wait_prop(lambda p: p.get("sync", {}).get("state") == "idle" and p["sync"].get("token"), 30)
         e.arcd.stop()
         st = json.load(open(path))
-        assert st["stateVersion"] == 3 and st.get("token"), list(st)
+        assert st["stateVersion"] == 4 and st.get("token"), list(st)
         # A current state: the token is kept (incremental sync).
         from harness import Arcd
         e.arcd = Arcd(ARCD, e.tmp, e.mock)

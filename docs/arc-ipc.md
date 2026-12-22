@@ -422,7 +422,7 @@ events. Others get only the public ones.
 | `daemon` | raw | |
 | `coreId` `profileId` `profiles` | raw | the same names |
 | `nowPlaying` `radio` | raw | `zones`, `nowPlayingInfo`, `signalPath`, `radioInfo` |
-| `markers` `profileSettings` | raw | row fields |
+| `markers` `albumRatings` `profileSettings` | raw | row fields |
 | `page:` `browser:` | raw | page props, sorts, Focus |
 
 ### Models (arc model)
