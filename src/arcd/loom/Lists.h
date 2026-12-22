@@ -4,6 +4,7 @@
 
 #include "LoomApi.h"
 #include "Markers.h"
+#include "Objects.h"
 
 #include "arc/Library.h"
 
@@ -37,16 +38,13 @@ private:
     void renderGenre();
     void renderGenres();
     void page(const Json &args, Reply reply);
-    // Reads the objects of ids that aren't known yet, then runs `then`. False: some are on their way.
-    bool have(const std::vector<std::string> &ids, std::function<void()> then);
 
     LoomApi &m_api;
-    Library &m_library;
     Markers &m_markers;
     std::map<std::string, std::function<void(const Json &)>> m_lists;
     std::string m_playlist, m_extras, m_tag, m_mix, m_genre;
     bool m_onlyDuplicates = false;
-    std::map<std::string, Json> m_objects;   // of tags and Listen Later; null: the Core doesn't know it
+    Objects m_objects;   // of tags and Listen Later
     loom::base::Lifetime m_life;
 };
 

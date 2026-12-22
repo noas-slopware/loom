@@ -263,6 +263,7 @@ void Browsers::load(Page &p, std::function<void()> done)
             p.model->setLoading(false);
             if (ok) {
                 p.data = data;
+                count(p);
                 render(p);
             } else {
                 m_loadedFor.clear();   // tried again with the next connection
@@ -272,6 +273,16 @@ void Browsers::load(Page &p, std::function<void()> done)
         if (done)
             done();
     });
+}
+
+void Browsers::count(const Page &p)
+{
+    if (!p.focus.empty() || !p.genre.empty() || p.name == "works" || p.data->sorted.empty())
+        return;
+    const Json &list = p.data->sorted.begin().value(), &classical = jget(p.data->extra, "items.is_classical");
+    const size_t all = jget(list, "primarySort").size() + jget(list, "fallbackSort").size();
+    m_totals[p.name] = p.name == "composers" && classical.is_object() ? jget(classical, "artistIds").size() : all;
+    totalsChanged.emit();
 }
 
 void Browsers::render(Page &p)

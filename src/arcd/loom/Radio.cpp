@@ -12,18 +12,18 @@ using namespace loom::base;
 namespace {
 std::string bandText(const Json &s) { return trimmed(jstr(s, "frequency") + " " + jstr(s, "band")); }
 
-Json stationRow(const Json &s)
-{
-    const std::string id = jstr(s, "stationId");
-    return {{"key", id}, {"oid", id}, {"kind", "station"}, {"title", jstr(s, "name")}, {"subtitle", jstr(s, "location")}, {"detail", jstr(s, "frequency")}, {"image", imageKey(jget(s, "imageUri"))}};
-}
-
 Json categoryRow(const Json &c)
 {
     const std::string id = jstr(c, "categoryId");
     return {{"key", id}, {"oid", id}, {"kind", "category"}, {"title", jstr(c, "name")}, {"image", imageKey(jget(c, "imageUri"))}, {"description", jstr(c, "description")}};
 }
 } // namespace
+
+Json stationRow(const Json &s)
+{
+    const std::string id = jstr(s, "stationId");
+    return {{"key", id}, {"oid", id}, {"kind", "station"}, {"title", jstr(s, "name")}, {"subtitle", jstr(s, "location")}, {"detail", jstr(s, "frequency")}, {"image", imageKey(jget(s, "imageUri"))}};
+}
 
 Radio::Radio(LoomApi &api, Lists &lists) : m_api(api)
 {

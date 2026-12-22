@@ -9,6 +9,9 @@
 
 namespace arc::loomapi {
 
+// loomd's row of a station (the Core's Channel).
+Json stationRow(const Json &station);
+
 class Radio {
 public:
     Radio(LoomApi &api, Lists &lists);

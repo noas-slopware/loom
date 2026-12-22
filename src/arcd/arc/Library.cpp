@@ -884,6 +884,28 @@ Json Library::cachedObject(const std::string &id) const
     return it == m_objects.end() ? Json() : it->second;
 }
 
+void Library::readPage(const std::string &kind, const Json &args, std::function<void(bool, const Json &)> done)
+{
+    if (m_session.offline())
+        return Loop::instance().invokeLater([done] { done(false, "offline"); }, m_life.guard());
+    Json body = args;
+    body["profileId"] = m_session.profileId();
+    body["browseSettings"] = browseSettings();
+    body["localTime"] = localTimeIso();
+    auto page = std::make_shared<Json>(Json {{"fragments", Json::object()}, {"objects", Json::object()}});
+    CoreConnection::PageHandlers h;
+    h.onFragment = [this, page](PageFragment &f) {
+        Json v = std::move(f.value);
+        m_session.core().expandAll(v);
+        if (f.type.starts_with("object."))
+            (*page)["objects"][f.id] = std::move(v);
+        else
+            (*page)["fragments"][f.type] = std::move(v);
+    };
+    h.onDone = [page, done](bool ok, const std::string &err, long) { done(ok, ok ? *page : Json(err)); };
+    m_session.corePage("/pages/" + kind, body, h);
+}
+
 void Library::fetchObjects(const std::vector<std::string> &ids, std::function<void(bool, const Json &)> done)
 {
     if (ids.empty())

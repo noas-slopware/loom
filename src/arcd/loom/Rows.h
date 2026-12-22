@@ -46,5 +46,7 @@ Json albumRow(const Json &album, const Json &prefs);
 Json artistRow(const Json &artist);
 Json trackRow(const Json &track);
 Json workRow(const Json &work);
+// A Daily Mix ({mixId, artistMixDescription | genreMixDescription}) as a card.
+Json mixRow(const Json &mix);
 
 } // namespace arc::loomapi

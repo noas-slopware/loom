@@ -19,6 +19,9 @@ public:
     // A page's Focus as the Core's focusCriteria (set by the Focus translation).
     std::function<Json(const std::string &page, const Json &view)> criteria;
     std::vector<std::string> ids(const std::string &page) const;
+    // The whole library's {artists, albums, tracks, composers} (classical composers, as Roon counts them); empty until the lists are here.
+    const Json &totals() const { return m_totals; }
+    loom::base::Signal<> totalsChanged;
 
 private:
     struct Page {
@@ -38,6 +41,7 @@ private:
     void loadNext();
     void load(Page &p, std::function<void()> done = {});
     void render(Page &p);
+    void count(const Page &p);
     Json view(const std::string &page) const;
     Json focusOf(const Page &p) const;
     std::string sortText(const Page &p, const std::string &id) const;
@@ -54,6 +58,7 @@ private:
     Markers &m_markers;
     std::map<std::string, Page> m_pages;
     std::vector<std::string> m_waiting;   // pages still to load, one after the other
+    Json m_totals = Json::object();
     std::string m_loadedFor;              // core and profile the lists are of
     loom::base::Lifetime m_life;
 };

@@ -48,6 +48,8 @@ public:
     void loadBrowser(const std::string &key, const std::string &kind, const Json &focus,
                      std::function<void(bool ok, const std::string &error, std::shared_ptr<Browser> browser)> done);
 
+    // A page read aside, without its prop: {fragments, objects}.
+    void readPage(const std::string &kind, const Json &args, std::function<void(bool ok, const Json &pageOrError)> done);
     // POST /metadata for ids; objects by id (images expanded).
     void fetchObjects(const std::vector<std::string> &ids, std::function<void(bool ok, const Json &objects)> done);
     // Lite tracks for ids in order (POST /tracks).

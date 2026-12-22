@@ -8,6 +8,8 @@ import http.client, json, os, re, subprocess, sys, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import Client, Env  # noqa: E402
 
+FIX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fixtures")
+
 ARCD = sys.argv[1]
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")
 
@@ -673,14 +675,55 @@ def test_live_radio():
         assert z["nowPlaying"]["title"] == "Harbor FM 3" and z["nowPlaying"]["length"] == 0 and not z["canSeek"] and z["canPause"], z
         c.call("playpause")
         c.wait_prop(lambda p: zone(p)["state"] == "paused")
-        before = e.mock.requests().count("GET /radio/live")
+        before = e.mock.requests().count('"GET /radio/live HTTP')
         c.call("playpause")
         c.wait_prop(lambda p: zone(p)["state"] == "playing", 20)
-        e.mock.wait_log(lambda log: log.count("GET /radio/live") > before)   # live: joined anew
+        e.mock.wait_log(lambda log: log.count('"GET /radio/live HTTP') == before + 1)   # live: joined anew
         assert '"playHistory"' not in e.mock.requests()
         c.call("radioStationOpen", {"key": "34:0:gone"})
         c.wait_prop(lambda p: p.get("radioStation", {}).get("failed"))
         assert c.props["radioStation"]["error"] == {"title": "Station no longer exists"}
+
+
+def test_home():
+    """Home: every part of the Core's page under loomd's names, recents from /sync, and the stats with another period."""
+    with Env(ARCD, mock_args=("--ui",), speed=1) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"])
+        c.call("loadHome")
+        c.wait_prop(lambda p: p["home"].get("newAlbums") and p["home"].get("recentAdded") and len(p["home"].get("stats", {})) == 4)
+        h = c.props["home"]
+        page = {f["type"][len("page.home."):]: f["value"] for f in json.load(open(os.path.join(FIX, "page-home.json"))) if f["type"].startswith("page.home.")}
+        assert h["greeting"].startswith("Hi, ") and all(h["stats"][k] >= 0 for k in ("albums", "artists", "tracks", "composers")) and h["stats"]["albums"] > 0, h["stats"]
+        boxes = page["daily_picks"]["boxes"]
+        assert len(h["dailyPicksBoxes"]) == len(boxes) and [len(b["albums"]) for b in h["dailyPicksBoxes"]] == [len(b["albums"]) for b in boxes]
+        assert all(b["seed"]["title"] and b["displayAlbums"][0]["title"] for b in h["dailyPicksBoxes"])
+        assert len(h["newAlbums"]) == 30 and h["newAlbums"][0]["review"] and all(a["type"] in (1, 5) for a in h["newSingles"])
+        assert h["mixes"][0]["title"] == page["your_daily_mixes"]["mixes"][0]["artistMixDescription"]["artistName"] + " Mix"
+        assert h["mixes"][0]["subtitle"].startswith("Featuring ") and h["mixes"][0]["image"]
+        assert len(h["roonPlaylists"]) == 20 and h["roonPlaylists"][0]["subtitle"] == "by Roon"
+        assert h["listening"]["total"] == page["recent_listening"]["totalMinutesPlayed"] and sum(len(w["days"]) for w in h["listening"]["weeks"]) == 26
+        s = h["stats7"]
+        assert s["period"] == "week" and len(s["artists"]) == 4 and s["artists"][0]["minutes"] == s["maxArtist"] and s["genresDonut"], s
+        assert len(h["recentArtists"]) == 20 and h["radio"]["tab"] == "Local" and h["stations"][0]["kind"] == "station"
+        covered, together = h["featured"]
+        assert covered["label"] == "Performing the music of" and len(covered["tracks"]) == len(page["performing_the_music_of"]["tracks"]) == len(covered["trackRows"])
+        assert covered["people"][0]["subtitle"] and " and " in together["title"] and len(together["people"]) == 2
+        played, added = h["recents"]["played"], h["recents"]["added"]
+        assert played and played == sorted(played, key=lambda r: r["time"], reverse=True) and all(r["title"] and r["when"].startswith("Played ") for r in played)
+        assert added and all(r["kind"] == "album" and r["recentType"] == "add_to_library" for r in added) and added[0]["when"] == "Added yesterday"
+
+        homes = lambda: e.mock.requests().count('"POST /mobile/1/api/pages/home HTTP')
+        asked = homes()
+        c.call("homeStatsMore", {"kind": "albums"})   # the card's own period: already here
+        c.wait_prop(lambda p: p["homeStatsMore"].get("rows"))
+        assert homes() == asked and len(c.props["homeStatsMore"]["rows"]) == len(page["what_youve_been_listening_to"]["topAlbums"])
+        c.call("homeStatsMore", {"kind": "genres", "period": "year"})
+        c.wait_prop(lambda p: p["homeStatsMore"].get("rows") and p["homeStatsMore"]["kind"] == "genres")
+        assert homes() == asked + 1 and c.props["home"]["stats7"]["period"] == "week"
+        c.call("homeStatsMoreClear")
+        c.wait_prop(lambda p: p["homeStatsMore"] == {})
 
 
 if __name__ == "__main__":

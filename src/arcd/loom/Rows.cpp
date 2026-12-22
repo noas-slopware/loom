@@ -358,4 +358,21 @@ Json workRow(const Json &w)
             {"years", years}, {"composed", years.empty() ? std::string() : "Composed " + years}};
 }
 
+Json mixRow(const Json &mix)
+{
+    const bool genre = jget(mix, "genreMixDescription").is_object();
+    const Json &about = jget(mix, genre ? "genreMixDescription" : "artistMixDescription");
+    std::string image;
+    for (const char *k : {"photoUri", "avatarUri"})
+        if (image.empty())
+            image = imageKey(jget(about, k));
+    for (const Json &uri : jget(about, "imageUris"))
+        if (image.empty())
+            image = imageKey(uri);
+    std::vector<std::string> like = jstringList(jget(about, "touchstones"));
+    like.resize(std::min<size_t>(like.size(), 3));
+    return {{"key", jget(mix, "mixId")}, {"oid", jget(mix, "mixId")}, {"kind", "mix"}, {"title", jstr(about, genre ? "genreName" : "artistName") + " Mix"},
+            {"subtitle", like.empty() ? std::string() : "Featuring " + join(like, ", ") + " and more"}, {"image", image}};
+}
+
 } // namespace arc::loomapi

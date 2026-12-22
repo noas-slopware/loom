@@ -49,7 +49,7 @@ int folderType(const std::string &type)
 std::string counted(int n, const char *one, const char *many) { return std::format("{} {}", n, n == 1 ? one : many); }
 } // namespace
 
-Lists::Lists(LoomApi &api, Library &library, Markers &markers) : m_api(api), m_library(library), m_markers(markers)
+Lists::Lists(LoomApi &api, Library &library, Markers &markers) : m_api(api), m_markers(markers), m_objects(library)
 {
     api.on("loadList", [this](const Json &a, Reply reply) {
         const auto at = m_lists.find(jstr(a, "name"));
@@ -115,25 +115,6 @@ void Lists::page(const Json &args, Reply reply)
         if (reply)
             reply(ok, ok ? Json::object() : r);
     });
-}
-
-bool Lists::have(const std::vector<std::string> &ids, std::function<void()> then)
-{
-    std::vector<std::string> missing;
-    std::set<std::string> seen;
-    for (const std::string &id : ids)
-        if (!id.empty() && !m_objects.contains(id) && seen.insert(id).second)
-            missing.push_back(id);
-    if (missing.empty())
-        return true;
-    m_library.fetchObjects(missing, [this, guard = m_life.guard(), missing, then](bool ok, const Json &objects) {
-        if (!guard || !ok)
-            return;
-        for (const std::string &id : missing)
-            m_objects[id] = jget(objects, id);
-        then();
-    });
-    return false;
 }
 
 // ---- playlists ----------------------------------------------------------------------------------------------------
@@ -361,15 +342,14 @@ void Lists::renderTag(bool ask)
     for (const Json &i : jget(*at, "items"))
         if (const std::string t = jstr(i, "objectType"); t == "album" || t == "artist" || t == "track" || t == "composer" || t == "composition")
             ids.push_back(jstr(i, "objectId"));
-    if (ask && !have(ids, [this, tag = m_tag] { if (tag == m_tag) renderTag(false); }))
+    if (ask && !m_objects.have(ids, [this, tag = m_tag] { if (tag == m_tag) renderTag(false); }))
         ask = false;
 
     const Json &prefs = m_api.state().props.get("prefs");
     Json rows = Json::array(), counts = Json::object(), samples = Json::array();
     for (const Json &i : jget(*at, "items")) {
         const std::string type = jstr(i, "objectType"), id = jstr(i, "objectId"), name = jstr(i, "localizedName");
-        const auto known = m_objects.find(id);
-        const Json &o = known == m_objects.end() ? jget(i, "none") : known->second;
+        const Json &o = m_objects.get(id);
         const std::string kind = type == "composition" ? "work" : type;
         counts[kind] = jint(counts, kind) + 1;
         Json row;
@@ -410,15 +390,14 @@ void Lists::publishListenLater()
     std::vector<std::string> ids;
     for (const Json &i : m_api.arcRows("listenLater"))
         ids.push_back(jstr(i, "objectId"));
-    have(ids, [this] { publishListenLater(); });
+    m_objects.have(ids, [this] { publishListenLater(); });
     const Json &prefs = m_api.state().props.get("prefs");
     std::vector<Json> waiting, played;
     for (const Json &i : m_api.arcRows("listenLater")) {
         const std::string type = jstr(i, "objectType"), id = jstr(i, "objectId");
-        const auto known = m_objects.find(id);
-        if (known == m_objects.end() || !known->second.is_object())
+        const Json &o = m_objects.get(id);
+        if (!o.is_object())
             continue;
-        const Json &o = known->second;
         Json row = type == "album" ? albumRow(o, prefs) : type == "track" ? trackRow(o) : type == "composition" ? workRow(o) : artistRow(o);
         if (type == "album")
             row["subtitle"] = row["artist"];
