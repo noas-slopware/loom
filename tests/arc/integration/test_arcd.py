@@ -1402,6 +1402,16 @@ def all_rows(c, mid):
     return c.rows(mid) if mid in c.models else []
 
 
+def wait_order(c, mid, pred, timeout=10):
+    """The ids of a big model once pred holds: its rows may arrive after the call's answer and after its prop."""
+    until = time.monotonic() + timeout
+    while not pred(ids := [x["id"] for x in all_rows(c, mid)]):
+        left = until - time.monotonic()
+        assert left > 0, (mid, len(ids), ids[:5])
+        c._read(left)
+    return ids
+
+
 def test_browsers_r3():
     """ARC's browser defaults, Classical only, Random, header Play now / Shuffle, remembered sorts."""
     with ui_env() as e:
@@ -1416,7 +1426,7 @@ def test_browsers_r3():
             info = c.wait_prop(lambda p: p.get("browser:" + kind, {}).get("count") == r["count"])["browser:" + kind]
             classical = set(info["extra"]["items.is_classical"][key])
             assert info["classicalOnly"] is True and r["count"] == len(classical) > 0, (kind, r, info["classicalOnly"])
-            assert {x["id"] for x in rows(c, "browser:" + kind)} == classical
+            wait_order(c, "browser:" + kind, lambda ids: set(ids) == classical)
             c.call("setBrowserSort", {"kind": kind, "classicalOnly": False})
             info = c.wait_prop(lambda p: p["browser:" + kind]["classicalOnly"] is False)["browser:" + kind]
             assert info["count"] > len(classical), (kind, info["count"])
@@ -1427,16 +1437,17 @@ def test_browsers_r3():
         c.call("openBrowser", {"kind": "albums"}, timeout=60)
         info = c.wait_prop(lambda p: "random" in p.get("browser:albums", {}).get("sortKeys", []))["browser:albums"]
         c.call("setBrowserSort", {"kind": "albums", "sort": "album_title"})
-        by_title = [x["id"] for x in all_rows(c, "browser:albums")]
+        by_title = wait_order(c, "browser:albums", lambda ids: len(ids) == info["count"])
         orders = []
         for _ in range(3):
+            before = [x["id"] for x in all_rows(c, "browser:albums")]
             c.call("setBrowserSort", {"kind": "albums", "sort": "random"})
-            c.wait_prop(lambda p: p["browser:albums"]["sort"] == "random")
-            orders.append([x["id"] for x in all_rows(c, "browser:albums")])
-        assert all(sorted(o) == sorted(by_title) for o in orders) and len({tuple(o) for o in orders}) > 1
+            orders.append(wait_order(c, "browser:albums", lambda ids: ids != before))
+        assert all(sorted(o) == sorted(by_title) for o in orders), [(len(by_title), len(o), len(set(o) - set(by_title)), len(set(by_title) - set(o))) for o in orders]
+        assert len({tuple(o) for o in orders}) > 1, "the same order each time"
         r = c.call("openBrowser", {"kind": "albums"}, timeout=60)
         c.wait_prop(lambda p: p["browser:albums"]["sort"] == "random" and p["browser:albums"]["count"] == r["count"])
-        assert [x["id"] for x in all_rows(c, "browser:albums")] == orders[-1]   # the same shuffle until chosen again
+        wait_order(c, "browser:albums", lambda ids: ids == orders[-1])   # the same shuffle until chosen again
         assert "unknown sort" in call_err(c, "setBrowserSort", {"kind": "albums", "sort": "colour"})
         # Header Play now (tracks: the list in order) and Shuffle (albums: album after album, shuffle on).
         c.call("openBrowser", {"kind": "tracks"}, timeout=60)

@@ -269,6 +269,8 @@ class Client:
             wire = model if self.loom else self.PREFIX + model
             self.send({"cmd": "fetchRows", "id": wire, "start": len(out), "count": 250})
             ev = self.wait_event(lambda e, at=len(out): e.get("event") == "modelRows" and e.get("id") == model and e["start"] == at, 20)
+            if self.models[model].get("rows") is not m.get("rows"):   # its order changed between two pages: start over
+                return self.rows(model)
             out += ev["rows"]
         return out
 

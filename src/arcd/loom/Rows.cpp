@@ -341,13 +341,15 @@ Json workRow(const Json &w)
 {
     const std::string id = jstr(w, "compositionId");
     const int performances = jint(w, "performanceCount"), from = yearOf(jget(w, "compositionStartDate")), to = yearOf(jget(w, "compositionEndDate"));
+    const std::string years = from && to && from != to ? std::format("{} – {}", from, to) : yearText(from ? from : to);
     Json composers = Json::array();
     for (const Json &c : jget(w, "composers"))
         composers.push_back(person(c));
     return {{"key", id}, {"oid", id}, {"kind", "work"}, {"title", jget(w, "title")}, {"subtitle", names(composers)}, {"composers", composers}, {"detail", ""},
             {"image", imageKey(jget(w, "imageUri"))}, {"trailing", performances == 1 ? std::string("1 performance") : performances > 1 ? std::format("{} performances", performances) : std::string()},
-            {"period", ""}, {"form", ""}, {"instrumentation", jstr(w, "instrumentation")},
-            {"date", from && to && from != to ? std::format("{} - {}", from, to) : yearText(from ? from : to)}};
+            {"period", ""}, {"form", ""}, {"instrumentation", jstr(w, "instrumentation")}, {"description", ""},
+            {"date", from && to && from != to ? std::format("{} - {}", from, to) : yearText(from ? from : to)},
+            {"years", years}, {"composed", years.empty() ? std::string() : "Composed " + years}};
 }
 
 } // namespace arc::loomapi

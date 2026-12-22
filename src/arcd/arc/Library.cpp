@@ -322,9 +322,14 @@ void Library::registerCalls(ipc::Server &server)
                      {"ordering", ordering}, {"ascending", jbool(args, "ascending")}};
         if (list.ends_with("/recordings"))
             body["requireIsComplete"] = jbool(args, "requireIsComplete");
-        m_session.coreCall("/browse/" + list, body, [this, reply](CoreReply &r) {
+        if (list == "artist/albums" && jget(args, "discographyVersion").is_number())
+            body["discographyVersion"] = args["discographyVersion"];
+        const bool objects = jboolOr(args, "objects", true);
+        m_session.coreCall("/browse/" + list, body, [this, reply, objects](CoreReply &r) {
             if (!r.ok())
                 return reply(false, r.error.empty() ? "HTTP " + std::to_string(r.status) : r.error);
+            if (!objects)
+                return reply(true, r.value);
             auto result = std::make_shared<Json>(r.value);
             std::vector<std::string> ids;
             for (const auto &g : jget(*result, "groups"))
@@ -581,8 +586,11 @@ std::vector<std::string> Library::missingRefs(const std::string &kind, const Jso
         for (const auto &a : jget(jget(frags, "page.artist.new_releases_for_fans_of"), "albums"))
             add(jstr(a, "albumId"));
         for (const char *t : {"page.artist.member_of", "page.artist.similar_artists", "page.artist.top_performers",
-                              "page.artist.top_conductors_of", "page.artist.similar_composers"})
+                              "page.artist.top_conductors_of", "page.artist.similar_composers", "page.artist.also_known_as",
+                              "page.artist.key_members_of", "page.artist.artists_born_in", "page.artist.collaborators"})
             artists(t);
+        for (const auto &r : jget(jget(frags, "page.artist.relationships"), "relationships"))
+            add(jstr(r, "artistId"));
     } else if (kind == "album") {
         artists("page.album.similar_artists");
         for (const auto &c : jget(jget(frags, "page.album.credits"), "creditedOn"))

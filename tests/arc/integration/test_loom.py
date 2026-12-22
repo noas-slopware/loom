@@ -175,15 +175,15 @@ def wait_ids(c, want):
 
 
 def test_lyrics():
-    with Env(ARCD, mock_args=("--ui",)) as e:
+    with Env(ARCD, mock_args=("--ui",), speed=1) as e:
         c = loom(e)
         e.login()
         lite = next(f["value"] for f in json.load(open(os.path.join(ROOT, "tests/arc/fixtures/page-album.json")))
-                    if f["type"] == "object.track")
-        e.c.call("play", {"tracks": [dict(lite, trackId="50:9:1", hasLyrics=True, hasLRC=True)]})
+                    if f["type"] == "object.track" and f["value"]["hasLyrics"] and f["value"]["hasLRC"])
+        e.c.call("play", {"tracks": [lite]})
         ev = c.wait_event(lambda x: x.get("event") == "lyrics" and x["plain"], 20)
         assert "first line" in ev["plain"] and ev["source"] == "Roon" and "[00:" in ev["lrc"], ev
-        assert c.props.get("lyricsCredit", {}).get("trackOid") in (None, "50:9:1")
+        c.wait_prop(lambda p: p.get("lyricsCredit", {}).get("trackOid") == lite["trackId"])
 
 
 def test_images():
@@ -360,6 +360,87 @@ def test_album():
         assert c.props["album"]["rating"] == -1
 
         assert "no album" in refused(c, "openAlbum", {"key": ""})
+
+
+def test_artist():
+    """The artist page's prop: the overview's sections, and the Discography, Recordings and Compositions tabs."""
+    with Env(ARCD, mock_args=("--ui",)) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"])
+        rows = fetch(c, "artists", 0, 5) if wait_model(c, "artists", lambda m: m["count"] > 3) else []
+        key = rows[0]["key"]
+        c.call("openArtist", {"key": key})
+        ready = lambda p: (p["artist"].get("key") == key and p["artist"].get("status") == "Loaded" and p["artist"].get("discographyStatus") == "Loaded"
+                           and not p["artist"]["discographyLoading"] and not p["artist"]["worksLoading"])
+        c.wait_prop(ready, 20)
+        a = c.props["artist"]
+        assert a["name"] and [g["title"] for g in a["libraryGroups"]] == ["Main albums", "Singles & EPs", "Appearances"], a["libraryGroups"]
+        assert [(g["type"], g["title"], g["viewAllTitle"], len(g["albums"])) for g in a["discography"]] == [
+            ("MainAlbums", "Main albums", "All Main albums", 6), ("OtherAlbums", "Singles and EPs", "All singles and EPs", 4),
+            ("AppearanceAlbums", "Appearances", "All appearances", 2), ("Compilations", "Compilations", "All appearances", 2)], a["discography"]
+        assert a["discographyCount"] == 14 and a["discographyViews"] == ["albums", "recordings"]
+        assert a["popularTracks"] and a["recommended"] and a["latest"] and a["newReleases"] and a["similar"][0]["subtitle"].startswith("If you like ")
+        assert a["links"][-1] == "https://example.com/mock" and [r["heading"] for r in a["relatives"]] == ["Member of"] and a["isGroup"]
+        golden = json.load(open(os.path.join(ROOT, "tests/qtfree/data/live-golden.json")))
+        want = max((x["state"]["props"]["artist"] for x in golden if (x["state"].get("props") or {}).get("artist")), key=len)
+        assert set(want) <= set(a), sorted(set(want) - set(a))
+        for shelf in ("discography", "libraryGroups"):
+            assert set(want[shelf][0]) <= set(a[shelf][0]) and set(want[shelf][0]["albums"][0]) <= set(a[shelf][0]["albums"][0])
+        for shelf in ("popularTracks", "similar"):
+            assert set(want[shelf][0]) <= set(a[shelf][0]), sorted(set(want[shelf][0]) - set(a[shelf][0]))
+
+        # A sort asks the Core; a filter is arcd's own and asks nothing.
+        def asked(kind):
+            return e.mock.requests().count(f"POST /mobile/1/api/browse/artist/{kind} HTTP")
+        c.call("artistDiscographyView", {"view": {"sort": "Title"}})
+        c.wait_prop(lambda p: p["artist"].get("discographyView") == {"sort": "Title"} and not p["artist"]["discographyLoading"])
+        main = [x["title"] for x in c.props["artist"]["discography"][0]["albums"]]
+        assert main == sorted(main) and asked("albums") == 2, (main, asked("albums"))
+        c.call("artistDiscographyView", {"view": {"sort": "Title", "text": main[2].upper()}})
+        c.wait_prop(lambda p: 0 < p["artist"]["discographyCount"] < 14)
+        assert main[2] in [x["title"] for g in c.props["artist"]["discography"] for x in g["albums"]] and asked("albums") == 2
+        c.call("artistDiscographyView", {"view": {"sort": "Title", "favorites": True}})
+        c.wait_prop(lambda p: p["artist"]["discographyCount"] == 0)
+        album = a["discography"][0]["albums"][0]["key"]
+        e.c.call("addMutation", {"mutationType": "addMarker", "objectType": "album", "objectId": album, "profileId": c.props["profileId"], "marker": "favorite"})
+        c.wait_prop(lambda p: p["artist"]["discographyCount"] == 1)
+
+        assert "recordings" not in c.props["artist"] and asked("recordings") == 0
+        c.call("artistRecordingsView", {"view": {"sort": "Popularity"}})
+        c.wait_prop(lambda p: p["artist"].get("recordingsStatus") == "Loaded" and not p["artist"]["recordingsLoading"])
+        r = c.props["artist"]["recordings"]
+        assert c.props["artist"]["recordingsTotal"] == len(r) == 1 and r[0]["tracks"] == 6 == len(r[0]["oids"]) and r[0]["title"] and r[0]["appearsOn"], r
+
+        # Another artist: nothing of the first one stays.
+        other = rows[1]["key"]
+        c.call("openArtist", {"key": other})
+        c.wait_prop(lambda p: p["artist"].get("key") == other and p["artist"].get("discographyCount"), 20)
+        assert "recordings" not in c.props["artist"] and "discographyView" not in c.props["artist"]
+        assert "no artist" in refused(c, "openArtist", {"key": ""})
+
+
+def test_composer():
+    """A composer's page: works in the library, by form, and the Compositions tab."""
+    with Env(ARCD, mock_args=("--ui",)) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"])
+        key = next(f["value"] for f in json.load(open(os.path.join(ROOT, "tests/arc/fixtures/page-composition.json")))
+                   if f["type"] == "object.composition")["composers"][0]["artistId"]
+        c.call("openArtist", {"key": key})
+        c.wait_prop(lambda p: p["artist"].get("key") == key and p["artist"].get("status") == "Loaded" and not p["artist"].get("worksLoading", True), 20)
+        a = c.props["artist"]
+        assert a["isComposer"] and a["classicalComposerOnly"] and a["discographyViews"] == ["albums"], {k: a[k] for k in ("name", "isComposer")}
+        assert a["born"] == "25 September 1906" and a["died"] == "9 August 1975 (aged 68)" and a["agedText"] == " (aged 68)" and a["from"] == "Saint Petersburg"
+        assert a["hasWorks"] and a["worksTotal"] == len(a["works"]) and a["worksByForm"] and a["libraryWorks"]
+        assert a["similarComposers"] and a["topConductors"]
+        golden = json.load(open(os.path.join(ROOT, "tests/qtfree/data/live-golden.json")))
+        want = max((x["state"]["props"]["artist"] for x in golden if (x["state"].get("props") or {}).get("artist")), key=len)
+        assert set(want["works"][0]) <= set(a["works"][0]), sorted(set(want["works"][0]) - set(a["works"][0]))
+        c.call("artistWorksView", {"text": a["works"][0]["title"], "ordering": "Popularity"})
+        c.wait_prop(lambda p: p["artist"]["worksView"].get("text") and 0 < p["artist"]["worksTotal"] <= a["worksTotal"])
+        assert c.props["artist"]["works"][0]["title"] == a["works"][0]["title"]
 
 
 if __name__ == "__main__":
