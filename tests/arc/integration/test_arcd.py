@@ -746,7 +746,7 @@ def test_browse_settings():
         # Every Core request carries them: the radio request shows the body arcd sent.
         album, _ = album_fixture()
         c.call("startRadio", {"type": "albumRadio", "objectId": album})
-        # (the mock logs the first 300 characters of the body; browseSettings come first, keys in order)
+        # (browseSettings come first, keys in order)
         body = log_lines(e, "RADIO /radio/session/new")[-1]
         assert ('{"browseSettings": {"includeHiddenItems": true, "localizationContentSources": ["wikipedia:ja", "rovi-albums:en"], '
                 '"localizationLanguages": ["ja", "en"], "orderAlbumsByDate": "releaseDate", "orderArtistsByLastFirstName": true') in body, body

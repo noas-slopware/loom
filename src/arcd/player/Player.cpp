@@ -77,7 +77,8 @@ bool isArcZone(const std::string &z)
 
 // Radio session types a frontend may start, and the seed's object type for Continue Listening's radioSeed.
 const std::map<std::string, std::string> kRadioTypes = {{"trackRadio", "track"}, {"albumRadio", "album"},
-                                                        {"artistRadio", "artist"}, {"genreRadio", "genre"}};
+                                                        {"artistRadio", "artist"}, {"genreRadio", "genre"},
+                                                        {"playArtist", "artist"}};   // ARC's Play now of an artist: a session that stays with them
 // ARC keeps up to 100 radio tracks and asks for more (at most 20 at a time) once 80 or fewer are left
 // (RoonRadio._manageSessionActive / _requestMoreTracks, [app]).
 constexpr size_t kRadioBufferMax = 100, kRadioRefillAt = 80, kRadioBatch = 20;
@@ -1927,11 +1928,14 @@ void Player::playFolder(const Json &args, ipc::Reply reply)
     if (order != "asc" && order != "desc")
         return reply(false, "order is asc or desc");
     const bool shuffle = jbool(args, "shuffle");
+    const std::string mode = jstr(args, "mode");
+    if (!mode.empty() && mode != "next" && mode != "end")
+        return reply(false, "mode is next or end");
     Json body = {{"profileId", m_session.profileId()}, {"contentLocation", {{"locationId", jstr(loc, "locationId")},
                                                                             {"relativePath", jstr(loc, "relativePath")}}},
                  {"sortBy", sortBy}, {"order", order}, {"shuffle", shuffle}, {"browseSettings", m_library.browseSettings()}};
     const int index = jint(args, "index");
-    m_session.coreCall("/folder/tracks", body, [this, reply, index, shuffle](CoreReply &r) {
+    m_session.coreCall("/folder/tracks", body, [this, reply, index, shuffle, mode](CoreReply &r) {
         if (!r.ok())
             return reply(false, r.status == 404 ? std::string("This folder is no longer available")
                                                 : r.error.empty() ? "HTTP " + std::to_string(r.status) : r.error);
@@ -1939,6 +1943,10 @@ void Player::playFolder(const Json &args, ipc::Reply reply)
         m_session.core().expandAll(tracks);
         if (!tracks.is_array() || tracks.empty())
             return reply(false, "no tracks");
+        if (!mode.empty()) {
+            addTracks(tracks, mode);
+            return reply(true, Json {{"count", tracks.size()}});
+        }
         if (shuffle && m_shuffle) {
             m_shuffle = false;   // the Core shuffled them already
             saveSettings();
@@ -2061,7 +2069,7 @@ void Player::startRadio(const std::string &type, const std::string &objectId, ip
 {
     const auto t = kRadioTypes.find(type);
     if (t == kRadioTypes.end())
-        return reply(false, "type is trackRadio, albumRadio, artistRadio or genreRadio");
+        return reply(false, "type is trackRadio, albumRadio, artistRadio, genreRadio or playArtist");
     if (objectId.empty() || (type != "genreRadio" && !safeRouteId(objectId)))
         return reply(false, "objectId required");
     endRadio();

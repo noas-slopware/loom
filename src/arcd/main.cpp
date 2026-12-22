@@ -29,6 +29,7 @@
 #include "loom/Lists.h"
 #include "loom/LoomApi.h"
 #include "loom/Markers.h"
+#include "loom/Play.h"
 #include "loom/Playback.h"
 #include "loom/Radio.h"
 #include "loom/Shelves.h"
@@ -243,6 +244,7 @@ int main(int argc, char **argv)
     loomapi::Radio loomRadio(loomApi, loomLists);
     loomapi::Home loomHome(loomApi, library, loomMarkers, loomBrowsers);
     loomapi::Shelves loomShelves(loomApi, library, loomMarkers);
+    loomapi::Play loomPlay(loomApi, loomFolders);
     loomapi::Playback loomPlayback(loomApi);
     loomPlayback.marked = [&loomMarkers](const std::string &marker, const std::string &type, const std::string &id) {
         return loomMarkers.has(marker, type, id);

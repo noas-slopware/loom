@@ -43,6 +43,15 @@ void LoomApi::native(const std::string &method, const Json &args, Reply reply)
     });
 }
 
+Reply LoomApi::told(Reply reply)
+{
+    return [this, reply = std::move(reply), g = m_life.guard()](bool ok, const Json &r) {
+        if (g && !ok && r.is_string())
+            m_state.notify(r.get<std::string>());
+        reply(ok, r);
+    };
+}
+
 void LoomApi::setModelStatus(const std::string &model, const std::string &status, const std::string &text)
 {
     Json all = m_state.props.get("modelStatus");

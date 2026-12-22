@@ -37,6 +37,8 @@ public:
     void alias(const std::string &method, const std::string &native);
     // One of arcd's own calls from a translation. A failure without a reply of its own is told to the user.
     void native(const std::string &method, const Json &args, Reply reply = {});
+    // A reply whose failure the user is told about too: the frontends send these calls without waiting for an answer.
+    Reply told(Reply reply);
     // Prop modelStatus: the last load failure of a list or shelf; no status clears it.
     void setModelStatus(const std::string &model, const std::string &status, const std::string &text = {});
     void dispatch(const std::string &method, const Json &args, Reply reply);

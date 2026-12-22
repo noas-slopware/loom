@@ -66,7 +66,7 @@ ArtistPage::ArtistPage(LoomApi &api, Library &library, Markers &markers)
     : m_api(api), m_markers(markers), m_discography(api, library, markers, "album", 0), m_recordings(api, library, markers, "track", kRecordings),
       m_works(api, library, markers, "composition", kWorks)
 {
-    api.on("openArtist", [this](const Json &a, Reply reply) { open(jstr(a, "key"), std::move(reply)); });
+    api.on("openArtist", [this](const Json &a, Reply reply) { open(textOr(a, "key", jstr(a, "oid")), std::move(reply)); });
     // The view is kept with the page; picking a sort sets its direction, as in Roon: Popularity descending, the others ascending.
     const auto view = [this](BrowseTab &tab, const Json &v, void (ArtistPage::*load)()) {
         if (tab.setView(v))

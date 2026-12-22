@@ -766,6 +766,82 @@ def test_shelves():
         assert c.props["modelStatus"]["shelf:song"]["status"] == "NotSupported"
 
 
+def test_play():
+    """The play buttons: an album, its tracks and discs, playlists, compositions, tags, folders, selections and radio seeds."""
+    with Env(ARCD, mock_args=("--ui",), speed=1) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"] and p["tagsView"].get("ready"))
+        frag = lambda page, kind: next(f for f in json.load(open(os.path.join(ROOT, f"tests/arc/fixtures/page-{page}.json"))) if f["type"] == kind)
+
+        def queue(check):
+            """The queue's track ids once `check` holds for them."""
+            got = lambda: [r.get("trackId") for r in e.c.models.get("queue", {}).get("rows", [])]
+            try:
+                e.c.wait_prop(lambda p: check(got()), 10)
+            except TimeoutError:
+                raise AssertionError(f"queue: {got()}")
+            return got()
+        radio = lambda: re.findall(r'RADIO /radio/session/new .*?"type": "(\w+)"', e.mock.requests())
+
+        key = frag("album", "object.album")["value"]["albumId"]
+        c.call("openAlbum", {"key": key})
+        c.wait_prop(lambda p: p["album"].get("tracks") and not p["album"].get("loading"))
+        tracks = [t["oid"] for t in c.props["album"]["tracks"]]
+        assert len(tracks) > 3
+        c.call("playAlbumTrack", {"index": 2, "how": "now"})
+        queue(lambda q: q == [tracks[2]])
+        c.call("playAlbumTrack", {"index": 1, "how": "queueFromHere"})
+        queue(lambda q: q == [tracks[2]] + tracks[1:])
+        c.call("playAlbumTrack", {"index": 1, "how": "nowFromHere"})
+        queue(lambda q: q == tracks)
+        c.wait_prop(lambda p: p["nowPlayingInfo"].get("oid") == tracks[1])
+        c.call("playAlbumDisc", {"disc": 1, "how": "now"})
+        queue(lambda q: q and set(q) <= set(tracks))
+        c.call("playAlbum", {"key": key, "how": "shuffle"})
+        c.wait_prop(lambda p: p["zones"][0]["shuffle"])
+        c.call("shuffle", {"on": False})
+
+        work = frag("composition", "page.composition.info")["value"]["compositionId"]
+        c.call("openWork", {"key": work})
+        c.wait_prop(lambda p: p["work"].get("rows") and not p["work"]["loading"])
+        row = c.props["work"]["rows"][1]
+        c.call("playRecording", {"index": row["index"], "how": "now"})
+        queue(lambda q: q == row["oids"])
+        c.call("playWork", {"how": "now"})
+        queue(lambda q: q == c.props["work"]["rows"][0]["oids"])
+
+        tag = e.c.call("addToTag", {"objectType": "album", "objectId": key, "newName": "Road trip"})["tagId"]
+        wait_model(c, "list:tags", lambda m: m["rows"])
+        e.c.call("addToTag", {"objectType": "track", "objectId": row["oids"][0], "tagId": tag})
+        wait_model(c, "list:tags", lambda m: m["rows"] and m["rows"][0]["trailing"] == "2 items")
+        c.call("openTag", {"id": tag})
+        c.call("playTag", {"how": "shuffle"})
+        queue(lambda q: len(q) == len(set(q)) and row["oids"][0] in q and len(q) > 3)
+        c.call("shuffle", {"on": False})
+        c.call("playSelection", {"kind": "track", "oids": [tracks[0], tracks[2]], "how": "now"})
+        queue(lambda q: q == [tracks[0], tracks[2]])
+        c.call("playSelection", {"kind": "album", "oids": [key, key], "how": "next"})
+        queue(lambda q: len(q) > 4 and q[0] == tracks[0] and q[-1] == tracks[2])
+
+        c.call("loadList", {"name": "folders"})
+        root = wait_model(c, "list:folderRoots", lambda m: m["rows"])["rows"][0]
+        assert "Open a folder first" in refused(c, "playFolder", {"how": "now"})
+        c.call("openFolder", {"location": root["location"], "path": "Some Artist/Some Album"})
+        c.call("playFolder", {"how": "now"})
+        folder = queue(lambda q: q and q[0] != tracks[0])
+        c.call("playFolder", {"how": "queue"})
+        queue(lambda q: q == folder * 2)
+
+        c.call("playAlbumTrack", {"index": 0, "how": "radio"})
+        c.call("playSelection", {"kind": "artist", "oids": ["47:9:1"], "how": "now"})
+        c.call("playSelection", {"kind": "artist", "oids": ["47:9:1"], "how": "radio"})
+        c.call("playGenre", {"name": "Jazz", "how": "shuffle"})
+        assert radio()[-4:] == ["trackRadio", "playArtist", "artistRadio", "genreRadio"], radio()
+        assert "one item only" in refused(c, "playSelection", {"kind": "artist", "oids": ["47:9:1", "47:9:2"], "how": "now"})
+        assert any("one item only" in ev.get("text", "") for ev in c.events), "a refused play is told to the user"
+
+
 if __name__ == "__main__":
     globals()["test_" + sys.argv[2]]()
     print("ok")

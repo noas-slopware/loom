@@ -265,7 +265,7 @@ class H(http.server.BaseHTTPRequestHandler):
             if UI and r == "/continue_listening/select": return self.sealed_json({"session": None if U.cl_dismissed else U.continue_session()})
             return self.sealed_json({"session": None})
         if UI and r.startswith("/radio/session/"):
-            S.log.write("RADIO " + r + " " + json.dumps(req, ensure_ascii=False)[:300] + "\n")
+            S.log.write("RADIO " + r + " " + json.dumps(req, ensure_ascii=False) + "\n")
             rest = r[len("/radio/session/"):]
             code, body = U.radio_new(req) if rest == "new" else U.radio_op(*(rest.split("/", 1) + [""])[:2], req)
             if code == 200 and body is not None: return self.sealed_json(body)
