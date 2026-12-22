@@ -913,6 +913,9 @@ void Controller::setPref(const std::string &key, const Json &value)
     {
         IniSettings s(m_state.settingsFile());
         s.setValue("prefs/" + key, value);
+        // The prefs are read back from the file: unsaved, the switch jumps back, so say why (#22).
+        if (!s.sync())
+            m_state.notify("Loom couldn't save the setting (" + s.errorString() + ").");
     }
     prefsChanged();
     command("prefsChanged", Json{{"key", key}});

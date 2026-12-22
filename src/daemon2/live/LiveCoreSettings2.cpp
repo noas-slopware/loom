@@ -599,6 +599,7 @@ void LiveSource2::beginZoneSetup(uint64_t endpoint, const std::string &kind)
     const int seq = m_setupSeq;
     m_setupEndpoint = endpoint;
     m_setupKind = kind;
+    m_setupZone = m_state.chosenZoneId();
     m_setupError.clear();
     // The device object's own type picks the BeginSetup overload ("RaatAudioDevice", "SonosAudioDevice", ...). The
     // Auto standby and Volume limits popups avoid disruption (begin_setup_avoid_disruption); the full Device Setup dialog

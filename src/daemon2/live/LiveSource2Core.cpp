@@ -923,9 +923,10 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
         publishZoneSetup();
         publishAlerts();
     });
-    // A device setup transaction belongs to the zone it was opened for: closing it unsaved when another is picked.
+    // A device setup transaction belongs to the zone it was opened for: closing it unsaved when another is picked. Opening
+    // it can take a RAAT zone off the list for a moment; another zone shows meanwhile, but nobody picked that one.
     m_conns.push_back(m_state.currentZoneChanged.scoped([this] {
-        if (m_session && (m_setupOid || m_setupEndpoint))
+        if (m_session && (m_setupOid || m_setupEndpoint) && m_state.chosenZoneId() != m_setupZone)
             endZoneSetup(false);   // also a BeginSetup still in flight
     }));
     m_museTimer.setSingleShot(true);

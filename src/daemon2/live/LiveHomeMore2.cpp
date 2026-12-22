@@ -379,11 +379,20 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
                     continue;
                 }
                 Json people = Json::array();
-                for (const RoonObject *p : g.resolveItems(g.object(x["Performers"].refOid())))
+                const RoonObject *performers = g.object(x["Performers"].refOid());
+                for (const RoonObject *p : g.resolveItems(performers))
                     if (!p->str("Name").empty())
                         people.push_back(personRow(g, *p));
+                if (performers && people.size() < performers->items.size())
+                    *complete = false;
+                // The shelf's genre is a GenreLite, which has no picture: the tile shows the photo of the first artist
+                // that has one (Core LibraryGenreUtils.ComputeImage, ARC GenresForYouTile).
+                std::string image;
+                for (const Json &p : people)
+                    if (image = jstr(p, "banner"); !image.empty())
+                        break;
                 rows.push_back(Json::object({{"name", genre->str("Name")}, {"oid", std::to_string(genre->oid)},
-                                             {"image", imageKeyOf(g, *genre)}, {"performers", people}}));
+                                             {"image", image}, {"performers", people}}));
             }
         home["genresForYou"] = rows;
     }

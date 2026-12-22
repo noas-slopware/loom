@@ -1081,12 +1081,16 @@ void LiveSource2::publishAlerts()
     for (const Json &t : m_alertToasts)
         toasts.push_back(t);
     // count: the rows that need attention (warning, error); total: every row, including finished and in-progress work.
+    // working: what Roon's icon spins for (topbar.broo:431-466): imports, rescans and playlist syncs (exports: exportRun).
+    // The metadata improver, audio analysis and the like run for days: they have their row, not the spinner.
     int attention = 0;
+    bool spinning = false;
     for (const Json &it : items) {
-        const std::string sev = jstr(it, "severity");
+        const std::string sev = jstr(it, "severity"), kind = jstr(it, "kind");
+        spinning |= sev == "progress" && (kind == "import" || kind == "rescan" || kind == "sync");
         attention += sev == "warning" || sev == "error";
     }
-    Json out = Json::object({{"items", items}, {"toasts", toasts}, {"count", attention}, {"total", int(items.size())}});
+    Json out = Json::object({{"items", items}, {"toasts", toasts}, {"count", attention}, {"total", int(items.size())}, {"working", spinning}});
     // dialog_bgwork (topbar.broo:1477) "Next scheduled: Starting at <h> (in N hours)." and dialog_background_work_stale
     // "Next Scheduled: starting at <h> (in N hours)": hours_until_next_scheduled (topbar.broo:1560-1576) from the current
     // hour and Settings.background_work_scheduled_start_hour (BackgroundWorkScheduledStartSecondsAfterMidnight / 3600).

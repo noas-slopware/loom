@@ -242,8 +242,11 @@ bool LiveSource2::handleStorageCommand(const std::string &command, const Json &a
     } else if (command == "storageDrives") {
         if (!browser)
             return true;
+        // Roon's backup choosers list the Core's Dropbox as well, the music folder chooser doesn't.
+        m_storageDropbox = jbool(args, "dropbox");
         const Bytes opts = buildStruct(m_session->remoting(), "Sooloos.Broker.Api.GetDrivesOptions",
-                                       Fields{{"EnableShares", Value(true)}, {"EnableAttached", Value(true)}});
+                                       Fields{{"EnableShares", Value(true)}, {"EnableAttached", Value(true)},
+                                              {"EnableDropbox", Value(m_storageDropbox)}});
         m_session->call(browser, "FileBrowser", "GetDrives", {"GetDrivesOptions", "ResultCallback<Drives>"},
                         Args().raw(opts).data(), [this, life](const CallResult &r) {
             if (!life)
@@ -414,13 +417,13 @@ bool LiveSource2::handleStorageCommand(const std::string &command, const Json &a
             m_roon.props().set("callResult", prop);
             if (!r.success)
                 m_roon.notify(addShareErrorText(r.status));
-            handleStorageCommand("storageDrives", Json::object());
+            handleStorageCommand("storageDrives", Json{{"dropbox", m_storageDropbox}});
         }, 30000);
     } else if (command == "storageRemoveShare") {
         const uint64_t drive = oidArg(args, "drive");
         if (browser && g.object(drive)) {
             m_session->callNoReply(browser, "FileBrowser", "RemoveShareDrive", {"Drive"}, Args().ref(drive).data());
-            handleStorageCommand("storageDrives", Json::object());
+            handleStorageCommand("storageDrives", Json{{"dropbox", m_storageDropbox}});
         }
     } else if (command == "storageCloseBrowse") {
         for (uint64_t o : std::exchange(m_storageHeld, std::vector<uint64_t>{}))

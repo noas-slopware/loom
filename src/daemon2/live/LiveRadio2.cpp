@@ -180,6 +180,11 @@ bool LiveSource2::handleRadioCommand(const std::string &command, const Json &arg
     if (command == "radio") {
         m_session->callNoReply(zone->oid, "Zone", "SetAutoSwim", {"bool"},
                                Args().boolean(loom::base::jbool(args, "on")).data());
+        // SetAutoSwim only decides whether a radio may start; one that runs goes on until Swim.Clear (Roon's "End").
+        // Off comes first, or the Core would start a new radio at once.
+        const RoonObject *sw = g.object(swim);
+        if (!loom::base::jbool(args, "on") && sw && sw->field("IsEnabled").toBool())
+            m_session->callNoReply(swim, "Swim", "Clear", {}, {});
     } else if (command == "endRadio") {
         if (swim)
             m_session->callNoReply(swim, "Swim", "Clear", {}, {});

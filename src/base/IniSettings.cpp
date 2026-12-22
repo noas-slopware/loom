@@ -821,8 +821,8 @@ IniSettings::IniSettings(std::string path) : m_path(std::move(path))
 
 IniSettings::~IniSettings()
 {
-    if (hasPendingChanges())
-        sync();
+    if (hasPendingChanges() && !sync())
+        logWarning("Settings not saved: {}", m_error);
 }
 
 bool IniSettings::reload()

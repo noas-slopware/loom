@@ -265,6 +265,7 @@ private:
     bool handleStorageCommand(const std::string &command, const Json &args);
     Timer m_storageTimer;
     std::vector<uint64_t> m_storageHeld;
+    bool m_storageDropbox = false;   // the open folder chooser lists the Core's Dropbox too (storageDrives {dropbox})
     void resolveAlbum(uint64_t oid, std::function<void(uint64_t)> fn);
     // ---- LiveRadio.cpp ----
     void publishRadio();
@@ -446,6 +447,7 @@ private:
     uint64_t m_setupEndpoint = 0;
     int m_setupSeq = 0;
     std::string m_setupKind;
+    std::string m_setupZone;   // the chosen zone when the setup was opened
     std::string m_setupError;
     std::vector<uint64_t> m_productHeld;
     std::vector<uint64_t> m_stationHeld;

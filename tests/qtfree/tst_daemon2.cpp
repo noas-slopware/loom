@@ -551,6 +551,7 @@ TEST_CASE(zonesKeepTheChosenOne)
     CHECK(st.nowPlaying() == (Json{{"title", "t-b"}}));
     st.setZones(zones({"a"}));          // b gone for a moment
     CHECK_EQ(st.currentZoneId(), std::string("a"));
+    CHECK_EQ(st.chosenZoneId(), std::string("b"));   // an open device setup stays open on this (LiveSource2Core.cpp)
     st.setZones(zones({"a", "b"}));     // back: the choice wins
     CHECK_EQ(st.currentZoneId(), std::string("b"));
     CHECK_EQ(IniSettings(dir + "/Loom.conf").stringValue("ui/zone"), std::string("b"));

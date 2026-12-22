@@ -73,6 +73,7 @@ public:
     // Remembered in ui/zone.
     void setCurrentZoneId(const std::string &id);
     std::string currentZoneId() const;
+    const std::string &chosenZoneId() const { return m_chosenZoneId; }   // the user's pick, also while another zone shows for it
     Json currentZone() const;   // the zone map, {} when not listed
     Json nowPlaying() const;    // currentZone().nowPlaying, {} when none
     // What the internal link adds to each zone and output of the public list (LiveTransport2.cpp), run on every
