@@ -230,14 +230,11 @@ private fun FilterBar(ui: BrowserUi, cb: BrowserCallbacks) {
         // Random has no direction: Loom (Roon's update_random_seed) puts "Randomize again" next to it, a new order each tap.
         if (ui.prefs.sort == BrowserSorts.RANDOM) RandomizeAgain { cb.onPrefs(ui.prefs) }
     }
-    // A narrow pane (the list half beside a page) has no room for both: the count and sort stand under the filters.
-    androidx.compose.foundation.layout.BoxWithConstraints {
-        if (maxWidth >= 400.dp) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            filters(); Spacer(Modifier.weight(1f)); sort()
-        } else Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp), content = filters)
-            Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically, content = sort)
-        }
+    // Where both don't fit (the list half beside a page, a large font) the count and sort go under the filters.
+    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp), content = filters)
+        Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically, content = sort)
     }
 }
 

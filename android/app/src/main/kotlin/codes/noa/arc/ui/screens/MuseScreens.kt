@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -340,9 +341,10 @@ fun DeviceSetupScreen(ui: MuseUi, a: MuseActions) {
     val max = ui.activeOut?.rates?.maxOrNull()
     val shown = listOfNotNull(d.maxPcmRate, max).minOrNull()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The ✕ stands where the other MUSE pages have theirs, outside the content's margin.
+        Row(Modifier.offset(x = (-16).dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = a.close) { Icon(Icons.Rounded.Close, "Close") }
-            Text("Device setup", style = MaterialTheme.typography.displaySmall, fontFamily = Serif)
+            Text("Device setup", style = MaterialTheme.typography.headlineMedium, fontFamily = Serif)
         }
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(presetIcon(ui.output.icon), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
