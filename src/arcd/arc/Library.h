@@ -35,6 +35,19 @@ public:
     // The browseSettings object every Core request carries (the 8 keys ARC sends), from the stored preferences.
     Json browseSettings() const;
 
+    struct Browser {
+        std::string sort;
+        Json sorted = Json::object();   // key -> {primarySort, fallbackSort, ascendingIndex, descendingIndex}
+        Json filter = Json::object();
+        Json extra = Json::object();    // focus_query_info, is_download_supported ...
+        bool descending = false;
+        std::vector<std::string> shown;   // the rows of the last render
+    };
+    // POST /pages/<kind>browser: every order the Core has, the text filter keys and the rest. A newer request with the same
+    // `key` cancels it. Offline: what is downloaded, by title.
+    void loadBrowser(const std::string &key, const std::string &kind, const Json &focus,
+                     std::function<void(bool ok, const std::string &error, std::shared_ptr<Browser> browser)> done);
+
     // POST /metadata for ids; objects by id (images expanded).
     void fetchObjects(const std::vector<std::string> &ids, std::function<void(bool ok, const Json &objects)> done);
     // Lite tracks for ids in order (POST /tracks).
@@ -81,14 +94,6 @@ private:
     std::map<std::string, Running> m_running;   // by page kind
     uint64_t m_seq = 0;
     std::map<std::string, uint64_t> m_latestSeq;   // the newest openPage per kind (a late /metadata fill checks it)
-    struct Browser {
-        std::string sort;
-        Json sorted = Json::object();   // key -> {primarySort, fallbackSort, ascendingIndex, descendingIndex}
-        Json filter = Json::object();
-        Json extra = Json::object();    // focus_query_info, is_download_supported ...
-        bool descending = false;
-        std::vector<std::string> shown;   // the rows of the last render
-    };
     // ARC's per-browser preferences (sort, ascending, requireIsClassical, randomSortSeed), kept in state.json.
     Json browserPref(const std::string &kind) const;
     void setBrowserPref(const std::string &kind, const Json &changes);

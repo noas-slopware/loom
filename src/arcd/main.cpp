@@ -19,6 +19,7 @@
 #include "base/Json.h"
 #include "base/Log.h"
 #include "loom/Account.h"
+#include "loom/Browsers.h"
 #include "loom/ImageServer.h"
 #include "loom/LoomApi.h"
 #include "loom/Markers.h"
@@ -225,6 +226,7 @@ int main(int argc, char **argv)
         logError("arcd: no artwork for the frontends: {}", imageServer.errorString());
     loomapi::Account loomAccount(loomApi);
     loomapi::Markers loomMarkers(loomApi);
+    loomapi::Browsers loomBrowsers(loomApi, library, loomMarkers);
     loomapi::Playback loomPlayback(loomApi);
     loomPlayback.marked = [&loomMarkers](const std::string &marker, const std::string &type, const std::string &id) {
         return loomMarkers.has(marker, type, id);

@@ -20,5 +20,14 @@ Json person(const Json &artist);
 Json creditsOf(const Json &track);
 // "FLAC 44.1kHz 16bit"
 std::string formatText(const std::string &format, int sampleRate, int bits, int channels = 0);
+// The year of a date of the Core's ("20260909", "1984"), 0 when there is none.
+int yearOf(const Json &date);
+
+// loomd's rows (albumRow, artistRow, trackRow, workRow) from the Core's lite objects. The profile's hearts and the like come
+// from Markers::mark. `prefs` is loomd's prop: what the album cells show.
+Json albumRow(const Json &album, const Json &prefs);
+Json artistRow(const Json &artist);
+Json trackRow(const Json &track);
+Json workRow(const Json &work);
 
 } // namespace arc::loomapi

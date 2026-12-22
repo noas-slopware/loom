@@ -194,14 +194,17 @@ class Client:
         ev = e.get("event")
         if ev == "snapshot":
             self.props = dict(e["props"])
-            self.models = dict(e["models"])
+            self.models = {k: m if "rows" in m else {**m, "rows": [{}] * m.get("count", 0)} for k, m in dict(e["models"]).items()}
         elif ev == "props":
             self.props.update(e["changes"])
         elif ev == "modelRows" and "rows" in self.models.get(e["id"], {}):   # rows that changed in place
             rows = self.models[e["id"]]["rows"]
             rows[e["start"]:e["start"] + len(e["rows"])] = e["rows"]
         elif ev in ("modelReset", "modelMeta") and e["id"]:
-            self.models[e["id"]] = e if "rows" in e or e.get("reset") else {**self.models.get(e["id"], {}), **e}
+            old = self.models.get(e["id"], {})
+            self.models[e["id"]] = e if "rows" in e or e.get("reset") else {**old, **e}
+            if "rows" not in e and e.get("reset"):   # a paged model: its rows come with fetchRows
+                self.models[e["id"]] = {**e, "rows": [{}] * e.get("count", 0)}
 
     def _read(self, timeout):
         r, _, _ = select.select([self.sock], [], [], max(0.0, timeout))
@@ -259,7 +262,7 @@ class Client:
     def rows(self, model):
         """Every row of a model, also one too big to come inline (fetchRows, 250 at a time as the frontends do)."""
         m = self.models[model]
-        if "rows" in m:
+        if all(m.get("rows", [{}])):   # an empty row was not asked for yet
             return m["rows"]
         out = []
         while len(out) < m["count"]:

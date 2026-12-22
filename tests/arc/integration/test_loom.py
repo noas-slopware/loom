@@ -220,6 +220,109 @@ def test_images():
         assert get("/" + "0" * 32 + f"/image/{key}.jpg")[0] == 404
 
 
+def fetch(c, model, start=0, count=100):
+    """The rows a page shows: asked for with fetchRows, there when none of them is empty."""
+    import time
+    until, asked = time.monotonic() + 15, None
+    while True:
+        if c.models[model] is not asked:   # new, or its order changed under the request
+            c.send({"cmd": "fetchRows", "id": model, "start": start, "count": count})
+            asked = c.models[model]
+        rows = c.models[model].get("rows", [])[start:start + count]
+        if rows and all(rows):
+            return rows
+        left = until - time.monotonic()
+        assert left > 0, (model, rows[:3])
+        c._read(left)
+
+
+def wait_model(c, model, check):
+    import time
+    until = time.monotonic() + 15
+    while not (model in c.models and check(c.models[model])):
+        left = until - time.monotonic()
+        assert left > 0, (model, {k: v for k, v in c.models.get(model, {}).items() if k != "rows"})
+        c._read(left)
+    return c.models[model]
+
+
+def test_browsers():
+    """My Albums, Artists, Composers, Tracks and Compositions: orders, filter, hearts, letters and jumps."""
+    with Env(ARCD, mock_args=("--ui",)) as e:
+        c = loom(e)
+        e.login()
+        for model in ("albums", "artists", "library:composers", "library:tracks", "library:works"):
+            m = wait_model(c, model, lambda m: m["total"] > 0 and not m["loading"])
+            rows = fetch(c, model, 0, min(30, m["total"]))
+            assert all(r["key"] and (r.get("title") or r.get("name")) for r in rows), (model, rows[0])
+        assert {o["key"] for o in c.props["sortOptionsAll"]["tracks"]} == {"album_artist", "album", "title", "plays"}
+        assert c.props["composerCounts"]["all"] == c.models["library:composers"]["total"] or c.props["composerCounts"]["classical"] > 0
+        pages = lambda: e.mock.requests().count("POST /mobile/1/api/pages/albumbrowser HTTP")
+        before = pages()
+        assert before == 1, before
+
+        def titles(model="albums"):
+            m = c.models[model]
+            return [r["title"] for r in fetch(c, model, 0, min(200, m["total"]))]
+
+        def view(**v):
+            c.call("albumsView", v)
+            c.drain(0.3)
+
+        c.call("chooseSort", {"page": "albums", "key": "title"})
+        c.wait_prop(lambda p: p["sorts"]["albums"]["key"] == "title")
+        c.drain(0.3)
+        up, total = titles(), c.models["albums"]["total"]
+        c.call("chooseSort", {"page": "albums", "key": "title"})
+        c.wait_prop(lambda p: p["sorts"]["albums"]["asc"] is False)
+        c.drain(0.3)
+        if total <= 200:
+            assert titles() == up[::-1]
+        c.call("chooseSort", {"page": "albums", "key": "title"})
+        c.drain(0.3)
+
+        # The strip, the sections and a jump agree with the rows.
+        c.call("browserSections", {"page": "albums"})
+        c.wait_prop(lambda p: p.get("browserSections", {}).get("page") == "albums")
+        s = c.props["browserSections"]
+        assert s["jumpType"] == "string" and sum(x["count"] for x in s["sections"]) == total, s
+        last = s["sections"][-1]
+        c.call("browserAlphaNavJump", {"page": "albums", "prefix": last["label"]})
+        c.wait_prop(lambda p: p.get("browserJump", {}).get("text") == last["label"])
+        assert c.props["browserJump"]["index"] == last["start"], (c.props["browserJump"], last)
+        c.call("browserAlphaNav", {"page": "albums", "prefix": ""})
+        c.wait_prop(lambda p: p.get("browserAlphaNav", {}).get("page") == "albums")
+        assert {x["char"] for x in c.props["browserAlphaNav"]["chars"]} == {x["label"] for x in s["sections"]}
+        word = up[-1]
+        c.call("browserJump", {"page": "albums", "text": word})
+        c.wait_prop(lambda p: p["browserJump"]["text"] == word)
+        assert up[c.props["browserJump"]["index"]] == word
+        c.call("chooseSort", {"page": "albums", "key": "random"})
+        c.call("browserJump", {"page": "albums", "text": "x"})
+        c.wait_prop(lambda p: p["browserJump"]["status"] == "cannotJump")
+        c.call("chooseSort", {"page": "albums", "key": "title"})
+
+        view(filter=word)
+        assert 0 < c.models["albums"]["total"] < total and word in titles()
+        # Hearts, banned rows and the filter follow the markers at once.
+        key = fetch(c, "albums", 0, 1)[0]["key"]
+        view(favorites=True)
+        hearts = c.models["albums"]["total"]
+        profile = c.props["profileId"]
+        e.c.call("addMutation", {"mutationType": "addMarker", "objectType": "album", "objectId": key, "profileId": profile, "marker": "favorite"})
+        c.drain(0.5)
+        assert key in [r["key"] for r in fetch(c, "albums", 0, 200) if r["favorite"]] and c.models["albums"]["total"] in (hearts, hearts + 1)
+        view()
+        assert c.models["albums"]["total"] == total
+        assert pages() == before, "sorting and filtering asked the Core again"
+
+        # Everything in the view.
+        view(filter=word)
+        c.call("playAlbumsView", {"how": "now"}, timeout=20)
+        c.wait_prop(lambda p: p["nowPlayingInfo"].get("albumKey") == key, 30)
+        assert "everything in that view" in refused(c, "playBrowserView", {"page": "artists", "how": "now"})
+
+
 if __name__ == "__main__":
     globals()["test_" + sys.argv[2]]()
     print("ok")

@@ -601,56 +601,41 @@ std::string Library::pageCachePath(const std::string &kind, const Json &request)
     return pageCacheDir + "/" + kind + "-" + toHex(crypto::sha1(id)).substr(0, 24) + ".json";
 }
 
-void Library::openBrowser(const Json &args, ipc::Reply reply)
+void Library::loadBrowser(const std::string &key, const std::string &kind, const Json &focus,
+                          std::function<void(bool, const std::string &, std::shared_ptr<Browser>)> done)
 {
-    const std::string kind = jstr(args, "kind");
-    auto route = kBrowsers.find(kind);
+    auto fresh = std::make_shared<Browser>();
+    const auto route = kBrowsers.find(kind);
     if (route == kBrowsers.end())
-        return reply(false, "unknown browser " + kind);
+        return done(false, "unknown browser " + kind, fresh);
+    cancelRunning(key);
     if (m_session.offline()) {
         // Offline the browsers show what is downloaded (ARC's requireIsDownloadedWhenOffline), by title.
-        Browser &b = m_browsers[kind];
         const Json objs = offlineObjects ? offlineObjects(kind) : Json::array();
         std::vector<Json> v(objs.begin(), objs.end());
         auto title = [](const Json &o) { return jstrOr(o, "title", jstr(o, "name")); };
         std::stable_sort(v.begin(), v.end(), [&](const Json &a, const Json &c) { return localeAwareCompare(title(a), title(c)) < 0; });
         Json ids = Json::array();
-        b.filter = Json::object();
         for (const auto &o : v) {
             const std::string id = jstrOr(o, "albumId", jstrOr(o, "artistId", jstr(o, "trackId")));
             ids.push_back(id);
-            b.filter[id] = {title(o), jstr(o, "albumArtist")};
+            fresh->filter[id] = {title(o), jstr(o, "albumArtist")};
             remember(id, o);
         }
-        b.sort = "album_title";
-        b.descending = false;
-        b.sorted = {{"album_title", {{"primarySort", ids}, {"fallbackSort", Json::array()}}}};
-        b.extra = {{"offline", true}};
-        renderBrowser(kind);
-        return reply(true, Json {{"count", ids.size()}, {"offline", true}});
+        fresh->sort = "album_title";
+        fresh->sorted = {{"album_title", {{"primarySort", ids}, {"fallbackSort", Json::array()}}}};
+        fresh->extra = {{"offline", true}};
+        return done(true, {}, fresh);
     }
-    Browser &b = m_browsers[kind];
-    const Json pref = browserPref(kind);
-    b.sort = jstrOr(args, "sort", jstr(pref, "sort"));
-    b.descending = args.contains("descending") ? jbool(args, "descending") : jbool(pref, "descending");
-    if (args.contains("sort") || args.contains("descending"))
-        setBrowserPref(kind, {{"sort", b.sort}, {"descending", b.descending}});
-    Json focus = defaultFocusCriteria();
-    if (const Json &f = jget(args, "focus"); f.is_object())
-        for (auto it = f.begin(); it != f.end(); ++it)
-            focus[it.key()] = it.value();
-    const Json body = {{"profileId", m_session.profileId()}, {"browseSettings", browseSettings()}, {"version", 3},
-                       {"focusCriteria", focus}};
-    const std::string key = "browser:" + kind;
-    cancelRunning(key);
+    Json criteria = defaultFocusCriteria();
+    if (focus.is_object())
+        for (auto it = focus.begin(); it != focus.end(); ++it)
+            criteria[it.key()] = it.value();
+    const Json body = {{"profileId", m_session.profileId()}, {"browseSettings", browseSettings()}, {"version", 3}, {"focusCriteria", criteria}};
     const uint64_t seq = ++m_seq;
-    m_models.rows(key, {"id", "title", "subtitle"})->setLoading(true);
-    auto fresh = std::make_shared<Browser>();
-    fresh->sort = b.sort;
-    fresh->descending = b.descending;
     const std::string prefix = "page." + route->second + ".";
     CoreConnection::PageHandlers h;
-    h.onFragment = [this, fresh, prefix](PageFragment &f) {
+    h.onFragment = [fresh, prefix](PageFragment &f) {
         if (!f.type.starts_with(prefix))
             return;
         const std::string rest = f.type.substr(prefix.size());
@@ -661,21 +646,47 @@ void Library::openBrowser(const Json &args, ipc::Reply reply)
         else
             fresh->extra[rest] = f.value;
     };
-    h.onDone = [this, kind, key, seq, fresh, reply](bool ok, const std::string &err, long) {
+    h.onDone = [this, key, seq, fresh, done](bool ok, const std::string &err, long) {
         auto it = m_running.find(key);
         if (it != m_running.end() && it->second.seq == seq)
             m_running.erase(it);
+        done(ok, err, fresh);
+    };
+    m_running[key] = {m_session.corePage("/pages/" + route->second, body, h), seq};
+}
+
+void Library::openBrowser(const Json &args, ipc::Reply reply)
+{
+    const std::string kind = jstr(args, "kind"), key = "browser:" + kind;
+    if (!kBrowsers.contains(kind))
+        return reply(false, "unknown browser " + kind);
+    const Json pref = browserPref(kind);
+    const std::string sort = jstrOr(args, "sort", jstr(pref, "sort"));
+    const bool descending = args.contains("descending") ? jbool(args, "descending") : jbool(pref, "descending");
+    if (!m_session.offline()) {
+        if (args.contains("sort") || args.contains("descending"))
+            setBrowserPref(kind, {{"sort", sort}, {"descending", descending}});
+        m_models.rows(key, {"id", "title", "subtitle"})->setLoading(true);
+    }
+    loadBrowser(key, kind, jget(args, "focus"), [this, kind, key, sort, descending, reply](bool ok, const std::string &err, std::shared_ptr<Browser> fresh) {
         if (!ok) {
             m_models.rows(key, {"id", "title", "subtitle"})->setLoading(false);
             return reply(false, err);
         }
-        if (fresh->sort != "random" && !jget(fresh->sorted, fresh->sort).is_object() && !fresh->sorted.empty())
-            fresh->sort = fresh->sorted.begin().key();   // a sort this Core did not send
+        const bool offline = jbool(fresh->extra, "offline");
+        if (!offline) {
+            fresh->sort = sort;
+            fresh->descending = descending;
+            if (sort != "random" && !jget(fresh->sorted, sort).is_object() && !fresh->sorted.empty())
+                fresh->sort = fresh->sorted.begin().key();   // a sort this Core did not send
+        }
         m_browsers[kind] = *fresh;
         renderBrowser(kind);
-        reply(true, Json {{"count", m_models.rows(key, {})->count()}});
-    };
-    m_running[key] = {m_session.corePage("/pages/" + route->second, body, h), seq};
+        Json out = {{"count", m_models.rows(key, {})->count()}};
+        if (offline)
+            out["offline"] = true;
+        reply(true, out);
+    });
 }
 
 Json Library::browserPref(const std::string &kind) const

@@ -232,7 +232,9 @@ public:
     void setBrowserView(const std::string &page, const Json &v) { m_state.setBrowserView(page, v); }
     Json sorts() const { return get("sorts"); }
     Json sortFor(const std::string &page) const;        // sorts[page], {} when none
-    static Json sortOptionsAll();
+    Json sortOptionsAll() const;
+    // A source without all of Roon's orders: the sort keys it has per page (a page that is not named keeps all).
+    void limitSorts(std::map<std::string, std::set<std::string>> keys);
     Json tagsView() const;                              // {sort, shared, profile, filter, ready}
     void setTagsReady(bool on);
     Json folderView() const;
@@ -290,6 +292,8 @@ private:
     bool boolSetting(const std::string &key, bool def) const;
     void loadSorts();
     Json readSorts() const;
+    bool sortOffered(const std::string &page, const std::string &key) const;
+    std::map<std::string, std::set<std::string>> m_sortKeys;
     void prefsChanged() { refreshSettingsProps(); }
     // Qt frontends write some keys straight into Loom.conf (QSettings); the Qt loomd re-read it at
     // every flush. loomd2 watches the file with inotify and refreshes the derived props on a change.

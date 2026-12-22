@@ -291,7 +291,7 @@ void Player::registerCalls(ipc::Server &server)
             r(true, Json {{"count", tracks.size()}});
         });
     });
-    server.addCall("playList", [this](const Json &a, ipc::Reply r) { playList(jstr(a, "kind"), jbool(a, "shuffle"), r); });
+    server.addCall("playList", [this](const Json &a, ipc::Reply r) { playList(jstr(a, "kind"), jstringList(jget(a, "ids")), jbool(a, "shuffle"), r); });
     server.addCall("queueTracks", [this, ok](const Json &a, ipc::Reply r) {
         Json tracks = a.contains("tracks") ? a["tracks"] : jget(a, "trackIds");
         if (!tracks.is_array() || tracks.empty())
@@ -870,11 +870,11 @@ void Player::play(const Json &tracks, int index, double start, const Json &conte
     play(tracks, index, start, context, false);
 }
 
-void Player::playList(const std::string &kind, bool shuffle, ipc::Reply reply)
+void Player::playList(const std::string &kind, const std::vector<std::string> &view, bool shuffle, ipc::Reply reply)
 {
     auto rng = std::mt19937(std::random_device {}());
     if (kind == "tracks") {
-        const auto ids = m_library.browserIds("tracks");
+        const auto ids = view.empty() ? m_library.browserIds("tracks") : view;
         if (ids.empty())
             return reply(false, "no tracks");
         Json tracks = Json::array();
@@ -886,7 +886,7 @@ void Player::playList(const std::string &kind, bool shuffle, ipc::Reply reply)
     }
     auto albums = std::make_shared<std::vector<std::string>>();
     if (kind == "albums") {
-        *albums = m_library.browserIds("albums");
+        *albums = view.empty() ? m_library.browserIds("albums") : view;
     } else if (kind == "downloads" && m_downloads) {
         // Every downloaded album and playlist, played from the files.
         Json tracks = Json::array();

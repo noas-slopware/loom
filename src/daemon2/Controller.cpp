@@ -492,15 +492,30 @@ void Controller::refreshSettingsProps()
 
 // ---- Sorting.cpp ----------------------------------------------------------------------------------------
 
-Json Controller::sortOptionsAll()
+Json Controller::sortOptionsAll() const
 {
-    static const Json all = [] {
-        Json m = Json::object();
-        for (const auto &[page, options] : sortTable())
-            m[page] = sortOptionList(options);
-        return m;
-    }();
-    return all;
+    Json m = Json::object();
+    for (const auto &[page, options] : sortTable()) {
+        std::vector<SortOption> offered;
+        for (const SortOption &o : options)
+            if (sortOffered(page, o.key))
+                offered.push_back(o);
+        m[page] = sortOptionList(offered);
+    }
+    return m;
+}
+
+void Controller::limitSorts(std::map<std::string, std::set<std::string>> keys)
+{
+    m_sortKeys = std::move(keys);
+    set("sortOptionsAll", sortOptionsAll());
+    set("sorts", readSorts());
+}
+
+bool Controller::sortOffered(const std::string &page, const std::string &key) const
+{
+    const auto it = m_sortKeys.find(page);
+    return it == m_sortKeys.end() || it->second.contains(key);
 }
 
 void Controller::loadSorts()
@@ -522,7 +537,7 @@ Json Controller::readSorts() const
             key = old == "released" ? std::string("date") : old == "popular" ? std::string() : old;
         }
         const SortOption *o = findSort(page, key);
-        if (!o)
+        if (!o || !sortOffered(page, key))
             o = def;
         const bool asc = s.boolValue("ui/sort/" + page + "/asc", o->asc);
         sorts[page] = sortEntry(*o, asc);
@@ -533,7 +548,7 @@ Json Controller::readSorts() const
 void Controller::chooseSort(const std::string &page, const std::string &key)
 {
     const SortOption *o = findSort(page, key);
-    if (!o)
+    if (!o || !sortOffered(page, key))
         return;
     const Json cur = sortFor(page);
     // Same option again: flip it (Roon, verified on My Albums); a new one starts in its own direction.
