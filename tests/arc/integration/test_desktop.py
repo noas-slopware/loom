@@ -6,9 +6,10 @@
            with PIPEWIRE_RUNTIME_DIR. Checks real-time pacing and ~0 idle CPU.
   outputs - the same with a second sink that comes and goes: the picker, volume, unplugging.
   exclusive - bit-perfect on PipeWire: the graph's rate, the samples that reach the sink, other apps.
+  alsa   - a fake DAC (unit/fake_dac.c) and a private bus: what it plays, who has it, unplugging.
   mpris  - a private dbus-daemon; arcd's MPRIS player on it, driven with busctl.
 
-  test_desktop.py <arcd binary> <audio|outputs|exclusive|mpris>
+  test_desktop.py <arcd binary> <audio|outputs|exclusive|alsa|mpris>
 """
 import ctypes, json, os, select, shutil, struct, subprocess, sys, time
 
@@ -342,6 +343,170 @@ def test_exclusive():
             pw.stop()
 
 
+FAKE_DAC = """
+pcm_type.arcfake { lib "%s" }
+pcm.arcdac { type arcfake file "%s" rates [ %s ] formats [ %s ] channels [ 2 ] }
+"""
+
+
+def test_alsa():
+    from harness import Arcd, fixture
+    with Env(ARCD, sink="pipewire") as e:
+        dac = os.path.join(e.tmp, "dac")
+        conf = os.path.join(e.tmp, "asound.conf")
+        formats = lambda rates, names: open(conf, "w").write(FAKE_DAC % (sys.argv[3], dac, rates, names))
+        formats("44100 48000 96000", "S24_3LE S16_LE")
+        steer = lambda name, on: open(dac + "." + name, "w").close() if on else os.unlink(dac + "." + name)
+        log = lambda: open(dac + ".log").read().split("\n")[:-1]
+        heard = lambda: open(dac, "rb").read()
+
+        def closed():   # its thread does that, a moment after the state says so
+            for _ in range(100):
+                if log()[-1] == "closed":
+                    return
+                time.sleep(0.05)
+            raise AssertionError("the device is still open: %s" % log())
+
+        def noise(name, seconds, rate, *args, src="anoisesrc=d={d}:r={r}:a=0.5:seed=1", channels=2):
+            path = os.path.join(e.tmp, name)
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", src.format(d=seconds, r=rate), "-ac", str(channels), *args, path], check=True)
+            return path
+
+        def raw(path, fmt):
+            return subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-f", fmt, "-"], capture_output=True, check=True).stdout
+
+        env = {"ALSA_CONFIG_PATH": conf, "ARC_ALSA_DEVICES": "arcdac=Fake DAC"}
+        e.arcd.stop()
+        e.arcd = Arcd(ARCD, e.tmp, e.mock, sink="pipewire", extra_env=env)
+        e.login()
+        c = e.c
+        stage = lambda p: (p.get("nowPlaying", {}).get("pipeline") or [{}])[-1]
+        playing = lambda: c.wait_prop(lambda p: p["player"]["state"] == "playing", 20)
+        stopped = lambda: c.wait_prop(lambda p: p["player"]["state"] == "stopped", 30)
+        c.wait_prop(lambda p: p["outputs"]["rows"], 10)
+        row = c.props["outputs"]["rows"][0]
+        assert (row["id"], row["name"], row["kind"], row["bitPerfect"], row["exclusive"]) == ("alsa:arcdac", "Fake DAC", "alsa", True, True), row
+        c.call("setOutput", {"id": "alsa:arcdac"})
+        c.wait_prop(lambda p: p["muse"]["output"]["name"] == "Fake DAC" and p["outputs"]["volume"]["type"] == "none", 10)
+
+        # 16 bit, then 24 bit at another rate, with a pause and the change between them: every sample once, in order.
+        a = noise("a.flac", 2, 44100, "-sample_fmt", "s16")
+        b = noise("b.flac", 2, 96000, "-sample_fmt", "s32", "-bits_per_raw_sample", "24")
+        e.mock.hook("audio/50:9:1" + a)
+        e.mock.hook("audio/50:9:3" + b)
+        c.call("play", {"trackIds": ["50:9:1", "50:9:3"]})
+        playing()
+        c.wait_prop(lambda p: stage(p).get("bitPerfect") and p["outputs"]["device"] and p["outputs"]["device"]["rate"] == 44100, 10)
+        assert stage(c.props)["detail"] == "Fake DAC, 44.1 kHz 16bit, bit-perfect", stage(c.props)
+        c.drain(0.7)
+        c.call("pause")
+        c.drain(0.5)
+        n = len(heard())
+        c.drain(0.5)
+        assert len(heard()) == n, "it plays on while paused"
+        c.call("resume")
+        c.wait_prop(lambda p: stage(p).get("bitPerfect") and p["outputs"]["device"] and p["outputs"]["device"]["rate"] == 96000, 10)
+        stopped()
+        closed()
+        assert log() == ["44100 2 S16_LE", "closed", "96000 2 S24_3LE", "closed"], log()
+        assert heard() == raw(a, "s16le") + raw(b, "s24le"), (len(heard()), len(raw(a, "s16le")) + len(raw(b, "s24le")))
+
+        # A pause gives the device back after a while; play goes on exactly there.
+        n = len(heard())
+        c.call("play", {"trackIds": ["50:9:1"]})
+        playing()
+        c.drain(0.7)
+        c.call("pause")
+        c.drain(5.7)
+        closed()
+        c.wait_prop(lambda p: p["outputs"]["device"] is None, 5)
+        c.call("resume")
+        stopped()
+        assert heard()[n:] == raw(a, "s16le")
+
+        # A seek: from the new place, nothing of the old left.
+        n = len(heard())
+        c.call("play", {"trackIds": ["50:9:1"]})
+        playing()
+        c.drain(0.3)
+        c.call("seek", {"sec": 1.5})
+        stopped()
+        tail = raw(a, "s16le")[int(1.5 * 44100) * 4:]
+        got = heard()[n:]
+        assert got.endswith(tail) and raw(a, "s16le").startswith(got[:-len(tail)]), (len(got), len(tail))
+
+        # A rate it doesn't have, and one channel: converted, or played on both, and said.
+        mono, high = noise("mono.flac", 1, 48000, "-sample_fmt", "s16", channels=1), noise("high.flac", 1, 192000, "-sample_fmt", "s16")
+        e.mock.hook("audio/50:9:1" + mono)
+        e.mock.hook("audio/50:9:3" + high)
+        n = len(heard())
+        c.call("play", {"trackIds": ["50:9:1"]})
+        playing()
+        stopped()
+        m = raw(mono, "s16le")
+        assert heard()[n:] == b"".join(m[i:i + 2] * 2 for i in range(0, len(m), 2))
+        c.call("play", {"trackIds": ["50:9:3"]})
+        c.wait_prop(lambda p: "pcm_sample_rate_conversion" in [s["type"] for s in p.get("nowPlaying", {}).get("pipeline") or []]
+                    and stage(p).get("bitPerfect") is False, 10)
+        assert log()[-1] == "96000 2 S24_3LE", log()
+        stopped()
+
+        # DSD: converted, then (the device's setting) as it is, both containers. The markers alternate through both tracks.
+        formats("44100 176400", "S24_3LE")
+        dff, dsf = open(fixture("dsd64-tones.dff"), "rb").read(), open(fixture("dsd64-tones.dsf"), "rb").read()
+        e.mock.hook("audio/50:9:1" + os.path.abspath(fixture("dsd64-tones.dff")))
+        e.mock.hook("audio/50:9:3" + os.path.abspath(fixture("dsd64-tones.dsf")))
+        c.call("play", {"trackIds": ["50:9:1"]})
+        c.wait_prop(lambda p: "DSD is converted to PCM" in stage(p).get("why", ""), 10)
+        stopped()
+        c.call("setDeviceSettings", {"dsd_playback_strategy": "dop"})
+        n = len(heard())
+        c.call("play", {"trackIds": ["50:9:1", "50:9:3"]})
+        c.wait_prop(lambda p: stage(p).get("detail") == "Fake DAC, DSD64 over PCM (DoP, 176.4 kHz), bit-perfect", 10)
+        stopped()
+        got = heard()[n:]
+        words = [got[i:i + 3] for i in range(0, len(got), 3)]
+        assert all(w[2] == (0x05, 0xFA)[(i // 2 + (words[0][2] == 0xFA)) % 2] for i, w in enumerate(words)), "markers"
+        at = dff.index(b"DSD ", dff.index(b"CMPR") + 20)
+        size = int.from_bytes(dff[at + 4:at + 12], "big")
+        one = dff[at + 12:at + 12 + size]                                        # bytes in turn per channel, first bit on top
+        count, blocks = int.from_bytes(dsf[64:72], "little") // 8, dsf[92:]
+        swap = bytes(int(f"{i:08b}"[::-1], 2) for i in range(256))
+        ch = [b"".join(blocks[i:i + 4096] for i in range(k * 4096, len(blocks), 8192))[:count].translate(swap) for k in (0, 1)]
+        two = bytes(x for pair in zip(*ch) for x in pair)
+        sent = lambda k: b"".join(bytes((words[i][1], words[i][0])) for i in range(k, len(words), 2))
+        want = [one[k::2] + two[k::2] for k in (0, 1)]
+        assert [sent(0), sent(1)] == want, (len(sent(0)), len(want[0]))
+
+        # In use, by an app that doesn't answer to reservations.
+        formats("44100 48000 96000", "S24_3LE S16_LE")
+        e.mock.hook("audio/50:9:1" + a)
+        steer("busy", True)
+        c.events.clear()
+        c.call("play", {"trackIds": ["50:9:1"]})
+        ev = c.wait_event(lambda ev: ev.get("event") == "message", 10)
+        assert ev["text"] == "Another app is using Fake DAC. ALSA playback needs it alone.", ev
+        c.wait_prop(lambda p: p["player"]["state"] == "paused", 10)
+        steer("busy", False)
+        c.call("resume")
+        playing()
+
+        # Unplugged.
+        c.drain(0.3)
+        steer("gone", True)
+        ev = c.wait_event(lambda ev: ev.get("event") == "message", 10)
+        c.wait_prop(lambda p: p["player"]["state"] == "paused", 10)
+        steer("gone", False)
+        c.call("resume")
+        playing()
+
+        # Not bit-perfect any more: MUSE works on it, still alone on the device.
+        c.call("setOutputOptions", {"id": "alsa:arcdac", "bitPerfect": False})
+        c.call("setDspSettings", {"settings": {"balance": {"is_enabled": True, "channel_gain_db": [-3.0, 0.0]}}})
+        c.wait_prop(lambda p: "balance" in [s["type"] for s in p.get("nowPlaying", {}).get("pipeline") or []] and "bitPerfect" not in stage(p), 10)
+        c.call("stop")
+
+
 def test_mpris():
     with Env(ARCD) as e:
         busdir = os.path.join(e.tmp, "bus")
@@ -405,5 +570,5 @@ def test_mpris():
 
 
 if __name__ == "__main__":
-    {"audio": test_audio, "outputs": test_outputs, "exclusive": test_exclusive, "mpris": test_mpris}[sys.argv[2]]()
+    {"audio": test_audio, "outputs": test_outputs, "exclusive": test_exclusive, "alsa": test_alsa, "mpris": test_mpris}[sys.argv[2]]()
     print("ok", sys.argv[2])

@@ -1,5 +1,7 @@
 #include "Sink.h"
 
+#include "Alsa.h"
+
 #include "base/Log.h"
 
 #include <algorithm>
@@ -35,7 +37,51 @@ std::unique_ptr<Sink> Sink::create(const std::string &spec, AudioQueue &queue, L
         logWarning("arcd: unknown audio sink \"{}\", discarding audio", spec);
         return std::make_unique<FileSink>(queue, std::string(), 0);
     }
-    return std::make_unique<PipeWireSink>(queue, main);
+    return std::make_unique<SystemSink>(queue, main);
+}
+
+// ---- SystemSink ----------------------------------------------------------------------------------
+
+SystemSink::SystemSink(AudioQueue &queue, Loop &main)
+    : m_pipewire(std::make_unique<PipeWireSink>(queue, main)), m_alsa(std::make_unique<AlsaSink>(queue, main))
+{
+    for (Sink *s : {m_pipewire.get(), m_alsa.get()}) {
+        s->onOpen = [this](bool open) {
+            if (onOpen)
+                onOpen(open);
+        };
+        s->onLost = [this](const std::string &why, bool gone) {
+            if (onLost)
+                onLost(why, gone);
+        };
+        s->onDevice = [this](const DeviceState &d) {
+            if (onDevice)
+                onDevice(d);
+        };
+        s->onCapabilities = [this](const std::string &id, const std::vector<int> &rates, int channels, bool refused) {
+            if (onCapabilities)
+                onCapabilities(id, rates, channels, refused);
+        };
+        s->onVolume = [this](double linear, bool muted) {
+            if (onVolume)
+                onVolume(linear, muted);
+        };
+    }
+}
+
+void SystemSink::setPaused(bool paused)
+{
+    m_pipewire->setPaused(paused);
+    m_alsa->setPaused(paused);
+}
+
+void SystemSink::setTarget(const OutputTarget &target)
+{
+    if (target.kind != m_kind) {
+        sink().stop();
+        m_kind = target.kind;
+    }
+    sink().setTarget(target);
 }
 
 // ---- FileSink ------------------------------------------------------------------------------------
@@ -171,6 +217,7 @@ struct PipeWireSink::Impl {
     PcmFormat format;
     bool formatChangePosted = false;
     PcmFormat next;
+    bool ended = false, draining = false;   // nothing follows: finished once it is heard
     double volume = 1.0;    // as the stream reports them (its thread)
     bool muted = false;
     bool volumeSettled = false;   // it has reported what was set last: from then on a change is someone else's
@@ -202,14 +249,17 @@ void onProcess(void *data)
     if (b->requested && b->requested < frames)
         frames = uint32_t(b->requested);
     PcmFormat next;
-    const size_t n = pipeWireQueue(impl)->read(dst, frames, impl->format, &next);
+    const size_t n = pipeWireQueue(impl)->read(dst, frames, impl->format, &next, &impl->ended);
     if (n < frames)
         std::memset(dst + n * size_t(impl->format.channels), 0, (frames - n) * stride);   // underrun: silence
     buf->datas[0].chunk->offset = 0;
     buf->datas[0].chunk->stride = int32_t(stride);
     buf->datas[0].chunk->size = frames * stride;
     pw_stream_queue_buffer(impl->stream, b);
-    if (next.valid() && next != impl->format && !impl->formatChangePosted) {
+    if (impl->ended && !impl->draining) {
+        impl->draining = true;
+        pw_stream_flush(impl->stream, true);
+    } else if (next.valid() && next != impl->format && !impl->formatChangePosted) {
         impl->formatChangePosted = true;
         impl->next = next;
         pw_stream_flush(impl->stream, true);   // the end of this format is heard before the stream is replaced
@@ -221,6 +271,9 @@ void onDrained(void *data)
     auto *impl = static_cast<PipeWireSink::Impl *>(data);
     if (impl->formatChangePosted)
         pipeWireFormatChange(impl, impl->next);
+    else if (impl->ended && impl->draining)
+        pipeWireQueue(impl)->finished();
+    impl->ended = impl->draining = false;
 }
 
 // The stream ended by itself: its output is gone, or the session manager found none for it.
@@ -403,6 +456,7 @@ void PipeWireSink::flush()
     if (!m_impl)
         return;
     pw_thread_loop_lock(m_impl->loop);
+    m_impl->ended = m_impl->draining = false;
     pw_stream_flush(m_impl->stream, false);
     pw_thread_loop_unlock(m_impl->loop);
 }
@@ -479,7 +533,7 @@ void PipeWireBridge::lost(PipeWireSink *s, const std::string &error)
     logWarning("arcd: the PipeWire stream ended: {}", error.empty() ? "its output is gone" : error);
     s->close();
     if (s->onLost)
-        s->onLost(error);
+        s->onLost(error, false);
 }
 
 void PipeWireBridge::volume(PipeWireSink *s, double linear, bool muted)

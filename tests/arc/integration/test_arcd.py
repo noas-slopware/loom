@@ -1589,6 +1589,7 @@ def test_browser_rows():
         tr = wait_model(c, "browser:tracks", lambda rs: rs and all(x["title"] == u.tracks[x["id"]]["title"] and album(x) in x["subtitle"] for x in rs), 30)
         r = c.call("openBrowser", {"kind": "artists"}, timeout=60)
         c.wait_prop(lambda p: p.get("browser:artists", {}).get("count") == r["count"])
+        wait_model(c, "browser:artists", lambda rs: rs)
         ar = all_rows(c, "browser:artists")
         assert ar and not any("|" in x["title"] for x in ar), [x["title"] for x in ar if "|" in x["title"]][:3]
         ar = wait_model(c, "browser:artists", lambda rs: True) or ar

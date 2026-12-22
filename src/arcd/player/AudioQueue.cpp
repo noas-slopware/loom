@@ -74,7 +74,7 @@ void AudioQueue::restart()
     m_stopped = false;
 }
 
-size_t AudioQueue::read(void *dst, size_t maxFrames, const PcmFormat &format, PcmFormat *nextFormat)
+size_t AudioQueue::read(void *dst, size_t maxFrames, const PcmFormat &format, PcmFormat *nextFormat, bool *ended)
 {
     size_t done = 0;
     std::vector<std::function<void()>> fire;
@@ -111,8 +111,10 @@ size_t AudioQueue::read(void *dst, size_t maxFrames, const PcmFormat &format, Pc
                     const double end = m_serial.load() == s ? m_pos.load() : 0.0;
                     fire.push_back([this, s, end] { m_events.trackFinished(s, end); });
                 }
-                if (b.streamEnd && m_events.streamFinished)
-                    fire.push_back([this] { m_events.streamFinished(); });
+                if (b.streamEnd && ended)
+                    *ended = true;
+                else if (b.streamEnd)
+                    fire.push_back([this] { finished(); });
                 m_blocks.pop_front();
                 m_headOffset = 0;
                 if (m_queued < 0 || m_blocks.empty())

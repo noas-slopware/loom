@@ -25,6 +25,9 @@ struct DspPlan {
     std::string levelingSource;   // "track", "album" or "unknown"
     double headroomDb = 0;        // attenuation (positive dB), 0 = no step
     int maxRate = 192000;         // the output's highest PCM rate (device settings)
+    bool bitPerfect = false;      // the source's rate and channels, unless the device can't
+    std::vector<int> rates;       // what the device takes; empty: any
+    int maxChannels = 0;          // 0: any
 };
 
 // One biquad section's coefficients, already divided by a0.

@@ -101,7 +101,7 @@ class Arcd:
                     "XDG_DATA_HOME": self.data, "XDG_RUNTIME_DIR": self.runtime,
                     # never the machine's system bus: no NetworkManager / UPower unless a test brings its own
                     "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=" + os.path.join(workdir, "run", "no-system-bus"), "ARC_DAEMON_SOCKET": self.socket, "ARC_LOOPBACK_ONLY": "1",
-                    "ARC_NO_MPRIS": "1", "DBUS_SESSION_BUS_ADDRESS": "unix:path=" + os.path.join(self.runtime, "no-bus"),
+                    "ARC_NO_MPRIS": "1", "ARC_ALSA_DEVICES": "", "DBUS_SESSION_BUS_ADDRESS": "unix:path=" + os.path.join(self.runtime, "no-bus"),
                     "PIPEWIRE_RUNTIME_DIR": os.path.join(self.runtime, "no-pipewire"), "LOOM_LOG_LEVEL": "info"})
         if open_browser:
             # arcd runs `xdg-open <url>`: a stub first in PATH records the call (a test never opens a real browser).

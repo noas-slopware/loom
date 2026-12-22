@@ -6,6 +6,7 @@
 #include "arc/Config.h"
 #include "arc/Downloads.h"
 #include "loom/Rows.h"
+#include "player/Alsa.h"
 #include "player/Dsp.h"
 #include "arc/Crypto.h"
 #include "arc/History.h"
@@ -422,6 +423,50 @@ static int cmdMultipart(int argc, char **argv)
 }
 
 // What Loom's frontends get for the Core's image URIs, links and dates.
+static void testAlsa()
+{
+    using namespace arc::player;
+    using enum AlsaFormat;
+    // Integers: every bit arrives, in the device's own layout, and one channel plays on both.
+    const PcmFormat s16 {44100, 2, Sample::Int, 16}, s24 {96000, 2, Sample::Int, 24}, mono {48000, 1, Sample::Int, 24};
+    const int32_t in[2] = {int32_t(0x81234500), 0x7fffff00};
+    AlsaConverter conv;
+    const auto bytes = [&](const void *src, const PcmFormat &f, AlsaFormat to, int channels = 2) {
+        std::vector<uint8_t> out(size_t(channels * alsaBytes(to)));
+        conv.run(src, 1, f, to, channels, out.data());
+        return out;
+    };
+    CHECK((bytes(in, s24, S24in3) == std::vector<uint8_t> {0x45, 0x23, 0x81, 0xff, 0xff, 0x7f}));
+    CHECK((bytes(in, s24, S32) == std::vector<uint8_t> {0, 0x45, 0x23, 0x81, 0, 0xff, 0xff, 0x7f}));
+    CHECK((bytes(in, s24, S24in4) == std::vector<uint8_t> {0x45, 0x23, 0x81, 0, 0xff, 0xff, 0x7f, 0}));
+    CHECK((bytes(in, mono, S24in3) == std::vector<uint8_t> {0x45, 0x23, 0x81, 0x45, 0x23, 0x81}));
+    const int32_t cd[2] = {int32_t(0x80010000), 0x12340000};
+    CHECK((bytes(cd, s16, S16) == std::vector<uint8_t> {0x01, 0x80, 0x34, 0x12}));
+    CHECK((bytes(cd, s16, S24in3) == std::vector<uint8_t> {0, 0x01, 0x80, 0, 0x34, 0x12}));
+    // Float: 24 bits exactly, full scale doesn't wrap.
+    const float fl[2] = {1.0f, float(-1.0 + 1.0 / 8388608.0)};
+    CHECK((bytes(fl, {96000, 2}, S24in3) == std::vector<uint8_t> {0xff, 0xff, 0x7f, 0x01, 0, 0x80}));
+    CHECK((bytes(fl, {96000, 2}, S32) == std::vector<uint8_t> {0xff, 0xff, 0xff, 0x7f, 0, 0x01, 0, 0x80}));
+    // Cut to 16 bits: dithered, so a level between two steps comes out as their mix.
+    const float between[2] = {1000.25f / 32768.0f, 0};
+    double sum = 0;
+    for (int i = 0; i < 20000; ++i) {
+        const auto b = bytes(between, {48000, 2}, S16);
+        sum += int16_t(b[0] | b[1] << 8);
+    }
+    CHECK(std::fabs(sum / 20000 - 1000.25) < 0.05);
+    CHECK(alsaFormatsFor(s16).front() == S16 && alsaFormatsFor(s24).front() == S24in3 && alsaFormatsFor(s24).back() == S16);
+    CHECK((alsaFormatsFor({44100, 2, Sample::Int, 32}).front() == S32 && alsaFormatsFor({44100, 2}).front() == S32));
+    // The slider of a hardware control: its ends, there and back, and finer at the top than plain dB.
+    for (const auto &[min, max] : {std::pair {-6400L, 0L}, std::pair {-12750L, 0L}, std::pair {-2000L, 400L}, std::pair {-9999999L, 0L}}) {
+        CHECK(near(AlsaMixer::sliderOf(min, min, max), 0) && near(AlsaMixer::sliderOf(max, min, max), 1));
+        CHECK(AlsaMixer::dbOf(0, min, max) == min && AlsaMixer::dbOf(1, min, max) == max);
+        for (int p = 5; p <= 100; p += 5)
+            CHECK(std::lround(AlsaMixer::sliderOf(AlsaMixer::dbOf(p / 100.0, min, max), min, max) * 100) == p);
+    }
+    CHECK(AlsaMixer::dbOf(0.5, -6400, 0) > -3200);
+}
+
 static void testLoomRows()
 {
     using namespace arc::loomapi;
@@ -465,6 +510,7 @@ int main(int argc, char **argv)
     testBoottimeTimer();
     testEtdp();
     testDsp();
+    testAlsa();
     testLoomRows();
     if (g_failures) {
         std::fprintf(stderr, "%d failure(s)\n", g_failures);

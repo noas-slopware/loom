@@ -1,5 +1,7 @@
 #include "Outputs.h"
 
+#include "Alsa.h"
+
 #include "base/Log.h"
 #include "base/Strings.h"
 
@@ -246,6 +248,7 @@ void OutputsBridge::added(Outputs *o, uint32_t id, const spa_dict *props)
     const std::string name = desc && *desc ? desc : nick && *nick ? nick : node;
     o->m_devices[id] = {std::string("pipewire:") + node, node, name, iconFor(node, name), id,
                         spa_dict_lookup(props, "card.profile.device") != nullptr};
+    o->refreshCards();   // a monitor's sound comes and goes without a change in /dev/snd
     o->devicesChanged();
 }
 
@@ -290,6 +293,8 @@ void Outputs::start()
         m_target = target();
         return publish();
     }
+    m_alsa = std::make_unique<AlsaCards>([this] { refreshCards(); });
+    refreshCards();
     pw_init(nullptr, nullptr);
     // PipeWire may start later, or again: its socket appears.
     if (const std::string dir = runtimeDir(); !dir.empty())
@@ -387,18 +392,27 @@ const Outputs::Device *Outputs::current() const
     if (m_spec != "pipewire")
         return m_devices.empty() ? nullptr : &m_devices.begin()->second;
     const std::string want = selected();
+    for (const Device &d : m_cards)
+        if (d.id == want)
+            return &d;
     for (const auto &[id, d] : m_devices)
         if (want == kDefaultOutput ? d.node == m_defaultNode : d.id == want)
             return &d;
     return nullptr;
 }
 
-bool Outputs::available() const { return !m_known || selected() == kDefaultOutput || current(); }
+bool Outputs::available() const { return (!m_known && !selected().starts_with("alsa:")) || selected() == kDefaultOutput || current(); }
 
-bool Outputs::bitPerfect(const std::string &id) const { return jbool(jget(jget(savedC(), "byId"), id), "bitPerfect"); }
+// Off until asked for on PipeWire, where it keeps other apps out; what ALSA is there for otherwise.
+bool Outputs::bitPerfect(const std::string &id) const
+{
+    return jboolOr(jget(jget(savedC(), "byId"), id), "bitPerfect", id.starts_with("alsa:"));
+}
 
 Json Outputs::volume() const
 {
+    if (m_mixer && m_mixer->valid())
+        return {{"value", int(m_mixer->percent())}, {"muted", m_mixer->muted()}};
     const Json &v = jget(jget(savedC(), "byId"), selected());
     return {{"value", jget(v, "volume").is_number() ? v["volume"] : Json(100)}, {"muted", jbool(v, "muted")}};
 }
@@ -416,6 +430,19 @@ OutputTarget Outputs::target() const
     t.muted = jbool(v, "muted");
     if (m_spec != "pipewire")
         t.kind = d ? d->id.substr(d->id.find(':') + 1) : "file";
+    else if (want.starts_with("alsa:")) {
+        const Json &known = jget(jget(savedC(), "byId"), want);
+        t.kind = "alsa";
+        t.exclusive = t.integer = true;
+        t.bitPerfect = bitPerfect(want);
+        for (const Json &rate : jget(known, "rates"))
+            if (rate.is_number_integer())
+                t.rates.push_back(rate.get<int>());
+        t.channels = jint(known, "channels");
+        t.volume = 1.0;   // the card's own, or none
+        t.muted = false;
+        return t;
+    }
     if (d && bitPerfect(d->id)) {
         t.bitPerfect = true;
         t.integer = t.kind != "pipewire";   // its graph is 32-bit float, which holds 24-bit samples exactly
@@ -431,8 +458,9 @@ OutputTarget Outputs::target() const
 
 void Outputs::devicesChanged()
 {
-    if (!m_known)
+    if (!m_known && !selected().starts_with("alsa:"))
         return;
+    openMixer();
     if (const Device *d = current(); d && onDevice)
         onDevice(d->id, d->name, d->icon);
     if (m_inUse)
@@ -442,6 +470,50 @@ void Outputs::devicesChanged()
     if (std::exchange(m_wasAvailable, there) && !there)
         return lost.emit();
     checkTarget();
+}
+
+// The volume control of the picked ALSA device, for as long as it is picked and there.
+void Outputs::openMixer()
+{
+    const Device *d = current();
+    const std::string want = d && d->id.starts_with("alsa:") ? d->node : std::string();
+    if (want == m_mixerOf)
+        return;
+    m_mixerOf = want;
+    m_mixer.reset();
+    if (!want.empty())
+        m_mixer = std::make_unique<AlsaMixer>(want, [this] {
+            publish();
+            volumeChanged.emit();
+        });
+}
+
+void Outputs::refreshCards()
+{
+    if (!m_alsa)
+        return;
+    std::vector<Device> now;
+    for (const AlsaDevice &a : m_alsa->list())
+        now.push_back({"alsa:" + a.pcm, a.pcm, a.name, a.icon});
+    const bool same = now.size() == m_cards.size() && std::equal(now.begin(), now.end(), m_cards.begin(), [](const Device &a, const Device &b) {
+        return a.id == b.id && a.name == b.name;
+    });
+    if (same)
+        return;
+    m_cards = std::move(now);
+    devicesChanged();
+}
+
+bool Outputs::setCapabilities(const std::string &id, const std::vector<int> &rates, int channels)
+{
+    Json &v = saved()["byId"][id];
+    if (jget(v, "rates") == Json(rates) && jint(v, "channels") == channels)
+        return false;
+    v["rates"] = rates;
+    v["channels"] = channels;
+    m_store.save();
+    m_target = target();
+    return true;
 }
 
 // The system's output changed under "default", or an option did: play the new way.
@@ -466,6 +538,8 @@ void Outputs::bindDevice()
     if (!m_impl)
         return;
     const Device *d = m_inUse ? current() : nullptr;
+    if (d && !d->id.starts_with("pipewire:"))
+        d = nullptr;
     const uint32_t want = d ? d->global : SPA_ID_INVALID;
     if (want == m_impl->nodeId)
         return;
@@ -514,24 +588,41 @@ void Outputs::publish()
     std::vector<const Device *> sorted;
     for (const auto &[id, d] : m_devices)
         sorted.push_back(&d);
-    std::sort(sorted.begin(), sorted.end(), [](const Device *a, const Device *b) { return std::tie(a->name, a->id) < std::tie(b->name, b->id); });
+    for (const Device &d : m_cards)
+        sorted.push_back(&d);
+    std::sort(sorted.begin(), sorted.end(), [](const Device *a, const Device *b) { 
+        const bool x = a->id.starts_with("alsa:"), y = b->id.starts_with("alsa:");   // PipeWire's first
+        return std::tie(x, a->name, a->id) < std::tie(y, b->name, b->id);
+    });
     for (const Device *d : sorted)
         rows.push_back({{"id", d->id}, {"name", d->name}, {"icon", d->icon}, {"kind", d->id.substr(0, d->id.find(':'))},
-                        {"isDefault", m_spec != "pipewire" || d->node == m_defaultNode}, {"available", true},
-                        {"bitPerfect", bitPerfect(d->id)}, {"exclusive", m_spec == "pipewire" && bitPerfect(d->id)}});
+                        {"isDefault", m_spec != "pipewire" || (d->id.starts_with("pipewire:") && d->node == m_defaultNode)}, {"available", true},
+                        {"bitPerfect", bitPerfect(d->id)}, {"exclusive", m_spec == "pipewire" && (d->id.starts_with("alsa:") || bitPerfect(d->id))}});
     if (want != kDefaultOutput && !now)   // picked, and unplugged: still in the list
         rows.push_back({{"id", want}, {"name", jstrOr(savedC(), "name", want)}, {"icon", jstrOr(savedC(), "icon", "speaker")}, {"kind", want.substr(0, want.find(':'))},
-                        {"isDefault", false}, {"available", false}, {"bitPerfect", bitPerfect(want)}, {"exclusive", bitPerfect(want)}});
+                        {"isDefault", false}, {"available", false}, {"bitPerfect", bitPerfect(want)}, {"exclusive", want.starts_with("alsa:") || bitPerfect(want)}});
     Json v = volume();
-    v["type"] = m_spec == "pipewire" && !target().bitPerfect ? "stream" : "none";
+    v["type"] = volumeType();
     Json device;
     if (m_device.rate > 0)
         device = {{"rate", m_device.rate}, {"format", m_device.format}, {"bits", m_device.bits}, {"channels", m_device.channels}, {"softVolume", m_device.softVolume}};
     m_props.set("outputs", {{"selected", want}, {"id", now ? now->id : want == kDefaultOutput ? std::string() : want}, {"available", available()}, {"volume", v}, {"device", device}, {"rows", rows}});
 }
 
-void Outputs::setVolume(double percent, bool muted)
+// "stream" (PipeWire's), "hardware" (the card's own) or "none": fixed.
+std::string Outputs::volumeType() const
 {
+    if (selected().starts_with("alsa:"))
+        return m_mixer && m_mixer->valid() ? "hardware" : "none";
+    return m_spec == "pipewire" && !target().bitPerfect ? "stream" : "none";
+}
+
+void Outputs::setVolume(double percent, bool muted, int direction)
+{
+    if (m_mixer && m_mixer->valid()) {
+        m_mixer->set(percent, muted, direction);
+        return publish();
+    }
     Json &v = saved()["byId"][selected()];
     v["volume"] = int(std::lround(std::clamp(percent, 0.0, 100.0)));
     v["muted"] = muted;
@@ -541,7 +632,7 @@ void Outputs::setVolume(double percent, bool muted)
 
 void Outputs::volumeSeen(double linear, bool muted)
 {
-    if (target().bitPerfect)
+    if (volumeType() != "stream")
         return;
     const Json now = volume();
     if (percentOf(linear) != jdouble(now, "value") || muted != jbool(now, "muted"))
@@ -550,7 +641,7 @@ void Outputs::volumeSeen(double linear, bool muted)
 
 double Outputs::fraction() const
 {
-    if (target().bitPerfect)
+    if (volumeType() == "none")
         return 1.0;
     const Json v = volume();
     return jbool(v, "muted") ? 0 : jdouble(v, "value") / 100.0;
@@ -558,7 +649,7 @@ double Outputs::fraction() const
 
 void Outputs::setFraction(double f)
 {
-    if (m_spec != "pipewire" || target().bitPerfect)
+    if (volumeType() == "none")
         return;
     setVolume(f * 100.0, false);
     volumeChanged.emit();
@@ -572,12 +663,16 @@ void Outputs::registerCalls(ipc::Server &server)
             return reply(false, "this output is fixed");
         if (id == selected())
             return reply(true, Json::object());
-        const auto at = std::find_if(m_devices.begin(), m_devices.end(), [&id](const auto &d) { return d.second.id == id; });
-        if (id != kDefaultOutput && at == m_devices.end())
+        const Device *at = nullptr;
+        for (const auto &[global, d] : m_devices)
+            at = d.id == id ? &d : at;
+        for (const Device &d : m_cards)
+            at = d.id == id ? &d : at;
+        if (id != kDefaultOutput && !at)
             return reply(false, "That output isn't connected.");
         saved()["selected"] = id;
-        saved()["name"] = at == m_devices.end() ? "" : at->second.name;
-        saved()["icon"] = at == m_devices.end() ? "" : at->second.icon;
+        saved()["name"] = at ? at->name : "";
+        saved()["icon"] = at ? at->icon : "";
         m_store.save();
         m_wasAvailable = true;
         devicesChanged();
@@ -598,7 +693,7 @@ void Outputs::registerCalls(ipc::Server &server)
     });
     // {value} 0 to 100, or {step}; {muted}. Changing the volume unmutes, as in Roon.
     server.addCall("setVolume", [this](const Json &a, ipc::Reply reply) {
-        if (m_spec != "pipewire" || target().bitPerfect)
+        if (volumeType() == "none")
             return reply(false, "this output has no volume");
         const Json now = volume();
         double value = jdouble(now, "value");
@@ -611,7 +706,8 @@ void Outputs::registerCalls(ipc::Server &server)
             muted = false;
         if (jhas(a, "muted"))
             muted = jbool(a, "muted");
-        setVolume(value, muted);
+        const double step = jdouble(a, "step");
+        setVolume(value, muted, step > 0 ? 1 : step < 0 ? -1 : 0);
         volumeChanged.emit();
         reply(true, Json::object());
     });

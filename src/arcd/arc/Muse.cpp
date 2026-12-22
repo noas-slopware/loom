@@ -288,6 +288,11 @@ player::DspPlan Muse::plan(const Json &playbackInfo, bool albumContext) const
     return plan;
 }
 
+std::string Muse::dsdStrategy() const
+{
+    return jstr(jget(jget(cstate(), "devices"), jstr(m_output, "id")), "dsd_playback_strategy");
+}
+
 void Muse::setOutput(const std::string &id, const std::string &name, const std::string &icon)
 {
     if (id.empty() || (jstr(m_output, "id") == id && jstr(m_output, "name") == name))
@@ -295,7 +300,7 @@ void Muse::setOutput(const std::string &id, const std::string &name, const std::
     const std::string oldId = jstr(m_output, "id");
     const bool changed = oldId != id;
     m_output = {{"id", id}, {"name", name}, {"icon", kIcons.count(icon) ? icon : "speaker"}};
-    if (id.starts_with("pipewire:"))
+    if (id.starts_with("pipewire:") || id.starts_with("alsa:"))
         state()["output"] = m_output;   // the next start begins with this device
     if (changed && oldId == "pipewire:default") {
         // The placeholder before the first play was this device all along: its presets move over, not a new one.

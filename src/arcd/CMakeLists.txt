@@ -5,6 +5,7 @@ pkg_check_modules(ARC_SODIUM REQUIRED IMPORTED_TARGET libsodium)
 pkg_check_modules(ARC_CURL REQUIRED IMPORTED_TARGET libcurl)
 pkg_check_modules(ARC_FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libswresample libavutil)
 pkg_check_modules(ARC_PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
+pkg_check_modules(ARC_ALSA REQUIRED IMPORTED_TARGET alsa)      # exclusive output
 pkg_check_modules(ARC_SOXR REQUIRED IMPORTED_TARGET soxr)      # MUSE sample rate conversion
 pkg_check_modules(ARC_BS2B REQUIRED IMPORTED_TARGET libbs2b)   # MUSE crossfeed
 find_package(OpenSSL REQUIRED)
@@ -30,11 +31,11 @@ add_library(arc_core STATIC
     arc/Session.cpp arc/Store.cpp arc/Sync.cpp
     ipc/Server.cpp
     loom/Account.cpp loom/Browsers.cpp loom/Focus.cpp loom/IdModel.cpp loom/ImageServer.cpp loom/LoomApi.cpp loom/AlbumPage.cpp loom/ArtistPage.cpp loom/BrowseTab.cpp loom/WorkPage.cpp loom/Lists.cpp loom/Folders.cpp loom/Radio.cpp loom/Home.cpp loom/Shelves.cpp loom/Play.cpp loom/Items.cpp loom/Menus.cpp loom/Edits.cpp loom/Search.cpp loom/Markers.cpp loom/NowPlaying.cpp loom/Playback.cpp loom/Rows.cpp
-    player/AppleAlac.cpp player/AudioQueue.cpp player/Decoder.cpp player/Dsp.cpp player/HttpSource.cpp player/Mpris.cpp player/Outputs.cpp
-    player/Player.cpp player/Sink.cpp player/StreamLease.cpp)
+    player/Alsa.cpp player/AppleAlac.cpp player/AudioQueue.cpp player/Decoder.cpp player/Dsp.cpp player/HttpSource.cpp player/Mpris.cpp player/Outputs.cpp
+    player/Player.cpp player/Reservation.cpp player/Sink.cpp player/StreamLease.cpp)
 target_include_directories(arc_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(arc_core PUBLIC loom_daemon_server applealac PkgConfig::ARC_SYSTEMD PkgConfig::ARC_SODIUM
-    PkgConfig::ARC_CURL PkgConfig::ARC_FFMPEG PkgConfig::ARC_PIPEWIRE PkgConfig::ARC_SOXR PkgConfig::ARC_BS2B
+    PkgConfig::ARC_CURL PkgConfig::ARC_FFMPEG PkgConfig::ARC_PIPEWIRE PkgConfig::ARC_ALSA PkgConfig::ARC_SOXR PkgConfig::ARC_BS2B
     OpenSSL::SSL OpenSSL::Crypto ZLIB::ZLIB Threads::Threads)
 target_compile_definitions(arc_core PUBLIC ARCD_VERSION="${PROJECT_VERSION}")
 target_compile_options(arc_core PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)

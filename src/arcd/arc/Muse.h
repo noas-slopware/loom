@@ -33,6 +33,8 @@ public:
     player::DspPlan plan(const Json &playbackInfo, bool albumContext) const;
 
     // The output the audio goes to (the sink says when it knows): a new output selects its preset.
+    // What the output in use gets for DSD ("dop": as it is, over PCM).
+    std::string dsdStrategy() const;
     void setOutput(const std::string &id, const std::string &name, const std::string &icon);
     // The old Volume leveling setting (setReplayGain): off, track, album, auto.
     void setLeveling(const std::string &mode);

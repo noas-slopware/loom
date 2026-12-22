@@ -9,6 +9,11 @@ target_link_libraries(arc-fake-system-bus PRIVATE loom_base)
 add_executable(arc-decode-test unit/decode_test.cpp)
 target_link_libraries(arc-decode-test PRIVATE arc_core)
 
+# The sound card reservation, on a bus of its own.
+add_executable(arc-reserve-test unit/reserve_test.cpp)
+target_link_libraries(arc-reserve-test PRIVATE arc_core)
+add_test(NAME arc_reserve COMMAND dbus-run-session -- $<TARGET_FILE:arc-reserve-test>)
+
 add_test(NAME arc_unit COMMAND arc-unit all)
 add_test(NAME arc_alac_decode COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/unit/decode_test.py $<TARGET_FILE:arc-decode-test>)
 set_tests_properties(arc_alac_decode PROPERTIES TIMEOUT 300)
@@ -37,8 +42,16 @@ add_test(NAME arc_no_qt COMMAND ${CMAKE_COMMAND} -DBIN=$<TARGET_FILE:arcd> -P ${
 add_test(NAME arc_audio_pipewire COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_desktop.py $<TARGET_FILE:arcd> audio)
 add_test(NAME arc_outputs COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_desktop.py $<TARGET_FILE:arcd> outputs)
 add_test(NAME arc_exclusive COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_desktop.py $<TARGET_FILE:arcd> exclusive)
+# A sound card that isn't there: an ALSA plugin.
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(ARC_ALSA_TEST REQUIRED IMPORTED_TARGET alsa)
+add_library(arc_fake_dac MODULE unit/fake_dac.c)
+target_compile_definitions(arc_fake_dac PRIVATE PIC _GNU_SOURCE)
+target_link_libraries(arc_fake_dac PRIVATE PkgConfig::ARC_ALSA_TEST)
+set_target_properties(arc_fake_dac PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME arc_alsa COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_desktop.py $<TARGET_FILE:arcd> alsa $<TARGET_FILE:arc_fake_dac>)
 add_test(NAME arc_mpris COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_desktop.py $<TARGET_FILE:arcd> mpris)
-set_tests_properties(arc_audio_pipewire arc_outputs arc_exclusive arc_mpris PROPERTIES TIMEOUT 120)
+set_tests_properties(arc_audio_pipewire arc_outputs arc_exclusive arc_alsa arc_mpris PROPERTIES TIMEOUT 120)
 set_tests_properties(arc_audio_pipewire PROPERTIES RUN_SERIAL TRUE)   # it measures idle CPU time
 
 set_target_properties(arc-unit arc-fake-system-bus arc-decode-test PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

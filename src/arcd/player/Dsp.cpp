@@ -71,11 +71,11 @@ std::vector<BiquadCoef> butterworth(bool high, double f, double fs, int n)
 bool sameFamily(int a, int b) { return (a % 44100 == 0) == (b % 44100 == 0); }
 
 // The output rate for a source rate (19.3.7), within the rates the output takes (up to maxRate).
-int targetRate(const Json &src, int rate, int maxRate)
+int targetRate(const Json &src, int rate, int maxRate, const std::vector<int> &takes)
 {
     std::vector<int> ok;
     for (int r : kRates)
-        if (r <= maxRate)
+        if (r <= maxRate && (takes.empty() || std::find(takes.begin(), takes.end(), r) != takes.end()))
             ok.push_back(r);
     if (ok.empty())
         return rate;
@@ -306,8 +306,11 @@ std::unique_ptr<DspChain> DspChain::create(const DspPlan &plan, PcmFormat in, co
         return nullptr;
     const Json &s = plan.settings;
     const bool dsd = codec.starts_with("dsd_");
-    const int outRate = targetRate(jget(s, "sample_rate_conversion"), in.rate, plan.maxRate);
-    if (!plan.active && !dsd && outRate == in.rate)
+    const bool taken = plan.rates.empty() || std::find(plan.rates.begin(), plan.rates.end(), in.rate) != plan.rates.end();
+    const bool fits = plan.maxChannels <= 0 || in.channels <= std::max(2, plan.maxChannels);
+    const int outRate = plan.bitPerfect && !dsd ? (taken ? in.rate : targetRate({}, in.rate, 768000, plan.rates))
+                                                : targetRate(jget(s, "sample_rate_conversion"), in.rate, plan.maxRate, plan.rates);
+    if (!plan.active && !dsd && fits && outRate == in.rate)
         return nullptr;   // bit-perfect
 
     std::unique_ptr<DspChain> c(new DspChain());

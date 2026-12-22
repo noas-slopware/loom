@@ -153,7 +153,29 @@ Player::Player(Config &config, Store &store, Session &session, Library &library,
     };
     m_queue.setEvents(ev);
     m_sink = Sink::create(m_config.audioSink, m_queue, m_loop);
-    m_sink->onLost = [this](const std::string &why) { outputLost(why); };
+    m_sink->onLost = [this](const std::string &why, bool gone) {
+        if (gone && m_outputs)
+            m_outputs->refreshCards();   // so it is known to be unplugged, when it is
+        outputLost(why);
+    };
+    m_sink->onDevice = [this](const DeviceState &d) {
+        if (m_outputs)
+            m_outputs->setDevice(d);
+    };
+    m_sink->onCapabilities = [this](const std::string &id, const std::vector<int> &rates, int channels, bool refused) {
+        const bool news = m_outputs && m_outputs->setCapabilities(id, rates, channels);
+        Playing *p = current();
+        if (news && !refused && p && dropPrefetched())
+            prefetchNext();   // planned before this was known
+        if (!refused || !p || m_state == "stopped")
+            return;
+        // The device doesn't take the track as it is: converted to the nearest it does, from the same place.
+        planJob(*p);
+        if (p->job.live)
+            startAt(m_cur, 0);
+        else
+            seek(position());
+    };
     m_sink->onVolume = [this](double linear, bool muted) {
         if (m_outputs)
             m_outputs->volumeSeen(linear, muted);
@@ -548,12 +570,18 @@ bool Player::planJob(Playing &p)
     player::DspPlan plan;
     if (m_muse && !out.bitPerfect)
         plan = m_muse->plan(p.job.live ? Json::object() : p.playbackInfo, albumContext && !p.job.live);
+    plan.bitPerfect = out.bitPerfect;
+    plan.rates = out.rates;
+    plan.maxChannels = out.channels;
+    const bool dop = m_muse && out.kind != "pipewire" && m_muse->dsdStrategy() == "dop";
     const player::DspPlan &old = p.job.dsp;
     if (dumpJson(plan.settings) == dumpJson(old.settings) && plan.levelingDb == old.levelingDb && plan.maxRate == old.maxRate
-        && plan.active == old.active && p.job.integer == out.integer)
+        && plan.active == old.active && plan.bitPerfect == old.bitPerfect && plan.rates == old.rates && plan.maxChannels == old.maxChannels
+        && p.job.integer == out.integer && p.job.dop == dop)
         return false;
     p.job.dsp = plan;
     p.job.integer = out.integer;
+    p.job.dop = dop;
     return true;
 }
 
@@ -634,7 +662,10 @@ Json Player::outputStage(const Playing &p) const
     const int rate = dsp.is_object() ? jint(dsp, "rate") : jint(p.info, "rate");
     const int channels = jint(p.info, "channels"), bits = jint(p.info, "bits");
     const auto khz = [](int hz) { return formatDoubleG(hz / 1000.0, 5) + " kHz"; };
+    const bool dop = jbool(p.info, "dop");
     std::string detail = name + ", " + khz(d.rate) + (d.bits > 0 ? " " + std::to_string(d.bits) + "bit" : "");
+    if (dop)
+        detail = name + ", DSD" + std::to_string(rate * 16 / 44100) + " over PCM (DoP, " + khz(d.rate) + ")";
     if (rate > 0 && d.rate != rate) {
         row["quality"] = "high";
         detail += ", resampled from " + khz(rate);
@@ -643,8 +674,10 @@ Json Player::outputStage(const Playing &p) const
         std::string why;
         if (!losslessCodec(jstr(p.info, "codec")))
             why = "the source is lossy";
-        else if (jstr(p.info, "codec").starts_with("dsd"))
+        else if (!dop && jstr(p.info, "codec").starts_with("dsd"))
             why = "DSD is converted to PCM";
+        else if (dsp.is_object())
+            why = "the device doesn't take the track as it is";
         else if (rate > 0 && d.rate != rate)
             why = "the device doesn't run at the track's rate";
         else if (d.softVolume)
@@ -1438,6 +1471,8 @@ void Player::outputLost(const std::string &why)
         std::string text = why.empty() ? std::string("The audio output is gone.") : "The audio output can't be opened: " + why;
         if (m_outputs && !out.name.empty() && !m_outputs->available())
             text = out.name + " was disconnected.";
+        else if (out.kind == "alsa" && !why.empty())
+            text = why;   // in words already
         else if (const auto others = m_outputs ? m_outputs->othersPlaying() : std::vector<std::string>(); !others.empty() && !why.empty()) {
             std::string apps;
             for (size_t i = 0; i < others.size(); ++i)

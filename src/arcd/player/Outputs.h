@@ -1,4 +1,4 @@
-// Where the audio goes: PipeWire's sinks as they come and go (the registry, events only: no polling), the one the user
+// Where the audio goes: PipeWire's sinks and ALSA's devices as they come and go (events only: no polling), the one the user
 // picked, and what is kept per output (volume, mute). The sinks play; this decides on what.
 //
 // Prop `outputs`: {selected, id, available, volume {type, value, muted}, device {rate, format, bits, channels, softVolume}
@@ -28,13 +28,15 @@ inline constexpr const char *kDefaultOutput = "default";
 // What a sink is told to play on.
 struct OutputTarget {
     std::string kind = "pipewire";
-    std::string node;       // PipeWire's node.name; "": its default sink
+    std::string node;       // PipeWire's node.name, "": its default sink; or ALSA's name of the device
     std::string name;       // for messages
     double volume = 1.0;    // linear amplitude
     bool muted = false;
     bool bitPerfect = false;    // MUSE, leveling and the stream's volume stay out of it
     bool exclusive = false;     // the device for this stream alone, at its rate
     bool integer = false;       // takes the source's integers
+    std::vector<int> rates;     // what the device takes, once it has been asked; empty: any
+    int channels = 0;           // the most it takes; 0: any
     bool operator==(const OutputTarget &) const = default;
     // The same way to play (all but the volume and the name).
     bool sameRoute(const OutputTarget &o) const
@@ -53,6 +55,9 @@ struct DeviceState {
     bool operator==(const DeviceState &) const = default;
 };
 
+class AlsaCards;
+class AlsaMixer;
+
 class Outputs {
 public:
     // spec: the config's audioSink. Only "pipewire" has devices; the test sinks are one fixed output.
@@ -66,6 +71,11 @@ public:
     // While a stream is open: follow what its device does (rate, format, its own volume).
     void setInUse(bool on);
     const DeviceState &device() const { return m_device; }
+    // From the ALSA output: how it runs, and what the device takes.
+    void setDevice(const DeviceState &d);
+    bool setCapabilities(const std::string &id, const std::vector<int> &rates, int channels);
+    // Look at the sound cards again, now (one just failed).
+    void refreshCards();
     // Other applications with a stream on the current output, for messages.
     std::vector<std::string> othersPlaying() const;
     // The slider as 0 to 1 (MPRIS); muted is 0.
@@ -96,13 +106,14 @@ private:
     void publish();
     void checkTarget();
     void bindDevice();
-    void setDevice(const DeviceState &d);
+    void openMixer();
     bool bitPerfect(const std::string &id) const;
-    void setVolume(double percent, bool muted);
+    void setVolume(double percent, bool muted, int direction = 0);
     Json &saved();                         // {selected, name, icon, byId {id: {volume, muted}}}
     const Json &savedC() const;
     std::string selected() const;
     const Device *current() const;         // the device `selected` means, null when it isn't there
+    std::string volumeType() const;
     Json volume() const;                   // {value, muted} of the picked output
 
     std::string m_spec;
@@ -114,6 +125,10 @@ private:
     std::map<uint32_t, std::pair<uint32_t, uint32_t>> m_links;    // output node, input node
     OutputTarget m_target;                 // as last announced
     DeviceState m_device;
+    std::vector<Device> m_cards;           // ALSA's devices
+    std::unique_ptr<AlsaCards> m_alsa;
+    std::unique_ptr<AlsaMixer> m_mixer;    // of the picked ALSA device
+    std::string m_mixerOf;
     bool m_inUse = false;
     bool m_known = false;                  // the first list is complete
     bool m_wasAvailable = true;

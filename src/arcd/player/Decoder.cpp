@@ -26,12 +26,32 @@ struct IoCtx {
     HttpSource *src;
     const Decoder *dec;
     std::function<bool()> cancelled;
+    uint8_t head[72] {};   // the file's first bytes
+    size_t headSize = 0;
 };
+
+// Bytes per channel a DSF file really has: FFmpeg plays its last blocks whole, and what fills them up (zeros, which in DSD
+// is full scale) would be a click. -1: another kind of file.
+int64_t dsfBytes(const IoCtx &io)
+{
+    if (io.headSize < sizeof io.head || std::memcmp(io.head, "DSD ", 4) != 0 || std::memcmp(io.head + 28, "fmt ", 4) != 0)
+        return -1;
+    uint64_t samples = 0;
+    for (int i = 7; i >= 0; --i)
+        samples = samples << 8 | io.head[64 + i];
+    return int64_t(samples / 8);
+}
 
 int ioRead(void *opaque, uint8_t *buf, int size)
 {
     auto *io = static_cast<IoCtx *>(opaque);
+    const int64_t at = io->headSize < sizeof io->head ? io->src->position() : -1;
     const long n = io->src->read(buf, size_t(size));
+    if (n > 0 && at == int64_t(io->headSize)) {
+        const size_t take = std::min(size_t(n), sizeof io->head - io->headSize);
+        std::memcpy(io->head + io->headSize, buf, take);
+        io->headSize += take;
+    }
     if (n == 0)
         return AVERROR_EOF;
     if (n < 0)
@@ -338,8 +358,8 @@ bool Decoder::pushPcm(const TrackJob &job, const PcmFormat &fmt, Samples &&sampl
         // A new track (or a seek): ARC's planner builds the pipeline per track.
         m_chainSerial = job.serial;
         m_chainGen = job.generation;
-        m_chain = DspChain::create(job.dsp, fmt, m_codec, m_bits);
-        Json info = {{"dsp", m_chain ? m_chain->stages() : Json::array()}};
+        m_chain = fmt.sample == Sample::Int ? nullptr : DspChain::create(job.dsp, fmt, m_codec, m_bits);
+        Json info = {{"dsp", m_chain ? m_chain->stages() : Json::array()}, {"dspOut", nullptr}};
         if (m_chain)
             info["dspOut"] = {{"rate", m_chain->outFormat().rate}, {"channels", m_chain->outFormat().channels}};
         post([this, s = job.serial, info] {
@@ -347,7 +367,7 @@ bool Decoder::pushPcm(const TrackJob &job, const PcmFormat &fmt, Samples &&sampl
                 onInfo(s, info);
         });
     }
-    if (m_chain && fmt.sample == Sample::Float) {
+    if (m_chain) {
         std::vector<float> out;
         m_chain->process(data, out);
         data.swap(out);
@@ -535,8 +555,27 @@ bool Decoder::decodeFfmpeg(const TrackJob &job, const std::shared_ptr<HttpSource
         }
         if (!pf.valid())
             break;
+        // DSD over PCM: its bytes, two of each channel to a frame.
+        const AVCodecID id = st->codecpar->codec_id;
+        const bool lsbFirst = id == AV_CODEC_ID_DSD_LSBF || id == AV_CODEC_ID_DSD_LSBF_PLANAR;
+        const bool dsdPlanar = id == AV_CODEC_ID_DSD_LSBF_PLANAR || id == AV_CODEC_ID_DSD_MSBF_PLANAR;
+        const bool dsd = lsbFirst || dsdPlanar || id == AV_CODEC_ID_DSD_MSBF;
+        const int dopRate = st->codecpar->sample_rate / 2;
+        const bool dop = job.dop && job.integer && !job.dsp.active && job.gain == 1.0f && dsd && !job.live && pf.channels <= 2
+                         && (job.dsp.rates.empty() || std::find(job.dsp.rates.begin(), job.dsp.rates.end(), dopRate) != job.dsp.rates.end());
+        if (dop) {
+            pf.rate = dopRate;
+            pf.sample = Sample::Int;
+            pf.bits = 24;
+            pf.dop = true;
+            bits = 1;
+        }
+        const int64_t dsf = dsd ? dsfBytes(io) : -1;
+        const int64_t endFrames = dsf < 0 ? INT64_MAX : dop ? dsf / 2 : dsf;   // FFmpeg makes one PCM sample of a byte
         const AVSampleFormat sf = cc ? av_get_packed_sample_fmt(cc->sample_fmt) : AV_SAMPLE_FMT_S32;
-        if (job.integer && !job.dsp.active && job.gain == 1.0f
+        const bool taken = (job.dsp.rates.empty() || std::find(job.dsp.rates.begin(), job.dsp.rates.end(), pf.rate) != job.dsp.rates.end())
+                           && (job.dsp.maxChannels <= 0 || pf.channels <= std::max(2, job.dsp.maxChannels));
+        if (!dop && job.integer && !job.dsp.active && taken && job.gain == 1.0f
             && ((cc && sf == AV_SAMPLE_FMT_U8) || sf == AV_SAMPLE_FMT_S16 || sf == AV_SAMPLE_FMT_S32)) {
             pf.sample = Sample::Int;
             pf.bits = bits > 0 ? bits : 8 * av_get_bytes_per_sample(sf);
@@ -557,6 +596,7 @@ bool Decoder::decodeFfmpeg(const TrackJob &job, const std::shared_ptr<HttpSource
                          {"container", fmt->iformat ? fmt->iformat->name : ""}, {"hls", false}};
             if (bits > 0)
                 info["bits"] = bits;
+            info["dop"] = dop;
             post([this, s = job.serial, info] {
                 if (onInfo)
                     onInfo(s, info);
@@ -576,9 +616,10 @@ bool Decoder::decodeFfmpeg(const TrackJob &job, const std::shared_ptr<HttpSource
                     posFrames = 0;
             }
             const int64_t from = std::clamp<int64_t>(skipUntil - posFrames, 0, n);
-            if (n - from > 0) {
+            const int64_t count = std::min(n, endFrames - posFrames) - from;
+            if (count > 0) {
                 Samples data;
-                if (!get(from, n - from, data))
+                if (!get(from, count, data))
                     return false;
                 const double pos = posBase + double(posFrames + from) / pf.rate;
                 if (!pushPcm(job, pf, std::move(data), pos, &isFirst))
@@ -587,6 +628,45 @@ bool Decoder::decodeFfmpeg(const TrackJob &job, const std::shared_ptr<HttpSource
             posFrames += n;
             return true;
         };
+        if (dop) {
+            bool fail = false;
+            while (!fail && !cancelled(job)) {
+                const int r = av_read_frame(fmt, pkt);
+                if (r == AVERROR_EOF) {
+                    ok = true;
+                    break;
+                }
+                if (r < 0) {
+                    fail = true;
+                    break;
+                }
+                if (pkt->stream_index == si) {
+                    const int64_t each = pkt->size / pf.channels;   // bytes per channel
+                    fail = !emit(pkt->pts, each / 2, [&](int64_t from, int64_t count, Samples &out) {
+                        out.i.resize(size_t(count * pf.channels));
+                        for (int64_t i = 0; i < count; ++i)
+                            for (int c = 0; c < pf.channels; ++c) {
+                                uint32_t v = 0;
+                                for (int64_t b = 2 * (from + i); b < 2 * (from + i) + 2; ++b) {
+                                    uint8_t x = pkt->data[dsdPlanar ? c * each + b : b * pf.channels + c];
+                                    if (lsbFirst) {   // DoP wants the earliest bit on top
+                                        x = uint8_t((x & 0xf0) >> 4 | (x & 0x0f) << 4);
+                                        x = uint8_t((x & 0xcc) >> 2 | (x & 0x33) << 2);
+                                        x = uint8_t((x & 0xaa) >> 1 | (x & 0x55) << 1);
+                                    }
+                                    v = v << 8 | x;
+                                }
+                                out.i[size_t(i * pf.channels + c)] = int32_t(v << 8);
+                            }
+                        return true;
+                    });
+                }
+                av_packet_unref(pkt);
+            }
+            if (fail || cancelled(job))
+                ok = false;
+            break;
+        }
         if (alac) {
             // The demuxer's packets straight to Apple's decoder. What FFmpeg's decode layer would do with them is
             // done here too: packets flagged discard give nothing, and skip-samples side data (edit lists) trims.

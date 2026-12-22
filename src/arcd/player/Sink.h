@@ -2,6 +2,7 @@
 //  - PipeWireSink: a pw_stream (F32, the source's rate and channels; PipeWire converts only when
 //    the graph cannot run at that rate), paced by the PipeWire graph. Torn down when stopped, so an
 //    idle daemon holds no node and wakes for nothing.
+//  - AlsaSink (Alsa.h): a sound card to itself.
 //  - FileSink: raw float32 interleaved PCM appended to a file (tests), optionally paced at
 //    `speed` times real time; "null" discards.
 #pragma once
@@ -37,7 +38,11 @@ public:
     virtual void setTarget(const OutputTarget &) {}
     virtual void setVolume(double, bool) {}
     // Main loop: the device refused or went away (the sink has released it).
-    std::function<void(const std::string &why)> onLost;
+    std::function<void(const std::string &why, bool gone)> onLost;
+    // Main loop: how the device runs, as the sink itself knows it (ALSA; PipeWire's sinks tell Outputs). Closed: {}.
+    std::function<void(const DeviceState &)> onDevice;
+    // Main loop: what the device takes. refused: it was asked for something else, and nothing plays.
+    std::function<void(const std::string &id, const std::vector<int> &rates, int channels, bool refused)> onCapabilities;
     // Main loop: someone else changed the stream's volume.
     std::function<void(double linear, bool muted)> onVolume;
 
@@ -65,6 +70,24 @@ private:
     bool m_running = false, m_paused = false, m_quit = false;
     uint64_t m_epoch = 0;   // bumps on start/stop/pause so pacing restarts
     std::thread m_thread;
+};
+
+// The system's outputs: PipeWire, or ALSA, whichever the target names.
+class SystemSink : public Sink {
+public:
+    SystemSink(AudioQueue &queue, loom::base::Loop &main);
+    void start() override { sink().start(); }
+    void setPaused(bool paused) override;
+    void flush() override { sink().flush(); }
+    void stop() override { sink().stop(); }
+    void setTarget(const OutputTarget &target) override;
+    void setVolume(double linear, bool muted) override { sink().setVolume(linear, muted); }
+    std::string name() const override { return m_kind; }
+
+private:
+    Sink &sink() { return m_kind == "alsa" ? *m_alsa : *m_pipewire; }
+    std::unique_ptr<Sink> m_pipewire, m_alsa;
+    std::string m_kind = "pipewire";
 };
 
 class PipeWireSink : public Sink {

@@ -72,6 +72,25 @@ then, for `subscribe: "full"`, a `snapshot`. Any other `subscribe` value gets no
 | `loopbackOnly` | Tests only: refuse every connection to a non-loopback address. `$ARC_LOOPBACK_ONLY=1` too. |
 | `[bases] sso, account, accounts, auth, roonservice, opra` | Base URL overrides (tests point them at the mock). `opra` is the headphone EQ database (default `https://opra.roonlabs.net`). |
 
+### ALSA devices
+
+An `alsa:` output has the device to itself (`exclusive` is always true) and runs it at the track's rate. Its `bitPerfect` is on
+unless switched off: samples then go out as the file's integers in the narrowest format that holds them all; off, MUSE and
+volume leveling work on it as elsewhere. What the device can't take is converted, and the signal path says so: a rate or channel
+count it lacks goes through MUSE's resampler and mixdown, a depth it lacks is dithered. A mono track plays on both channels.
+
+- Before the device is opened, `org.freedesktop.ReserveDevice1.Audio<n>` is asked for on the session bus, priority 0.
+  WirePlumber hands it over; a holder that refuses keeps it, playback pauses and a `message` names who has it. While it
+  plays, requests are answered with no. Device and name are given back on stop, and 5 s after a pause; what the device had
+  not played yet by then is kept and played first.
+- Another format: the old one is heard to its end, then the device is opened anew. Same format: gapless.
+- DSD: with `dsd_playback_strategy` `dop` its bits go out over PCM (DoP) when the device has the rate (176.4 kHz for DSD64).
+  `arcd` can't know whether a DAC understands DoP; one that doesn't plays noise, so it is off until chosen. DST-compressed
+  DSD is always converted.
+- Unplugged: pauses, as every picked output.
+- Tests: `$ARC_ALSA_DEVICES` (`<pcm>=<name>;...`) replaces the machine's cards; `tests/arc/unit/fake_dac.c` is a card. They
+  prove what is handed to ALSA, not what a real DAC does with it.
+
 State: `$XDG_STATE_HOME/arc/` (0700) holds `state.json` (tokens, keys, ids, settings, pending mutations) and
 `sync-<coreId>.json`, all 0600. The sync file carries `stateVersion`; one written by an older build (another number,
 or none) is dropped at start so the next `/sync` is a full one (ARC's `initialSyncVersion`). It is now 3: a `/sync`
@@ -106,7 +125,7 @@ memory keeps the old token so the next `/sync` asks for them again), and states 
 | `offline` | `{forced, active, reason}`: Offline mode (the switch, persisted) and whether arcd is offline now (`reason` `forced` or `unreachable`). Offline nothing goes to the Core or the cloud. |
 | `downloads` | `{state, paused, wifiOnly, quality, storage {totalBytes, freeBytes, roonBytes, usedBytes, bufferBytes}, active {objectType, objectId, trackId, received, expected} or null, counts {completed, queued, failed}, smart {enabled, maxTotalContentSize, minBytes, maxBytes, usedBytes, availableBytes, enoughSpace, requiredFreeBytes, state, blocked, lastResult, lastUpdate, bytesPerSecond}}`. `state`: `operational`, `active`, `paused`, `outOfStorage`, `noConnectivity`, `noWifiConnectivity` (ARC's manager states). |
 | `muse` | `{output {id, name, icon}, presetId, preset, settings, presets [{dspPresetId, name, icon, order, isVirtual, createdForDeviceId, equalizerPreset}], eqPresets [{equalizerPresetId, name, equalizerSettings}], device {max_pcm_sample_rate, max_dsd_sample_rate, mqa, dsd_playback_strategy}, cloud {state, pending, error, at}}`. `settings` is the current preset's DSP settings with every value filled (docs/arc-protocol.md 19.1). |
-| `outputs` | `{selected, id, available, volume {type, value, muted}, device {rate, format, bits, channels, softVolume} or null, rows [{id, name, icon, kind, isDefault, available, bitPerfect, exclusive}]}`: PipeWire's sinks, as they come and go, also while nothing plays. `selected`: `default` (follow the system's output) or a row's id (`pipewire:<node.name>`); `id`: the device that means now. `available: false`: the picked output is unplugged; it stays in `rows`, playback pauses with a `message` and never moves to another output by itself. `volume`: the stream's, 0 to 100 on the cubic scale desktop mixers use, kept per output; a change made in a mixer comes back here. `type`: `stream`, or `none` when it is fixed (a bit-perfect output, the test sinks). `device`: how the device really runs while a stream is open, from what it reports; `softVolume` is a volume below 100 % the sink applies to the samples. `bitPerfect`: the output's switch (`setOutputOptions`), off by default; on PipeWire that is an `exclusive` stream: it asks for the sink alone (`node.exclusive`), makes the graph run at the track's rate (`node.force-rate`), stays at 100 % and skips MUSE and volume leveling. The requests end with the stream, on stop or 5 s after a pause. If another app is on the sink, playback pauses and a `message` names it. The graph is 32-bit float, so up to 24 bits arrive exactly. The last element of `nowPlaying.pipeline` then has `bitPerfect`, and `why` when it is false. |
+| `outputs` | `{selected, id, available, volume {type, value, muted}, device {rate, format, bits, channels, softVolume} or null, rows [{id, name, icon, kind, isDefault, available, bitPerfect, exclusive}]}`: PipeWire's sinks and the sound cards' ALSA devices, as they come and go, also while nothing plays. `selected`: `default` (follow the system's output) or a row's id (`pipewire:<node.name>`, `alsa:hw:CARD=<card id>,DEV=<n>`); `id`: the device that means now. `available: false`: the picked output is unplugged; it stays in `rows`, playback pauses with a `message` and never moves to another output by itself. `volume`: the stream's, 0 to 100 on the cubic scale desktop mixers use, kept per output; a change made in a mixer comes back here. `type`: `stream`; `hardware` for an ALSA device whose card has a volume control (0 to 100 as `alsamixer` shows it); or `none` when it is fixed (a bit-perfect PipeWire output, a card without a control, the test sinks). `device`: how the device really runs while a stream is open, from what it reports; `softVolume` is a volume below 100 % the sink applies to the samples. `bitPerfect`: the output's switch (`setOutputOptions`), off by default; on PipeWire that is an `exclusive` stream: it asks for the sink alone (`node.exclusive`), makes the graph run at the track's rate (`node.force-rate`), stays at 100 % and skips MUSE and volume leveling. The requests end with the stream, on stop or 5 s after a pause. If another app is on the sink, playback pauses and a `message` names it. The graph is 32-bit float, so up to 24 bits arrive exactly. ALSA devices: see "ALSA devices". The last element of `nowPlaying.pipeline` then has `bitPerfect`, and `why` when it is false. |
 | `browseSettings` | ARC's BROWSING preferences: the eight keys every Core request carries as `browseSettings` (docs/arc-protocol.md 5.1, 13.4), `uiLanguage` included (Settings' app language: also sent with `/sync`), plus `folderBrowserDisplaysCoverArt` (frontends only) and the choices `availableLanguages`, `availableContentSources`, `availableUiLanguages`. Persisted in `state.json`. |
 
 ## Models
@@ -257,7 +276,7 @@ that only stream: ARC's "Unavailable" rows), or fails with `offline` (a page sti
 | `reorderDspPresets` | `{ids}` | The new order of the profile's presets. |
 | `saveEqPreset` | `{name}` | The current parametric EQ as an EQ preset, linked to the preset. |
 | `applyEqPreset`, `deleteEqPreset` | `{equalizerPresetId}` | |
-| `setDeviceSettings` | `{max_pcm_sample_rate?, dsd_playback_strategy?}` | For the current output. |
+| `setDeviceSettings` | `{max_pcm_sample_rate?, dsd_playback_strategy?}` | For the current output. `dop` works on ALSA devices; everything else, and every other output, gets PCM. |
 | `opra` | `{op: vendors\|search\|products\|eqs\|check, q?, vendorId?, productId?}` | `{vendors, products, eqs}` (logo and picture URLs for `image`); `check` = `{updated}` (the database has a newer version of the chosen EQ). Fails offline ("Go online to browse the Roon Open Headphone Database"). |
 | `selectHeadphoneEq` | `{eqId}` | Headphone EQ on with that EQ (its vendor, product and bands stored in the preset). |
 | `clearHeadphoneEq` | | |

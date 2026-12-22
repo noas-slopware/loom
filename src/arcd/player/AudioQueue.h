@@ -25,6 +25,7 @@ struct PcmFormat {
     int channels = 0;
     Sample sample = Sample::Float;
     int bits = 0;   // Int: how many of the 32 the source has
+    bool dop = false;   // Int: DSD, 16 of its bits in each frame below the byte the marker goes into (the output adds it)
     bool operator==(const PcmFormat &) const = default;
     bool valid() const { return rate > 0 && channels > 0; }
 };
@@ -60,8 +61,14 @@ public:
     uint64_t generation() const { return m_generation.load(); }
 
     // Consumer: copy up to maxFrames frames of `format` into dst. Stops at a format change (the
-    // head block's format then shows in *nextFormat). Returns frames copied.
-    size_t read(void *dst, size_t maxFrames, const PcmFormat &format, PcmFormat *nextFormat = nullptr);
+    // head block's format then shows in *nextFormat). *ended: nothing follows; the consumer calls finished() once
+    // the device has played what it was given (without `ended` that is reported here). Returns frames copied.
+    size_t read(void *dst, size_t maxFrames, const PcmFormat &format, PcmFormat *nextFormat = nullptr, bool *ended = nullptr);
+    void finished()
+    {
+        if (m_events.streamFinished)
+            m_events.streamFinished();
+    }
     // The head block's format, invalid when empty.
     PcmFormat headFormat();
     // Block until something is queued or stop() was called (file/null sinks).

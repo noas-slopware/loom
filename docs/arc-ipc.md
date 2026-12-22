@@ -121,7 +121,7 @@ the last one that was in ARC mode, with `--arc`.
 |---|---|---|
 | `playpause` `next` `previous` `stop` `seek` `shuffle` | same | |
 | `loop` | same | `{mode}`: `loop`, `loop_one`, `disabled` are ARC's `all`, `one`, `off` |
-| `mute` `volume` `volumeStep` | translated | the output's volume; none on an output without one (`hasVolume: false`) and in exclusive mode without a hardware control |
+| `mute` `volume` `volumeStep` | translated | the output's volume: the stream's on PipeWire, the card's own on ALSA; none (`hasVolume: false`) on a bit-perfect PipeWire output and a card without a control |
 | `muteAll` `pauseAllZones` | translated | the one zone |
 | `playAlbum` `playPlaylist` `playArtist` `playGenre` `playWork` `playRecording` `playTag` `playFolder` `playHome` | translated | tracks from the Core, or from a download offline; `how` as in `loomd` (`now`, `next`, `queue`, `shuffle`, `radio` and the `...FromHere` ones) |
 | `playAlbumTrack` `playAlbumDisc` `playSelection` `activateRow` | translated | the open page's tracks, or the given ids |
