@@ -8,7 +8,11 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
 /** `type` of `/radio/session/new` (doc 5.5, Core report 2.8). */
-enum class RadioType(val wire: String) { Track("trackRadio"), Album("albumRadio"), Artist("artistRadio"), Genre("genreRadio") }
+enum class RadioType(val wire: String, /** The seed's kind. */ val seed: String) {
+    Track("trackRadio", "track"), Album("albumRadio", "album"), Artist("artistRadio", "artist"), Genre("genreRadio", "genre"),
+    /** ARC's Play now of an artist: a session that stays with them. */
+    PlayArtist("playArtist", "artist")
+}
 
 /** What a radio session was started from; `radioSeed` of a Continue Listening report (doc 7.1). */
 @Serializable data class RadioSeed(val type: String, val objectId: String)

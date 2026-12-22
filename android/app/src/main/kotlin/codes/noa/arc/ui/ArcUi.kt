@@ -638,8 +638,7 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
                         ?: graph.downloads.store.loadPage("album", sh.id)?.let { codes.noa.arc.ui.model.AlbumMapper.map(it, sh.id) } }
                     album?.let { AlbumMenuContent(it.album, it.tracks, actions.queueSeconds(), actions) { if (sheet === sh) sheet = null } } ?: codes.noa.arc.ui.components.Loading(Modifier.fillMaxWidth().padding(48.dp))
                 }
-                is Sheet.Artist -> codes.noa.arc.ui.screens.ArtistMenuContent(sh.a, actions, onPlay = {
-                    act { graph.repo.artist(sh.a.id)?.popular?.takeIf { it.isNotEmpty() }?.let { graph.player.play(it, 0, from = "artist" to sh.a.id) } } }) { if (sheet === sh) sheet = null }
+                is Sheet.Artist -> codes.noa.arc.ui.screens.ArtistMenuContent(sh.a, actions, onPlay = { actions.startRadio(codes.noa.arc.proto.RadioType.PlayArtist, sh.a.id) }) { if (sheet === sh) sheet = null }
                 is Sheet.Composition -> codes.noa.arc.ui.screens.CompositionMenuContent(sh.c, actions) { if (sheet === sh) sheet = null }
                 is Sheet.Playlist -> PlaylistSheet(sh.id) { if (sheet === sh) sheet = null }
                 is Sheet.Header -> HeaderSheet(sh.r) { if (sheet === sh) sheet = null }

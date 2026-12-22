@@ -167,7 +167,8 @@ fun ArtistScreen(data: ArtistData?, playingId: String?, actions: Actions, listen
         var compSort by rememberSaveable(data.artist.id) { mutableStateOf("popularity") }
         val hasComps = data.isComposer || data.compositionCount > 0
         val tabs = listOf("OVERVIEW", "INFO", "DISCOGRAPHY") + if (hasComps) listOf("COMPOSITIONS") else emptyList()
-        val playNow = { actions.playFrom(data.popular, 0, "artist", data.artist.id) }
+        // ARC plays an artist as a session that stays with them (playArtist), not as the few tracks of Popular.
+        val playNow = { actions.startRadio(RadioType.PlayArtist, data.artist.id) }
         // DISCOGRAPHY and COMPOSITIONS load when their tab is open, again when the ordering changes.
         val groups by androidx.compose.runtime.produceState<List<Pair<String, List<codes.noa.arc.ui.model.AlbumCard>>>?>(null, data.artist.id, discoSort, tab == 2) {
             value = if (tab == 2) runCatching { loadDiscography(discoSort) }.getOrDefault(emptyList()) else null }
@@ -296,7 +297,7 @@ private fun ArtistHero(data: ArtistData, canFav: Boolean, fav: Boolean, wide: Bo
     }
     val buttons: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = onPlay, enabled = data.popular.isNotEmpty(), contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp)) {
+            Button(onClick = onPlay, contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp)) {
                 Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Play now", style = MaterialTheme.typography.titleMedium)
             }
             if (canFav) FavoriteButton(fav, onFav)

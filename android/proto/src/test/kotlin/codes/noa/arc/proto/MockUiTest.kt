@@ -79,6 +79,14 @@ class MockUiTest {
         assertNull(api.next(a.sessionId, 3))
     }
 
+    @Test fun a2_playingAnArtistIsASessionThatStaysWithThem() = runBlocking {
+        val ctl = RadioController(RadioApi(session))
+        val (a, first) = ctl.start(RadioType.PlayArtist, "94:9:1", preplay = true, limitToLibrary = false, filterExplicit = false, firstCount = 1)
+        assertEquals(1, first.size); assertEquals(RadioSeed("playArtist", "94:9:1"), a.seed)
+        assertTrue(loggedLines("RADIO /radio/session/new ").last().contains("\"type\": \"playArtist\""))
+        ctl.end()
+    }
+
     @Test fun b_radioRefusesAnyOtherZone() {
         val before = loggedLines("RADIO ").size
         val roonZone = ArcSession(HttpClients(mock.netConfig()), mock.constants, MemoryStateStore(session.state.copy(zoneId = "a1b2c3d4")))

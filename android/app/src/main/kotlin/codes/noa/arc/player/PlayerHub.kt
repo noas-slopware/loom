@@ -303,10 +303,10 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
         radioJob = scope.launch {
             val s = settings()
             val first = runCatching { ctl.start(type, objectId, preplay = true, limitToLibrary = s.radioLibraryOnly, filterExplicit = s.radioExplicitFilter, firstCount = 1).second }
-                .getOrElse { e -> _state.value = _state.value.copy(error = "Couldn't Start Roon Radio" + (e.message?.let { ": $it" } ?: ""), buffering = false); return@launch }
-            if (first.isEmpty()) { _state.value = _state.value.copy(error = "Roon Radio: Nothing similar to play!", buffering = false); return@launch }
+                .getOrElse { e -> _state.value = _state.value.copy(error = (if (type == RadioType.PlayArtist) "Couldn't play this artist" else "Couldn't Start Roon Radio") + (e.message?.let { ": $it" } ?: ""), buffering = false); return@launch }
+            if (first.isEmpty()) { _state.value = _state.value.copy(error = if (type == RadioType.PlayArtist) "Nothing by this artist to play." else "Roon Radio: Nothing similar to play!", buffering = false); return@launch }
             // Recent Activity: a `recent` of type `radio` on the seed (real recents carry `radio` album entries).
-            if (type != RadioType.Genre) runCatching { repo.recordPlay("radio", type.name.lowercase(), objectId) }
+            if (type != RadioType.Genre) runCatching { repo.recordPlay("radio", type.seed, objectId) }
             val items = first.map { it.item(subtitleWithAlbum = true).copy(playedHow = "radio") }
             original = items
             _state.value = _state.value.copy(radioActive = true)
