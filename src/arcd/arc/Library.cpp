@@ -591,6 +591,11 @@ std::vector<std::string> Library::missingRefs(const std::string &kind, const Jso
             artists(t);
         for (const auto &r : jget(jget(frags, "page.artist.relationships"), "relationships"))
             add(jstr(r, "artistId"));
+    } else if (kind == "composition") {
+        for (const char *t : {"page.composition.top_performers", "page.composition.top_conductors", "page.composition.top_ensembles"})
+            artists(t);
+        for (const auto &w : jget(jget(frags, "page.composition.popular_form_by_composer"), "compositions"))
+            add(jstr(w, "compositionId"));
     } else if (kind == "album") {
         artists("page.album.similar_artists");
         for (const auto &c : jget(jget(frags, "page.album.credits"), "creditedOn"))

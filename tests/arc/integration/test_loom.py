@@ -443,6 +443,36 @@ def test_composer():
         assert c.props["artist"]["works"][0]["title"] == a["works"][0]["title"]
 
 
+def test_work():
+    """The composition page's prop: header, texts, parts, people, "All recordings" and Albums."""
+    with Env(ARCD, mock_args=("--ui",)) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"])
+        frag = {f["type"]: f["value"] for f in json.load(open(os.path.join(ROOT, "tests/arc/fixtures/page-composition.json")))}
+        key = frag["page.composition.info"]["compositionId"]
+        c.call("openWork", {"key": key})
+        c.wait_prop(lambda p: p["work"].get("key") == key and p["work"].get("status") == "Loaded" and p["work"].get("rows") and not p["work"]["loading"], 20)
+        w = c.props["work"]
+        assert w["title"] == "Amber Lighthouse" and w["composers"] and w["period"] == "Modern" and w["form"] == "Symphony" and w["compositionDates"] == "1941"
+        assert w["minutes"] == 78 and [p["title"] for p in w["parts"]] == [p["title"] for p in frag["page.composition.parts"]["parts"]]
+        assert w["topConductors"] and w["topEnsembles"] and w["topPerformers"] == [] and w["moreForm"]["form"] == "Symphony" and w["moreForm"]["works"]
+        assert {t["sourceId"] for t in w["texts"]} == {"wikipedia:en", "rovi-compositions:en"}, [t["sourceId"] for t in w["texts"]]
+        rovi = next(t for t in w["texts"] if t["sourceId"] == "rovi-compositions:en")
+        assert "[[" not in rovi["text"] and "](122:9:121115)" in rovi["text"] and rovi["mentions"][0] == {"kind": "artist", "key": "122:9:121115", "name": "Clara Rowan"}
+        assert w["view"] == {"view": "recordings", "ordering": "Popularity", "complete": True} and w["total"] == w["recordings"] == len(w["rows"]) == 3
+        row = w["rows"][0]
+        assert row["tracks"] == 4 == len(row["oids"]) and row["performers"] and row["performerLinks"] and row["released"].startswith("Released ") and not w["more"], row
+
+        c.call("workView", {"view": "albums", "ordering": "Popularity"})
+        c.wait_prop(lambda p: p["work"]["view"]["view"] == "albums" and p["work"]["albums"] and not p["work"]["loading"])
+        w = c.props["work"]
+        assert w["rows"] == [] and w["total"] == len(w["albums"]) == 4 and w["recordings"] == 3 and all(a["title"] for a in w["albums"])
+        c.call("workView", {"view": "recordings", "ordering": "Date", "ascending": False, "complete": False})
+        c.wait_prop(lambda p: p["work"]["view"]["ordering"] == "Date" and p["work"]["rows"] and not p["work"]["loading"])
+        assert "no composition" in refused(c, "openWork", {})
+
+
 if __name__ == "__main__":
     globals()["test_" + sys.argv[2]]()
     print("ok")

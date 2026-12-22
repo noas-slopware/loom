@@ -28,14 +28,6 @@ std::string pascal(std::string s)
     return s;
 }
 
-std::string idOf(const Json &item)
-{
-    for (const char *k : {"trackId", "albumId", "compositionId"})
-        if (const std::string id = jstr(item, k); !id.empty())
-            return id;
-    return {};
-}
-
 // Roon's headings of a discography's groups (the overview's own list has shorter ones).
 std::string groupTitle(const std::string &type, bool overview)
 {
@@ -68,22 +60,17 @@ int ageAt(const std::string &born, const std::string &day)
     return y - by - (bm && m && (m < bm || (m == bm && d && bd && d < bd)) ? 1 : 0);
 }
 
-std::string span(const std::string &from, const std::string &to) { return !from.empty() && !to.empty() && from != to ? from + " – " + to : from; }
 } // namespace
 
-ArtistPage::ArtistPage(LoomApi &api, Library &library, Markers &markers) : m_api(api), m_library(library), m_markers(markers)
+ArtistPage::ArtistPage(LoomApi &api, Library &library, Markers &markers)
+    : m_api(api), m_markers(markers), m_discography(api, library, markers, "album", 0), m_recordings(api, library, markers, "track", kRecordings),
+      m_works(api, library, markers, "composition", kWorks)
 {
     api.on("openArtist", [this](const Json &a, Reply reply) { open(jstr(a, "key"), std::move(reply)); });
     // The view is kept with the page; picking a sort sets its direction, as in Roon: Popularity descending, the others ascending.
-    const auto view = [this](Tab &tab, const Json &v, void (ArtistPage::*load)()) {
-        const auto asked = [](const Json &x) { return Json {jget(x, "sort"), jget(x, "ordering"), jget(x, "ascending"), jget(x, "complete")}; };
-        const bool same = tab.loaded && asked(tab.view) == asked(v);
-        tab.view = v.is_object() ? v : Json::object();
-        tab.limit = &tab == &m_works ? kWorks : kRecordings;
-        if (!same)
+    const auto view = [this](BrowseTab &tab, const Json &v, void (ArtistPage::*load)()) {
+        if (tab.setView(v))
             (this->*load)();
-        else
-            fetchShown(tab);
     };
     api.on("artistDiscographyView", [this, view](const Json &a, Reply reply) {
         view(m_discography, jget(a, "view"), &ArtistPage::loadDiscography);
@@ -98,15 +85,15 @@ ArtistPage::ArtistPage(LoomApi &api, Library &library, Markers &markers) : m_api
         reply(true, Json::object());
     });
     api.on("artistRecordingsMore", [this](const Json &, Reply reply) {
-        m_recordings.limit += kRecordings;
-        fetchShown(m_recordings);
+        m_recordings.more();
         reply(true, Json::object());
     });
     api.on("artistWorksMore", [this](const Json &, Reply reply) {
-        m_works.limit += kWorks;
-        fetchShown(m_works);
+        m_works.more();
         reply(true, Json::object());
     });
+    for (BrowseTab *t : {&m_discography, &m_recordings, &m_works})
+        t->changed.connect(m_life, [this] { render(); });
     api.follow({"page:artist"}, [this] { render(); });
     markers.changed.connect(m_life, [this] { render(); });
 }
@@ -116,144 +103,34 @@ void ArtistPage::open(const std::string &id, Reply reply)
     if (id.empty())
         return reply(false, "no artist");
     m_id = id;
-    for (Tab *t : {&m_discography, &m_recordings, &m_works}) {
-        const uint64_t seq = t->seq + 1;   // answers for the last artist are dropped
-        *t = Tab();
-        t->seq = seq;
-    }
+    for (BrowseTab *t : {&m_discography, &m_recordings, &m_works})
+        t->clear();
     m_api.native("openPage", {{"page", "artist"}, {"artistId", id}}, [reply](bool ok, const Json &r) { reply(ok, ok ? Json::object() : r); });
     loadDiscography();
     loadWorks();
 }
 
-void ArtistPage::browse(Tab &tab, const std::string &list, const Json &more)
-{
-    Json args = {{"list", list}, {"artistId", m_id}, {"objects", false}};
-    args.update(more);
-    const uint64_t seq = ++tab.seq;
-    tab.loading = true;
-    tab.error.clear();
-    render();
-    m_api.native("browse", args, [this, guard = m_life.guard(), &tab, seq](bool ok, const Json &r) {
-        if (!guard || seq != tab.seq)
-            return;
-        tab.loading = false;
-        tab.loaded = ok;
-        tab.error = ok ? std::string() : jstrOr(r, "error", "error");
-        tab.groups = ok && jget(r, "groups").is_array() ? r["groups"] : Json::array();
-        tab.info = jget(r, "filterInfo");
-        fetchShown(tab);
-    });
-}
-
 void ArtistPage::loadDiscography()
 {
-    const std::string sort = jstrOr(m_discography.view, "sort", "Popularity");
-    browse(m_discography, "artist/albums", {{"ordering", sort == "Popularity" ? "popularity" : sort == "Title" ? "title" : "originalReleaseDate"},
-                                            {"ascending", jboolOr(m_discography.view, "ascending", sort != "Popularity")}, {"discographyVersion", 2}});
+    const std::string sort = jstrOr(m_discography.view(), "sort", "Popularity");
+    m_discography.load("artist/albums", {{"artistId", m_id}, {"ordering", sort == "Popularity" ? "popularity" : sort == "Title" ? "title" : "originalReleaseDate"},
+                                            {"ascending", jboolOr(m_discography.view(), "ascending", sort != "Popularity")}, {"discographyVersion", 2}});
 }
 
 void ArtistPage::loadRecordings()
 {
-    m_recordings.limit = kRecordings;
-    const std::string sort = jstrOr(m_recordings.view, "sort", "Popularity");
-    browse(m_recordings, "artist/recordings",
-           {{"ordering", sort == "Popularity" ? "popularity" : sort == "Title" ? "title" : sort == "Date" ? "date" : "originalReleaseDate"},
-            {"ascending", jboolOr(m_recordings.view, "ascending", sort != "Popularity")},
-            {"requireIsComplete", jboolOr(m_recordings.view, "complete", jbool(m_api.state().props.get("prefs"), "onlyCompletePerformances"))}});
+    const std::string sort = jstrOr(m_recordings.view(), "sort", "Popularity");
+    m_recordings.load("artist/recordings",
+           {{"artistId", m_id}, {"ordering", sort == "Popularity" ? "popularity" : sort == "Title" ? "title" : sort == "Date" ? "date" : "originalReleaseDate"},
+            {"ascending", jboolOr(m_recordings.view(), "ascending", sort != "Popularity")},
+            {"requireIsComplete", jboolOr(m_recordings.view(), "complete", jbool(m_api.state().props.get("prefs"), "onlyCompletePerformances"))}});
 }
 
 void ArtistPage::loadWorks()
 {
-    m_works.limit = kWorks;
-    const std::string sort = jstrOr(m_works.view, "ordering", "Popularity");
-    browse(m_works, "artist/compositions", {{"ordering", sort == "Title" ? "title" : sort == "Popularity" ? "popularity" : sort == "CatalogNumber" ? "catalogNumber" : "compositionDate"},
-                                            {"ascending", jboolOr(m_works.view, "ascending", sort != "Popularity")}});
-}
-
-Json ArtistPage::object(const Tab &tab, const std::string &id) const
-{
-    const auto at = tab.objects.find(id);
-    return at == tab.objects.end() ? Json() : at->second;
-}
-
-void ArtistPage::fetchShown(Tab &tab)
-{
-    // A text filter needs every title; without one the discography shows whole and the others their first rows.
-    const bool all = &tab == &m_discography || !trimmed(jstr(tab.view, "text")).empty() || jbool(tab.view, "library") || jbool(tab.view, "favorites");
-    std::vector<std::string> ids;
-    size_t shown = 0;
-    for (const Json &g : tab.groups) {
-        for (const Json &i : jget(g, "items")) {
-            if (&tab == &m_works && !all && shown++ >= tab.limit)
-                break;
-            ids.push_back(idOf(i));
-        }
-        if (&tab == &m_recordings && !all && ++shown >= tab.limit)
-            break;
-    }
-    fetch(tab, ids);
-}
-
-void ArtistPage::fetch(Tab &tab, const std::vector<std::string> &ids)
-{
-    std::vector<std::string> missing;
-    for (const std::string &id : ids)
-        if (!id.empty() && !tab.objects.contains(id))
-            missing.push_back(id);
-    if (missing.empty())
-        return render();
-    const uint64_t seq = ++tab.seq;
-    tab.loading = true;
-    render();
-    m_library.fetchObjects(missing, [this, guard = m_life.guard(), &tab, seq, missing](bool ok, const Json &objects) {
-        if (!guard || seq != tab.seq)
-            return;
-        tab.loading = false;
-        if (!ok && tab.objects.empty())
-            tab.error = "error";
-        if (ok)
-            for (const std::string &id : missing)
-                tab.objects[id] = jget(objects, id);   // null: the Core doesn't know it, don't ask again
-        render();
-    });
-}
-
-std::vector<Json> ArtistPage::filtered(const Tab &tab, const std::string &type) const
-{
-    const std::string text = caseFolded(trimmed(jstr(tab.view, "text")));
-    const bool library = jbool(tab.view, "library"), favorites = jbool(tab.view, "favorites");
-    const auto fits = [&](const Json &i) {
-        const std::string id = idOf(i);
-        if (library && !jbool(i, "isInLibrary"))
-            return false;
-        if (favorites && !m_markers.has("favorite", type, id))
-            return false;
-        if (text.empty())
-            return true;
-        const Json o = object(tab, id);
-        for (const std::string &s : {jstr(o, "title"), jstr(o, "albumArtist"), jstr(jget(o, "album"), "title"), jstr(jget(o, "composition"), "title")})
-            if (caseFolded(s).find(text) != std::string::npos)
-                return true;
-        return false;
-    };
-    std::vector<Json> out;
-    for (const Json &g : tab.groups) {
-        Json items = Json::array();
-        const Json &all = jget(g, "items");
-        if (type == "track") {   // a performance stays whole
-            if (std::any_of(all.begin(), all.end(), fits))
-                items = all;
-        } else {
-            std::copy_if(all.begin(), all.end(), std::back_inserter(items), fits);
-        }
-        if (items.empty())
-            continue;
-        Json group = g;
-        group["items"] = std::move(items);
-        out.push_back(std::move(group));
-    }
-    return out;
+    const std::string sort = jstrOr(m_works.view(), "ordering", "Popularity");
+    m_works.load("artist/compositions", {{"artistId", m_id}, {"ordering", sort == "Title" ? "title" : sort == "Popularity" ? "popularity" : sort == "CatalogNumber" ? "catalogNumber" : "compositionDate"},
+                                            {"ascending", jboolOr(m_works.view(), "ascending", sort != "Popularity")}});
 }
 
 void ArtistPage::render()
@@ -402,16 +279,16 @@ Json ArtistPage::overview(const Json &page) const
 
 void ArtistPage::addDiscography(Json &a) const
 {
-    const Tab &tab = m_discography;
+    const BrowseTab &tab = m_discography;
     const Json &prefs = m_api.state().props.get("prefs");
     Json groups = Json::array();
     int total = 0;
-    for (const Json &g : filtered(tab, "album")) {
+    for (const Json &g : tab.shown()) {
         const std::string type = pascal(jstr(g, "type")), with = jstr(g, "collaboratorName");
         Json albums = Json::array();
         for (const Json &i : jget(g, "items")) {
-            const std::string id = idOf(i);
-            const Json o = object(tab, id);
+            const std::string id = BrowseTab::idOf(i);
+            const Json o = tab.object(id);
             if (!o.is_object())
                 continue;
             Json row = albumRow(o, prefs);
@@ -436,100 +313,55 @@ void ArtistPage::addDiscography(Json &a) const
         groups.push_back({{"type", type}, {"title", groupTitle(type, false) + (with.empty() ? "" : " with " + with)}, {"viewAllTitle", viewAllTitle(type, with)},
                           {"collaborator", with}, {"albums", albums}});
     }
-    const bool failed = !tab.error.empty();
+    const bool failed = !tab.error().empty();
     a["discography"] = groups;
     a["discographyCount"] = total;
-    a["discographyLoading"] = tab.loading;
-    a["discographyStatus"] = failed ? "NetworkError" : tab.loaded ? "Loaded" : "InProgress";
+    a["discographyLoading"] = tab.loading();
+    a["discographyStatus"] = failed ? "NetworkError" : tab.loaded() ? "Loaded" : "InProgress";
     a["discographyStatusText"] = failed ? "Discography unavailable" : "";
     a["discographyStatusDetail"] = failed ? "Make sure your storage device is connected or check your internet connection and streaming services settings." : "";
-    if (!tab.view.empty())
-        a["discographyView"] = tab.view;
+    if (!tab.view().empty())
+        a["discographyView"] = tab.view();
 }
 
 void ArtistPage::addRecordings(Json &a) const
 {
-    const Tab &tab = m_recordings;
-    if (!tab.loading && !tab.loaded && tab.error.empty())
+    const BrowseTab &tab = m_recordings;
+    if (!tab.loading() && !tab.loaded() && tab.error().empty())
         return;   // the tab wasn't opened
-    const std::vector<Json> groups = filtered(tab, "track");
-    const std::string sort = jstrOr(tab.view, "sort", "Popularity");
+    const std::vector<Json> groups = tab.shown();
+    const std::string sort = jstrOr(tab.view(), "sort", "Popularity");
     Json rows = Json::array();
-    for (size_t i = 0; i < std::min(groups.size(), tab.limit); ++i) {
-        Json row = recordingRow(groups[i], sort);
+    for (size_t i = 0; i < std::min(groups.size(), tab.limit()); ++i) {
+        Json row = tab.recordingRow(groups[i], sort);
         if (row.empty())
             break;   // still loading: Roon's order, up to the first missing one
         row["index"] = i;
         rows.push_back(std::move(row));
     }
-    const bool failed = !tab.error.empty();
+    const bool failed = !tab.error().empty();
     a["recordings"] = rows;
-    a["recordingsTotal"] = tab.loaded || failed ? Json(groups.size()) : Json(-1);
-    a["recordingsMore"] = groups.size() > tab.limit;
-    a["recordingsLoading"] = tab.loading;
-    a["recordingsStatus"] = failed ? "NetworkError" : tab.loaded ? "Loaded" : "InProgress";
+    a["recordingsTotal"] = tab.loaded() || failed ? Json(groups.size()) : Json(-1);
+    a["recordingsMore"] = groups.size() > tab.limit();
+    a["recordingsLoading"] = tab.loading();
+    a["recordingsStatus"] = failed ? "NetworkError" : tab.loaded() ? "Loaded" : "InProgress";
     a["recordingsStatusText"] = failed ? "Recordings unavailable" : "";
-    a["recordingsView"] = tab.view;
-}
-
-// One performance: "Performed by" is its ensembles, else its main performers, else the album's artist line; "Featuring" the main
-// performers next to ensembles. The people are those of all its tracks.
-Json ArtistPage::recordingRow(const Json &group, const std::string &sort) const
-{
-    Json oids = Json::array(), composers = Json::array(), conductors = Json::array(), ensembles = Json::array(), mains = Json::array();
-    Json first;
-    int length = 0;
-    const auto add = [](Json &to, const Json &p) {
-        const Json who = person(p);
-        if (std::find(to.begin(), to.end(), who) == to.end())
-            to.push_back(who);
-    };
-    for (const Json &i : jget(group, "items")) {
-        const std::string id = idOf(i);
-        const Json o = object(m_recordings, id);
-        if (!o.is_object())
-            continue;
-        if (first.is_null())
-            first = o;
-        oids.push_back(id);
-        length += jint(o, "lengthSeconds");
-        for (const Json &c : jget(jget(o, "composition"), "composers"))
-            add(composers, c);
-        for (const Json &c : jget(o, "credits")) {
-            const std::string type = jstr(c, "type");
-            if (type == "Conductor" || type == "Ensemble" || type == "MainPerformer")
-                add(type == "Conductor" ? conductors : type == "Ensemble" ? ensembles : mains, jget(c, "artist"));
-        }
-    }
-    if (first.is_null())
-        return Json::object();
-    const Json &album = jget(first, "album"), &work = jget(first, "composition");
-    const std::string location = jstr(first, "performanceLocation"), id = jstr(first, "trackId");
-    const std::string when = span(dateWords(jget(first, "performanceStartDate")), dateWords(jget(first, "performanceEndDate")));
-    const Json &original = jget(album, "originalReleaseDate");
-    const std::string released = dateWords(yearOf(original) ? original : jget(album, "releaseDate"));
-    const size_t tracks = jget(group, "items").size();
-    return {{"oid", id}, {"oids", oids}, {"trackKey", id}, {"performanceOid", id}, {"title", jstrOr(work, "title", jstr(first, "title"))}, {"tracks", tracks},
-            {"length", length}, {"complete", jboolOr(first, "isCompletePerformance", true)}, {"image", imageKey(jget(album, "imageUri"))}, {"album", jstr(album, "title")},
-            {"albumKey", jstr(album, "albumId")}, {"performedBy", jstr(album, "albumArtist")}, {"performedByPeople", ensembles.empty() ? mains : ensembles},
-            {"composedBy", composers}, {"conductedBy", conductors}, {"featuring", ensembles.empty() ? Json::array() : mains}, {"ensembles", ensembles}, {"mainPerformers", mains},
-            {"performedLabel", location.empty() ? "Performed" : "Performed at"}, {"performedText", location.empty() ? when : when.empty() ? location : location + ", " + when},
-            {"recordingDate", when}, {"releaseDate", released}, {"dateText", sort == "ReleaseDate" ? released : when}, {"appearsOn", jstr(album, "title")}};
+    a["recordingsView"] = tab.view();
 }
 
 void ArtistPage::addWorks(Json &a) const
 {
-    const Tab &tab = m_works;
+    const BrowseTab &tab = m_works;
     Json rows = Json::array();
     size_t total = 0;
     bool complete = true;
-    for (const Json &g : filtered(tab, "composition"))
+    for (const Json &g : tab.shown())
         for (const Json &i : jget(g, "items")) {
-            if (total++ >= tab.limit || !complete)
+            if (total++ >= tab.limit() || !complete)
                 continue;
-            const std::string id = idOf(i);
-            const Json o = object(tab, id);
-            complete = o.is_object() || tab.objects.contains(id);
+            const std::string id = BrowseTab::idOf(i);
+            const Json o = tab.object(id);
+            complete = o.is_object() || tab.asked(id);
             if (!o.is_object())
                 continue;
             Json row = workRow(o);
@@ -538,11 +370,11 @@ void ArtistPage::addWorks(Json &a) const
         }
     a["works"] = rows;
     a["worksTotal"] = total;
-    a["worksMore"] = total > tab.limit;
-    a["worksLoading"] = tab.loading;
-    a["hasWorks"] = std::any_of(tab.groups.begin(), tab.groups.end(), [](const Json &g) { return !jget(g, "items").empty(); });
+    a["worksMore"] = total > tab.limit();
+    a["worksLoading"] = tab.loading();
+    a["hasWorks"] = std::any_of(tab.groups().begin(), tab.groups().end(), [](const Json &g) { return !jget(g, "items").empty(); });
     a["catalogSystems"] = Json::array();   // the route can't order by one catalog
-    a["worksView"] = tab.view;
+    a["worksView"] = tab.view();
 }
 
 } // namespace arc::loomapi

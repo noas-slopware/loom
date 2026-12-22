@@ -375,7 +375,7 @@ ARC names in the right column are fragments and object fields of docs/arc-protoc
 | `artist` | `latest` `appearsOn` `recommended` `newReleases` | `recommended_albums`, `new_releases_for_fans_of` |
 | `artist` | `memberOf` `members` `relatives` `related` `similar` `similarComposers` `topConductors` `topPerformers` `aka` | the lists of the same names, `relationships` |
 | `artist` | `heyday` `alsoFrom` `featuredCollaboration` `coveredPerformer` `worksByForm` | `in_their_prime`, `artists_born_in`, `collaborators`, `performing_the_music_of`, `notable_compositions` |
-| `artist` | `discography` `recordings` `works` | `/browse/artist/*` when the tab opens |
+| `artist` | `discography` `recordings` `works` | `/browse/artist/*`: discography and works with the page, recordings when that tab opens |
 | `work` | header, `texts` `parts` `topConductors` `topEnsembles` | `page.composition.*` |
 | `genre` | all | `page.genre.*` |
 | `home` | `recentPlayed` `recentAdded` | `/sync` recents |
