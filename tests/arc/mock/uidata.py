@@ -349,6 +349,9 @@ class UI:
             keep = self.criteria_keep("composition", req)
             if not self.comp_browser:
                 return [{"type": "page.not_found", "id": None, "value": None}]
+            focus = set(self.focus_keep("composition", (req or {}).get("focusCriteria") or {}))
+            if len(focus) < len(self.compositions):   # Focus (addition, doc 5.5)
+                keep = focus if keep is None else keep & focus
             return self._keep_frags(self.comp_browser, keep) if keep is not None else self.comp_browser
         if name == "composition":
             cid = req.get("compositionId")
@@ -481,16 +484,13 @@ class UI:
                      "album_title": sorted(table, key=lambda x: ((table[x].get("album") or {}).get("title") or "").lower()),
                      "most_played": sorted(table, key=lambda x: _h(x))}
             first = {"track_title": title, "album_artist": sub}
-        if kind == "track" and any((req or {}).get("focusCriteria", {}).get(k) for k in ("requireGenres", "requirePerformers", "requireSampleRates")):
-            keep_t = set(self.focus_tracks((req or {}).get("focusCriteria") or {}))   # Focus of the Tracks browser (addition)
-            sorts = {k: [x for x in ids if x in keep_t] for k, ids in sorts.items()}
-            table = {x: v for x, v in table.items() if x in keep_t}
         keep = self.criteria_keep(kind, req)   # heart, tag and download filters of ARC's browsers
         if keep is not None:
             sorts = {k: [x for x in ids if x in keep] for k, ids in sorts.items()}
             table = {x: v for x, v in table.items() if x in keep}
-        if kind == "album" and self._focus_keys((req or {}).get("focusCriteria") or {}):   # Focus (addition, doc 5.5)
-            keep = set(self.focus_albums((req or {}).get("focusCriteria") or {}, (req or {}).get("profileId")))
+        fc = (req or {}).get("focusCriteria") or {}
+        keep = set(self.focus_keep(kind, fc, (req or {}).get("profileId")))   # Focus (addition, doc 5.5)
+        if kind != "composer" or any(self._wanted(fc, k) for k in fc if k.startswith(("require", "exclude")) and isinstance(fc[k], list)):
             sorts = {k: [x for x in ids if x in keep] for k, ids in sorts.items()}
             table = {x: v for x, v in table.items() if x in keep}
         frags = []
@@ -523,120 +523,187 @@ class UI:
     # ---- Focus and the genre page (additions: requests no earlier client sent) --------------------------------------
 
     GENRES = ["Pop/Rock", "Jazz", "Electronic", "Stage & Screen", "Classical", "Rap"]
-    FOCUS_KEYS = ("requireGenres", "excludeGenres", "requirePerformers", "requireTypes", "minDate", "maxDate", "requireIsLive",
-                  "requireIsCompilation", "requireInTheMostPlayedN", "requirePlayedInLastNDays", "requireImportedInLastNDays",
-                  "requireLabels", "requireLocations")
+    COUNTRIES, FORMS = ["Japan", "France", "Brazil", "Norway"], ["Song", "Ballet", "Piano piece"]
+    PERIODS, SCORINGS = ["Modern", "Romantic"], ["piano", "orchestra"]
+    LOCATION = {"name": "Music", "id": "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f"}
+    TIDAL = {"name": "TIDAL Library", "id": "00000000-0000-0000-0000-0000000071da"}
 
-    @classmethod
-    def _focus_keys(cls, fc):
-        return [k for k in cls.FOCUS_KEYS if fc.get(k) not in (None, [], False, 0, "")]
+    # What the Core reads from a focusCriteria ([core] FocusHelpers, *QueryCriteriaHelpers). A list holds histogram items,
+    # {"value", "count"}, with the value as the QueryInfo gave it; anything else in it is dropped without a word, and so is a
+    # number that isn't one. minDate and maxDate are packed: year << 16 | month << 8 | day.
+    @staticmethod
+    def _wanted(fc, key):
+        out = []
+        for item in fc.get(key) or []:
+            v = item.get("value") if isinstance(item, dict) else None
+            if isinstance(v, dict):
+                v = v.get("id") or v.get("name")
+            if v is not None:
+                out.append(v)
+        return out
 
-    def track_rate(self, tid):
-        return (44100, 48000, 96000)[_h(tid + "r") % 3]
+    @staticmethod
+    def _int(fc, key):
+        v = fc.get(key)
+        return v if isinstance(v, int) and not isinstance(v, bool) else None
 
-    def focus_tracks(self, fc):
-        """The tracks a trackbrowser focusCriteria keeps ([core] TrackQueryCriteriaHelpers): requireGenres (names),
-        requirePerformers (artist ids), requireSampleRates (ints: PopulateInt; anything else is a bad request)."""
-        ids = list(self.tracks)
-        rates = fc.get("requireSampleRates")
-        if rates and not all(isinstance(r, int) and not isinstance(r, bool) for r in rates):
-            raise ValueError("requireSampleRates must be integers")
-        if fc.get("requireGenres"):
-            ids = [t for t in ids if self.album_genre((self.tracks[t].get("album") or {}).get("albumId") or t) in fc["requireGenres"]]
-        if fc.get("requirePerformers"):
-            want = set(fc["requirePerformers"])
-            ids = [t for t in ids if any((c.get("artist") or {}).get("artistId") in want for c in self.tracks[t].get("credits") or [] if c.get("type") == "MainPerformer")]
-        if rates:
-            ids = [t for t in ids if self.track_rate(t) in rates]
-        return ids
+    def _facets_ok(self, fc, facets):
+        """facets: {criteria name: the object's values}. All of the required ones (Mode 0) or any (else), none of the excluded."""
+        for name, have in facets.items():
+            low = name[0].lower() + name[1:]
+            want, no = self._wanted(fc, "require" + name), self._wanted(fc, "exclude" + name)
+            # Lists without a mode are any-of: a file has one format only.
+            every = fc.get(low + "Mode", 0) == 0 and name in ("Genres", "Performers", "Composers", "Production", "Labels", "Countries", "Forms",
+                                                              "Periods", "Instrumentations")
+            if want and not (all if every else any)(w in have for w in want):
+                return False
+            if any(n in have for n in no):
+                return False
+        return True
+
+    def _flags_ok(self, fc, flags):
+        return not any((fc.get("require" + k) is True and not on) or (fc.get("exclude" + k) is True and on) for k, on in flags.items())
+
+    @staticmethod
+    def _hist(values, wrap=lambda v: v):
+        c = {}
+        for v in values:
+            c[v] = c.get(v, 0) + 1
+        return [{"value": wrap(v), "count": n} for v, n in sorted(c.items(), key=lambda kv: (-kv[1], str(kv[0])))]
+
+    def _person(self, pid):
+        a = self.artists.get(pid) or self.performer_objs.get(pid) or {}
+        return {"name": a.get("name") or self._names.get(pid) or pid, "id": pid}
+
+    def _genre(self, g):
+        v = {"name": g, "localizedName": g, "imageUri": None}
+        parent = next((p for p in self.GENRES if g in self.subgenres(p)), None)
+        return dict(v, parentGenre={"name": parent, "localizedName": parent, "imageUri": None}) if parent else v
+
+    def subgenres(self, g):
+        return {"Pop/Rock": ["Alternative/Indie Rock", "Asian Pop", "Dance-Rock", "Glam Rock", "Heavy Metal"]}.get(g) or ["Modern " + g, "Early " + g]
 
     def album_genre(self, aid):
         return self.GENRES[_h(aid + "g") % len(self.GENRES)]
 
+    def album_genres(self, aid):
+        g = self.album_genre(aid)
+        subs = self.subgenres(g)
+        return [g, subs[_h(aid + "s") % len(subs)]]
+
+    def track_rate(self, tid):
+        return (44100, 48000, 96000)[_h(tid + "r") % 3]
+
+    def _album_facets(self, aid):
+        a = self.albums[aid]
+        return {"Genres": self.album_genres(aid), "Performers": a.get("mainArtistsIds") or [], "Types": [a.get("albumType") or "Unknown"],
+                "Labels": ["Mock Records"], "Locations": [(self.LOCATION if (a.get("source") or "Local") == "Local" else self.TIDAL)["id"]],
+                "SampleRates": [self.track_rate(aid)], "Formats": ["Flac" if _h(aid + "f") % 3 else "Alac"]}
+
+    def _album_flags(self, aid):
+        a = self.albums[aid]
+        return {"IsLive": bool(a.get("isLive")), "IsCompilation": bool(a.get("isCompilation")), "IsPick": bool(a.get("isPick")),
+                "IsBootleg": bool(a.get("isBootleg")), "IsMqa": False}
+
+    @staticmethod
+    def _year(a):
+        return int((a.get("originalReleaseDate") or a.get("releaseDate") or "0")[:4] or 0)
+
     def focus_albums(self, fc, profile=None):
         out = []
+        lo, hi = self._int(fc, "minDate"), self._int(fc, "maxDate")
         for aid, a in self.albums.items():
-            g = self.album_genre(aid)
-            if fc.get("requireGenres"):
-                hit = [x for x in fc["requireGenres"] if x == g]
-                if not hit:
+            if not self._facets_ok(fc, self._album_facets(aid)) or not self._flags_ok(fc, self._album_flags(aid)):
+                continue
+            if lo or hi:
+                packed = self._year(a) << 16
+                inside = packed and (not lo or packed >= lo) and (not hi or packed <= hi)
+                if bool(inside) == (fc.get("invertDateRange") is True):
                     continue
-            if g in (fc.get("excludeGenres") or []):
-                continue
-            if fc.get("requirePerformers") and not set(fc["requirePerformers"]) & set(a.get("mainArtistsIds") or []):
-                continue
-            if fc.get("requireTypes") and (a.get("albumType") or "Unknown") not in fc["requireTypes"]:
-                continue
-            year = int((a.get("originalReleaseDate") or a.get("releaseDate") or "0")[:4] or 0)
-            if fc.get("minDate") and year < int(str(fc["minDate"])[:4]):
-                continue
-            if fc.get("maxDate") and year > int(str(fc["maxDate"])[:4]):
-                continue
-            if fc.get("requireIsLive") and not a.get("isLive"):
-                continue
-            if fc.get("requireIsCompilation") and not a.get("isCompilation"):
-                continue
-            if fc.get("requireInTheMostPlayedN") and _h(aid + "p") % 1000 >= (fc["requireInTheMostPlayedN"][0] if isinstance(fc["requireInTheMostPlayedN"], list) else fc["requireInTheMostPlayedN"]):
-                continue
-            if fc.get("requirePlayedInLastNDays") and _h(aid + "d") % 400 >= (fc["requirePlayedInLastNDays"][0] if isinstance(fc["requirePlayedInLastNDays"], list) else fc["requirePlayedInLastNDays"]):
-                continue
-            if fc.get("requireImportedInLastNDays") and _h(aid + "i") % 800 >= (fc["requireImportedInLastNDays"][0] if isinstance(fc["requireImportedInLastNDays"], list) else fc["requireImportedInLastNDays"]):
-                continue
-            if fc.get("requireLocations") and (("3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f" if a.get("source") == "Local" else "tidal") not in fc["requireLocations"]):
+            if any((n := self._int(fc, "require" + k)) and _h(aid + salt) % mod >= n for k, salt, mod in
+                   (("InTheMostPlayedN", "p", 1000), ("PlayedInLastNDays", "d", 400), ("ImportedInLastNDays", "i", 800))):
                 continue
             if fc.get("requireFavorite") and aid not in self.favorites("album", profile):
                 continue
             out.append(aid)
         return out
 
+    def _track_facets(self, tid):
+        t = self.tracks[tid]
+        by = [(c.get("artist") or {}).get("artistId") for c in t.get("credits") or [] if c.get("type") == "MainPerformer"]
+        return {"Genres": self.album_genres((t.get("album") or {}).get("albumId") or tid), "Performers": [p for p in by if p],
+                "SampleRates": [self.track_rate(tid)]}
+
+    def focus_tracks(self, fc):
+        return [t for t in self.tracks if self._facets_ok(fc, self._track_facets(t))]
+
+    def _artist_facets(self, aid):
+        return {"Countries": [self.COUNTRIES[_h(aid + "n") % 4]], "Types": [("Individual", "Group")[_h(aid + "t") % 2]],
+                "Genres": self.album_genres(aid)}
+
+    def _work_facets(self, cid):
+        c = self.compositions[cid]
+        return {"Periods": [self.PERIODS[_h(cid + "p") % 2]], "Forms": [self.FORMS[_h(cid + "f") % 3]], "Instrumentations": [self.SCORINGS[_h(cid + "i") % 2]],
+                "Composers": [x["artistId"] for x in c.get("composers") or [] if x.get("artistId")]}
+
+    def focus_keep(self, kind, fc, profile=None):
+        """The ids of a browser's list the criteria keep, hearts and tags aside."""
+        if kind == "album":
+            return self.focus_albums(fc, profile)
+        if kind == "track":
+            return self.focus_tracks(fc)
+        if kind == "composition":
+            return [c for c in self.compositions if self._facets_ok(fc, self._work_facets(c))]
+        return [a for a in self.artists if self._facets_ok(fc, self._artist_facets(a))]
+
     def focus(self, browser, req):
-        """POST /focus/<browser>: QueryInfo with live histograms over what the criteria keep (doc 5.5, CM 2.3)."""
-        if browser == "trackbrowser":   # TrackQueryInfo (addition): allGenres, performers, sampleRate histograms
-            ids = self.focus_tracks(req.get("focusCriteria") or {})
-            def thist(values):
-                c = {}
-                for v in values:
-                    c[v] = c.get(v, 0) + 1
-                return sorted(c.items(), key=lambda kv: (-kv[1], str(kv[0])))
-            perf = thist(c["artist"]["artistId"] for t in ids for c in self.tracks[t].get("credits") or []
-                         if c.get("type") == "MainPerformer" and (c.get("artist") or {}).get("artistId"))
-            pname = {c["artist"]["artistId"]: c["artist"].get("name") for t in ids for c in self.tracks[t].get("credits") or [] if (c.get("artist") or {}).get("artistId")}
-            return {"totalCount": len(ids),
-                    "allGenres": [{"value": {"name": g, "localizedName": g}, "count": n} for g, n in thist(self.album_genre((self.tracks[t].get("album") or {}).get("albumId") or t) for t in ids)],
-                    "performers": [{"value": p, "name": pname.get(p) or p, "id": p, "count": n} for p, n in perf],
-                    "sampleRate": [{"value": r, "count": n} for r, n in thist(self.track_rate(t) for t in ids)]}
-        if browser != "albumbrowser":
-            table = {"artistbrowser": self.artists, "composerbrowser": self.artists, "compositionbrowser": self.compositions}.get(browser)
-            return None if table is None else {"totalCount": len(table)}
-        ids = self.focus_albums(req.get("focusCriteria") or {}, req.get("profileId"))
-        def hist(values):
-            c = {}
-            for v in values:
-                c[v] = c.get(v, 0) + 1
-            return sorted(c.items(), key=lambda kv: (-kv[1], str(kv[0])))
-        al = [self.albums[a] for a in ids]
-        perf = hist(x for a in al for x in (a.get("mainArtistsIds") or []))
-        name = lambda pid: (self.artists.get(pid) or {}).get("name") or next((m.get("name") for a in al for m in a.get("mainArtists") or [] if m.get("artistId") == pid), pid)
-        return {"totalCount": len(ids),
-                "genres": [{"name": g, "localizedName": g, "imageUri": None, "parentGenre": None, "value": g, "count": n} for g, n in hist(self.album_genre(a) for a in ids)],
-                "performers": [{"value": p, "name": name(p), "id": p, "count": n} for p, n in perf],
-                "composers": [], "production": [],
-                "albumType": [{"value": t, "count": n} for t, n in hist((a.get("albumType") or "Unknown") for a in al)],
-                "labels": [{"value": "Mock Records", "count": len(ids)}] if ids else [],
-                "storageLocations": [{"value": v, "name": nm, "id": v, "count": n} for (v, nm), n in
-                                     hist(("3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f", "Music") if a.get("source") == "Local" else ("tidal", "TIDAL Library") for a in al)],
-                "isLiveCount": sum(1 for a in al if a.get("isLive")), "isCompilationCount": sum(1 for a in al if a.get("isCompilation")),
-                "isMqaCount": 0, "isPickCount": sum(1 for a in al if a.get("isPick")), "isBootlegCount": sum(1 for a in al if a.get("isBootleg"))}
+        """POST /focus/<browser>: QueryInfo with live histograms over what the criteria keep (doc 5.5, CM 2.3;
+        [core] *QueryInfoExtensions)."""
+        kind = browser.removesuffix("browser")
+        if kind not in ("album", "track", "artist", "composer", "composition"):
+            return None
+        fc = req.get("focusCriteria") or {}
+        ids = self.focus_keep(kind, fc, req.get("profileId"))
+        self._names = {m.get("artistId"): m.get("name") for a in self.albums.values() for m in a.get("mainArtists") or []}
+        self._names.update({(c.get("artist") or {}).get("artistId"): (c.get("artist") or {}).get("name") for t in self.tracks.values() for c in t.get("credits") or []})
+        self._names.update({x.get("artistId"): x.get("name") for c in self.compositions.values() for x in c.get("composers") or []})
+        facets = {"album": self._album_facets, "track": self._track_facets, "composition": self._work_facets}.get(kind, self._artist_facets)
+        of = lambda name, wrap=lambda v: v: self._hist((v for x in ids for v in facets(x).get(name, [])), wrap)
+        place = lambda v: self.LOCATION if v == self.LOCATION["id"] else self.TIDAL
+        info = {"totalCount": len(ids)}
+        if kind == "album":
+            al = [self.albums[a] for a in ids]
+            info.update({"genres": of("Genres", self._genre), "performers": of("Performers", self._person), "composers": [], "production": [],
+                         "rating": self._hist(_h(a + "*") % 11 for a in ids), "albumType": of("Types"), "labels": of("Labels"),
+                         "storageLocations": of("Locations", place), "format": of("Formats"), "sampleRate": of("SampleRates"), "lossyBitRate": [],
+                         "bitDepth": [{"value": 16, "count": len(ids)}], "channelLayout": [{"value": "Stereo", "count": len(ids)}],
+                         "mainImageSizes": [{"value": "large", "count": len(ids)}], "trackCount": self._hist(1 + _h(a + "#") % 20 for a in ids),
+                         "mediaCount": [{"value": 1, "count": len(ids)}], "years": self._hist(y for a in al if (y := self._year(a)))})
+            for key, flag in (("isPick", "isPick"), ("isMqa", None), ("isLive", "isLive"), ("isBootleg", "isBootleg"), ("isCompilation", "isCompilation"),
+                              ("hasBackCover", None), ("hasAdditionalImages", None), ("hasLinerNotes", None), ("hasPdf", None)):
+                info[key + "Count"] = sum(1 for a in al if flag and a.get(flag))
+        elif kind == "track":
+            info.update({"performers": of("Performers", self._person), "composers": [], "production": [], "allGenres": of("Genres", self._genre),
+                         "years": [], "locations": [], "fileFormat": [], "sampleRate": of("SampleRates"), "lossyBitRate": [], "bitsPerSample": [],
+                         "channelLayout": [], "isMqaCount": 0, "isPickCount": 0, "isLiveCount": 0, "hasLyricsCount": 0})
+        elif kind == "composition":
+            info.update({"instrumentations": of("Instrumentations"), "forms": of("Forms"), "periods": of("Periods"),
+                         "composers": of("Composers", self._person), "locations": [], "performanceCount": self._hist([1, 4])})
+        else:
+            every = of("Genres", self._genre)
+            info.update({"countries": of("Countries"), "allGenres": every, "toplevelGenres": [g for g in every if "parentGenre" not in g["value"]],
+                         "locations": []})
+            info.update({"types": of("Types"), "albumCount": self._hist([1, 7])} if kind == "artist"
+                        else {"periods": [], "birthPlaces": [{"value": "Oslo", "count": 1}], "deathPlaces": []})
+        return info
 
     def focus_list(self, path, req):
-        """POST /focus/albumbrowser/{artists,labels}: a bare histogram array for textFilter."""
+        """POST /focus/<browser>/<list>: a bare histogram array for textFilter."""
+        browser, name = path.split("/")
+        key = {"artists": req.get("category") or "performers", "birthplaces": "birthPlaces", "deathplaces": "deathPlaces"}.get(name, name)
         q = (req.get("textFilter") or "").lower()
-        info = self.focus("albumbrowser", req) or {}
-        if path == "albumbrowser/artists":
-            return [x for x in info.get("performers", []) if q in (x.get("name") or "").lower()]
-        if path == "albumbrowser/labels":
-            return [x for x in info.get("labels", []) if q in x["value"].lower()]
-        return []
+        text = lambda v: (v.get("name") if isinstance(v, dict) else v) or ""
+        return [x for x in (self.focus(browser, req) or {}).get(key, []) if q in text(x["value"]).lower()]
 
     def genre_page(self, req):
         """POST /pages/genre (doc 20.3): fragments in the Core's order; unknown genre = page.not_found."""
@@ -651,8 +718,7 @@ class UI:
                     artists.append(x)
         mine = mine[:12]
         rec = [x["albumId"] for x in self.some_albums(g, 8)]
-        subs = [{"name": n, "localizedName": n, "imageUri": None, "parentGenre": g} for n in
-                ({"Pop/Rock": ["Alternative/Indie Rock", "Asian Pop", "Dance-Rock", "Glam Rock", "Heavy Metal"]}.get(g) or ["Modern " + g, "Early " + g])]
+        subs = [{"name": n, "localizedName": n, "imageUri": None} for n in self.subgenres(g)]
         frags = self.objects_for(mine + rec + artists[:8])
         frags += [{"type": "page.genre.info", "id": None, "value": {"parent": None, "localizedParent": None, "name": g, "localizedName": g,
                                                                     "description": f"{g} (mock genre).", "imageUri": None, "subGenres": subs}},

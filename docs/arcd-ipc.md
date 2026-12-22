@@ -198,7 +198,7 @@ that only stream: ARC's "Unavailable" rows), or fails with `offline` (a page sti
 
 | Call | Args | Result |
 |---|---|---|
-| `focus` | `{browser: albumbrowser\|trackbrowser\|artistbrowser\|composerbrowser\|compositionbrowser, focusCriteria?, list?, textFilter?, category?}` | The Core's QueryInfo (`totalCount` and histograms) for the criteria, or with `list` (`artists`, `labels`, `countries`, ...) the bare histogram list for `textFilter`. |
+| `focus` | `{browser: albumbrowser\|trackbrowser\|artistbrowser\|composerbrowser\|compositionbrowser, focusCriteria?, list?, textFilter?, category?}` | The Core's QueryInfo (`totalCount` and histograms) for the criteria, or with `list` (`artists`, `labels`, `countries`, ...) the bare histogram list for `textFilter`. Values in the criteria's lists are the histograms' own items ([protocol 5.1](arc-protocol.md)). |
 | `contentLocation` | `{objectType: track\|album, objectId}` | `{locationId, relativePath}`, or null (not a library file): Go to folder. |
 | `listenLaterBulk` | `{action: markAllUnplayed\|clearAll}` | `{count}`: the mutations for every played item / every item. |
 | `addToPlaylist` | `{trackIds, playlistId? \| newName?, addDuplicates?, skipDuplicates?}` | `createPlaylist` (`"40:1:<uuid>"`) or `editPlaylist` with the old items (from `/sync`, else the playlist's page) and the new ones (docs/arc-protocol.md 13.6). Tracks already in it: `{duplicates, total, name}` first, unless a flag says what to do. Result `{playlistId, name, added}`. |

@@ -125,7 +125,7 @@ the last one that was in ARC mode, with `--arc`.
 | `muteAll` `pauseAllZones` | translated | the one zone |
 | `playAlbum` `playPlaylist` `playArtist` `playGenre` `playWork` `playRecording` `playTag` `playFolder` `playHome` | translated | tracks from the Core, or from a download offline; `how` as in `loomd` (`now`, `next`, `queue`, `shuffle`, `radio` and the `...FromHere` ones) |
 | `playAlbumTrack` `playAlbumDisc` `playSelection` `activateRow` | translated | the open page's tracks, or the given ids |
-| `playAlbumsView` `playBrowserView` | translated | the ids of the open browser in its order, album by album |
+| `playAlbumsView` `playBrowserView` | translated | the ids of the open browser in its order, album by album; compositions up to 100; a single artist or composer as ARC plays one |
 | `queueFrom` | translated | jump in the queue |
 | `queueMoveTo` `queueMoveItems` `moveQueueItem` `removeQueueItem` | translated | by the queue row's `id`; the playing row stays |
 | `clearQueue` `clearQueueAuto` | translated | "Clear upcoming" while something plays, else all |
@@ -156,9 +156,9 @@ the last one that was in ARC mode, with `--arc`.
 | `shelf` | translated | TIDAL, Qobuz, KKBOX and nugs landing pages and their MORE routes; a method without an ARC category is a load failure in `modelStatus` |
 | `refreshShelves` | same | |
 | `sort` `chooseSort` | translated | the Core sends every order it has; other `loomd` sort keys are not in `sortOptionsAll` |
-| `albumsView` `browserView` `composersView` `watchFocus` `focusMore` | translated | text filter from the Core's filter keys, heart from the markers, Focus through `/focus/<browser>` |
+| `albumsView` `browserView` `composersView` `watchFocus` `focusMore` | translated | text filter from the Core's filter keys, heart from the markers, Focus through `/focus/<browser>`. The tag column is the synced tags; leaving a tag out is done in `arcd`. No import dates ("Added in the last" has its spans only) |
 | `browserSections` `browserAlphaNav` `browserAlphaNavJump` `browserJump` | translated | from the sort's index and the filter keys, without a request |
-| `genreAlbums` `genreArtists` `genreTree` | translated | the browsers with that genre as Focus; `subGenres` of the genre page |
+| `genreAlbums` `genreArtists` `genreTree` | translated | the browsers with that genre as Focus; the tree from the QueryInfo's genres and their parents |
 | `folderView` | translated | the eleven folder orders |
 | `artistDiscographyView` `artistRecordingsView` `artistWorksView` | translated | `/browse/artist/{albums,recordings,compositions}`; orders the route knows, no Focus panels |
 | `artistRecordingsMore` `artistWorksMore` `workMore` | translated | the route sends everything, so this shows the next rows |

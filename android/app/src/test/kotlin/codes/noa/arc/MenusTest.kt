@@ -166,12 +166,29 @@ class MenusTest {
     @Test fun genericFocusSendsTheBrowsersCriteria() {
         val f = codes.noa.arc.ui.model.GenericFocus("composition").toggle("forms", "Song").toggle("periods", "Modern").toggle("forms", "Song").toggle("forms", "Ballet")
         val c = f.criteria()
-        assertEquals("[\"Ballet\"]", c["requireForms"].toString())
-        assertEquals("[\"Modern\"]", c["requirePeriods"].toString())
+        assertEquals("""[{"value":"Ballet","count":0}]""", c["requireForms"].toString())
+        assertEquals("""[{"value":"Modern","count":0}]""", c["requirePeriods"].toString())
         assertEquals(2, f.count)
         val info = codes.noa.arc.ui.model.GenericFocus.parse("track", kotlinx.serialization.json.Json.parseToJsonElement(
             """{"totalCount":42,"allGenres":[{"value":{"name":"Jazz","localizedName":"Jazz"},"count":3}],"performers":[],"years":[]}""") as kotlinx.serialization.json.JsonObject)
         assertEquals(42, info.total)
         assertEquals(listOf("Genres"), info.sections.map { it.title })
+    }
+
+    /** The album criteria as the Core reads them: histogram items, dates as year << 16 | month << 8 | day, plain numbers. */
+    @Test fun albumFocusSendsWhatTheCoreReads() {
+        val c = codes.noa.arc.ui.model.FocusState(genres = setOf("Jazz"), performers = setOf("94:9:1"), types = setOf("Main"), fromYear = 1990, toYear = 1999,
+            mostPlayed = 100, playedDays = 7300).criteria()
+        assertEquals("""[{"value":{"name":"Jazz"},"count":0}]""", c["requireGenres"].toString())
+        assertEquals("""[{"value":{"id":"94:9:1"},"count":0}]""", c["requirePerformers"].toString())
+        assertEquals("""[{"value":"Main","count":0}]""", c["requireTypes"].toString())
+        assertEquals("130416640", c["minDate"].toString())
+        assertEquals("131009567", c["maxDate"].toString())
+        assertEquals("100", c["requireInTheMostPlayedN"].toString())
+        assertEquals("7300", c["requirePlayedInLastNDays"].toString())
+        val info = codes.noa.arc.ui.model.FocusInfoUi.parse(kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"totalCount":2,"performers":[{"value":{"name":"Mina Alder","id":"94:9:1"},"count":2}],"labels":[{"value":null,"count":1}]}""") as kotlinx.serialization.json.JsonObject)
+        assertEquals(listOf(codes.noa.arc.ui.model.FocusRow("94:9:1", "Mina Alder", 2)), info.sections.first { it.key == "performers" }.rows)
+        assertTrue(info.sections.first { it.key == "labels" }.rows.isEmpty())
     }
 }

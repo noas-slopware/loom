@@ -540,7 +540,21 @@ class AppMockTest {
         assertTrue(repo.dailyPicks()?.albums?.isNotEmpty() == true)
     }
 
-    /** Focus of the Tracks browser (`/focus/trackbrowser`): histograms, and sample rates go out as integers (the mock answers 400 otherwise). */
+    /** The album sheet: one value of each list keeps as many albums as its count says (the mock drops what the Core would). */
+    @Test fun p_albumFocus() = runBlocking {
+        val all = repo.focusInfo(codes.noa.arc.ui.model.FocusState())
+        fun first(k: String) = all.sections.first { it.key == k }.rows.first()
+        val base = codes.noa.arc.ui.model.FocusState()
+        for ((row, state) in listOf(first("genres").let { it to base.copy(genres = setOf(it.value)) }, first("performers").let { it to base.copy(performers = setOf(it.value)) },
+            first("albumType").let { it to base.copy(types = setOf(it.value)) }, first("storageLocations").let { it to base.copy(locations = setOf(it.value)) })) {
+            assertTrue(row.label, row.count < all.total)
+            assertEquals(row.label, row.count, repo.focusInfo(state).total)
+        }
+        assertTrue(repo.focusInfo(base.copy(fromYear = 2020, toYear = 2021)).total < all.total)
+        assertTrue(repo.focusInfo(base.copy(mostPlayed = 100)).total < all.total)
+    }
+
+    /** Focus of the Tracks browser (`/focus/trackbrowser`): histograms, and sample rates go out as integers. */
     @Test fun p_tracksFocus() = runBlocking {
         val all = repo.focusInfo("track", codes.noa.arc.ui.model.GenericFocus("track"))
         assertTrue(all.total > 0)

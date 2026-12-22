@@ -19,6 +19,8 @@ public:
     // A page's Focus as the Core's focusCriteria (set by the Focus translation).
     std::function<Json(const std::string &page, const Json &view)> criteria;
     std::vector<std::string> ids(const std::string &page) const;
+    // The page's view changed, and again when its rows did.
+    loom::base::Signal<const std::string &> viewChanged;
     // The whole library's {artists, albums, tracks, composers} (classical composers, as Roon counts them); empty until the lists are here.
     const Json &totals() const { return m_totals; }
     loom::base::Signal<> totalsChanged;

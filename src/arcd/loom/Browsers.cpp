@@ -106,7 +106,8 @@ Browsers::Browsers(LoomApi &api, Library &library, Markers &markers) : m_api(api
         if (!p.data || focusOf(p) != p.focus)
             load(p);
         else
-            render(p);
+            return render(p);
+        viewChanged.emit(p.name);   // the panel asks for its counts while the list loads
     };
     api.on("albumsView", [this, changed](const Json &, Reply reply) {
         changed(m_pages.at("albums"));
@@ -216,9 +217,9 @@ Json Browsers::view(const std::string &page) const
 Json Browsers::focusOf(const Page &p) const
 {
     if (p.name.starts_with("genre"))
-        return {{"requireGenres", {p.genre}}};
+        return criteria("albums", {{"focus", Json::array({{{"column", "genres"}, {"id", p.genre}}})}});
     const Json v = view(p.name);
-    return criteria && !jget(v, "focus").empty() ? criteria(p.name, v) : Json::object();
+    return criteria(p.name, v);
 }
 
 // Once per Core, profile, language setting and side of Offline mode; one list after the other, as they can be megabytes.
@@ -333,11 +334,19 @@ void Browsers::render(Page &p)
                                                                              : p.kind == "compositions" && jbool(v, "classical"));
     const bool hearts = jbool(v, "favorites");
     const std::string text = caseFolded(trimmed(jstr(v, "filter")));
+    std::set<std::string> without;   // what the tags to leave out are on: the Core's criteria can only require one
+    for (const Json &f : jget(v, "focus"))
+        if (jstr(f, "column") == "tags" && jbool(f, "exclude"))
+            for (const Json &t : m_api.arcRows("tags"))
+                if (jstr(t, "tagId") == jstr(f, "id"))
+                    for (const Json &i : jget(t, "items"))
+                        if (jstr(i, "objectType") == p.type)
+                            without.insert(jstr(i, "objectId"));
 
     std::vector<std::string> ids;
     p.labels.clear();
     for (const auto &[id, l] : rows) {
-        if ((onlyClassical && !classical.contains(id)) || (hearts && !m_markers.has("favorite", p.type, id)))
+        if ((onlyClassical && !classical.contains(id)) || (hearts && !m_markers.has("favorite", p.type, id)) || without.contains(id))
             continue;
         if (!text.empty()) {
             const Json &keys = jget(p.data->filter, id);
@@ -350,6 +359,7 @@ void Browsers::render(Page &p)
     p.model->setIds(std::move(ids));
     if (jstr(m_api.state().props.get("browserSections"), "page") == p.name)
         sections(p);   // the page that shows them is open
+    viewChanged.emit(p.name);
 }
 
 void Browsers::sections(const Page &p)
@@ -457,10 +467,18 @@ void Browsers::jump(const Page &p, const std::string &text, bool typed)
 void Browsers::play(const Page &p, const std::string &how, Reply reply)
 {
     const auto &ids = p.model->ids();
-    if ((p.name != "albums" && p.name != "tracks") || how == "radio")
-        return reply(false, "Roon can't play everything in that view.");
     if (ids.empty())
         return reply(false, "There is nothing to play.");
+    if (p.name == "works" || ids.size() == 1) {
+        if (ids.size() > 100 && how != "radio")
+            return reply(false, "Those are too many compositions for ARC to play at once. Use Focus or the filter first.");
+        static const std::map<std::string, std::string> kinds = {{"albums", "album"}, {"tracks", "track"}, {"artists", "artist"}, {"composers", "composer"}, {"works", "work"}};
+        return m_api.dispatch("playSelection", {{"kind", kinds.at(p.name)}, {"oids", ids}, {"how", how}}, std::move(reply));
+    }
+    if (how == "radio")
+        return reply(false, "ARC can start Roon Radio from one item only.");
+    if (p.name != "albums" && p.name != "tracks")
+        return reply(false, "ARC can play one artist at a time.");
     if (how == "next" || how == "queue") {
         const std::string mode = how == "next" ? "next" : "end";
         if (p.name == "tracks")

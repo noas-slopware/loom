@@ -322,7 +322,113 @@ def test_browsers():
         view(filter=word)
         c.call("playAlbumsView", {"how": "now"}, timeout=20)
         c.wait_prop(lambda p: p["nowPlayingInfo"].get("albumKey") == key, 30)
-        assert "everything in that view" in refused(c, "playBrowserView", {"page": "artists", "how": "now"})
+        assert "one artist at a time" in refused(c, "playBrowserView", {"page": "artists", "how": "now"})
+
+
+def test_focus():
+    """The Focus panel of every library page: its columns, what the values keep, View more, tags and the genre tree."""
+    with Env(ARCD, mock_args=("--ui",)) as e:
+        c = loom(e)
+        e.login()
+        models = {"albums": "albums", "artists": "artists", "composers": "library:composers", "tracks": "library:tracks", "works": "library:works"}
+        for m in models.values():
+            wait_model(c, m, lambda m: m["total"] > 0 and not m["loading"])
+        total = c.models["albums"]["total"]
+
+        def view(page, focus=(), **more):
+            v = {"focus": list(focus), **more}
+            c.call(*(("albumsView", v) if page == "albums" else ("browserView", {"page": page, "view": v})))
+
+        def pick(column, value, exclude=False, **more):
+            return {"column": column, "id": value["id"], "text": value["text"], "exclude": exclude, **more}
+
+        def cols(page):
+            c.wait_prop(lambda p: p.get("focusPage") == page and p.get("focusColumns"))
+            return {x["id"]: x for x in c.props["focusColumns"]}
+
+        def keeps(page, focus, count, **more):
+            """The page shows `count` rows, and the panel's counts are of those."""
+            view(page, focus, **more)
+            wait_model(c, models[page], lambda m: m["total"] == count and not m["loading"])
+
+        c.call("watchFocus", {"page": "albums", "on": True})
+        a = cols("albums")
+        assert list(a) == ["genres", "decade", "performers", "composers", "production", "mostplayed", "played", "added", "rating", "types", "other", "labels",
+                           "storage", "inspector", "inspector2", "format", "samplerate", "bitdepth", "channels", "tags"], list(a)
+        assert a["genres"]["multi"] and a["genres"]["more"] == "remote" and sum(g["count"] for g in a["genres"]["all"]) == total
+        assert [v["text"] for v in a["samplerate"]["values"]] == ["44.1kHz", "48kHz", "96kHz"] and a["bitdepth"]["values"][0]["text"] == "16bit"
+        assert {v["text"] for v in a["format"]["values"]} == {"FLAC", "ALAC"} and len(a["played"]["values"]) == 7
+        stars = [v["count"] for v in a["rating"]["values"][:5]]
+        assert stars == sorted(stars, reverse=True) and stars[0] > stars[4]
+
+        # One value of each kind: the Core drops what it can't read, and then the page would show everything.
+        for column in ("genres", "performers", "types", "storage", "format", "samplerate"):
+            v = a[column]["values"][0]
+            keeps("albums", [pick(column, v)], v["count"])
+            keeps("albums", [pick(column, v, exclude=True)], total - v["count"])
+        genre = a["genres"]["values"][0]
+        keeps("albums", [pick("genres", genre)], genre["count"])
+        c.wait_prop(lambda p: [g["id"] for g in p["focusColumns"][0]["all"]] == [genre["id"]] and p["focusColumns"][0]["values"][0]["selected"])
+        two = [pick("genres", x) for x in a["genres"]["values"][:2]]
+        keeps("albums", two, 0)   # no album has both
+        keeps("albums", two, sum(x["count"] for x in a["genres"]["values"][:2]), modes={"genres": "any"})
+        years = a["decade"]["years"]
+        first, last = years[len(years) // 2]["year"], years[-1]["year"]
+        span = sum(y["count"] for y in years if first <= y["year"] <= last)
+        years_pick = {"column": "decade", "id": str(first), "text": "", "exclude": False, "min": first, "max": last}
+        keeps("albums", [years_pick], span)
+        keeps("albums", [{**years_pick, "exclude": True}], total - span)
+        view("albums", [pick("mostplayed", a["mostplayed"]["values"][3])])
+        wait_model(c, "albums", lambda m: 0 < m["total"] < total and not m["loading"])
+        keeps("albums", [], total)
+
+        # View more: the Core's whole list for people, the panel's own for genres with the tree below each.
+        c.call("focusMore", {"column": "performers", "filter": ""})
+        c.wait_prop(lambda p: p.get("focusMore", {}).get("column") == "performers" and not p["focusMore"]["loading"])
+        everyone = c.props["focusMore"]["rows"]
+        assert everyone == [{k: v[k] for k in ("id", "text", "count")} for v in a["performers"]["all"]]
+        c.call("focusMore", {"column": "performers", "filter": everyone[0]["text"].upper()})
+        c.wait_prop(lambda p: not p["focusMore"]["loading"] and 0 < len(p["focusMore"]["rows"]) < len(everyone))
+        c.call("focusMore", {"column": "genres", "filter": ""})
+        c.wait_prop(lambda p: p["focusMore"]["column"] == "genres")
+        assert [g["id"] for g in c.props["focusMore"]["rows"]] == [g["id"] for g in a["genres"]["all"]]
+        c.call("genreTree", {"name": "Jazz"})
+        c.wait_prop(lambda p: p.get("genreTree", {}).get("name") == "Jazz")
+        tree = c.props["genreTree"]
+        assert {s["name"] for s in tree["subgenres"]} == {"Modern Jazz", "Early Jazz"} and not any(s["expandable"] for s in tree["subgenres"])
+        assert sum(s["albums"] for s in tree["subgenres"]) == next(g["count"] for g in a["genres"]["all"] if g["id"] == "Jazz")
+
+        # Tags are the synced ones; leaving one out is done here, the Core only requires.
+        keys = [r["key"] for r in fetch(c, "albums", 0, 2)]
+        e.c.call("addToTag", {"objectType": "album", "objectId": keys[0], "newName": "Focus me"})
+        c.wait_prop(lambda p: any(v["text"] == "Focus me" for x in p["focusColumns"] if x["id"] == "tags" for v in x["all"]))
+        tag = next(v for v in cols("albums")["tags"]["all"] if v["text"] == "Focus me")
+        assert tag["count"] == 1
+        keeps("albums", [pick("tags", tag)], 1)
+        assert fetch(c, "albums", 0, 1)[0]["key"] == keys[0]
+        keeps("albums", [pick("tags", tag, exclude=True)], total - 1)
+        keeps("albums", [], total)
+
+        # The other pages.
+        for page, order, column in (("tracks", ["genres", "decade", "performers"], "samplerate"), ("artists", ["countries", "genres", "types"], "countries"),
+                                    ("composers", ["periods", "countries", "birthplaces"], "countries"), ("works", ["periods", "instrumentations", "forms"], "forms")):
+            before = c.models[models[page]]["total"]
+            c.call("watchFocus", {"page": page, "on": True})
+            x = cols(page)
+            assert list(x)[:3] == order and list(x)[-1] == "tags", (page, list(x))
+            view(page, [pick(column, x[column]["values"][0])])
+            wait_model(c, models[page], lambda m: 0 < m["total"] < before and not m["loading"])
+            view(page)
+            wait_model(c, models[page], lambda m: m["total"] == before and not m["loading"])
+        c.call("watchFocus", {"page": "composers", "on": True})
+        cols("composers")
+        c.call("focusMore", {"column": "birthplaces", "filter": "osl"})
+        c.wait_prop(lambda p: p["focusMore"]["column"] == "birthplaces" and [r["id"] for r in p["focusMore"]["rows"]] == ["Oslo"])
+        assert "no Focus panel" in refused(c, "watchFocus", {"page": "history", "on": True})
+
+        # The genre page's own lists are the browsers with that genre.
+        c.call("genreAlbums", {"name": genre["id"]})
+        wait_model(c, "library:genreAlbums", lambda m: m["total"] == genre["count"] and not m["loading"])
 
 
 def test_album():

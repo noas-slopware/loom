@@ -93,7 +93,7 @@ fun FocusSheetContent(state: FocusState, info: FocusInfoUi?, onChange: (FocusSta
                 item { header(k, title) }
                 if (k in open.value) item {
                     FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FocusState.PERIODS.forEach { (l, d) -> FilterChip(selected = cur == d && (d != null || cur == null), onClick = { onChange(set(d)) }, label = { Text(l) }) }
+                        FocusState.PERIODS.forEach { (l, d) -> FilterChip(selected = cur == d, onClick = { onChange(set(if (cur == d) null else d)) }, label = { Text(l) }) }
                     }
                 }
             }

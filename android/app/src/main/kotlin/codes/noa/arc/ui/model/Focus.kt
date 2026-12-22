@@ -9,14 +9,30 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
+/**
+ * What the Core reads from a list of a `focusCriteria`: items of its own histograms, `{value, count}`, with the value as the
+ * QueryInfo gave it ([core] `HistogramExtensions.To*Histograms`). Anything else in the list is dropped without an error.
+ */
+private fun histogram(key: String, values: Collection<String>) = buildJsonArray {
+    for (v in values) add(JsonObject(mapOf("value" to when (key) {
+        "requireGenres" -> JsonObject(mapOf("name" to JsonPrimitive(v)))
+        "requirePerformers", "requireComposers", "requireProduction", "requireLocations" -> JsonObject(mapOf("id" to JsonPrimitive(v)))
+        "requireSampleRates", "requireBitsPerSample" -> JsonPrimitive(v.toIntOrNull() ?: 0)
+        else -> JsonPrimitive(v)
+    }, "count" to JsonPrimitive(0))))
+}
+
+/** The Core's `NullDate.ToBinary`. */
+private fun packedDate(year: Int, month: Int, day: Int) = JsonPrimitive((year shl 16) or (month shl 8) or day)
+
 /** One checkbox row of a Focus section: "Name (count)"; [value] is what the criteria carry. */
 data class FocusRow(val value: String, val label: String, val count: Int)
 /** A Focus section with the Core's live histogram (arc-ux.md round 2 "Focus sheet"). */
 data class FocusSection(val key: String, val title: String, val rows: List<FocusRow>)
 
 /**
- * The album browser's Focus as the sheet edits it. Turned into `focusCriteria` (doc 5.1) the arcd way (doc 22): dates as
- * YYYYMMDD integers, most played / played / added in the last as one-element integer lists.
+ * The album browser's Focus as the sheet edits it. Turned into `focusCriteria` (doc 5.1): histogram items in the lists,
+ * packed dates, plain integers for most played / played / added in the last.
  */
 data class FocusState(
     val genres: Set<String> = emptySet(), val performers: Set<String> = emptySet(), val composers: Set<String> = emptySet(),
@@ -33,16 +49,14 @@ data class FocusState(
 
     fun criteria(): JsonObject {
         val m = LinkedHashMap<String, JsonElement>(emptyFocusCriteria())
-        fun list(s: Collection<String>) = buildJsonArray { s.forEach { add(JsonPrimitive(it)) } }
-        m["requireGenres"] = list(genres); m["genresMode"] = JsonPrimitive(if (genresAny) 1 else 0)
-        m["requirePerformers"] = list(performers); m["performersMode"] = JsonPrimitive(if (performersAny) 1 else 0)
-        m["requireComposers"] = list(composers); m["requireProduction"] = list(production); m["requireLabels"] = list(labels)
-        m["requireTypes"] = list(types); m["requireLocations"] = list(locations)
-        fromYear?.let { m["minDate"] = JsonPrimitive(it * 10000 + 101) }
-        toYear?.let { m["maxDate"] = JsonPrimitive(it * 10000 + 1231) }
-        mostPlayed?.let { m["requireInTheMostPlayedN"] = buildJsonArray { add(JsonPrimitive(it)) } }
-        playedDays?.let { m["requirePlayedInLastNDays"] = buildJsonArray { add(JsonPrimitive(it)) } }
-        addedDays?.let { m["requireImportedInLastNDays"] = buildJsonArray { add(JsonPrimitive(it)) } }
+        for ((key, values) in listOf("requireGenres" to genres, "requirePerformers" to performers, "requireComposers" to composers,
+            "requireProduction" to production, "requireLabels" to labels, "requireTypes" to types, "requireLocations" to locations)) m[key] = histogram(key, values)
+        m["genresMode"] = JsonPrimitive(if (genresAny) 1 else 0); m["performersMode"] = JsonPrimitive(if (performersAny) 1 else 0)
+        fromYear?.let { m["minDate"] = packedDate(it, 0, 0) }
+        toYear?.let { m["maxDate"] = packedDate(it, 12, 31) }
+        mostPlayed?.let { m["requireInTheMostPlayedN"] = JsonPrimitive(it) }
+        playedDays?.let { m["requirePlayedInLastNDays"] = JsonPrimitive(it) }
+        addedDays?.let { m["requireImportedInLastNDays"] = JsonPrimitive(it) }
         if (live) m["requireIsLive"] = JsonPrimitive(true)
         if (compilation) m["requireIsCompilation"] = JsonPrimitive(true)
         if (mqa) m["requireIsMqa"] = JsonPrimitive(true)
@@ -53,8 +67,8 @@ data class FocusState(
 
     companion object {
         val MOST_PLAYED = listOf(25, 50, 100, 250, 500, 1000)
-        /** Day, Week, Month, 3 Months, 6 Months, Year, All time (null). */
-        val PERIODS = listOf("Day" to 1, "Week" to 7, "Month" to 30, "3 Months" to 91, "6 Months" to 182, "Year" to 365, "All time" to null)
+        /** ARC's spans in days ([app] `DayRangeOption`). */
+        val PERIODS = listOf("Day" to 1, "Week" to 7, "Month" to 31, "3 Months" to 93, "6 Months" to 182, "Year" to 365, "All time" to 7300)
     }
 }
 
@@ -66,13 +80,12 @@ data class FocusInfoUi(val total: Int, val sections: List<FocusSection>, val liv
             fun rows(key: String): List<FocusRow> = (o[key] as? JsonArray).orEmpty().mapNotNull { e ->
                 val r = e as? JsonObject ?: return@mapNotNull null
                 val count = (r["count"] as? JsonPrimitive)?.intOrNull ?: 0
-                val v = r["value"]
-                val (value, label) = when (v) {
-                    is JsonObject -> ((v["name"] as? JsonPrimitive)?.contentOrNull ?: "") to ((v["localizedName"] as? JsonPrimitive)?.contentOrNull ?: (v["name"] as? JsonPrimitive)?.contentOrNull ?: "")
-                    is JsonPrimitive -> v.content to ((r["name"] as? JsonPrimitive)?.contentOrNull ?: (r["localizedName"] as? JsonPrimitive)?.contentOrNull ?: v.content)
-                    else -> return@mapNotNull null
+                fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
+                when (val v = r["value"]) {   // a genre by its name, people and storage locations by their id
+                    is JsonObject -> v.text("name")?.let { FocusRow(v.text("id") ?: it, v.text("localizedName") ?: it, count) }
+                    is JsonPrimitive -> v.contentOrNull?.let { FocusRow(it, it, count) }
+                    else -> null
                 }
-                FocusRow((r["id"] as? JsonPrimitive)?.contentOrNull ?: value, label, count)
             }
             fun n(k: String) = (o[k] as? JsonPrimitive)?.intOrNull ?: 0
             return FocusInfoUi(n("totalCount"), listOf(
@@ -100,14 +113,12 @@ data class GenericFocus(val kind: String, val picks: Map<String, Set<String>> = 
         val m = LinkedHashMap<String, JsonElement>(emptyFocusCriteria())
         for ((section, values) in picks) {
             val key = SECTIONS[kind]?.firstOrNull { it.first == section }?.second ?: continue
-            // Sample rates and bit depths are integers on the Core (`FocusHelpers.PopulateInt`); the rest are strings.
-            if (values.isNotEmpty()) m[key] = buildJsonArray { values.forEach { v -> add(if (key in INT_KEYS) JsonPrimitive(v.toIntOrNull() ?: 0) else JsonPrimitive(v)) } }
+            if (values.isNotEmpty()) m[key] = histogram(key, values)
         }
         return JsonObject(m)
     }
 
     companion object {
-        private val INT_KEYS = setOf("requireSampleRates", "requireBitsPerSample")
         /** (reply key, criteria key, title) per browser, in the sheet's order. */
         val SECTIONS: Map<String, List<Triple<String, String, String>>> = mapOf(
             "track" to listOf(Triple("allGenres", "requireGenres", "Genres"), Triple("performers", "requirePerformers", "Performers"),

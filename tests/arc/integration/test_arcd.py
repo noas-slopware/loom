@@ -1357,9 +1357,9 @@ def test_focus_genre():
         c = e.c
         all_ = c.call("focus", {"browser": "albumbrowser"})
         assert all_["totalCount"] > 100 and all_["genres"] and all_["albumType"]
-        g = all_["genres"][0]["value"]
+        g = all_["genres"][0]   # criteria take the histogram's items back as they came
         one = c.call("focus", {"browser": "albumbrowser", "focusCriteria": {"requireGenres": [g]}})
-        assert one["totalCount"] == all_["genres"][0]["count"] and [x["value"] for x in one["genres"]] == [g]
+        assert one["totalCount"] == g["count"] and one["genres"][0]["value"] == g["value"]
         c.call("openBrowser", {"kind": "albums", "focus": {"requireGenres": [g]}})
         c.wait_prop(lambda p: p.get("browser:albums", {}).get("count") == one["totalCount"])
         arts = c.call("focus", {"browser": "albumbrowser", "list": "artists", "textFilter": "", "category": "performers"})

@@ -23,6 +23,7 @@
 #include "loom/ArtistPage.h"
 #include "loom/WorkPage.h"
 #include "loom/Browsers.h"
+#include "loom/Focus.h"
 #include "loom/Folders.h"
 #include "loom/Home.h"
 #include "loom/ImageServer.h"
@@ -240,6 +241,7 @@ int main(int argc, char **argv)
     loomapi::Account loomAccount(loomApi);
     loomapi::Markers loomMarkers(loomApi);
     loomapi::Browsers loomBrowsers(loomApi, library, loomMarkers);
+    loomapi::Focus loomFocus(loomApi, loomBrowsers);
     loomapi::AlbumPage loomAlbum(loomApi, loomMarkers);
     loomapi::ArtistPage loomArtist(loomApi, library, loomMarkers);
     loomapi::WorkPage loomWork(loomApi, library, loomMarkers);

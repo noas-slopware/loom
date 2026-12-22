@@ -301,7 +301,11 @@ Base: `<endpoint>` = `https://<addr>:<port>/mobile/1/api`. All POST bodies are s
 ```
 
 - **`*Mode` is an integer: `0` = And, any other = Or** (`FocusHelpers.PopulateCriteriaMode`). [cap]+[core]. They are not `And`/`Or` strings.
-- List values are arrays; booleans are bools; malformed values are silently ignored by the Core [core].
+- **List values are the QueryInfo's own histogram items sent back**, `{"value": ..., "count": ...}` (`HistogramExtensions.To*Histograms`; ARC sends its `Histogram*` objects) [core]+[app]. The Core uses only the value: a genre's `{"name"}`, a performer's, composer's, production's or location's `{"id"}` (ids as ARC ids, locations by GUID), a string (`requireLabels`, `requireChannelLayout`, `requireTypes`, `requireFormats`, `requireMainImageSizes`, `requireCountries`, ...) or an integer (`requireRatings` in half stars, `requireSampleRates`, `requireBitsPerSample`). `requireTagIds` and `requireDownloadedIds` are plain id strings.
+- **Anything else in a list is dropped without an error**, and the page then shows everything: a plain `"Jazz"` filters nothing [core].
+- `minDate` and `maxDate` are packed integers, `year << 16 | month << 8 | day` (`NullDate.ToBinary`, `NullDateSerializer.dateTimeToNullDateBinary`); `invertDateRange: true` takes the dates outside [core]+[app].
+- Plain integers: `requireInTheMostPlayedN`, `requirePlayedInLastNDays`, `requireImportedInLastNDays` (ARC's spans: 1, 7, 31, 93, 182, 365, 7300 for all time) with their `exclude` forms, `min`/`max` + `TrackCount`, `MediaCount`, `LossyBitRate`, `AlbumCount`, `PerformanceCount` [core]+[app].
+- There is no `excludeTagIds` [core].
 
 ### 5.2 Ids, images
 
@@ -801,7 +805,7 @@ Status of each question. The numbers are cited elsewhere.
 | 8.11 | `report` triggers beyond play and pause (track change, seek, stop, radio) | Open. |
 | 8.12 | Whether the app sends `Accept-Encoding: gzip` to the Core | Open. |
 | 8.13 | Qobuz and TIDAL landing pages and "view all" bodies | TIDAL answered in 13.9. Open: Qobuz. |
-| 8.14 | Browser v3 bodies for tracks, artists, composers and the `/focus/*/artists` list | Open. |
+| 8.14 | Browser v3 bodies for tracks, artists, composers and the `/focus/*/artists` list | The criteria and the lists are answered in 5.1 and 5.5 from the Core's code. |
 | 8.15 | `playbackuri` body: which id goes in `trackId`, which `quality` ARC picks per network | Open. |
 | 8.16 | Does every Core serve the bundled `RoonBroker` cert? | A real Core served the pinned leaf (10). [core] says it is bundled with every Core (section 4). |
 
@@ -1871,7 +1875,7 @@ Every row here is a choice our client makes where the spec leaves room; the wire
 | Quality tiers | Per ARC's stars: bit depth and output `lossless`; volume leveling, headroom, balance, mono, SRC, DSD to PCM `high`; crossfeed, equalizer, headphone EQ `enhanced`; the pill shows the worst ("High Quality" with leveling). |
 | Presets | The list shows the current profile's presets (and the current virtual one). A virtual preset is named after the output. "New preset" starts from the defaults (`copyCurrent` copies the current settings). The start-up sync runs once the Core is first reachable. Values outside the drawers' bounds are clamped. |
 | OPRA | `[bases] opra` (default `https://opra.roonlabs.net`), the database kept in memory for 5 min; the preset stores the vendor, product and EQ lines whole (`{type, id, data}`), so it works offline. |
-| Focus | `minDate` / `maxDate` are sent as `YYYYMMDD` integers from the sheet's years; most played / played / added in the last as one-element integer lists (`PopulateInt` reads arrays). |
+| Focus | Criteria as in 5.1: histogram items, packed dates, plain integers. |
 | Genre radio | `objectId` = the genre's English `name` (20.3). |
 | Not built | Car Library Sort and the Android Auto tree (21): a Linux client has no car surface. Enable USB Driver: Android only. |
 
@@ -1894,7 +1898,7 @@ Same wire shapes as above; where section 22 (arcd) made a choice, the Android cl
 | EQ | RBJ biquads and Butterworth cascades at the stream's rate in the engine; the page's curve uses the same formulas at 44.1 kHz, as ARC's UI does (tested equal to the engine's sections). Band `frequency` and `slope` are ints in the JSON (19.1). |
 | Quality tiers | As section 22. |
 | Presets | Per profile; the output decides the preset (`getPresetFor`); a virtual preset is named after the output (a Bluetooth device's alias when readable) and becomes a saved one (and syncs) when edited. Output ids are ARC Android's (19.4 "Output ids"): the USB driver's DAC decimal `vendor:product` (usbDAC), else the product name of Android's media route (API 33 `getAudioDevicesForAttributes`; before 33 the first of wired/USB headset, Bluetooth, USB audio, HDMI, then the built-in speaker; the remote submix while Android Auto is connected = `Android Auto`). A Bluetooth output also matches iPhone presets made for `<MAC>-tacl`. Ids from before this (`usb:vvvv:pppp`, `android:<kind>:<name>`, `android:internal`) move to the new id with their remembered preset, device settings and `createdForDeviceId` (a saved preset syncs with the new id). Car connection from the `androidx.car.app.connection` provider and its broadcast, Bluetooth renames from `ACTION_NAME_CHANGED`/`ACTION_ALIAS_CHANGED`, no polling. Presets EDIT reorders with Move up / Move down in the row menu. Sync 5 s after the last change, at Ready and on a profile change. |
-| Focus | As section 22 (dates as YYYYMMDD from the years, one-element integer lists for most played / played / added). Album browser only; the counts and Apply (N) come from `/focus/albumbrowser` on every change. |
+| Focus | As section 22. Album browser only; the counts and Apply (N) come from `/focus/albumbrowser` on every change. |
 | Listen Later bulk | As section 22. |
 | Genre radio | `objectId` = the English `name`. |
 | Car library | `/browse/carlibrary` with the CAR LIBRARY SORT settings; chunk nodes as the Core sends them; playlists sorted on the device. Media3 `MediaLibraryService` with the ids of 21.3; playing a track node plays its context from there. Artwork through a content provider (`content://codes.noa.arc.artwork/...`) that fetches through the app's pinned Core client, because the car host cannot reach the Core. Voice "play X" = the first playable search result; an empty query plays the downloads. |
