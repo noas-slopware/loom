@@ -74,7 +74,7 @@ void AudioQueue::restart()
     m_stopped = false;
 }
 
-size_t AudioQueue::read(float *dst, size_t maxFrames, const PcmFormat &format, PcmFormat *nextFormat)
+size_t AudioQueue::read(void *dst, size_t maxFrames, const PcmFormat &format, PcmFormat *nextFormat)
 {
     size_t done = 0;
     std::vector<std::function<void()>> fire;
@@ -97,8 +97,8 @@ size_t AudioQueue::read(float *dst, size_t maxFrames, const PcmFormat &format, P
             const size_t avail = b.frames() - m_headOffset;
             const size_t n = std::min(avail, maxFrames - done);
             if (n > 0) {
-                std::memcpy(dst + done * size_t(format.channels), b.data.data() + m_headOffset * size_t(format.channels),
-                            n * size_t(format.channels) * sizeof(float));
+                const size_t frame = size_t(format.channels) * 4;
+                std::memcpy(static_cast<char *>(dst) + done * frame, static_cast<const char *>(b.samples()) + m_headOffset * frame, n * frame);
                 done += n;
                 m_headOffset += n;
                 m_serial.store(b.serial);

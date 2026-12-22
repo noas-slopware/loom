@@ -14,7 +14,7 @@ add_test(NAME arc_alac_decode COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_S
 set_tests_properties(arc_alac_decode PROPERTIES TIMEOUT 300)
 add_test(NAME arc_unit_mock_vectors COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/unit/check_mock_vectors.py $<TARGET_FILE:arc-unit>)
 
-set(ARC_INTEGRATION_TESTS login login_challenge home_page album_page play_flac play_hls play_tidal gapless seek seek_hls
+set(ARC_INTEGRATION_TESTS login login_challenge home_page album_page play_flac integers play_hls play_tidal gapless seek seek_hls
     sync_history stale_keypair radio listen_later search_recents cl_dismiss cancelled_page login_opens_browser
     now_playing_meta browse_settings library_extras apk_constants apk_constants_rejected apk_constants_fallback
     downloads downloads_network smart_downloads offline_mode muse_dsp muse_presets opra focus_genre browsers_r3 composition_r3 playlists_r3 offline_cache settings_r3 browser_rows tidal_landing search_recents_dedupe sync_state_version recent_activity artist_r4 queue_rows_from_bare_ids queue_restored hls_transcode_renewed
@@ -36,8 +36,9 @@ add_test(NAME arc_no_qt COMMAND ${CMAKE_COMMAND} -DBIN=$<TARGET_FILE:arcd> -P ${
 # Private PipeWire + WirePlumber (never the user's session) and a private D-Bus.
 add_test(NAME arc_audio_pipewire COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_desktop.py $<TARGET_FILE:arcd> audio)
 add_test(NAME arc_outputs COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_desktop.py $<TARGET_FILE:arcd> outputs)
+add_test(NAME arc_exclusive COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_desktop.py $<TARGET_FILE:arcd> exclusive)
 add_test(NAME arc_mpris COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_desktop.py $<TARGET_FILE:arcd> mpris)
-set_tests_properties(arc_audio_pipewire arc_outputs arc_mpris PROPERTIES TIMEOUT 120)
+set_tests_properties(arc_audio_pipewire arc_outputs arc_exclusive arc_mpris PROPERTIES TIMEOUT 120)
 set_tests_properties(arc_audio_pipewire PROPERTIES RUN_SERIAL TRUE)   # it measures idle CPU time
 
 set_target_properties(arc-unit arc-fake-system-bus arc-decode-test PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

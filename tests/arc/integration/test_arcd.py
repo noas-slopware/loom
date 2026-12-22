@@ -195,9 +195,7 @@ def test_hls_transcode_renewed():
 
 
 def mock_hook(e, name):
-    import ssl, urllib.request
-    ctx = ssl._create_unverified_context()
-    urllib.request.urlopen(urllib.request.Request(f"https://127.0.0.1:{e.mock.info['port']}/_test/{name}", data=b"", method="POST"), context=ctx).read()
+    e.mock.hook(name)
 
 
 def wait_position(c, sec, timeout=20):
@@ -1753,6 +1751,38 @@ def test_artist_r4():
         assert "artists" in fr["page.search.composers"] and "libraryArtists" in fr["page.search.composers"]
         assert fr["page.search.genres"]["genres"][0]["name"] == "Pop/Rock"
         assert "compositions" in fr["page.search.compositions"]
+
+
+def test_integers():
+    """A bit-perfect output that takes integers gets the file's own, whatever the codec and depth, also after a seek; with
+    MUSE at work it gets float."""
+    import subprocess
+    with Env(ARCD) as e:
+        e.login()
+        c = e.c
+        out = c.wait_prop(lambda p: p.get("outputs"))["outputs"]["id"]
+        c.call("setOutputOptions", {"bitPerfect": True})
+        c.call("setDspSettings", {"settings": {"balance": {"is_enabled": True, "channel_gain_db": [-3.0, 0.0]}}})
+        seen = 0
+        for name, bits, args in (("a.flac", 16, ["-sample_fmt", "s16"]), ("b.flac", 24, ["-sample_fmt", "s32", "-bits_per_raw_sample", "24"]),
+                                 ("c.m4a", 16, ["-c:a", "alac", "-sample_fmt", "s16p"]), ("d.m4a", 24, ["-c:a", "alac", "-sample_fmt", "s32p"]),
+                                 ("e.wav", 24, ["-c:a", "pcm_s24le"]), ("f.wav", 32, ["-c:a", "pcm_s32le"])):
+            path = os.path.join(e.tmp, name)
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anoisesrc=d=2:r=88200:a=0.5:seed=1", "-ac", "2", *args, path], check=True)
+            e.mock.hook("audio/" + TRACKS["flac"] + path)
+            ref = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-f", "s32le", "-"], capture_output=True, check=True).stdout
+            for start in (0, 1.0):
+                c.call("play", {"trackIds": [TRACKS["flac"]], "start": start})
+                wait_stopped_after_playing(c, 30)
+                data = open(e.arcd.pcm, "rb").read()[seen:]
+                seen += len(data)
+                assert data == ref[int(start * 88200) * 8:], (name, start, len(data), len(ref))
+            fmt = open(e.arcd.pcm + ".formats").read().split("\n")[-2].split()
+            assert fmt[1:] == ["88200", "2", "s32", str(bits)], (name, fmt)
+        c.call("setOutputOptions", {"id": out, "bitPerfect": False})
+        c.call("play", {"trackIds": [TRACKS["flac"]]})
+        wait_stopped_after_playing(c, 30)
+        assert open(e.arcd.pcm + ".formats").read().split("\n")[-2].split()[1:] == ["88200", "2"]
 
 
 TESTS = {k[5:]: v for k, v in dict(globals()).items() if k.startswith("test_")}

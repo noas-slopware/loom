@@ -5,6 +5,12 @@
 
 #include <pipewire/extensions/metadata.h>
 #include <pipewire/pipewire.h>
+#include <spa/debug/types.h>
+#include <spa/param/audio/dsd-utils.h>
+#include <spa/param/audio/format-utils.h>
+#include <spa/param/audio/type-info.h>
+#include <spa/param/props.h>
+#include <spa/pod/iter.h>
 #include <spa/utils/result.h>
 
 #include <algorithm>
@@ -28,11 +34,29 @@ struct Outputs::Impl {
     pw_metadata *metadata = nullptr;
     spa_hook coreListener {}, registryListener {}, metadataListener {};
     int firstSync = 0;
+    // The sink in use, bound to hear its Format and Props.
+    pw_node *node = nullptr;
+    uint32_t nodeId = SPA_ID_INVALID;
+    bool nodeIsCard = false;
+    spa_hook nodeListener {};
+    DeviceState device;
+
+    void unbind()
+    {
+        if (node) {
+            spa_hook_remove(&nodeListener);
+            pw_proxy_destroy(reinterpret_cast<pw_proxy *>(node));
+        }
+        node = nullptr;
+        nodeId = SPA_ID_INVALID;
+        device = {};
+    }
     bool dead = false;      // the connection is gone: taken down after the callback that found out
 
     ~Impl()
     {
         pw_loop_enter(loop);
+        unbind();
         if (metadata) {
             spa_hook_remove(&metadataListener);
             pw_proxy_destroy(reinterpret_cast<pw_proxy *>(metadata));
@@ -56,6 +80,8 @@ struct OutputsBridge {
     static void added(Outputs *o, uint32_t id, const spa_dict *props);
     static void removed(Outputs *o, uint32_t id);
     static void defaultNode(Outputs *o, const char *value);
+    static void link(Outputs *o, uint32_t id, uint32_t from, uint32_t to) { o->m_links[id] = {from, to}; }
+    static void device(Outputs *o, const DeviceState &d) { o->setDevice(d); }
     static void complete(Outputs *o)
     {
         o->m_known = true;
@@ -112,9 +138,72 @@ const pw_registry_events kRegistryEvents = [] {
             if (impl->metadata)
                 pw_metadata_add_listener(impl->metadata, &impl->metadataListener, &kMetadataEvents, impl);
             impl->firstSync = pw_core_sync(impl->core, PW_ID_CORE, impl->firstSync);   // its values are part of the first list
+        } else if (std::strcmp(type, PW_TYPE_INTERFACE_Link) == 0) {
+            const char *from = spa_dict_lookup(props, PW_KEY_LINK_OUTPUT_NODE), *to = spa_dict_lookup(props, PW_KEY_LINK_INPUT_NODE);
+            if (from && to)
+                OutputsBridge::link(impl->owner, id, uint32_t(std::atoi(from)), uint32_t(std::atoi(to)));
         }
     };
     e.global_remove = [](void *data, uint32_t id) { OutputsBridge::removed(static_cast<Outputs::Impl *>(data)->owner, id); };
+    return e;
+}();
+
+void onNodeParam(void *data, int, uint32_t id, uint32_t, uint32_t, const spa_pod *param)
+{
+    auto *impl = static_cast<Outputs::Impl *>(data);
+    DeviceState &d = impl->device;
+    if (id == SPA_PARAM_Format) {
+        d.rate = d.channels = d.bits = 0;
+        d.format.clear();
+        uint32_t type = 0, subtype = 0;
+        if (!param || spa_format_parse(param, &type, &subtype) < 0 || type != SPA_MEDIA_TYPE_audio) {
+            // idle: no format
+        } else if (subtype == SPA_MEDIA_SUBTYPE_raw) {
+            spa_audio_info_raw info {};
+            if (spa_format_audio_raw_parse(param, &info) >= 0) {
+                d.rate = int(info.rate);
+                d.channels = int(info.channels);
+                if (const char *n = spa_debug_type_find_short_name(spa_type_audio_format, info.format))
+                    d.format = n;
+                const auto has = [&d](const char *x) { return d.format.find(x) != std::string::npos; };
+                d.bits = has("F64") || has("S32") || has("U32") ? 32 : has("F32") || has("24") ? 24 : has("20") ? 20 : has("18") ? 18 : has("16") ? 16 : has("8") ? 8 : 0;
+            }
+        } else if (subtype == SPA_MEDIA_SUBTYPE_dsd) {
+            spa_audio_info_dsd info {};
+            if (spa_format_audio_dsd_parse(param, &info) >= 0) {
+                d.rate = int(info.rate) * 8;   // bytes per second and channel
+                d.channels = int(info.channels);
+                d.bits = 1;
+                d.format = "DSD";
+            }
+        }
+    } else if (id == SPA_PARAM_Props && param) {
+        // A sound card's sink (its profile's device) has the part of the volume its hardware can't do in softVolumes. Any
+        // other sink applies channelVolumes itself and leaves softVolumes at 1.
+        const auto level = [param](uint32_t key, bool *found) {
+            float volumes[SPA_AUDIO_MAX_CHANNELS];
+            const spa_pod_prop *p = spa_pod_find_prop(param, nullptr, key);
+            const uint32_t n = p ? spa_pod_copy_array(&p->value, SPA_TYPE_Float, volumes, SPA_AUDIO_MAX_CHANNELS) : 0;
+            *found = n > 0;
+            return std::any_of(volumes, volumes + n, [](float v) { return std::abs(v - 1.0f) > 1e-6f; });
+        };
+        bool found = false, muted = false;
+        const bool changed = level(impl->nodeIsCard ? SPA_PROP_softVolumes : SPA_PROP_channelVolumes, &found);
+        if (!found)
+            return;   // a Props object about something else (a sink has several)
+        if (const spa_pod_prop *p = spa_pod_find_prop(param, nullptr, impl->nodeIsCard ? SPA_PROP_softMute : SPA_PROP_mute))
+            spa_pod_get_bool(&p->value, &muted);
+        d.softVolume = changed || muted;
+    } else {
+        return;
+    }
+    OutputsBridge::device(impl->owner, d);
+}
+
+const pw_node_events kNodeEvents = [] {
+    pw_node_events e {};
+    e.version = PW_VERSION_NODE_EVENTS;
+    e.param = onNodeParam;
     return e;
 }();
 
@@ -146,16 +235,24 @@ std::string runtimeDir()
 void OutputsBridge::added(Outputs *o, uint32_t id, const spa_dict *props)
 {
     const char *cls = spa_dict_lookup(props, PW_KEY_MEDIA_CLASS), *node = spa_dict_lookup(props, PW_KEY_NODE_NAME);
+    if (cls && std::strcmp(cls, "Stream/Output/Audio") == 0) {
+        const char *app = spa_dict_lookup(props, PW_KEY_APP_NAME);
+        o->m_streams[id] = node && std::strcmp(node, "arcd") == 0 ? "" : app && *app ? app : node ? node : "another app";
+        return;
+    }
     if (!cls || !node || (std::strcmp(cls, "Audio/Sink") != 0 && std::strcmp(cls, "Audio/Duplex") != 0))
         return;
     const char *desc = spa_dict_lookup(props, PW_KEY_NODE_DESCRIPTION), *nick = spa_dict_lookup(props, PW_KEY_NODE_NICK);
     const std::string name = desc && *desc ? desc : nick && *nick ? nick : node;
-    o->m_devices[id] = {std::string("pipewire:") + node, node, name, iconFor(node, name)};
+    o->m_devices[id] = {std::string("pipewire:") + node, node, name, iconFor(node, name), id,
+                        spa_dict_lookup(props, "card.profile.device") != nullptr};
     o->devicesChanged();
 }
 
 void OutputsBridge::removed(Outputs *o, uint32_t id)
 {
+    o->m_streams.erase(id);
+    o->m_links.erase(id);
     if (o->m_devices.erase(id))
         o->devicesChanged();
 }
@@ -190,6 +287,7 @@ void Outputs::start()
         const std::string kind = m_spec.starts_with("file:") ? "file" : "null";
         m_devices[0] = {"arcd:" + kind, "", "Test output", "speaker"};
         m_known = true;
+        m_target = target();
         return publish();
     }
     pw_init(nullptr, nullptr);
@@ -263,7 +361,10 @@ void Outputs::disconnected()
     m_watch.reset();
     m_impl.reset();
     m_devices.clear();
+    m_streams.clear();
+    m_links.clear();
     m_defaultNode.clear();
+    m_device = {};
     devicesChanged();
     // A restart under systemd keeps the socket, so nothing new appears in the directory: ask once. Refused, the watch waits.
     m_retry.start(1000);
@@ -294,6 +395,8 @@ const Outputs::Device *Outputs::current() const
 
 bool Outputs::available() const { return !m_known || selected() == kDefaultOutput || current(); }
 
+bool Outputs::bitPerfect(const std::string &id) const { return jbool(jget(jget(savedC(), "byId"), id), "bitPerfect"); }
+
 Json Outputs::volume() const
 {
     const Json &v = jget(jget(savedC(), "byId"), selected());
@@ -311,6 +414,18 @@ OutputTarget Outputs::target() const
     const Json v = volume();
     t.volume = linearOf(jdouble(v, "value"));
     t.muted = jbool(v, "muted");
+    if (m_spec != "pipewire")
+        t.kind = d ? d->id.substr(d->id.find(':') + 1) : "file";
+    if (d && bitPerfect(d->id)) {
+        t.bitPerfect = true;
+        t.integer = t.kind != "pipewire";   // its graph is 32-bit float, which holds 24-bit samples exactly
+        if (t.kind == "pipewire") {
+            t.exclusive = true;
+            t.node = d->node;   // this very one, also when it was only the system's choice
+        }
+        t.volume = 1.0;
+        t.muted = false;
+    }
     return t;
 }
 
@@ -320,10 +435,75 @@ void Outputs::devicesChanged()
         return;
     if (const Device *d = current(); d && onDevice)
         onDevice(d->id, d->name, d->icon);
+    if (m_inUse)
+        bindDevice();
     const bool there = available();
     publish();
     if (std::exchange(m_wasAvailable, there) && !there)
-        lost.emit();
+        return lost.emit();
+    checkTarget();
+}
+
+// The system's output changed under "default", or an option did: play the new way.
+void Outputs::checkTarget()
+{
+    const OutputTarget now = target();
+    if (now.sameRoute(std::exchange(m_target, now)))
+        return;
+    targetChanged.emit();
+}
+
+void Outputs::setInUse(bool on)
+{
+    if (m_inUse == on)
+        return;
+    m_inUse = on;
+    bindDevice();
+}
+
+void Outputs::bindDevice()
+{
+    if (!m_impl)
+        return;
+    const Device *d = m_inUse ? current() : nullptr;
+    const uint32_t want = d ? d->global : SPA_ID_INVALID;
+    if (want == m_impl->nodeId)
+        return;
+    pw_loop_enter(m_impl->loop);
+    m_impl->unbind();
+    if (d) {
+        m_impl->nodeId = want;
+        m_impl->nodeIsCard = d->card;
+        m_impl->node = static_cast<pw_node *>(pw_registry_bind(m_impl->registry, want, PW_TYPE_INTERFACE_Node, PW_VERSION_NODE, 0));
+        if (m_impl->node) {
+            pw_node_add_listener(m_impl->node, &m_impl->nodeListener, &kNodeEvents, m_impl.get());
+            uint32_t ids[] = {SPA_PARAM_Format, SPA_PARAM_Props};
+            pw_node_subscribe_params(m_impl->node, ids, 2);
+        }
+    }
+    pw_loop_iterate(m_impl->loop, 0);   // sends it: nothing else runs this loop until something arrives
+    pw_loop_leave(m_impl->loop);
+    setDevice({});
+}
+
+void Outputs::setDevice(const DeviceState &d)
+{
+    if (d == m_device)
+        return;
+    m_device = d;
+    publish();
+    deviceChanged.emit();
+}
+
+std::vector<std::string> Outputs::othersPlaying() const
+{
+    std::vector<std::string> out;
+    const Device *d = current();
+    for (const auto &[id, link] : m_links)
+        if (const auto s = m_streams.find(link.first); d && link.second == d->global && s != m_streams.end() && !s->second.empty()
+            && std::find(out.begin(), out.end(), s->second) == out.end())
+            out.push_back(s->second);
+    return out;
 }
 
 void Outputs::publish()
@@ -337,25 +517,32 @@ void Outputs::publish()
     std::sort(sorted.begin(), sorted.end(), [](const Device *a, const Device *b) { return std::tie(a->name, a->id) < std::tie(b->name, b->id); });
     for (const Device *d : sorted)
         rows.push_back({{"id", d->id}, {"name", d->name}, {"icon", d->icon}, {"kind", d->id.substr(0, d->id.find(':'))},
-                        {"isDefault", m_spec != "pipewire" || d->node == m_defaultNode}, {"available", true}});
+                        {"isDefault", m_spec != "pipewire" || d->node == m_defaultNode}, {"available", true},
+                        {"bitPerfect", bitPerfect(d->id)}, {"exclusive", m_spec == "pipewire" && bitPerfect(d->id)}});
     if (want != kDefaultOutput && !now)   // picked, and unplugged: still in the list
         rows.push_back({{"id", want}, {"name", jstrOr(savedC(), "name", want)}, {"icon", jstrOr(savedC(), "icon", "speaker")}, {"kind", want.substr(0, want.find(':'))},
-                        {"isDefault", false}, {"available", false}});
+                        {"isDefault", false}, {"available", false}, {"bitPerfect", bitPerfect(want)}, {"exclusive", bitPerfect(want)}});
     Json v = volume();
-    v["type"] = m_spec == "pipewire" ? "stream" : "none";
-    m_props.set("outputs", {{"selected", want}, {"id", now ? now->id : want == kDefaultOutput ? std::string() : want}, {"available", available()}, {"volume", v}, {"rows", rows}});
+    v["type"] = m_spec == "pipewire" && !target().bitPerfect ? "stream" : "none";
+    Json device;
+    if (m_device.rate > 0)
+        device = {{"rate", m_device.rate}, {"format", m_device.format}, {"bits", m_device.bits}, {"channels", m_device.channels}, {"softVolume", m_device.softVolume}};
+    m_props.set("outputs", {{"selected", want}, {"id", now ? now->id : want == kDefaultOutput ? std::string() : want}, {"available", available()}, {"volume", v}, {"device", device}, {"rows", rows}});
 }
 
 void Outputs::setVolume(double percent, bool muted)
 {
     Json &v = saved()["byId"][selected()];
-    v = {{"volume", int(std::lround(std::clamp(percent, 0.0, 100.0)))}, {"muted", muted}};
+    v["volume"] = int(std::lround(std::clamp(percent, 0.0, 100.0)));
+    v["muted"] = muted;
     m_store.save();
     publish();
 }
 
 void Outputs::volumeSeen(double linear, bool muted)
 {
+    if (target().bitPerfect)
+        return;
     const Json now = volume();
     if (percentOf(linear) != jdouble(now, "value") || muted != jbool(now, "muted"))
         setVolume(percentOf(linear), muted);
@@ -363,13 +550,15 @@ void Outputs::volumeSeen(double linear, bool muted)
 
 double Outputs::fraction() const
 {
+    if (target().bitPerfect)
+        return 1.0;
     const Json v = volume();
     return jbool(v, "muted") ? 0 : jdouble(v, "value") / 100.0;
 }
 
 void Outputs::setFraction(double f)
 {
-    if (m_spec != "pipewire")
+    if (m_spec != "pipewire" || target().bitPerfect)
         return;
     setVolume(f * 100.0, false);
     volumeChanged.emit();
@@ -392,12 +581,24 @@ void Outputs::registerCalls(ipc::Server &server)
         m_store.save();
         m_wasAvailable = true;
         devicesChanged();
-        targetChanged.emit();
+        reply(true, Json::object());
+    });
+    // {id?, bitPerfect}: without an id, the output in use.
+    server.addCall("setOutputOptions", [this](const Json &a, ipc::Reply reply) {
+        const Device *now = current();
+        const std::string id = jstrOr(a, "id", now ? now->id : "");
+        if (id.empty() || id == kDefaultOutput)
+            return reply(false, "which output?");
+        if (jhas(a, "bitPerfect"))
+            saved()["byId"][id]["bitPerfect"] = jbool(a, "bitPerfect");
+        m_store.save();
+        publish();
+        checkTarget();
         reply(true, Json::object());
     });
     // {value} 0 to 100, or {step}; {muted}. Changing the volume unmutes, as in Roon.
     server.addCall("setVolume", [this](const Json &a, ipc::Reply reply) {
-        if (m_spec != "pipewire")
+        if (m_spec != "pipewire" || target().bitPerfect)
             return reply(false, "this output has no volume");
         const Json now = volume();
         double value = jdouble(now, "value");

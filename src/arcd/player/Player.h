@@ -217,7 +217,9 @@ private:
     std::string m_cellularQuality = "lossyHigh";
     std::string quality() const;   // what the next track asks for
     void replan();                 // MUSE changed: the playing track again with the new chain
+    bool planJob(Playing &p);
     Json pipeline(const Playing &p) const;
+    Json outputStage(const Playing &p) const;
     Muse *m_muse = nullptr;
     Downloads *m_downloads = nullptr;
     Environment *m_env = nullptr;

@@ -1,4 +1,5 @@
-// Decoded PCM between the decoder thread and the sink: float32 interleaved blocks, each tagged with
+// Decoded PCM between the decoder thread and the sink: interleaved blocks of float32, or of the source's own integers
+// left-aligned in 32 bits (outputs that take them, when nothing changes the samples), each tagged with
 // the queue entry it belongs to (serial) and its position in that track. The consumer reads
 // across track boundaries without a gap (gapless) as long as the format stays the same; a block
 // in another format waits until the sink has switched.
@@ -17,9 +18,13 @@
 
 namespace arc::player {
 
+enum class Sample : uint8_t { Float, Int };   // four bytes each
+
 struct PcmFormat {
     int rate = 0;
     int channels = 0;
+    Sample sample = Sample::Float;
+    int bits = 0;   // Int: how many of the 32 the source has
     bool operator==(const PcmFormat &) const = default;
     bool valid() const { return rate > 0 && channels > 0; }
 };
@@ -28,11 +33,13 @@ struct Block {
     uint64_t serial = 0;        // which queue entry
     PcmFormat format;
     double pos = 0;             // track position of the first frame (seconds)
-    std::vector<float> data;    // interleaved
+    std::vector<float> data;    // interleaved: this, or `ints` when the format says so
+    std::vector<int32_t> ints;
     bool trackStart = false;    // first block of this serial (after a seek, too)
     bool trackEnd = false;      // the decoder finished this serial after this block
     bool streamEnd = false;     // nothing follows (no next track queued)
-    size_t frames() const { return format.channels ? data.size() / size_t(format.channels) : 0; }
+    size_t frames() const { return format.channels ? (format.sample == Sample::Int ? ints.size() : data.size()) / size_t(format.channels) : 0; }
+    const void *samples() const { return format.sample == Sample::Int ? static_cast<const void *>(ints.data()) : data.data(); }
 };
 
 // What the consumer reports, on the consumer's thread; the owner forwards it to the main loop.
@@ -54,7 +61,7 @@ public:
 
     // Consumer: copy up to maxFrames frames of `format` into dst. Stops at a format change (the
     // head block's format then shows in *nextFormat). Returns frames copied.
-    size_t read(float *dst, size_t maxFrames, const PcmFormat &format, PcmFormat *nextFormat = nullptr);
+    size_t read(void *dst, size_t maxFrames, const PcmFormat &format, PcmFormat *nextFormat = nullptr);
     // The head block's format, invalid when empty.
     PcmFormat headFormat();
     // Block until something is queued or stop() was called (file/null sinks).

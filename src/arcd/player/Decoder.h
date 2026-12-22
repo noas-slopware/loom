@@ -37,8 +37,15 @@ struct TrackJob {
     double start = 0;           // seconds into the track
     float gain = 1.0f;          // linear, 1 = off
     DspPlan dsp;                // MUSE (inactive = bit-perfect)
+    bool integer = false;       // the output takes integers: hand over the source's own when nothing changes them
     std::shared_ptr<StreamLease> lease;   // where the URLs come from (none: a downloaded file)
     uint64_t generation = 0;    // set by enqueue()
+};
+
+// One of the two, as the format says.
+struct Samples {
+    std::vector<float> f;
+    std::vector<int32_t> i;
 };
 
 class Decoder {
@@ -64,7 +71,7 @@ private:
     bool decodeFfmpeg(const TrackJob &job, const std::shared_ptr<HttpSource> &src, double skipSeconds, double posBase,
                       bool first, bool markEnd, double *decodedSeconds);
     bool decodeOggOpus(const TrackJob &job, size_t firstSegment);
-    bool pushPcm(const TrackJob &job, const PcmFormat &fmt, std::vector<float> &&data, double pos, bool *first);
+    bool pushPcm(const TrackJob &job, const PcmFormat &fmt, Samples &&data, double pos, bool *first);
     void pushMarker(const TrackJob &job, const PcmFormat &fmt, bool end);
     // The end of a track: the DSP chain's tail, then the end marker.
     void endTrack(const TrackJob &job, const PcmFormat &fmt);

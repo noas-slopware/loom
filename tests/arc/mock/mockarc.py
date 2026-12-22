@@ -46,7 +46,7 @@ class State:
         self.cli_rx_pk, self.cli_rx_sk = kp()       # Core -> client (client's receiveKey)
         self.play_pk, self.play_sk = kp()
         self.keypair_id = str(uuid.uuid4()); self.play_kp_id = str(uuid.uuid4())
-        self.cdn_token = "t"; self.offline = ""; self.drop_after = None   # the /_test/ hooks below
+        self.cdn_token = "t"; self.offline = ""; self.drop_after = None; self.audio = {}   # the /_test/ hooks below
         self.services = base64.b64encode(os.urandom(64)).decode(); self.sync_seq = 1
         # openServerKeypair takes two constants; the real app's are (pk, sk) of different pairs. Here A = srv_pk, B = cli_sk:
         # box_open(c, n, pk=A, sk=B) succeeds for box(m, n, pk=cli_pk, sk=srv_sk).
@@ -202,6 +202,8 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.send(200, b"{}", "application/json")
         # The next media answer breaks off after this many bytes, like a connection a server closed during a pause.
         if p.startswith("/_test/drop-after/"): S.drop_after = int(p.rsplit("/", 1)[1]); return self.send(200, b"{}", "application/json")
+        # /_test/audio/<track id>/<path>: that track's file is this one.
+        if p.startswith("/_test/audio/"): S.audio[p.split("/")[3]] = "/" + p.split("/", 4)[4]; return self.send(200, b"{}", "application/json")
         # The network is gone (media, playback info and playback URIs fail; or only the media) and comes back.
         if p in ("/_test/offline", "/_test/media-offline", "/_test/online"): S.offline = {"offline": "all", "media-offline": "media"}.get(p.split("/")[-1], ""); return self.send(200, b"{}", "application/json")
         if not p.startswith("/mobile/1/api/"): return self.send(404)
@@ -222,7 +224,7 @@ class H(http.server.BaseHTTPRequestHandler):
                         S.log.write(f"TRANSCODE-EXPIRED {parts[4]}\n")
                         return self.send(404)   # the Core: "transcode <id> not found. Maybe it expired"
                     return self.file(os.path.join(FIX, "hls-" + parts[5].replace(".opus", "") + ".opus"), "audio/ogg")
-                return self.file(os.path.join(FIX, "sine-12s.flac"), "audio/flac")
+                return self.file(S.audio.get(track, os.path.join(FIX, "sine-12s.flac")), "audio/flac")
             if len(parts) >= 4: S.log.write("PLAYBACK-KEY-EXPIRED\n"); return self.send(500)   # the Core: "couldn't get keypair"
             return self.send(404)
         if r.startswith("/image/"):

@@ -31,9 +31,9 @@ public:
     virtual void stop() = 0;            // stop consuming and release the device
     virtual std::string name() const = 0;
 
-    // Main loop: the head of the queue has another format than the open stream.
-    std::function<void(PcmFormat)> onFormatNeeded;
-    // Which output, with its volume. An open device is left for the new one at once; what is queued plays on there.
+    // Main loop: a stream on the device was opened or closed.
+    std::function<void(bool open)> onOpen;
+    // Which output, with its volume. An open device is left; start() opens the new one.
     virtual void setTarget(const OutputTarget &) {}
     virtual void setVolume(double, bool) {}
     // Main loop: the device refused or went away (the sink has released it).
@@ -89,6 +89,7 @@ private:
     AudioQueue &m_queue;
     loom::base::Loop &m_main;
     OutputTarget m_target;
+    loom::base::Timer m_release;   // exclusive and paused: the device goes back after a while
     std::unique_ptr<Impl> m_impl;
     bool m_paused = false;
 };

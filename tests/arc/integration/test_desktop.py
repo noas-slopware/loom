@@ -5,9 +5,10 @@
            hardware monitor off), arcd pointed at it
            with PIPEWIRE_RUNTIME_DIR. Checks real-time pacing and ~0 idle CPU.
   outputs - the same with a second sink that comes and goes: the picker, volume, unplugging.
+  exclusive - bit-perfect on PipeWire: the graph's rate, the samples that reach the sink, other apps.
   mpris  - a private dbus-daemon; arcd's MPRIS player on it, driven with busctl.
 
-  test_desktop.py <arcd binary> <audio|outputs|mpris>
+  test_desktop.py <arcd binary> <audio|outputs|exclusive|mpris>
 """
 import ctypes, json, os, select, shutil, struct, subprocess, sys, time
 
@@ -45,12 +46,18 @@ def cpu_ticks(pid):
 
 
 class PrivatePipeWire:
-    def __init__(self, base):
+    def __init__(self, base, conf=()):
         self.dir = os.path.join(base, "pw")
         self.run = os.path.join(self.dir, "run")
         os.makedirs(self.run, mode=0o700)
         shutil.copytree(AUDIO_CONF, os.path.join(self.dir, "config"))
         os.makedirs(os.path.join(self.dir, "state"))
+        path = os.path.join(self.dir, "config", "pipewire", "pipewire.conf")
+        text = open(path).read()
+        for old, new in conf:
+            assert old in text, old
+            text = text.replace(old, new)
+        open(path, "w").write(text)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "DBUS_", "PIPEWIRE_"))}
         self.env.update({"XDG_RUNTIME_DIR": self.run, "PIPEWIRE_RUNTIME_DIR": self.run,
                          "XDG_CONFIG_HOME": os.path.join(self.dir, "config"), "XDG_STATE_HOME": os.path.join(self.dir, "state"),
@@ -115,6 +122,18 @@ def test_audio():
             assert used <= 1, f"idle arcd used {used} ticks in 5 s"
         finally:
             pw.stop()
+
+
+def dump_nodes(pw):
+    dump = json.loads(subprocess.run(["pw-dump"], env=pw.env, capture_output=True, text=True, timeout=20).stdout)
+    return [o for o in dump if o.get("type") == "PipeWire:Interface:Node"]
+
+
+def links_to(pw, sink):
+    """Ids of the nodes linked into `sink`."""
+    dump = json.loads(subprocess.run(["pw-dump"], env=pw.env, capture_output=True, text=True, timeout=20).stdout)
+    ids = [o["id"] for o in dump if o.get("type") == "PipeWire:Interface:Node" and o["info"]["props"].get("node.name") == sink]
+    return {o["info"]["output-node-id"] for o in dump if o.get("type") == "PipeWire:Interface:Link" and o["info"]["input-node-id"] in ids}
 
 
 class ExtraSink:
@@ -183,7 +202,8 @@ def test_outputs():
             # Unplugged: paused, never on the other output, and Play says why it doesn't.
             extra.stop()
             c.wait_prop(lambda p: p["player"]["state"] == "paused" and not p["outputs"]["available"], 10)
-            assert rows(c.props)[second] == {"id": second, "name": "Test DAC", "icon": "speaker", "kind": "pipewire", "isDefault": False, "available": False}
+            assert rows(c.props)[second] == {"id": second, "name": "Test DAC", "icon": "speaker", "kind": "pipewire", "isDefault": False, "available": False,
+                                             "bitPerfect": False, "exclusive": False}
             assert "arcd" not in graph(pw)[0], "still a stream after the output went away"
             c.call("resume")
             c.drain(0.5)
@@ -221,6 +241,104 @@ def test_outputs():
         finally:
             if extra:
                 extra.stop()
+            pw.stop()
+
+
+def test_exclusive():
+    from harness import Arcd, fixture
+    with Env(ARCD, sink="pipewire") as e:
+        # A graph that only runs at 48 kHz unless a stream forces it.
+        pw = PrivatePipeWire(e.tmp, [("default.clock.allowed-rates = [ 44100 48000 88200 96000 176400 192000 ]", "default.clock.allowed-rates = [ 48000 ]")])
+        other = rec = None
+        try:
+            e.arcd.stop()
+            hires = os.path.join(e.tmp, "hires.flac")   # white noise: every bit of the 24 counts
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anoisesrc=d=6:r=96000:a=0.5:seed=1", "-ac", "2", "-sample_fmt", "s32", "-bits_per_raw_sample", "24", hires], check=True)
+            e.mock.hook("audio/50:9:3" + hires)
+            e.arcd = Arcd(ARCD, e.tmp, e.mock, sink="pipewire", extra_env={"PIPEWIRE_RUNTIME_DIR": pw.run})
+            e.login()
+            c = e.c
+            stage = lambda p: (p.get("nowPlaying", {}).get("pipeline") or [{}])[-1]
+            device = lambda p: p["outputs"]["device"] or {}
+            c.wait_prop(lambda p: p["outputs"]["id"] == "pipewire:arc-test-null", 20)
+            c.call("setDspSettings", {"settings": {"balance": {"is_enabled": True, "channel_gain_db": [-3.0, 0.0]}}})
+            c.call("play", {"trackIds": ["50:9:1", "50:9:3"]})
+            c.wait_prop(lambda p: p["player"]["state"] == "playing" and device(p).get("rate") == 48000 and "resampled from 44.1 kHz" in stage(p)["detail"], 30)
+            assert stage(c.props)["quality"] == "high" and "bitPerfect" not in stage(c.props)
+            before = [s["type"] for s in c.props["nowPlaying"]["pipeline"]]
+
+            # The switch, while it plays: the graph runs at the track's rate and MUSE is out.
+            c.call("setOutputOptions", {"bitPerfect": True})
+            c.wait_prop(lambda p: device(p).get("rate") == 44100 and stage(p).get("bitPerfect"), 10)
+            p = c.props
+            assert p["outputs"]["volume"]["type"] == "none" and p["outputs"]["rows"][0]["exclusive"], p["outputs"]
+            assert len(p["nowPlaying"]["pipeline"]) < len(before), (before, p["nowPlaying"]["pipeline"])
+            assert stage(p)["detail"].endswith("44.1 kHz 24bit, bit-perfect"), stage(p)
+
+            # Another app is refused while Loom has the sink.
+            tone = fixture("sine-12s.flac")
+            play = lambda: subprocess.Popen(["pw-play", "--target", "arc-test-null", tone], env=pw.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            linked = lambda: {o["info"]["props"].get("node.name") for o in dump_nodes(pw) if o["id"] in links_to(pw, "arc-test-null")}
+            other = play()
+            c.drain(1.5)
+            assert linked() == {"arcd"}, linked()
+            other.kill(); other.wait()
+
+            # The sink's own volume in software: said, not hidden.
+            sink = str(graph(pw)[0]["arc-test-null"]["id"])
+            subprocess.run(["wpctl", "set-volume", sink, "0.5"], env=pw.env, check=True, timeout=20)
+            c.wait_prop(lambda p: stage(p).get("bitPerfect") is False and "set in software" in stage(p)["why"], 10)
+            subprocess.run(["wpctl", "set-volume", sink, "1.0"], env=pw.env, check=True, timeout=20)
+            c.wait_prop(lambda p: stage(p).get("bitPerfect") is True, 10)
+
+            # The next track at 96 kHz / 24 bit, recorded where the sink gets it.
+            raw = os.path.join(e.tmp, "sink.f32")
+            c.call("pause")
+            c.call("next")
+            c.wait_prop(lambda p: p["player"]["index"] == 1 and p["player"]["state"] == "paused", 10)
+            c.call("resume")
+            c.wait_prop(lambda p: device(p).get("rate") == 96000 and stage(p).get("bitPerfect"), 10)
+            rec = subprocess.Popen(["pw-record", "--target", "0", "--rate", "96000", "--channels", "2", "--format", "f32", "-P", "node.name=arc-test-rec", "--raw", raw],
+                                   env=pw.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            for _ in range(50):
+                if "arc-test-rec" in graph(pw)[0]:
+                    break
+                time.sleep(0.1)
+            for ch in ("FL", "FR"):
+                subprocess.run(["pw-link", "arc-test-null:monitor_" + ch, "arc-test-rec:input_" + ch], env=pw.env, check=True, timeout=20)
+            c.drain(2.0)
+            rec.terminate(); rec.wait()
+            got = open(raw, "rb").read()
+            ref = subprocess.run(["ffmpeg", "-v", "error", "-i", hires, "-f", "f32le", "-"], capture_output=True, check=True).stdout
+            middle = got[len(got) // 2 // 8 * 8:][:8 * 48000]   # half a second
+            assert len(middle) == 8 * 48000 and ref.find(middle) % 8 == 0 and ref.find(middle) >= 0, "the sink didn't get the file's samples"
+
+            # Paused, the device goes back after a moment; someone else has it when Play comes.
+            c.call("pause")
+            c.drain(1.0)
+            assert linked() == {"arcd"}, linked()
+            c.drain(5.0)
+            assert "arcd" not in graph(pw)[0] and c.props["outputs"]["device"] is None
+            other = play()
+            c.drain(1.5)
+            assert linked() == {"pw-play"}, linked()
+            seen = len(c.events)
+            c.call("resume")
+            ev = c.wait_event(lambda ev: ev.get("event") == "message", 10)
+            assert ev["text"] == "pw-play is using arc-test-null. Bit-perfect playback needs it alone.", ev
+            c.wait_prop(lambda p: p["player"]["state"] == "paused", 10)
+            other.kill(); other.wait()
+            c.drain(0.5)
+            c.call("resume")
+            c.wait_prop(lambda p: p["player"]["state"] == "playing" and device(p).get("rate") == 96000, 10)
+
+            # Off again: as before, MUSE included.
+            c.call("setOutputOptions", {"bitPerfect": False})
+            c.wait_prop(lambda p: p["outputs"]["volume"]["type"] == "stream" and device(p).get("rate") == 48000 and "bitPerfect" not in stage(p), 10)
+        finally:
+            for p in (other, rec):
+                if p and p.poll() is None:
+                    p.kill(); p.wait()
             pw.stop()
 
 
@@ -287,5 +405,5 @@ def test_mpris():
 
 
 if __name__ == "__main__":
-    {"audio": test_audio, "outputs": test_outputs, "mpris": test_mpris}[sys.argv[2]]()
+    {"audio": test_audio, "outputs": test_outputs, "exclusive": test_exclusive, "mpris": test_mpris}[sys.argv[2]]()
     print("ok", sys.argv[2])

@@ -36,6 +36,8 @@ public:
     uint32_t frames() const { return m_frames; }
     // Frames [from, from + count) of the last packet, interleaved float.
     void toFloat(uint32_t from, uint32_t count, std::vector<float> &out) const;
+    // The same as the file's own integers, left-aligned in 32 bits.
+    void toInt(uint32_t from, uint32_t count, std::vector<int32_t> &out) const;
 
 private:
     std::unique_ptr<ALACDecoder> m_dec;

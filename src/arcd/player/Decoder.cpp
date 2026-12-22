@@ -90,6 +90,30 @@ bool toFloat(const AVFrame *f, int channels, std::vector<float> &out, size_t ski
     return true;
 }
 
+// FFmpeg's integer sample formats: the frame's own integers, left-aligned in 32 bits. False for the others.
+bool toInt(const AVFrame *f, int channels, std::vector<int32_t> &out, size_t skipFrames, size_t takeFrames)
+{
+    const auto fmt = AVSampleFormat(f->format);
+    const bool planar = av_sample_fmt_is_planar(fmt);
+    out.resize(takeFrames * size_t(channels));
+    for (size_t i = 0; i < takeFrames; ++i) {
+        const size_t s = i + skipFrames;
+        for (int c = 0; c < channels; ++c) {
+            const uint8_t *base = planar ? f->extended_data[c] : f->extended_data[0];
+            const size_t idx = planar ? s : s * size_t(channels) + size_t(c);
+            uint32_t v = 0;
+            switch (av_get_packed_sample_fmt(fmt)) {
+            case AV_SAMPLE_FMT_U8: v = uint32_t(base[idx] ^ 0x80) << 24; break;
+            case AV_SAMPLE_FMT_S16: v = uint32_t(uint16_t(reinterpret_cast<const int16_t *>(base)[idx])) << 16; break;
+            case AV_SAMPLE_FMT_S32: v = uint32_t(reinterpret_cast<const int32_t *>(base)[idx]); break;
+            default: return false;
+            }
+            out[i * size_t(channels) + size_t(c)] = int32_t(v);
+        }
+    }
+    return true;
+}
+
 // Samples (48 kHz) in one Opus packet, from its TOC (RFC 6716 3.1).
 int opusPacketSamples(const std::string &p)
 {
@@ -304,9 +328,10 @@ void Decoder::run()
     }
 }
 
-bool Decoder::pushPcm(const TrackJob &job, const PcmFormat &fmt, std::vector<float> &&data, double pos, bool *first)
+bool Decoder::pushPcm(const TrackJob &job, const PcmFormat &fmt, Samples &&samples, double pos, bool *first)
 {
-    if (data.empty())
+    std::vector<float> &data = samples.f;
+    if (data.empty() && samples.i.empty())
         return true;
     PcmFormat outFmt = fmt;
     if (m_chainSerial != job.serial || m_chainGen != job.generation) {
@@ -322,7 +347,7 @@ bool Decoder::pushPcm(const TrackJob &job, const PcmFormat &fmt, std::vector<flo
                 onInfo(s, info);
         });
     }
-    if (m_chain) {
+    if (m_chain && fmt.sample == Sample::Float) {
         std::vector<float> out;
         m_chain->process(data, out);
         data.swap(out);
@@ -338,6 +363,7 @@ bool Decoder::pushPcm(const TrackJob &job, const PcmFormat &fmt, std::vector<flo
     b.format = outFmt;
     b.pos = pos;
     b.data = std::move(data);
+    b.ints = std::move(samples.i);
     b.trackStart = *first;
     *first = false;
     m_lastFormat = outFmt;
@@ -509,6 +535,12 @@ bool Decoder::decodeFfmpeg(const TrackJob &job, const std::shared_ptr<HttpSource
         }
         if (!pf.valid())
             break;
+        const AVSampleFormat sf = cc ? av_get_packed_sample_fmt(cc->sample_fmt) : AV_SAMPLE_FMT_S32;
+        if (job.integer && !job.dsp.active && job.gain == 1.0f
+            && ((cc && sf == AV_SAMPLE_FMT_U8) || sf == AV_SAMPLE_FMT_S16 || sf == AV_SAMPLE_FMT_S32)) {
+            pf.sample = Sample::Int;
+            pf.bits = bits > 0 ? bits : 8 * av_get_bytes_per_sample(sf);
+        }
         const double tb = av_q2d(st->time_base);
         const int64_t st0 = st->start_time == AV_NOPTS_VALUE ? 0 : st->start_time;
         if (first) {
@@ -537,7 +569,7 @@ bool Decoder::decodeFfmpeg(const TrackJob &job, const std::shared_ptr<HttpSource
                 avcodec_flush_buffers(cc);   // (ALAC packets stand alone: nothing to flush)
         }
         // Keeps [from, from + count) of `n` decoded frames that start at `ts` (stream time base), like the frame path.
-        auto emit = [&](int64_t ts, int64_t n, const std::function<bool(int64_t from, int64_t count, std::vector<float> &out)> &get) {
+        auto emit = [&](int64_t ts, int64_t n, const std::function<bool(int64_t from, int64_t count, Samples &out)> &get) {
             if (posFrames < 0) {
                 posFrames = ts == AV_NOPTS_VALUE || posBase > 0 || job.live ? 0 : std::llround(double(ts - st0) * tb * pf.rate);
                 if (posFrames < 0)
@@ -545,7 +577,7 @@ bool Decoder::decodeFfmpeg(const TrackJob &job, const std::shared_ptr<HttpSource
             }
             const int64_t from = std::clamp<int64_t>(skipUntil - posFrames, 0, n);
             if (n - from > 0) {
-                std::vector<float> data;
+                Samples data;
                 if (!get(from, n - from, data))
                     return false;
                 const double pos = posBase + double(posFrames + from) / pf.rate;
@@ -587,8 +619,11 @@ bool Decoder::decodeFfmpeg(const TrackJob &job, const std::shared_ptr<HttpSource
                         int64_t ts = pkt->pts != AV_NOPTS_VALUE ? pkt->pts : pkt->dts;
                         if (ts != AV_NOPTS_VALUE && skipStart > 0)
                             ts += av_rescale_q(skipStart, AVRational {1, pf.rate}, st->time_base);
-                        if (n > 0 && !emit(ts, n, [&](int64_t from, int64_t count, std::vector<float> &out) {
-                                alac->toFloat(uint32_t(skipStart + from), uint32_t(count), out);
+                        if (n > 0 && !emit(ts, n, [&](int64_t from, int64_t count, Samples &out) {
+                                if (pf.sample == Sample::Int)
+                                    alac->toInt(uint32_t(skipStart + from), uint32_t(count), out.i);
+                                else
+                                    alac->toFloat(uint32_t(skipStart + from), uint32_t(count), out.f);
                                 return true;
                             }))
                             fail = true;
@@ -644,8 +679,9 @@ bool Decoder::decodeFfmpeg(const TrackJob &job, const std::shared_ptr<HttpSource
                     fail = true;
                     break;
                 }
-                if (!emit(frame->best_effort_timestamp, frame->nb_samples, [&](int64_t from, int64_t count, std::vector<float> &out) {
-                        return toFloat(frame, pf.channels, out, size_t(from), size_t(count));
+                if (!emit(frame->best_effort_timestamp, frame->nb_samples, [&](int64_t from, int64_t count, Samples &out) {
+                        return pf.sample == Sample::Int ? toInt(frame, pf.channels, out.i, size_t(from), size_t(count))
+                                                        : toFloat(frame, pf.channels, out.f, size_t(from), size_t(count));
                     })) {
                     fail = true;
                     break;
@@ -779,7 +815,7 @@ bool Decoder::decodeOggOpus(const TrackJob &job, size_t firstSegment)
             const int64_t from = std::clamp<int64_t>(keepFrom - g, 0, n);
             const int64_t to = std::clamp<int64_t>(endG - g, 0, n);
             if (to > from) {
-                std::vector<float> keep(out.begin() + from * pf.channels, out.begin() + to * pf.channels);
+                Samples keep {{out.begin() + from * pf.channels, out.begin() + to * pf.channels}, {}};
                 const double pos = double(g + from - zeroG) / 48000.0;
                 if (!pushPcm(job, pf, std::move(keep), pos, &isFirst)) {
                     ok = false;

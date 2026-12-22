@@ -43,6 +43,13 @@ class Mock:
             raise RuntimeError("mock did not start: " + open(os.path.join(workdir, "mock.err")).read())
         self.info = json.loads(line)
 
+    def hook(self, name):
+        """One of the mock's /_test/ hooks."""
+        import ssl
+        import urllib.request
+        ctx = ssl._create_unverified_context()
+        urllib.request.urlopen(urllib.request.Request(f"https://127.0.0.1:{self.info['port']}/_test/{name}", data=b"", method="POST"), context=ctx).read()
+
     def requests(self):
         p = os.path.join(self.state, "requests.log")
         return open(p, encoding="utf-8").read() if os.path.exists(p) else ""

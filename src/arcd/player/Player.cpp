@@ -510,7 +510,20 @@ void Player::attach(Muse *muse, Downloads *downloads, Environment *env, Outputs 
 {
     m_outputs = outputs;
     m_sink->setTarget(m_outputs->target());
-    m_outputs->targetChanged.connect(m_life, [this] { m_sink->setTarget(m_outputs->target()); });
+    m_sink->onOpen = [this](bool open) { m_outputs->setInUse(open); };
+    m_outputs->deviceChanged.connect(m_life, [this] { publish(); });
+    m_outputs->targetChanged.connect(m_life, [this] {
+        const bool playing = m_state == "playing" || m_state == "buffering";
+        m_sink->setTarget(m_outputs->target());
+        // From where it is, decoded the way the new output takes it.
+        if (Playing *p = current(); p && p->resolved && !p->job.live && m_state != "stopped") {
+            planJob(*p);
+            seek(position());
+        } else if (playing) {
+            startSink();
+        }
+        publish();
+    });
     m_outputs->volumeChanged.connect(m_life, [this] {
         const OutputTarget t = m_outputs->target();
         m_sink->setVolume(t.volume, t.muted);
@@ -527,18 +540,29 @@ void Player::attach(Muse *muse, Downloads *downloads, Environment *env, Outputs 
     publish();
 }
 
+// How the job is decoded: MUSE's plan, or on a bit-perfect output none. False when that is how it was.
+bool Player::planJob(Playing &p)
+{
+    const bool albumContext = jstr(m_context, "type") == "album" && !m_shuffle;
+    const OutputTarget out = m_outputs ? m_outputs->target() : OutputTarget {};
+    player::DspPlan plan;
+    if (m_muse && !out.bitPerfect)
+        plan = m_muse->plan(p.job.live ? Json::object() : p.playbackInfo, albumContext && !p.job.live);
+    const player::DspPlan &old = p.job.dsp;
+    if (dumpJson(plan.settings) == dumpJson(old.settings) && plan.levelingDb == old.levelingDb && plan.maxRate == old.maxRate
+        && plan.active == old.active && p.job.integer == out.integer)
+        return false;
+    p.job.dsp = plan;
+    p.job.integer = out.integer;
+    return true;
+}
+
 void Player::replan()
 {
     publish();
     Playing *p = current();
-    if (!p || !p->resolved || !m_muse)
+    if (!p || !p->resolved || !m_muse || !planJob(*p))
         return;
-    const bool albumContext = jstr(m_context, "type") == "album" && !m_shuffle;
-    player::DspPlan plan = m_muse->plan(p->playbackInfo, albumContext);
-    if (dumpJson(plan.settings) == dumpJson(p->job.dsp.settings) && plan.levelingDb == p->job.dsp.levelingDb
-        && plan.maxRate == p->job.dsp.maxRate)
-        return;
-    p->job.dsp = plan;
     // The new chain from where it plays now (ARC plans per track; a change applies at once).
     if (m_state == "playing" || m_state == "paused" || m_state == "buffering")
         seek(position());
@@ -593,9 +617,51 @@ Json Player::pipeline(const Playing &p) const
                        {"quality", quality() == "original" || quality() == "cd" ? "lossless" : "low"}});
     for (const auto &st : jget(p.info, "dsp"))
         out.push_back(st);
-    const Json out2 = m_props.get("muse");
-    out.push_back({{"type", "output"}, {"title", "Output"}, {"detail", jstrOr(jget(out2, "output"), "name", "Output")}, {"quality", "lossless"}});
+    out.push_back(outputStage(p));
     return out;
+}
+
+// The output as the device runs, from what it reports. It is called bit-perfect only when nothing on the way there
+// changes a sample; asked for and not reached, it says why.
+Json Player::outputStage(const Playing &p) const
+{
+    const std::string name = jstrOr(jget(m_props.get("muse"), "output"), "name", "Output");
+    Json row = {{"type", "output"}, {"title", "Output"}, {"detail", name}, {"quality", "lossless"}};
+    const DeviceState d = m_outputs ? m_outputs->device() : DeviceState {};
+    if (d.rate <= 0)
+        return row;
+    const Json &dsp = jget(p.info, "dspOut");
+    const int rate = dsp.is_object() ? jint(dsp, "rate") : jint(p.info, "rate");
+    const int channels = jint(p.info, "channels"), bits = jint(p.info, "bits");
+    const auto khz = [](int hz) { return formatDoubleG(hz / 1000.0, 5) + " kHz"; };
+    std::string detail = name + ", " + khz(d.rate) + (d.bits > 0 ? " " + std::to_string(d.bits) + "bit" : "");
+    if (rate > 0 && d.rate != rate) {
+        row["quality"] = "high";
+        detail += ", resampled from " + khz(rate);
+    }
+    if (m_outputs->target().bitPerfect) {
+        std::string why;
+        if (!losslessCodec(jstr(p.info, "codec")))
+            why = "the source is lossy";
+        else if (jstr(p.info, "codec").starts_with("dsd"))
+            why = "DSD is converted to PCM";
+        else if (rate > 0 && d.rate != rate)
+            why = "the device doesn't run at the track's rate";
+        else if (d.softVolume)
+            why = "the output's own volume is set in software";
+        else if (channels > 0 && d.channels != channels)
+            why = "the device has another number of channels";
+        else if (bits > d.bits)
+            why = "the output holds " + std::to_string(d.bits) + " bits";
+        else if (bits <= 0)
+            why = "the source's bit depth isn't known";
+        row["bitPerfect"] = why.empty();
+        if (!why.empty())
+            row["why"] = why;
+        detail += why.empty() ? ", bit-perfect" : ", not bit-perfect: " + why;
+    }
+    row["detail"] = detail;
+    return row;
 }
 
 // The pill's quality: the worst stage (19.7 [inf]): lossless > enhanced > high > low.
@@ -1055,10 +1121,9 @@ void Player::resolve(const Item &item, uint64_t serial, double start, std::funct
 {
     const std::string q = quality();
     const std::string trackId = item.trackId;
-    const bool albumContext = jstr(m_context, "type") == "album" && !m_shuffle;
     // A downloaded track plays from its file with the playback info stored with it (docs/arc-protocol.md 16.6).
     if (const Json local = m_downloads ? m_downloads->localTrack(trackId) : Json(); local.is_object()) {
-        Loop::instance().invokeLater([this, serial, start, done, local, albumContext] {
+        Loop::instance().invokeLater([this, serial, start, done, local] {
             auto it = m_playing.find(serial);
             if (it == m_playing.end())
                 return;
@@ -1070,9 +1135,8 @@ void Player::resolve(const Item &item, uint64_t serial, double start, std::funct
             p.playbackInfo = jget(local, "playbackInfo").is_object() ? jget(local, "playbackInfo") : Json::object();
             p.playbackInfo["downloaded"] = true;
             p.playbackInfo["downloadMeta"] = jget(local, "meta");
-            if (m_muse)
-                job.dsp = m_muse->plan(p.playbackInfo, albumContext);
             p.job = job;
+            planJob(p);
             p.resolved = true;
             done(true, {}, false);
         }, m_life.guard());
@@ -1091,9 +1155,8 @@ void Player::resolve(const Item &item, uint64_t serial, double start, std::funct
             job.serial = serial;
             job.live = true;
             job.request.url = url;
-            if (m_muse)
-                job.dsp = m_muse->plan(Json::object(), false);
             it->second.job = job;
+            planJob(it->second);
             it->second.resolved = true;
             done(true, {}, false);
         }, m_life.guard());
@@ -1102,7 +1165,7 @@ void Player::resolve(const Item &item, uint64_t serial, double start, std::funct
     std::string playbackId = jstr(item.meta, "playbackTrackId");
     if (playbackId.empty())
         playbackId = trackId;
-    fetchStream(trackId, playbackId, q, [this, serial, start, done, albumContext, trackId, playbackId, q](Stream st) {
+    fetchStream(trackId, playbackId, q, [this, serial, start, done, trackId, playbackId, q](Stream st) {
         auto it = m_playing.find(serial);
         if (it == m_playing.end())
             return;   // superseded
@@ -1134,12 +1197,10 @@ void Player::resolve(const Item &item, uint64_t serial, double start, std::funct
                 renewed(st.error.empty() ? st.uris() : std::vector<std::string>());
             });
         }, m_renewAfterMs);
-        // Volume leveling and the rest of MUSE run in the decoder's DSP chain (64-bit float).
-        if (m_muse)
-            job.dsp = m_muse->plan(st.info, albumContext);
         p.job = job;
         p.resolved = true;
         p.playbackInfo = st.info;
+        planJob(p);   // volume leveling and the rest of MUSE run in the decoder's DSP chain (64-bit float)
         done(true, {}, false);
     });
 }
@@ -1371,11 +1432,20 @@ void Player::resume()
 // The output is gone, or didn't let us in: pause where it was. Nothing moves to another output by itself.
 void Player::outputLost(const std::string &why)
 {
-    const std::string name = m_outputs ? m_outputs->target().name : std::string();
+    const OutputTarget out = m_outputs ? m_outputs->target() : OutputTarget {};
     if (m_state == "playing" || m_state == "buffering") {
         pause();
-        m_server.message(!name.empty() && m_outputs && !m_outputs->available() ? name + " was disconnected."
-                         : why.empty() ? std::string("The audio output is gone.") : "The audio output can't be opened: " + why);
+        std::string text = why.empty() ? std::string("The audio output is gone.") : "The audio output can't be opened: " + why;
+        if (m_outputs && !out.name.empty() && !m_outputs->available())
+            text = out.name + " was disconnected.";
+        else if (const auto others = m_outputs ? m_outputs->othersPlaying() : std::vector<std::string>(); !others.empty() && !why.empty()) {
+            std::string apps;
+            for (size_t i = 0; i < others.size(); ++i)
+                apps += (i == 0 ? "" : i + 1 == others.size() ? " and " : ", ") + others[i];
+            text = apps + (others.size() == 1 ? " is" : " are") + " using " + (out.name.empty() ? "the output" : out.name)
+                   + (out.exclusive ? ". Bit-perfect playback needs it alone." : " exclusively.");
+        }
+        m_server.message(text);
     }
     m_sink->stop();
 }

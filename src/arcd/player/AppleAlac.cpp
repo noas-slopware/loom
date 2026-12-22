@@ -69,29 +69,28 @@ bool AppleAlac::decode(const uint8_t *data, size_t size)
     return true;
 }
 
-void AppleAlac::toFloat(uint32_t from, uint32_t count, std::vector<float> &out) const
+void AppleAlac::toInt(uint32_t from, uint32_t count, std::vector<int32_t> &out) const
 {
     const size_t ch = size_t(m_channels);
+    const size_t bytes = m_bits == 16 ? 2 : m_bits == 32 ? 4 : 3;   // 20-bit sources come left-aligned in packed 24
     out.resize(size_t(count) * ch);
-    for (size_t i = 0; i < size_t(count) * ch; ++i) {
-        const size_t k = size_t(from) * ch + i;
-        // FFmpeg's ALAC decoder gives s16 for 16-bit and s32 left-aligned (<< (32 - bits)) above; Decoder.cpp's
-        // toFloat turns those into float exactly like this.
-        if (m_bits == 16) {
-            int16_t v;
-            std::memcpy(&v, &m_out[k * 2], 2);
-            out[i] = float(v) / 32768.0f;
-        } else if (m_bits == 32) {
-            int32_t v;
-            std::memcpy(&v, &m_out[k * 4], 4);
-            out[i] = float(double(v) / 2147483648.0);
-        } else {
-            // packed little-endian 24-bit; Apple left-aligns 20-bit sources in it already
-            const uint8_t *p = &m_out[k * 3];
-            const int32_t v = int32_t(uint32_t(p[0]) << 8 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 24);   // << 8
-            out[i] = float(double(v) / 2147483648.0);
-        }
+    for (size_t i = 0; i < out.size(); ++i) {
+        const uint8_t *p = &m_out[(size_t(from) * ch + i) * bytes];
+        uint32_t v = 0;   // little-endian into the top bytes
+        for (size_t b = 0; b < bytes; ++b)
+            v |= uint32_t(p[b]) << (8 * (4 - bytes + b));
+        out[i] = int32_t(v);
     }
+}
+
+void AppleAlac::toFloat(uint32_t from, uint32_t count, std::vector<float> &out) const
+{
+    std::vector<int32_t> ints;
+    toInt(from, count, ints);
+    out.resize(ints.size());
+    // The arithmetic Decoder.cpp's toFloat uses for FFmpeg's s16 and s32 frames.
+    for (size_t i = 0; i < ints.size(); ++i)
+        out[i] = float(double(ints[i]) / 2147483648.0);
 }
 
 } // namespace arc::player

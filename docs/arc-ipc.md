@@ -82,7 +82,7 @@ and nothing in the second; with one, only what is listed.
 | `arcOffline` | downloads, Smart Downloads, offline mode |
 | `arcStreaming` | streaming quality per network, Continue Listening |
 | `arcMuse` | ARC's MUSE: presets per output, synced with the account |
-| `arcOutputs` | output picker (`arc:outputs`, `arc:setOutput`) |
+| `arcOutputs` | output picker (`arc:outputs`, `arc:setOutput`) with the bit-perfect switch (`arc:setOutputOptions`) |
 
 ## Starting and stopping
 
@@ -395,7 +395,7 @@ events. Others get only the public ones.
 | `setOfflineMode` `download` `removeDownload` `removeAllDownloads` `removeQueuedDownloads` `removeFailedDownloads` `retryFailedDownloads` `setDownloadsPaused` `setDownloadSettings` `downloadStatus` `playDownload` `setSmartDownloads` `smartDownloadsEstimate` `smartDownloadsUpdate` | public | `arcOffline` |
 | `setQuality` `setStreamingQuality` `setReplayGain` `continueListening` `continueFrom` `dismissContinueListening` | public | `arcStreaming` |
 | `setDspSettings` `selectDspPreset` `newDspPreset` `updateDspPreset` `deleteDspPreset` `reorderDspPresets` `saveEqPreset` `applyEqPreset` `deleteEqPreset` `setDeviceSettings` `opra` `selectHeadphoneEq` `clearHeadphoneEq` `museSync` | public | `arcMuse` |
-| `setOutput` | public | `arcOutputs` |
+| `setOutput` `setOutputOptions` | public | `arcOutputs` |
 | `setVolume` | raw | `volume`, `volumeStep`, `mute`, `muteAll` |
 | `setBrowseSettings` | public | `arcAccount`; the BROWSING settings `loomd` has no setting for. Languages and text sources come from `nameLanguages` and `editorialList` |
 | `sync` | public | `arcAccount`; "Sync now" |
