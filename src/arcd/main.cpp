@@ -218,8 +218,9 @@ int main(int argc, char **argv)
         library.fetchObjects(ids, std::move(done));
     };
     player::Player player(config, store, session, library, sync, images, props, models, server);
-    player.attach(&muse, &downloads, &env);
-    player.onOutput = [&muse](const std::string &id, const std::string &name, const std::string &icon) { muse.setOutput(id, name, icon); };
+    player::Outputs outputs(config.audioSink, store, props);
+    player.attach(&muse, &downloads, &env, &outputs);
+    outputs.onDevice = [&muse](const std::string &id, const std::string &name, const std::string &icon) { muse.setOutput(id, name, icon); };
     std::unique_ptr<player::Mpris> mpris;
     const auto setMpris = [&](bool enabled) {
         mpris.reset();
@@ -240,6 +241,7 @@ int main(int argc, char **argv)
     sync.registerCalls(server);
     images.registerCalls(server);
     player.registerCalls(server);
+    outputs.registerCalls(server);
     muse.registerCalls(server);
     downloads.registerCalls(server);
     loomapi::LoomApi loomApi(server, state, controller, props, models);
@@ -290,6 +292,7 @@ int main(int argc, char **argv)
     env.start();
     session.start();
     muse.start();
+    outputs.start();
     downloads.start();
     const int rc = loop.run();
     player.stop();

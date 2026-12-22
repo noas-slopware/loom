@@ -300,6 +300,7 @@ class UI:
                 return {"popularity": f"{(_h(x) % 9000) + 100}\n{name}\t{a.get('title')}", "date": f"{(a.get('releaseDate') or '00000000')[:10].replace('-', '')}\n{name}\t{a.get('title')}",
                         "albumTitle": f"{a.get('title')}\n{name}\t{i}"}
             groups = [("mainAlbums", own[:-3]), ("otherAlbums", own[-3:-1]), ("appearanceAlbums", own[-1:])]
+            groups = [(t, sorted(ids, key=lambda x: -(_h(x) % 9000))) for t, ids in groups]   # ArtistPage.cs: Popularity, descending
             names = [self.artists[a].get("name") for a in sorted(self.artists) if a != aid]
             frags = [{"type": "object.artist", "id": aid, "value": ar}]
             frags += self.objects_for(rec + fans) + [{"type": "object.track", "id": t["trackId"], "value": t} for t in tracks]

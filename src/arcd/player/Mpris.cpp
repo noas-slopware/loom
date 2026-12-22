@@ -89,7 +89,9 @@ int getProp(sd_bus *, const char *, const char *, const char *property, sd_bus_m
         return appendMetadata(reply, p);
     if (prop == "Position")
         return sd_bus_message_append(reply, "x", int64_t(p.position() * 1e6));
-    if (prop == "Volume" || prop == "Rate" || prop == "MinimumRate" || prop == "MaximumRate")
+    if (prop == "Volume")
+        return sd_bus_message_append(reply, "d", p.outputs() ? p.outputs()->fraction() : 1.0);
+    if (prop == "Rate" || prop == "MinimumRate" || prop == "MaximumRate")
         return sd_bus_message_append(reply, "d", 1.0);
     if (prop == "CanGoNext")
         return sd_bus_message_append(reply, "b", int(p.canNext()));
@@ -136,7 +138,11 @@ int setProp(sd_bus *, const char *, const char *, const char *property, sd_bus_m
     }
     if (prop == "Volume" || prop == "Rate") {
         double d;
-        return sd_bus_message_read(value, "d", &d) < 0 ? -EINVAL : 1;   // fixed at 1.0
+        if (sd_bus_message_read(value, "d", &d) < 0)
+            return -EINVAL;
+        if (prop == "Volume" && p.outputs())
+            p.outputs()->setFraction(d);
+        return 1;   // the rate is fixed at 1.0
     }
     return -EINVAL;
 }
@@ -270,6 +276,10 @@ void Mpris::emitChanges()
     if (meta != m_lastMeta) {
         for (const char *n : {"Metadata", "CanPlay", "CanPause", "CanSeek"})
             names.push_back(n);
+    }
+    if (const double volume = m_player.outputs() ? m_player.outputs()->fraction() : 1.0; volume != m_lastVolume) {
+        names.push_back("Volume");
+        m_lastVolume = volume;
     }
     names.push_back("CanGoNext");
     names.push_back("CanGoPrevious");

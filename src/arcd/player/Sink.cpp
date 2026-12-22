@@ -2,16 +2,16 @@
 
 #include "base/Log.h"
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
-#include <nlohmann/json.hpp>
-#include <pipewire/extensions/metadata.h>
 #include <pipewire/pipewire.h>
 
-#include <map>
 #include <spa/param/audio/format-utils.h>
+#include <spa/param/props.h>
 #include <spa/pod/builder.h>
 
 namespace arc::player {
@@ -170,18 +170,19 @@ struct PipeWireSink::Impl {
     spa_hook listener {};
     PcmFormat format;
     bool formatChangePosted = false;
-    // The output device: the "default" metadata's default.audio.sink and the Audio/Sink nodes (registry, read only).
-    pw_registry *registry = nullptr;
-    spa_hook registryListener {};
-    pw_metadata *metadata = nullptr;
-    spa_hook metadataListener {};
-    std::map<std::string, std::string> sinks;   // node.name -> node.description
-    std::string defaultSink, reported;
+    double volume = 1.0;    // as the stream reports them (its thread)
+    bool muted = false;
+    bool volumeSettled = false;   // it has reported what was set last: from then on a change is someone else's
+    double volumeSet = 1.0;
+    bool mutedSet = false;
+    bool lostPosted = false;
     Lifetime life;
 };
 
 AudioQueue *pipeWireQueue(PipeWireSink::Impl *impl);
 void pipeWireFormatChange(PipeWireSink::Impl *impl, PcmFormat f);
+void pipeWireLost(PipeWireSink::Impl *impl, const std::string &error);
+void pipeWireVolume(PipeWireSink::Impl *impl);
 
 namespace {
 
@@ -213,82 +214,38 @@ void onProcess(void *data)
     }
 }
 
-// MUSE's device icon for a PipeWire sink [impl]: Bluetooth, USB, headphones by name, else a speaker.
-std::string iconFor(const std::string &name, const std::string &desc)
-{
-    auto has = [](const std::string &s, const char *x) { return s.find(x) != std::string::npos; };
-    if (name.starts_with("bluez_output."))
-        return "genericBluetooth";
-    if (has(name, ".usb-"))
-        return "usbDAC";
-    if (has(desc, "Headphone") || has(desc, "Headset") || has(name, "headphone"))
-        return "headphones";
-    if (has(name, "hdmi") || has(desc, "HDMI"))
-        return "hdmi";
-    return "speaker";
-}
-
-void reportDevice(PipeWireSink::Impl *impl);
-
-void onMetadataProperty(void *data, uint32_t subject, const char *key, const char *type, const char *value)
+// The stream ended by itself: its output is gone, or the session manager found none for it.
+void onState(void *data, pw_stream_state old, pw_stream_state state, const char *error)
 {
     auto *impl = static_cast<PipeWireSink::Impl *>(data);
-    if (subject != PW_ID_CORE || !key || std::strcmp(key, "default.audio.sink") != 0)
+    if (impl->lostPosted || (state != PW_STREAM_STATE_ERROR && !(state == PW_STREAM_STATE_UNCONNECTED && old != PW_STREAM_STATE_UNCONNECTED)))
         return;
-    std::string name;
-    if (value) {
-        const auto j = nlohmann::json::parse(value, nullptr, false);
-        if (j.is_object() && j.contains("name") && j["name"].is_string())
-            name = j["name"].get<std::string>();
-    }
-    impl->defaultSink = name;
-    reportDevice(impl);
+    impl->lostPosted = true;
+    pipeWireLost(impl, error ? error : "");
 }
 
-const pw_metadata_events kMetadataEvents = [] {
-    pw_metadata_events e {};
-    e.version = PW_VERSION_METADATA_EVENTS;
-    e.property = [](void *data, uint32_t subject, const char *key, const char *type, const char *value) {
-        onMetadataProperty(data, subject, key, type, value);
-        return 0;
-    };
-    return e;
-}();
-
-void onGlobal(void *data, uint32_t id, uint32_t, const char *type, uint32_t, const spa_dict *props)
+void onControl(void *data, uint32_t id, const pw_stream_control *control)
 {
     auto *impl = static_cast<PipeWireSink::Impl *>(data);
-    if (!props)
+    if (control->n_values == 0 || (id != SPA_PROP_channelVolumes && id != SPA_PROP_mute))
         return;
-    if (std::strcmp(type, PW_TYPE_INTERFACE_Node) == 0) {
-        const char *cls = spa_dict_lookup(props, PW_KEY_MEDIA_CLASS);
-        const char *name = spa_dict_lookup(props, PW_KEY_NODE_NAME);
-        if (cls && name && std::strcmp(cls, "Audio/Sink") == 0) {
-            const char *desc = spa_dict_lookup(props, PW_KEY_NODE_DESCRIPTION);
-            impl->sinks[name] = desc ? desc : name;
-            reportDevice(impl);
-        }
-    } else if (std::strcmp(type, PW_TYPE_INTERFACE_Metadata) == 0 && !impl->metadata) {
-        const char *mn = spa_dict_lookup(props, "metadata.name");
-        if (mn && std::strcmp(mn, "default") == 0) {
-            impl->metadata = static_cast<pw_metadata *>(pw_registry_bind(impl->registry, id, type, PW_VERSION_METADATA, 0));
-            if (impl->metadata)
-                pw_metadata_add_listener(impl->metadata, &impl->metadataListener, &kMetadataEvents, impl);
-        }
+    if (id == SPA_PROP_mute)
+        impl->muted = control->values[0] > 0.5f;
+    else
+        impl->volume = *std::max_element(control->values, control->values + control->n_values);
+    if (!impl->volumeSettled) {   // a new stream first says 100 %
+        impl->volumeSettled = std::abs(impl->volume - impl->volumeSet) < 1e-4 && impl->muted == impl->mutedSet;
+        return;
     }
+    pipeWireVolume(impl);
 }
-
-const pw_registry_events kRegistryEvents = [] {
-    pw_registry_events e {};
-    e.version = PW_VERSION_REGISTRY_EVENTS;
-    e.global = onGlobal;
-    return e;
-}();
 
 const pw_stream_events kEvents = [] {
     pw_stream_events e {};
     e.version = PW_VERSION_STREAM_EVENTS;
     e.process = onProcess;
+    e.state_changed = onState;
+    e.control_info = onControl;
     return e;
 }();
 
@@ -299,25 +256,9 @@ struct PipeWireBridge {
     static AudioQueue *queue(PipeWireSink *s);
     static Loop *main(PipeWireSink *s);
     static void reopen(PipeWireSink *s, PcmFormat f);
+    static void lost(PipeWireSink *s, const std::string &error);
+    static void volume(PipeWireSink *s, double linear, bool muted);
 };
-
-namespace {
-void reportDevice(PipeWireSink::Impl *impl)
-{
-    // PipeWire's thread: hand the device to the main loop once both the default and its node are known.
-    auto it = impl->sinks.find(impl->defaultSink);
-    if (impl->defaultSink.empty() || it == impl->sinks.end() || impl->reported == impl->defaultSink)
-        return;
-    impl->reported = impl->defaultSink;
-    const std::string id = "pipewire:" + it->first, name = it->second, icon = iconFor(it->first, it->second);
-    PipeWireSink *owner = impl->owner;
-    loom::base::Guard g = impl->life.guard();
-    PipeWireBridge::main(owner)->post([owner, g, id, name, icon] {
-        if (g && owner->onDevice)
-            owner->onDevice(id, name, icon);
-    });
-}
-} // namespace
 
 PipeWireSink::PipeWireSink(AudioQueue &queue, Loop &main) : m_queue(queue), m_main(main)
 {
@@ -365,9 +306,16 @@ void PipeWireSink::open(const PcmFormat &fmt)
     pw_thread_loop_lock(m_impl->loop);
     pw_thread_loop_start(m_impl->loop);
     pw_properties *props = pw_properties_new(PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Playback",
-                                             PW_KEY_MEDIA_ROLE, "Music", PW_KEY_APP_NAME, "Roon ARC (arcd)",
-                                             PW_KEY_NODE_NAME, "arcd", PW_KEY_NODE_DESCRIPTION, "Roon ARC", nullptr);
+                                             PW_KEY_MEDIA_ROLE, "Music", PW_KEY_APP_NAME, "Loom ARC",
+                                             PW_KEY_NODE_NAME, "arcd", PW_KEY_NODE_DESCRIPTION, "Loom ARC",
+                                             "state.restore-props", "false", nullptr);   // the volume is kept here, per output
     pw_properties_setf(props, PW_KEY_NODE_RATE, "1/%d", fmt.rate);   // ask the graph for the source rate
+    if (!m_target.node.empty()) {
+        // The picked output or none: no other one when it is missing or goes away, and nobody moves the stream.
+        pw_properties_set(props, PW_KEY_TARGET_OBJECT, m_target.node.c_str());
+        for (const char *k : {PW_KEY_NODE_DONT_RECONNECT, "node.dont-fallback", "node.dont-move"})
+            pw_properties_set(props, k, "true");
+    }
     m_impl->stream = pw_stream_new_simple(pw_thread_loop_get_loop(m_impl->loop), "arcd", props, &kEvents, m_impl.get());
     uint8_t podBuf[1024];
     spa_pod_builder b = SPA_POD_BUILDER_INIT(podBuf, sizeof podBuf);
@@ -387,13 +335,9 @@ void PipeWireSink::open(const PcmFormat &fmt)
                       pw_stream_flags(PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS), params, 1);
     if (m_paused)
         pw_stream_set_active(m_impl->stream, false);
-    if (pw_core *core = pw_stream_get_core(m_impl->stream)) {
-        m_impl->registry = pw_core_get_registry(core, PW_VERSION_REGISTRY, 0);
-        if (m_impl->registry)
-            pw_registry_add_listener(m_impl->registry, &m_impl->registryListener, &kRegistryEvents, m_impl.get());
-    }
+    applyVolume();
     pw_thread_loop_unlock(m_impl->loop);
-    logInfo("arcd: PipeWire stream open, {} Hz, {} ch", fmt.rate, fmt.channels);
+    logInfo("arcd: PipeWire stream open, {} Hz, {} ch, {}", fmt.rate, fmt.channels, m_target.node.empty() ? "default output" : m_target.node);
 }
 
 void PipeWireSink::close()
@@ -402,16 +346,7 @@ void PipeWireSink::close()
         return;
     m_impl->life.reset();
     pw_thread_loop_lock(m_impl->loop);
-    if (m_impl->metadata) {
-        spa_hook_remove(&m_impl->metadataListener);
-        pw_proxy_destroy(reinterpret_cast<pw_proxy *>(m_impl->metadata));
-        m_impl->metadata = nullptr;
-    }
-    if (m_impl->registry) {
-        spa_hook_remove(&m_impl->registryListener);
-        pw_proxy_destroy(reinterpret_cast<pw_proxy *>(m_impl->registry));
-        m_impl->registry = nullptr;
-    }
+    m_impl->lostPosted = true;   // ending it here is no loss
     if (m_impl->stream) {
         pw_stream_disconnect(m_impl->stream);
         pw_stream_destroy(m_impl->stream);
@@ -458,6 +393,72 @@ void pipeWireFormatChange(PipeWireSink::Impl *impl, PcmFormat f)
         if (g)
             PipeWireBridge::reopen(owner, f);
     });
+}
+
+void PipeWireSink::setTarget(const OutputTarget &target)
+{
+    const bool moved = target.node != m_target.node;
+    m_target = target;
+    if (!m_impl)
+        return;
+    if (!moved)
+        return setVolume(target.volume, target.muted);
+    const PcmFormat f = m_impl->format;
+    close();
+    open(f);
+}
+
+void PipeWireSink::setVolume(double linear, bool muted)
+{
+    m_target.volume = linear;
+    m_target.muted = muted;
+    if (!m_impl)
+        return;
+    pw_thread_loop_lock(m_impl->loop);
+    applyVolume();
+    pw_thread_loop_unlock(m_impl->loop);
+}
+
+void PipeWireSink::applyVolume()
+{
+    m_impl->volumeSet = m_target.volume;
+    m_impl->mutedSet = m_target.muted;
+    m_impl->volumeSettled = std::abs(m_impl->volume - m_impl->volumeSet) < 1e-4 && m_impl->muted == m_impl->mutedSet;
+    std::vector<float> each(size_t(m_impl->format.channels), float(m_target.volume));
+    float mute = m_target.muted ? 1.0f : 0.0f;
+    pw_stream_set_control(m_impl->stream, SPA_PROP_channelVolumes, uint32_t(each.size()), each.data(), SPA_PROP_mute, 1, &mute, 0);
+}
+
+void pipeWireLost(PipeWireSink::Impl *impl, const std::string &error)
+{
+    PipeWireSink *owner = impl->owner;
+    PipeWireBridge::main(owner)->post([owner, g = impl->life.guard(), error] {
+        if (g)
+            PipeWireBridge::lost(owner, error);
+    });
+}
+
+void pipeWireVolume(PipeWireSink::Impl *impl)
+{
+    PipeWireSink *owner = impl->owner;
+    PipeWireBridge::main(owner)->post([owner, g = impl->life.guard(), v = impl->volume, m = impl->muted] {
+        if (g)
+            PipeWireBridge::volume(owner, v, m);
+    });
+}
+
+void PipeWireBridge::lost(PipeWireSink *s, const std::string &error)
+{
+    logWarning("arcd: the PipeWire stream ended: {}", error.empty() ? "its output is gone" : error);
+    s->close();
+    if (s->onLost)
+        s->onLost(error);
+}
+
+void PipeWireBridge::volume(PipeWireSink *s, double linear, bool muted)
+{
+    if (s->onVolume)
+        s->onVolume(linear, muted);
 }
 
 AudioQueue *PipeWireBridge::queue(PipeWireSink *s) { return &s->m_queue; }

@@ -2,6 +2,8 @@
 
 #include "Rows.h"
 
+#include "player/Player.h"
+
 #include "base/Strings.h"
 
 #include <algorithm>
@@ -107,7 +109,7 @@ void NowPlaying::publishFile()
     out["file"] = {{"source", from}, {"inLibrary", false}, {"viewOnServiceUrl", ""}, {"path", ""}, {"localPath", ""}, {"directory", ""},
                    {"format", toUpperAscii(format)}, {"formatText", formatText(format, rate, bits, channels > 2 ? channels : 0)}, {"sampleRate", known(rate)},
                    {"bitsPerSample", known(bits)}, {"channels", known(channels)}, {"bitrate", known(jint(source, "bitrate"))}, {"mqaSampleRate", known(jint(source, "mqa_sample_rate"))},
-                   {"lossless", jstr(source, "quality") == "lossless"}, {"corrupt", false}, {"loudnessRange", jget(t, "loudnessRange")}, {"created", nullptr},
+                   {"lossless", source.is_object() ? jstr(source, "quality") == "lossless" : player::losslessCodec(jstr(decoded, "codec"))}, {"corrupt", false}, {"loudnessRange", jget(t, "loudnessRange")}, {"created", nullptr},
                    {"modified", nullptr}, {"added", nullptr}, {"volumeLeveling", leveling}, {"fileTags", Json::array()}, {"comment", ""}};
 
     Json people = Json::array(), credits = Json::array();
@@ -192,7 +194,7 @@ void NowPlaying::publishDetails()
 // when the composition is an interesting one. A name without an artist page (Various Artists) is not among them.
 Json NowPlaying::bioCandidates() const
 {
-    const Json &t = trackObject();
+    const Json &t = trackObject().is_object() ? trackObject() : m_api.arc("nowPlaying");   // not among the page's: what plays knows its people
     Json out = Json::array();
     const auto add = [&out](const Json &artist) {
         const Json who = person(artist);
@@ -221,7 +223,7 @@ Json NowPlaying::bioCandidates() const
 // The candidates Roon has a biography of. Their pages are read one after the other, so the list grows as they answer.
 void NowPlaying::publishBio()
 {
-    if (!trackObject().is_object())
+    if (m_track.empty() || !m_album.page.is_object())
         return;
     const Json candidates = bioCandidates();
     Json people = Json::array();

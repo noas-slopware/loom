@@ -30,6 +30,7 @@ private:
     sd_bus_slot *m_rootSlot = nullptr, *m_playerSlot = nullptr;
     std::string m_lastStatus, m_lastMeta, m_lastLoop;
     bool m_lastShuffle = false;
+    double m_lastVolume = 1.0;
     loom::base::Lifetime m_life;
 };
 

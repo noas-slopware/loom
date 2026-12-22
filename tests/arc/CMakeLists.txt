@@ -35,8 +35,9 @@ add_test(NAME arc_no_qt COMMAND ${CMAKE_COMMAND} -DBIN=$<TARGET_FILE:arcd> -P ${
 
 # Private PipeWire + WirePlumber (never the user's session) and a private D-Bus.
 add_test(NAME arc_audio_pipewire COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_desktop.py $<TARGET_FILE:arcd> audio)
+add_test(NAME arc_outputs COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_desktop.py $<TARGET_FILE:arcd> outputs)
 add_test(NAME arc_mpris COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_desktop.py $<TARGET_FILE:arcd> mpris)
-set_tests_properties(arc_audio_pipewire arc_mpris PROPERTIES TIMEOUT 120)
+set_tests_properties(arc_audio_pipewire arc_outputs arc_mpris PROPERTIES TIMEOUT 120)
 set_tests_properties(arc_audio_pipewire PROPERTIES RUN_SERIAL TRUE)   # it measures idle CPU time
 
 set_target_properties(arc-unit arc-fake-system-bus arc-decode-test PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

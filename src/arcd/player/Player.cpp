@@ -90,14 +90,6 @@ bool isStation(const Json &meta) { return !jstr(meta, "stationId").empty() && !j
 const std::set<std::string> kFolderSorts = {"name", "length", "album_artist", "album", "format", "release_date",
                                             "date_added", "date_modified", "size", "most_played", "last_played"};
 
-bool losslessCodec(const std::string &codec)
-{
-    for (const char *c : {"flac", "alac", "pcm", "wav", "wavpack", "ape", "tta"})
-        if (codec.find(c) != std::string::npos)
-            return true;
-    return false;
-}
-
 } // namespace
 
 Player::Player(Config &config, Store &store, Session &session, Library &library, SyncManager &sync, Images &images,
@@ -161,9 +153,11 @@ Player::Player(Config &config, Store &store, Session &session, Library &library,
     };
     m_queue.setEvents(ev);
     m_sink = Sink::create(m_config.audioSink, m_queue, m_loop);
-    m_sink->onDevice = [this](const std::string &id, const std::string &name, const std::string &icon) {
-        if (onOutput)
-            onOutput(id, name, icon);
+    m_sink->onLost = [this](const std::string &why) { outputLost(why); };
+    m_sink->onVolume = [this](double linear, bool muted) {
+        if (m_outputs)
+            m_outputs->volumeSeen(linear, muted);
+        changed.emit();
     };
     logInfo("arcd: audio output: {}", m_config.audioSink);
 
@@ -512,8 +506,17 @@ std::string Player::quality() const
     return cellular ? m_cellularQuality : m_wifiQuality;
 }
 
-void Player::attach(Muse *muse, Downloads *downloads, Environment *env)
+void Player::attach(Muse *muse, Downloads *downloads, Environment *env, Outputs *outputs)
 {
+    m_outputs = outputs;
+    m_sink->setTarget(m_outputs->target());
+    m_outputs->targetChanged.connect(m_life, [this] { m_sink->setTarget(m_outputs->target()); });
+    m_outputs->volumeChanged.connect(m_life, [this] {
+        const OutputTarget t = m_outputs->target();
+        m_sink->setVolume(t.volume, t.muted);
+        changed.emit();
+    });
+    m_outputs->lost.connect(m_life, [this] { outputLost({}); });
     m_muse = muse;
     m_downloads = downloads;
     m_env = env;
@@ -1044,7 +1047,7 @@ void Player::startAt(int orderPos, double start, bool paused)
             return onDecodeError(serial, err, unplayable);
         m_decoder->enqueue(m_playing[serial].job);
         m_sink->setPaused(m_state == "paused");   // also ends an earlier pause: play started a track over
-        m_sink->start();
+        startSink();
     });
 }
 
@@ -1349,8 +1352,9 @@ void Player::resume()
         seek(m_pausedPos);
     }
     if (m_state == "paused") {
+        if (!startSink())
+            return;
         m_sink->setPaused(false);
-        m_sink->start();
         if (Playing *p = current(); p && p->started)
             p->ranges.jumpTo(m_pausedPos);
         setState(current() && current()->started ? "playing" : "buffering");
@@ -1362,6 +1366,30 @@ void Player::resume()
         const double at = std::max(0.0, m_restoredPos);   // a restored queue goes on where it was
         startAt(std::max(0, m_cur), at);
     }
+}
+
+// The output is gone, or didn't let us in: pause where it was. Nothing moves to another output by itself.
+void Player::outputLost(const std::string &why)
+{
+    const std::string name = m_outputs ? m_outputs->target().name : std::string();
+    if (m_state == "playing" || m_state == "buffering") {
+        pause();
+        m_server.message(!name.empty() && m_outputs && !m_outputs->available() ? name + " was disconnected."
+                         : why.empty() ? std::string("The audio output is gone.") : "The audio output can't be opened: " + why);
+    }
+    m_sink->stop();
+}
+
+bool Player::startSink()
+{
+    if (m_outputs && !m_outputs->available()) {
+        if (m_state == "playing" || m_state == "buffering")
+            pause();
+        m_server.message(m_outputs->target().name + " isn't connected.");
+        return false;
+    }
+    m_sink->start();
+    return true;
 }
 
 void Player::playPause()
@@ -1414,8 +1442,7 @@ void Player::seek(double seconds)
     job.start = seconds;
     m_decoder->enqueue(job);
     m_pausedPos = seconds;
-    if (!paused) {
-        m_sink->start();
+    if (!paused && startSink()) {
         setState(p->started ? "playing" : "buffering");
     }
     m_server.position(seconds, !paused, true);
@@ -2366,6 +2393,14 @@ void Player::publishRadio()
                           {"requesting", m_radio.requesting || m_radio.state == "starting"},
                           {"supportsFeedback", m_radio.feedback},
                           {"error", m_radio.error.empty() ? Json() : Json(m_radio.error)}});
+}
+
+bool losslessCodec(const std::string &codec)
+{
+    for (const char *c : {"flac", "alac", "pcm", "wav", "wavpack", "ape", "tta", "dsd"})
+        if (codec.find(c) != std::string::npos)
+            return true;
+    return false;
 }
 
 } // namespace arc::player

@@ -17,17 +17,29 @@ LoomApi::LoomApi(ipc::Server &server, loom::daemon2::DaemonState &state, loom::d
         dispatch(method, args, std::move(reply));
         return true;
     };
+    // Which of loomd's calls are answered here (docs/arc-ipc.md is checked against it).
+    m_server.addCall("calls", [this](const Json &, Reply reply) {
+        std::set<std::string> names = sharedMethods();
+        for (const auto &[name, handler] : m_handlers)
+            names.insert(name);
+        reply(true, Json(names));
+    });
     m_state.commandRequested.connect(m_life, [this](const std::string &method, const Json &args) {
         dispatch(method, args, [](bool, const Json &) {});
     });
 }
 
 // What DaemonServer2::handleCall does itself: settings, sorts and views. It passes on what the source has to load.
-bool LoomApi::shared(const std::string &method, const Json &args)
+const std::set<std::string> &LoomApi::sharedMethods()
 {
     static const std::set<std::string> methods = {"chooseSort", "albumsView", "browserView", "refreshShelves", "setPref", "setSetting",
                                                   "clearTrackSheet", "clearDeletePreview"};
-    return methods.contains(method) || (method == "loadList" && jstr(args, "name") == "tags");
+    return methods;
+}
+
+bool LoomApi::shared(const std::string &method, const Json &args)
+{
+    return sharedMethods().contains(method) || (method == "loadList" && jstr(args, "name") == "tags");
 }
 
 void LoomApi::alias(const std::string &method, const std::string &native)

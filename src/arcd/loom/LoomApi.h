@@ -58,6 +58,7 @@ public:
     void followModel(const std::string &model, std::function<void()> fn);
 
 private:
+    static const std::set<std::string> &sharedMethods();
     static bool shared(const std::string &method, const Json &args);
 
     ipc::Server &m_server;

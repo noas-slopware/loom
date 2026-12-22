@@ -30,7 +30,7 @@ add_library(arc_core STATIC
     arc/Session.cpp arc/Store.cpp arc/Sync.cpp
     ipc/Server.cpp
     loom/Account.cpp loom/Browsers.cpp loom/Focus.cpp loom/IdModel.cpp loom/ImageServer.cpp loom/LoomApi.cpp loom/AlbumPage.cpp loom/ArtistPage.cpp loom/BrowseTab.cpp loom/WorkPage.cpp loom/Lists.cpp loom/Folders.cpp loom/Radio.cpp loom/Home.cpp loom/Shelves.cpp loom/Play.cpp loom/Items.cpp loom/Menus.cpp loom/Edits.cpp loom/Search.cpp loom/Markers.cpp loom/NowPlaying.cpp loom/Playback.cpp loom/Rows.cpp
-    player/AppleAlac.cpp player/AudioQueue.cpp player/Decoder.cpp player/Dsp.cpp player/HttpSource.cpp player/Mpris.cpp
+    player/AppleAlac.cpp player/AudioQueue.cpp player/Decoder.cpp player/Dsp.cpp player/HttpSource.cpp player/Mpris.cpp player/Outputs.cpp
     player/Player.cpp player/Sink.cpp player/StreamLease.cpp)
 target_include_directories(arc_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(arc_core PUBLIC loom_daemon_server applealac PkgConfig::ARC_SYSTEMD PkgConfig::ARC_SODIUM

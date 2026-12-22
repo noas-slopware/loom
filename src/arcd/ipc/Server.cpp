@@ -6,7 +6,7 @@ using namespace loom::base;
 
 namespace {
 // What arcd has, by the names of docs/arc-ipc.md ("Hello and features"). A frontend hides the rest.
-const Json kFeatures = {"arcAccount", "arcOffline", "arcStreaming", "arcMuse"};
+const Json kFeatures = {"arcAccount", "arcOffline", "arcStreaming", "arcMuse", "arcOutputs"};
 } // namespace
 
 Server::Server(loom::daemon2::DaemonState &state, loom::daemon2::DaemonCommands &commands, PropStore &props, ModelStore &models)

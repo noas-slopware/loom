@@ -7,6 +7,7 @@
 
 #include "AudioQueue.h"
 #include "Decoder.h"
+#include "Outputs.h"
 #include "Sink.h"
 
 #include "arc/Config.h"
@@ -37,6 +38,9 @@ namespace arc::player {
 
 using loom::base::Json;
 
+// FFmpeg's codec name of a lossless format.
+bool losslessCodec(const std::string &codec);
+
 class Player {
 public:
     Player(Config &config, Store &store, Session &session, Library &library, SyncManager &sync, Images &images,
@@ -44,9 +48,8 @@ public:
     ~Player();
     void registerCalls(ipc::Server &server);
     // MUSE (the DSP plan per track), downloads (offline files) and the network (streaming quality).
-    void attach(Muse *muse, Downloads *downloads, Environment *env);
-    // The output the sink plays to, once it is known.
-    std::function<void(const std::string &id, const std::string &name, const std::string &icon)> onOutput;
+    void attach(Muse *muse, Downloads *downloads, Environment *env, Outputs *outputs);
+    Outputs *outputs() const { return m_outputs; }
 
     // Transport (also for MPRIS).
     void play(const Json &tracks, int index, double start, const Json &context);
@@ -228,6 +231,9 @@ private:
     Json m_now = Json::object();
     std::string m_artPath;
     double m_pausedPos = 0;
+    void outputLost(const std::string &why);
+    bool startSink();              // false: the picked output isn't there (said so, and paused)
+    Outputs *m_outputs = nullptr;
     double m_restoredPos = -1;     // a queue restored at start: Play resumes it here
     bool m_queueSaveQueued = false;
     Radio m_radio;

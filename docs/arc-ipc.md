@@ -82,7 +82,7 @@ and nothing in the second; with one, only what is listed.
 | `arcOffline` | downloads, Smart Downloads, offline mode |
 | `arcStreaming` | streaming quality per network, Continue Listening |
 | `arcMuse` | ARC's MUSE: presets per output, synced with the account |
-| `arcOutputs` | output picker with the exclusive switch |
+| `arcOutputs` | output picker (`arc:outputs`, `arc:setOutput`) |
 
 ## Starting and stopping
 
@@ -395,6 +395,8 @@ events. Others get only the public ones.
 | `setOfflineMode` `download` `removeDownload` `removeAllDownloads` `removeQueuedDownloads` `removeFailedDownloads` `retryFailedDownloads` `setDownloadsPaused` `setDownloadSettings` `downloadStatus` `playDownload` `setSmartDownloads` `smartDownloadsEstimate` `smartDownloadsUpdate` | public | `arcOffline` |
 | `setQuality` `setStreamingQuality` `setReplayGain` `continueListening` `continueFrom` `dismissContinueListening` | public | `arcStreaming` |
 | `setDspSettings` `selectDspPreset` `newDspPreset` `updateDspPreset` `deleteDspPreset` `reorderDspPresets` `saveEqPreset` `applyEqPreset` `deleteEqPreset` `setDeviceSettings` `opra` `selectHeadphoneEq` `clearHeadphoneEq` `museSync` | public | `arcMuse` |
+| `setOutput` | public | `arcOutputs` |
+| `setVolume` | raw | `volume`, `volumeStep`, `mute`, `muteAll` |
 | `setBrowseSettings` | public | `arcAccount`; the BROWSING settings `loomd` has no setting for. Languages and text sources come from `nameLanguages` and `editorialList` |
 | `sync` | public | `arcAccount`; "Sync now" |
 | `image` | raw | `artBase` |
@@ -420,6 +422,7 @@ events. Others get only the public ones.
 | `offline` `downloads` `environment` | public | `arcOffline` |
 | `player` `continueListening` | public | `arcStreaming` |
 | `muse` | public | `arcMuse` |
+| `outputs` | public | `arcOutputs`; the volume is also on the zone's output |
 | `daemon` | raw | |
 | `coreId` `profileId` `profiles` | raw | the same names |
 | `stationStreams` | raw | `radioStation.streams` |
@@ -437,8 +440,6 @@ events. Others get only the public ones.
 | `recents` `recentlyAdded` `searchRecents` | raw | `recent`, `home.recentPlayed`, `home.recentAdded`, `recentSearches` |
 | `listenLater` | raw | `list:listenlater` |
 | `browser:` | raw | `albums`, `artists`, `library:...` |
-
-Coming with audio output (`arcOutputs`): prop `arc:outputs`, call `arc:setOutput`.
 
 Qt frontends get every `arc:` prop through one map, `Roon.arc` (`Roon.arc.session`); C++ and terminal frontends read the prop
 store as usual.

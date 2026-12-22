@@ -6,7 +6,9 @@
 import http.client, json, os, re, subprocess, sys, urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mock"))
 from harness import Client, Env  # noqa: E402
+import uidata  # noqa: E402
 
 FIX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fixtures")
 
@@ -29,9 +31,9 @@ def refused(c, method, args=None):
 
 
 def arc_names(kind):
-    """arcd's own names of docs/arc-ipc.md: {name: state}."""
+    """The names of one kind in docs/arc-ipc.md: {name: state}."""
     text = open(os.path.join(ROOT, "docs", "arc-ipc.md")).read()
-    section = re.search(r"^### [^\n]*\(" + kind + r"\)\n(.*?)(?=^#|\Z)", text, re.M | re.S)[1]
+    section = "\n".join(re.findall(r"^##+ [^\n]*\(" + kind + r"\)\n(.*?)(?=^#|\Z)", text, re.M | re.S))
     out = {}
     for line in section.splitlines():
         cells = [x.strip() for x in line.strip("|").split("|")]
@@ -62,6 +64,11 @@ def test_contract():
         assert not [n for n in c.props if n.startswith(("arc:page:", "arc:markers", "arc:nowPlaying"))], sorted(c.props)
         assert not [ev for ev in c.events if ev.get("event") in ("pageFragment", "pageDone")]
         assert "notInArc" in refused(c, "dspSet")
+        # The map is the truth: what it calls same or translated is answered, what it calls absent isn't.
+        calls, answered = arc_names("call"), set(e.c.call("calls"))
+        assert len(calls) > 400 and {n for n, s in calls.items() if s != "absent"} == answered & set(calls), (
+            sorted({n for n, s in calls.items() if s != "absent"} - answered), sorted(n for n in answered if calls.get(n) == "absent"))
+        assert answered <= set(calls), sorted(answered - set(calls))
         assert "unknown method" in refused(c, "arc:nothing")
         # A client that wants no pushes.
         quiet = Client(e.arcd.socket, loom=True, subscribe="none")
@@ -184,10 +191,13 @@ def test_now_playing():
         c.call("nowPlayingDetails", {"on": True})
         c.wait_prop(lambda p: p.get("nowPlayingFile", {}).get("album") and p["nowPlayingFile"]["file"]["sampleRate"] and p["nowPlayingInfo"].get("review") and p.get("nowPlayingBio", {}).get("trackOid"), 20)
         f, info = c.props["nowPlayingFile"], c.props["nowPlayingInfo"]
-        golden = json.load(open(os.path.join(ROOT, "tests/qtfree/data/live-golden.json")))
-        have = [x["state"]["props"]["nowPlayingFile"] for x in golden if (x["state"].get("props") or {}).get("nowPlayingFile")]
-        for want in have[:1]:
-            assert set(want) <= set(f) and set(want["file"]) <= set(f["file"]), (sorted(set(want) - set(f)), sorted(set(want.get("file", {})) - set(f["file"])))
+        # Every member loomd sets (LiveDetail2.cpp: loadNowPlayingFile and extendedFileInfo).
+        code = open(os.path.join(ROOT, "src/daemon2/live/LiveDetail2.cpp")).read()
+        body = lambda name: code[code.index(name + "("):].split("\n}\n", 1)[0]
+        for part, want in ((f, re.findall(r'\bout\["(\w+)"\] = ', body("void LiveSource2::loadNowPlayingFile"))),
+                           (f["file"], re.findall(r'\bf\["(\w+)"\] = ', body("Json LiveSource2::extendedFileInfo")))):
+            assert len(want) > 10 and set(want) <= set(part), sorted(set(want) - set(part))
+        assert f["file"]["lossless"] is True
         assert f["trackKey"] == info["oid"] and f["albumKey"] == album["key"] and f["album"]["title"] == album["title"], f
         assert "tracks" not in f["album"] and f["releaseInformation"] == [{"label": "Label", "value": "Mock Records"}], f["releaseInformation"]
         assert f["file"]["format"] and f["file"]["inLibrary"] and f["album"]["typeName"] in ("Album", "Single", "EP", "Soundtrack") and f["credits"] and f["performers"], f
@@ -559,6 +569,9 @@ def test_artist():
         assert c.props["artistLibrarySort"] == {"sort": "Popularity", "ascending": False}
         own = lambda p: [x["title"] for x in p["artist"]["libraryGroups"][0]["albums"]]
         popular = own(c.props)
+        page = {f["type"]: f["value"] for f in uidata.UI(set()).page("artist", {"artistId": key})}
+        sent = [x["albumId"] for x in page["page.artist.library_albums"]["groups"][0]["items"]]
+        assert [x["key"] for x in c.props["artist"]["libraryGroups"][0]["albums"]] == sent, "not in the order the Core sent"
         c.call("artistLibrarySort", {"sort": "Title"})
         c.wait_prop(lambda p: p["artistLibrarySort"] == {"sort": "Title", "ascending": True} and own(p) != popular)
         assert own(c.props) == sorted(popular, key=str.lower), own(c.props)

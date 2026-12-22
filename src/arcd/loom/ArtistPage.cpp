@@ -302,7 +302,8 @@ void ArtistPage::publishLibrarySort()
     m_api.state().props.set("artistLibrarySort", {{"sort", sort}, {"ascending", flip.empty() ? sort != "Popularity" : flip == "Ascending"}});
 }
 
-// The page's own keys: "5816\nartist\ttitle", the first line being what is sorted by. The rest orders equal ones.
+// The page's own keys (AlbumBrowserPage.cs): "5816\nartist\ttitle", the first line being what is sorted by: the popularity
+// times 10000, the date or the title. The page comes most popular first, so equal ones keep that order there.
 std::vector<Json> ArtistPage::inLibrarySort(const Json &items) const
 {
     const Json &by = m_api.state().props.get("artistLibrarySort");
@@ -319,12 +320,12 @@ std::vector<Json> ArtistPage::inLibrarySort(const Json &items) const
         const size_t cut = std::min(key.find('\n'), key.size());
         keyed.push_back({i, sort == "Title" ? 0 : double(parseInt64(key.substr(0, cut)).value_or(0)), sort == "Title" ? key.substr(0, cut) : std::string(), key.substr(cut)});
     }
-    std::stable_sort(keyed.begin(), keyed.end(), [ascending](const Keyed &x, const Keyed &y) {
+    std::stable_sort(keyed.begin(), keyed.end(), [ascending, popular = sort == "Popularity"](const Keyed &x, const Keyed &y) {
         if (x.number != y.number)
             return (x.number < y.number) == ascending;
         if (x.first != y.first)
             return (x.first < y.first) == ascending;
-        return x.rest < y.rest;
+        return !popular && x.rest < y.rest;
     });
     std::vector<Json> out;
     for (Keyed &k : keyed)

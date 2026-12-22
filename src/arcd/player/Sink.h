@@ -7,6 +7,7 @@
 #pragma once
 
 #include "AudioQueue.h"
+#include "Outputs.h"
 
 #include "base/Loop.h"
 
@@ -32,8 +33,13 @@ public:
 
     // Main loop: the head of the queue has another format than the open stream.
     std::function<void(PcmFormat)> onFormatNeeded;
-    // Main loop: the device the audio goes to (id, name, MUSE icon), once the sink knows it.
-    std::function<void(const std::string &id, const std::string &name, const std::string &icon)> onDevice;
+    // Which output, with its volume. An open device is left for the new one at once; what is queued plays on there.
+    virtual void setTarget(const OutputTarget &) {}
+    virtual void setVolume(double, bool) {}
+    // Main loop: the device refused or went away (the sink has released it).
+    std::function<void(const std::string &why)> onLost;
+    // Main loop: someone else changed the stream's volume.
+    std::function<void(double linear, bool muted)> onVolume;
 
     // "pipewire", "null", "file:<path>[,speed=<x>]".
     static std::unique_ptr<Sink> create(const std::string &spec, AudioQueue &queue, loom::base::Loop &main);
@@ -69,6 +75,8 @@ public:
     void setPaused(bool paused) override;
     void flush() override;
     void stop() override;
+    void setTarget(const OutputTarget &target) override;
+    void setVolume(double linear, bool muted) override;
     std::string name() const override { return "pipewire"; }
 
     struct Impl;
@@ -77,8 +85,10 @@ private:
     friend struct PipeWireBridge;
     void open(const PcmFormat &fmt);
     void close();
+    void applyVolume();   // with the stream's loop locked
     AudioQueue &m_queue;
     loom::base::Loop &m_main;
+    OutputTarget m_target;
     std::unique_ptr<Impl> m_impl;
     bool m_paused = false;
 };

@@ -69,7 +69,7 @@ std::string idOf(const Json &args) { return jstr(args, "id"); }
 
 Playback::Playback(LoomApi &api) : m_api(api), m_state(api.state()), m_zoneName(machineName())
 {
-    api.follow({"nowPlaying", "player", "muse"}, [this] {
+    api.follow({"nowPlaying", "player", "muse", "outputs"}, [this] {
         publishZone();
         publishInfo();
         publishSignalPath();
@@ -95,6 +95,15 @@ Playback::Playback(LoomApi &api) : m_api(api), m_state(api.state()), m_zoneName(
         const std::string m = jstr(a, "mode");
         api.native("setRepeat", {{"mode", m == "loop" ? "all" : m == "loop_one" ? "one" : "off"}}, reply);
     });
+    // The one output's volume; `output` is always "arc". A step without a size is one point, as the slider's.
+    api.on("volume", [&api](const Json &a, Reply reply) { api.native("setVolume", {{"value", jget(a, "value")}}, reply); });
+    api.on("volumeStep", [&api](const Json &a, Reply reply) {
+        const double step = std::max(1.0, jdouble(a, "step"));
+        api.native("setVolume", {{"step", jstr(a, "dir") == "down" ? -step : step}}, reply);
+    });
+    const auto muted = [&api] { return jbool(jget(api.arc("outputs"), "volume"), "muted"); };
+    api.on("mute", [&api, muted](const Json &, Reply reply) { api.native("setVolume", {{"muted", !muted()}}, reply); });
+    api.on("muteAll", [&api](const Json &a, Reply reply) { api.native("setVolume", {{"muted", jboolOr(a, "on", true)}}, reply); });
     api.on("pauseAllZones", [&api](const Json &, Reply reply) { api.native("pause", Json::object(), reply); });
 
     // The queue. Rows are named by their id.
@@ -198,14 +207,16 @@ void Playback::publishZone()
               {"image", imageKey(jget(now, "imageUri"))}, {"length", int(jdouble(now, "lengthSeconds"))},
               {"position", state == "playing" ? m_state.position() : jhas(now, "position") ? jdouble(now, "position") : m_state.position()}};
     const std::string outName = textOr(output, "name", "Output");
+    const Json &volume = jget(m_api.arc("outputs"), "volume");
+    const bool hasVolume = jhas(volume, "type") && jstr(volume, "type") != "none";
     Json zone = {{"id", kZoneId}, {"name", m_zoneName}, {"state", state}, {"device", "speaker"}, {"mode", "Track"},
                  {"loop", repeat == "all" ? "loop" : repeat == "one" ? "loop_one" : "disabled"},
                  {"shuffle", jbool(player, "shuffle")}, {"radio", jbool(m_api.arc("radio"), "autoRadio")},
                  {"canPlay", any && state != "playing"}, {"canPause", state == "playing" || state == "loading"}, {"canSeek", any && !station},
                  {"canNext", jbool(player, "canNext")}, {"canPrevious", jbool(player, "canPrevious")}, {"canSkip", false}, {"canUndo", false},
-                 {"outputs", Json::array({{{"id", kZoneId}, {"name", outName}, {"endpointName", outName}, {"hasVolume", false}, {"volumeType", ""},
-                                           {"volume", 0}, {"min", 0}, {"max", 100}, {"step", 1}, {"muted", false}, {"available", true},
-                                           {"controlType", "Fixed"}, {"supportsStandby", false}, {"linkCandidates", Json::array()}}})},
+                 {"outputs", Json::array({{{"id", kZoneId}, {"name", outName}, {"endpointName", outName}, {"hasVolume", hasVolume}, {"volumeType", hasVolume ? "number" : ""},
+                                           {"volume", hasVolume ? jget(volume, "value") : Json(0)}, {"min", 0}, {"max", 100}, {"step", 1}, {"muted", hasVolume && jbool(volume, "muted")},
+                                           {"available", jboolOr(m_api.arc("outputs"), "available", true)}, {"controlType", hasVolume ? "Number" : "Fixed"}, {"supportsStandby", false}, {"linkCandidates", Json::array()}}})},
                  {"canGroup", false}, {"nowPlaying", np}};
     // A restored queue has not played yet, so the player's clock says nothing about it.
     if (state == "paused" && jhas(now, "position") && m_state.position() != jdouble(now, "position"))

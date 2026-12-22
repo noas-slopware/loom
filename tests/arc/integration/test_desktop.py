@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """arcd with real desktop pieces, all private to the test:
 
-  audio  - a private PipeWire + WirePlumber (null sink on a dummy driver, every hardware monitor
-           off: the config is a copy of ~/.local/share/arc-test-audio/config), arcd pointed at it
+  audio  - a private PipeWire + WirePlumber (tests/arc/pipewire: a null sink on a dummy driver, every
+           hardware monitor off), arcd pointed at it
            with PIPEWIRE_RUNTIME_DIR. Checks real-time pacing and ~0 idle CPU.
+  outputs - the same with a second sink that comes and goes: the picker, volume, unplugging.
   mpris  - a private dbus-daemon; arcd's MPRIS player on it, driven with busctl.
 
-  test_desktop.py <arcd binary> <audio|mpris>
+  test_desktop.py <arcd binary> <audio|outputs|mpris>
 """
 import ctypes, json, os, select, shutil, struct, subprocess, sys, time
 
@@ -14,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import Env  # noqa: E402
 
 ARCD = sys.argv[1]
-AUDIO_CONF = os.path.expanduser("~/.local/share/arc-test-audio/config")
+AUDIO_CONF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pipewire")
 
 _libc = ctypes.CDLL(None, use_errno=True)
 IN_CREATE, IN_MOVED_TO = 0x100, 0x80
@@ -56,6 +57,9 @@ class PrivatePipeWire:
                          "DBUS_SESSION_BUS_ADDRESS": "unix:path=" + os.path.join(self.run, "no-bus"),
                          "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=" + os.path.join(self.run, "no-system-bus")})
         self.log = open(os.path.join(self.dir, "pw.log"), "w")
+        self.start()
+
+    def start(self):
         self.procs = []
         self.procs.append(subprocess.Popen(["pipewire"], env=self.env, stdout=self.log, stderr=subprocess.STDOUT))
         wait_for_file(os.path.join(self.run, "pipewire-0"), 15)
@@ -70,7 +74,6 @@ class PrivatePipeWire:
                 except subprocess.TimeoutExpired:
                     p.kill()
                     p.wait()
-        self.log.close()
 
 
 def test_audio():
@@ -111,6 +114,113 @@ def test_audio():
             print(f"playback took {took:.2f} s; idle CPU over 5 s: {used} ticks ({used / hz * 1000:.0f} ms)")
             assert used <= 1, f"idle arcd used {used} ticks in 5 s"
         finally:
+            pw.stop()
+
+
+class ExtraSink:
+    """A second null sink, there as long as this process is: stop() is the cable pulled out."""
+    def __init__(self, pw, name, desc):
+        self.proc = subprocess.Popen(["pw-cli"], env=pw.env, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
+        self.proc.stdin.write("create-node adapter { factory.name=support.null-audio-sink node.name=%s node.description=\"%s\" "
+                              "media.class=Audio/Sink audio.position=[FL FR] priority.session=100 node.group=pipewire.dummy }\n" % (name, desc))
+        self.proc.stdin.flush()
+
+    def stop(self):
+        if self.proc.poll() is None:
+            self.proc.kill()
+            self.proc.wait()
+        self.proc.stdin.close()
+
+
+def graph(pw):
+    """{node name: node}, and the names arcd's stream is linked to."""
+    dump = json.loads(subprocess.run(["pw-dump"], env=pw.env, capture_output=True, text=True, timeout=20).stdout)
+    nodes = {o["id"]: o for o in dump if o.get("type") == "PipeWire:Interface:Node"}
+    name = lambda i: nodes[i]["info"]["props"].get("node.name") if i in nodes else None
+    links = {name(o["info"]["input-node-id"]) for o in dump if o.get("type") == "PipeWire:Interface:Link" and name(o["info"]["output-node-id"]) == "arcd"}
+    return {name(i): n for i, n in nodes.items()}, links
+
+
+def test_outputs():
+    from harness import Arcd, Client
+    with Env(ARCD, sink="pipewire") as e:
+        pw = PrivatePipeWire(e.tmp)
+        extra = None
+        try:
+            e.arcd.stop()
+            e.arcd = Arcd(ARCD, e.tmp, e.mock, sink="pipewire", extra_env={"PIPEWIRE_RUNTIME_DIR": pw.run})
+            e.login()
+            c, f = e.c, Client(e.arcd.socket, loom=True)
+            rows = lambda p: {r["id"]: r for r in p["outputs"]["rows"]}
+            first, second = "pipewire:arc-test-null", "pipewire:arc-test-dac"
+            # The list is there before anything plays, and follows what is plugged in.
+            c.wait_prop(lambda p: first in rows(p) and rows(p)[first]["isDefault"] and p["outputs"]["id"] == first, 20)
+            assert c.props["outputs"]["selected"] == "default" and "arcd" not in graph(pw)[0]
+            extra = ExtraSink(pw, "arc-test-dac", "Test DAC")
+            c.wait_prop(lambda p: rows(p).get(second, {}).get("name") == "Test DAC", 20)
+            c.call("setOutput", {"id": second})
+            c.wait_prop(lambda p: p["outputs"]["selected"] == second and p["muse"]["output"] == {"id": second, "name": "Test DAC", "icon": "speaker"}, 10)
+            c.call("setVolume", {"value": 50})
+            c.call("play", {"trackIds": ["50:9:1", "50:9:2"]})
+            c.wait_prop(lambda p: p["player"]["state"] == "playing", 30)
+            nodes, links = graph(pw)
+            assert links == {"arc-test-dac"}, links
+            volume = lambda: graph(pw)[0]["arcd"]["info"]["params"]["Props"][0]
+            assert all(abs(v - 0.125) < 1e-3 for v in volume()["channelVolumes"]) and not volume()["mute"], volume()   # 50 % on the usual cubic scale
+
+            # A frontend's volume calls, and a mixer's change coming back.
+            out = lambda p: p["zones"][0]["outputs"][0]
+            f.wait_prop(lambda p: out(p)["hasVolume"] and out(p)["volume"] == 50 and out(p)["name"] == "Test DAC", 10)
+            f.call("volumeStep", {"output": "arc", "dir": "up", "step": 10})
+            f.wait_prop(lambda p: out(p)["volume"] == 60, 10)
+            f.call("mute", {"output": "arc"})
+            f.wait_prop(lambda p: out(p)["muted"], 10)
+            f.call("volume", {"output": "arc", "value": 40})
+            f.wait_prop(lambda p: out(p)["volume"] == 40 and not out(p)["muted"], 10)
+            subprocess.run(["wpctl", "set-volume", str(graph(pw)[0]["arcd"]["id"]), "0.3"], env=pw.env, check=True, timeout=20)
+            c.wait_prop(lambda p: p["outputs"]["volume"]["value"] == 30, 10)
+
+            # Unplugged: paused, never on the other output, and Play says why it doesn't.
+            extra.stop()
+            c.wait_prop(lambda p: p["player"]["state"] == "paused" and not p["outputs"]["available"], 10)
+            assert rows(c.props)[second] == {"id": second, "name": "Test DAC", "icon": "speaker", "kind": "pipewire", "isDefault": False, "available": False}
+            assert "arcd" not in graph(pw)[0], "still a stream after the output went away"
+            c.call("resume")
+            c.drain(0.5)
+            assert c.props["player"]["state"] == "paused" and "arcd" not in graph(pw)[0]
+            said = [ev.get("text") for ev in c.events if ev.get("event") == "message"]
+            assert said == ["Test DAC was disconnected.", "Test DAC isn't connected."], said
+            # Back in: still paused until Play, then there again.
+            extra = ExtraSink(pw, "arc-test-dac", "Test DAC")
+            c.wait_prop(lambda p: p["outputs"]["available"], 20)
+            assert c.props["player"]["state"] == "paused"
+            c.call("resume")
+            c.wait_prop(lambda p: p["player"]["state"] == "playing", 10)
+            c.drain(0.5)
+            assert graph(pw)[1] == {"arc-test-dac"}, graph(pw)[1]
+            # Another one picked while it plays: it goes on there, with that output's own volume.
+            c.call("setOutput", {"id": "default"})
+            c.wait_prop(lambda p: p["outputs"]["id"] == first and p["outputs"]["volume"]["value"] == 100, 10)
+            c.drain(0.5)
+            assert graph(pw)[1] == {"arc-test-null"} and c.props["player"]["state"] == "playing", graph(pw)[1]
+            try:
+                c.call("setOutput", {"id": "pipewire:nothing"})
+                raise AssertionError("an output that isn't there was picked")
+            except RuntimeError as ex:
+                assert "isn't connected" in str(ex)
+
+            # PipeWire goes away while it plays, and starts again.
+            pw.stop()
+            c.wait_prop(lambda p: p["player"]["state"] == "paused" and not p["outputs"]["rows"], 10)
+            pw.start()
+            c.wait_prop(lambda p: p["outputs"]["id"] == first, 20)
+            c.call("resume")
+            c.wait_prop(lambda p: p["player"]["state"] == "playing", 10)
+            c.drain(0.5)
+            assert graph(pw)[1] == {"arc-test-null"}, graph(pw)[1]
+        finally:
+            if extra:
+                extra.stop()
             pw.stop()
 
 
@@ -177,5 +287,5 @@ def test_mpris():
 
 
 if __name__ == "__main__":
-    {"audio": test_audio, "mpris": test_mpris}[sys.argv[2]]()
+    {"audio": test_audio, "outputs": test_outputs, "mpris": test_mpris}[sys.argv[2]]()
     print("ok", sys.argv[2])
