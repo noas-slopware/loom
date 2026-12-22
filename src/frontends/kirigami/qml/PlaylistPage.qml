@@ -358,7 +358,7 @@ Kirigami.ScrollablePage {
         header: ColumnLayout {
             width: list.width
             spacing: Kirigami.Units.largeSpacing
-            onHeightChanged: if (list.pinTop) Qt.callLater(list.positionViewAtBeginning)
+            onHeightChanged: Qt.callLater(() => { if (list && list.pinTop) list.positionViewAtBeginning(); })   // Back may have restored a place meanwhile
             function openColumns() { chooser.open(); }
 
             // loading and deleted (DT-107): the page waits for the Core's playlist; one it never answers for is gone.

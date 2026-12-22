@@ -29,6 +29,9 @@ Kirigami.ScrollablePage {
         restoreMode: Binding.RestoreNone
     }
     readonly property var items: Roon.library("folderItems")
+    // The rows go a moment after the page does: Main records the page's scroll position while it is being left.
+    property bool showRows: true
+    onIsCurrentPageChanged: if (isCurrentPage) showRows = true; else Qt.callLater(() => { showRows = isCurrentPage; });
     readonly property bool compact: root.compact
     readonly property bool showArt: Roon.prefs.folderArt === true
     property string filterText: ""
@@ -338,13 +341,13 @@ Kirigami.ScrollablePage {
         property bool pinTop: true
         onMovementStarted: pinTop = false
         onAtYBeginningChanged: if (atYBeginning) pinTop = true
-        model: page.isCurrentPage ? page.items : null
+        model: page.showRows ? page.items : null
 
         header: ColumnLayout {
             id: head
             width: list.width
             spacing: Kirigami.Units.largeSpacing
-            onHeightChanged: if (list.pinTop) Qt.callLater(list.positionViewAtBeginning)
+            onHeightChanged: Qt.callLater(() => { if (list && list.pinTop) list.positionViewAtBeginning(); })   // Back may have restored a place meanwhile
             function openChooser() { chooser.open(); }
             function focusFilter() { filterField.forceActiveFocus(); }
             function openSort() { sortMenu.popup(sortButton, sortButton.width - sortMenu.width, sortButton.height); }

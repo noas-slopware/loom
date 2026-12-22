@@ -167,11 +167,13 @@ Kirigami.ApplicationWindow {
             if (!f)
                 return;
             if (f.contentHeight - f.height >= want) {
+                if (f.pinTop === true)   // Folder and Playlist hold the top while their header grows: not over a restored place
+                    f.pinTop = false;
                 f.contentY = f.originY + want;
                 target = null;
             }
         }
-        function onContentHeightChanged() { apply(); }
+        function onContentHeightChanged() { Qt.callLater(apply); }   // later: a list that is laying out new rows goes to its top after this
         function onMovementStarted() { target = null; }
     }
 
