@@ -677,6 +677,10 @@ void DaemonServer2::watchModel(const std::string &id, Model *m)
     conns.push_back(m->dataChanged.scoped([this, id, m, current](int first, int last) {
         if (!current() || first < 0 || last < first)
             return;
+        // Rows came or went in the same step: the reset on its way has these rows too, and clients still have the
+        // old layout, where these positions are other rows.
+        if (m_dirtyReset.contains(id))
+            return;
         Json rows = Json::array();
         for (int i = first; i <= last; ++i)
             rows.push_back(m->get(i));

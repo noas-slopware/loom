@@ -689,6 +689,44 @@ TEST_CASE(sinkRouting)
     std::filesystem::remove_all(dir);
 }
 
+// A row that moved and changed must not reach a client before the new layout: at its new place the client still has another row.
+TEST_CASE(changedRowsWaitForTheirReset)
+{
+    const std::string dir = scratchDir("rows");
+    DaemonState st(dir + "/Loom.conf");
+    StubCommands sink(st);
+    DaemonServer2 server(st, sink, "0.1.0");
+    REQUIRE(server.listen(dir + "/s.sock"));
+    Client c;
+    REQUIRE(c.open(dir + "/s.sock"));
+    c.send(Json{{"v", 1}, {"cmd", "hello"}, {"client", "test"}, {"role", "gui"}, {"subscribe", "full"}});
+    RowModel *m = st.models.listModel("tags");
+    m->setRows(Json::array({Json{{"key", "b"}, {"title", "Road trip"}}}));
+    spin(100);
+    c.take();
+    const auto events = [&] {
+        std::vector<Json> out;
+        for (const Json &e : c.take())
+            if (jstr(e, "id") == "list:tags")
+                out.push_back(e);
+        return out;
+    };
+    m->setRows(Json::array({Json{{"key", "a"}, {"title", "Autumn"}}, Json{{"key", "b"}, {"title", "Road trip"}, {"count", 2}}}));
+    spin(100);
+    std::vector<Json> got = events();
+    REQUIRE(got.size() == 1);
+    CHECK_EQ(jstr(got[0], "event"), std::string("modelReset"));
+    CHECK_EQ(jint(got[0]["rows"][1], "count"), 2);
+    // A change alone still goes out as just that row.
+    m->setRows(Json::array({Json{{"key", "a"}, {"title", "Autumn"}}, Json{{"key", "b"}, {"title", "Road trip"}, {"count", 3}}}));
+    spin(100);
+    got = events();
+    REQUIRE(!got.empty());
+    CHECK_EQ(jstr(got[0], "event"), std::string("modelRows"));
+    CHECK_EQ(jint(got[0], "start"), 1);
+    std::filesystem::remove_all(dir);
+}
+
 // ---- RAAT endpoint manager (never started here: that would open RAAT/SOOD ports) ------------------
 
 TEST_CASE(raatSettingsAndState)
