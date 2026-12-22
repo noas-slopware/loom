@@ -1000,7 +1000,7 @@ Item {
                 font: Ui.smallFont
                 color: Kirigami.Theme.disabledTextColor
             }
-            // Switching "auto" off is how Roon ends the radio, so the switch stays while it runs.
+            // Switching it off also ends a radio that runs (loomd sends Roon's "End" with it), so the switch stays.
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.largeSpacing

@@ -17,7 +17,17 @@ Kirigami.ScrollablePage {
     property string folderPath: ""
     title: info.title || "Folder"
 
-    readonly property var info: Roon.folderInfo || ({})
+    // loomd has one open folder, so every folder page in the stack shares folderInfo and its rows. Only the current page
+    // follows them: a page behind keeps its header and drops its rows (back reloads it). Each of them used to rebuild
+    // its rows with the folder in front, which froze the app a few folders deep.
+    property var info: ({})
+    Binding {
+        target: page
+        property: "info"
+        value: Roon.folderInfo || ({})
+        when: page.isCurrentPage
+        restoreMode: Binding.RestoreNone
+    }
     readonly property var items: Roon.library("folderItems")
     readonly property bool compact: root.compact
     readonly property bool showArt: Roon.prefs.folderArt === true
@@ -287,10 +297,11 @@ Kirigami.ScrollablePage {
                 open();
         }
     }
-    Component.onCompleted: open()
+    Component.onCompleted: { opened = true; open(); }
+    property bool opened: false   // `link` also changes while the page is created: that is no second look-up
     // Opened before the Core's session was up, or the session came back: look the folder up again.
     readonly property string link: Roon.internalLink
-    onLinkChanged: if (link === "connected") open()
+    onLinkChanged: if (opened && link === "connected") open()
 
     // A row's leading picture: the folder's cover (Settings > folder art) or a file-type icon; bars
     // replace it on the playing track.
@@ -327,7 +338,7 @@ Kirigami.ScrollablePage {
         property bool pinTop: true
         onMovementStarted: pinTop = false
         onAtYBeginningChanged: if (atYBeginning) pinTop = true
-        model: page.items
+        model: page.isCurrentPage ? page.items : null
 
         header: ColumnLayout {
             id: head

@@ -101,16 +101,17 @@ Kirigami.ScrollablePage {
         JumpPanel { id: jump; page: "albums"; view: grid }
 
         // The header changes height (Focus panel, chips); GridView would hold the first cover still
-        // and push the header up. Keep the top in view unless the user scrolled away.
+        // and push the header up. Keep the top in view unless the user scrolled away. (By contentY: Qt 6.8's
+        // positionViewAtBeginning can leave the header above the top.)
         property bool atTop: true
         onMovementEnded: atTop = atYBeginning
         Connections {
             target: grid.headerItem
-            function onHeightChanged() { if (grid.atTop) Qt.callLater(() => grid.positionViewAtBeginning()); }
+            function onHeightChanged() { if (grid.atTop) Qt.callLater(() => { grid.contentY = grid.originY; }); }
         }
         Connections {
             target: pg
-            function onFocusOpenChanged() { grid.atTop = true; Qt.callLater(() => grid.positionViewAtBeginning()); }
+            function onFocusOpenChanged() { grid.atTop = true; Qt.callLater(() => { grid.contentY = grid.originY; }); }
         }
 
         header: Item {

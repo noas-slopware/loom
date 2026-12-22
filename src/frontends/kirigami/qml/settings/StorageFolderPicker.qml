@@ -24,6 +24,8 @@ SheetDialog {
     readonly property var currentDrive: drives.find(d => d.oid === br.drive) || null
     // True from a click on a folder until loomd answers.
     property bool loading: false
+    // The backup choosers list the Core's Dropbox too, as in Roon; the music folder chooser doesn't.
+    property bool dropbox: false
     signal chosen(string entry, string path, int driveType)
     // Kept for callers that open the share dialog themselves; the picker opens its own as well.
     signal addShareRequested
@@ -44,7 +46,7 @@ SheetDialog {
             }
         }
     ]
-    onAboutToShow: { loading = true; Roon.muse("storageDrives"); }
+    onAboutToShow: { loading = true; Roon.muse("storageDrives", { dropbox: root.dropbox }); }
     Connections { target: Roon; function onStorageBrowseChanged() { root.loading = false; } }
 
     function openEntry(entry) { loading = true; Roon.muse("storageEntries", { drive: root.br.drive, entry: entry }); }

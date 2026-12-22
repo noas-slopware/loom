@@ -1034,7 +1034,7 @@ Kirigami.ApplicationWindow {
     // (Written without `(Roon.x || {}).y`: Qt 6's qmlcachegen segfaults compiling that lookup in this file.)
     readonly property var bgItems: Roon.alerts.items || []
     readonly property var bgExport: Roon.exportRun || ({})
-    readonly property bool bgWorking: bgItems.some(a => a.severity === "progress" && !a.complete) || bgExport.running === true
+    readonly property bool bgWorking: Roon.alerts.working === true || bgExport.running === true
     readonly property bool bgCompleted: bgItems.some(a => a.complete) || bgExport.status === "Success"
     readonly property bool bgPaused: bgExport.status === "Paused"
     readonly property bool alertsWanted: (Roon.alerts.total || 0) > 0 || root.bgWorking || root.bgPaused || root.bgCompleted
@@ -1608,14 +1608,14 @@ Kirigami.ApplicationWindow {
     NeedHelpDialog { id: coreDialog }
 
     // ---------------------------------------------------------------- footer
-    // Kirigami shifts the footer by the docked sidebar's width; the bars span the whole window.
+    // Kirigami shifts the footer, or (KF 6.12/6.13) the item around it, by the docked sidebar's width; the bars span the whole window.
     footer: Item {
         id: footerWrap
         implicitHeight: footerCol.implicitHeight
         height: implicitHeight
     ColumnLayout {
         id: footerCol
-        x: -footerWrap.x
+        x: -(footerWrap.x + (footerWrap.parent ? footerWrap.parent.x : 0))
         width: root.width
         spacing: 0
         RadioAlerts { Layout.fillWidth: true }   // "Coming up in n seconds", "Skipped ... Tell us why:" and the other Roon Radio notices

@@ -17,7 +17,8 @@ Controls.ToolButton {
     flat: true
     hoverEnabled: clickable
     focusPolicy: clickable ? Qt.StrongFocus : Qt.NoFocus
-    text: sp.tooltip ? "Signal path: " + sp.tooltip : "Signal path"
+    text: ""   // org.kde.desktop paints a ToolButton's text even under a custom contentItem
+    Accessible.name: sp.tooltip ? "Signal path: " + sp.tooltip : "Signal path"
     display: Controls.AbstractButton.IconOnly
     leftPadding: Kirigami.Units.smallSpacing + 2
     rightPadding: showLabel ? Kirigami.Units.largeSpacing - 2 : Kirigami.Units.smallSpacing + 2

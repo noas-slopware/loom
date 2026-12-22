@@ -92,7 +92,14 @@ Kirigami.ScrollablePage {
         header: Item {
             width: grid.width
             height: headRow.implicitHeight + Kirigami.Units.largeSpacing
-            onHeightChanged: if (!grid.dragging && !grid.flicking && grid.contentY < grid.originY + Kirigami.Units.gridUnit * 3) Qt.callLater(grid.positionViewAtBeginning)   // a header that grows after the first frame must not leave the page scrolled
+            // A header that grows after the first frame must not leave the page scrolled: at the top it stays at the top.
+            property real lastHeight: 0
+            onHeightChanged: {
+                const top = grid.contentY <= 1 - lastHeight;
+                lastHeight = height;
+                if (top && !grid.dragging && !grid.flicking)
+                    Qt.callLater(() => { grid.contentY = grid.originY; });   // Qt 6.8's positionViewAtBeginning can leave the header above the top
+            }
             RowLayout {
                 id: headRow
                 x: Kirigami.Units.smallSpacing

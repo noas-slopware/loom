@@ -101,10 +101,12 @@ ColumnLayout {
 
     StorageFolderPicker {
         id: picker
+        dropbox: true
         onChosen: (entry, path) => { root.manualEntry = entry; root.manualPath = path; }
     }
     StorageFolderPicker {
         id: findPicker
+        dropbox: true
         title: "Choose folder that contains your backup"
         onChosen: (entry, path) => manager.openFor(entry)
     }

@@ -139,6 +139,7 @@ SheetDialog {
 
     StorageFolderPicker {
         id: picker
+        dropbox: true
         onChosen: (entry, path) => { root.pickedEntry = entry; root.pickedPath = path; }
     }
     Kirigami.PromptDialog {
