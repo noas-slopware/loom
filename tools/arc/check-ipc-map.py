@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Checks that docs/arc-ipc.md classifies every loomd prop, model, list, call and command.
+
+The inventory is read from loomd's sources, so a call added to loomd without a line in the map fails here.
+Usage: check-ipc-map.py [--list]   (--list prints the inventory)
+"""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+DOC = ROOT / "docs/arc-ipc.md"
+STATES = {"same", "translated", "absent"}
+
+# Strings the patterns below catch that are not calls: option names, connection states, props set with setProp.
+NOT_CALLS = set("""active artBase autoApproveExtensions composersClassicalOnly completed currentZoneId essentialsHidden failed help
+manualCoreHost nowPlayingInfo socket tags tagsView version albumsList""".split())
+
+
+def read(pattern):
+    return {p: p.read_text(errors="replace") for p in sorted(ROOT.glob(pattern))}
+
+
+def inventory():
+    daemon = read("src/daemon2/**/*.cpp") | read("src/daemon2/**/*.h")
+    code = "\n".join(daemon.values())
+    commands = set(re.findall(r'\bcmd == "([a-zA-Z]+)"', (ROOT / "src/daemon2/DaemonServer2.cpp").read_text()))
+    calls = set(re.findall(r'\b(?:command|method|c) [!=]= "([a-z][A-Za-z]+)"', code))
+    calls |= set(re.findall(r'\bcmd == "(set[A-Za-z]+)"', "\n".join(t for p, t in daemon.items() if p.name != "DaemonServer2.cpp")))
+    for name, body in re.findall(r'std::(?:unordered_)?set<std::string(?:_view)?(?:, std::less<>)?> (\w+)\s*(?:=\s*)?\{([^;]*?)\};', code, re.S):
+        if re.search(r"mine|calls|commands|own|handled", name, re.I):
+            calls |= set(re.findall(r'"([a-z][A-Za-z]+)"', body))
+    calls -= NOT_CALLS
+    lists = set()
+    for path, text in daemon.items():
+        if path.name in ("LiveSource2Lists.cpp", "LiveDiscover2.cpp"):
+            lists |= set(re.findall(r'\bname [!=]= "([a-z]+)"', text))
+    props = set(re.findall(r'(?:\.set|->set|setProp|publish|m_props\.set|props\(\)\.set)\("([a-z][A-Za-z]+)"', code))
+    applied = (ROOT / "src/core/RoonControllerIpc.cpp").read_text()
+    props |= set(re.findall(r'name == QLatin1String\("([a-z][A-Za-z]+)"\)', applied))
+    controller = (ROOT / "src/daemon2/Controller.cpp").read_text()
+    snapshot = re.findall(r'\bo\["([a-z][A-Za-z]+)"\] = ', controller)
+    props |= set(snapshot)
+    models = {f"library:{n}" for n in re.findall(r'setLibraryModel\("([A-Za-z]+)"', code)}
+    models |= {f"list:{n}" for n in re.findall(r'(?:listModel|m_roon\.list|fillList)\("([A-Za-z]+)"', code)} - {f"list:{n}" for n in lists}
+    models |= {"albums", "artists", "dailyPicks", "playlists", "railPlaylists", "queue", "recent", "list:<name>", "shelf:<key>"}
+    return {"command": commands, "call": calls, "list": lists, "prop": props, "model": models}
+
+
+def classified():
+    """{section kind: {name: state}} from tables whose heading ends in `(command)`, `(call)`, `(list)`, `(prop)`, `(model)`."""
+    out, problems, kind = {}, [], None
+    for number, line in enumerate(DOC.read_text().splitlines(), 1):
+        if line.startswith("#"):
+            m = re.search(r"\((command|call|list|prop|model)s?\)$", line)
+            kind = m[1] if m else None
+            continue
+        if not kind or not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        names = re.findall(r"`([^`]+)`", cells[0])
+        if not names:
+            continue
+        state = cells[1] if len(cells) > 1 else ""
+        if state not in STATES:
+            problems.append(f"line {number}: state {state!r} is not one of {sorted(STATES)}")
+        for name in names:
+            if name in out.setdefault(kind, {}):
+                problems.append(f"line {number}: {kind} {name} is classified twice")
+            out[kind][name] = state
+    return out, problems
+
+
+def main():
+    wanted = inventory()
+    if "--list" in sys.argv:
+        for kind, names in wanted.items():
+            print(f"{kind} ({len(names)}): {' '.join(sorted(names))}\n")
+        return 0
+    have, problems = classified()
+    for kind, names in wanted.items():
+        for name in sorted(names - set(have.get(kind, {}))):
+            problems.append(f"{kind} {name}: not in the map")
+        for name in sorted(set(have.get(kind, {})) - names):
+            problems.append(f"{kind} {name}: in the map, not in loomd")
+    print("\n".join(problems) or "docs/arc-ipc.md covers " + ", ".join(f"{len(n)} {k}s" for k, n in wanted.items()))
+    return bool(problems)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
