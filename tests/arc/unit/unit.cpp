@@ -425,6 +425,8 @@ static int cmdMultipart(int argc, char **argv)
 static void testLoomRows()
 {
     using namespace arc::loomapi;
+    const Json nulls = {{"a", nullptr}, {"b", ""}, {"c", "x"}};
+    CHECK(textOr(nulls, "a", "d") == "d" && textOr(nulls, "b", "d") == "d" && textOr(nulls, "c", "d") == "x" && textOr(nulls, "e", "d") == "d");
     const std::string key = imageKey("api:image/umlaaaaa.__ROON_IMAGE_SIZE__.jpg");
     CHECK(imageUriOf(key) == "api:image/umlaaaaa.__ROON_IMAGE_SIZE__.jpg");
     CHECK(imageKey("https://192.0.2.7:9330/mobile/1/api/image/umlaaaaa.__ROON_IMAGE_SIZE__.jpg") == key);   // away from home

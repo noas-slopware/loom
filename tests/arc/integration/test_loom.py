@@ -473,6 +473,129 @@ def test_work():
         assert "no composition" in refused(c, "openWork", {})
 
 
+def test_playlists():
+    """My Playlists, its folders and sorting, and a playlist's own page."""
+    with Env(ARCD, mock_args=("--ui",)) as e:
+        c = loom(e)
+        e.login()
+        titles = lambda m: [r["title"] for r in m["rows"]]
+        m = wait_model(c, "playlists", lambda m: len(m["rows"]) == 2)   # the third is in a folder
+        c.wait_prop(lambda p: len(p["playlistFolders"]) == 2)
+        folders = {f["name"]: f for f in c.props["playlistFolders"]}
+        road, tidal = folders["Road trips"], folders["TIDAL"]
+        assert road["custom"] and road["parentId"] == "" and road["count"] == road["subPlaylists"] == 1 and road["subFolders"] == 0
+        assert tidal["tidal"] and tidal["folderType"] == 5 and not tidal["isRoonFolder"]
+        rows = {r["title"]: r for r in c.props["playlistRows"]}
+        assert rows["Late night"]["folderId"] == road["id"] and rows["Songs for walking"]["folderId"] == ""
+        drive = rows["Songs for walking"]
+        assert drive["subtitle"] == "14 tracks, 53 minutes" and drive["editable"] and drive["collage"] and len(drive["images"]) == 4 and drive["playlistType"] == 5
+        assert len(wait_model(c, "railPlaylists", lambda m: len(m["rows"]) == 3)["rows"]) == 3
+        c.call("setSetting", {"key": "playlistsSort", "value": {"key": "tracks", "ascending": True}})
+        wait_model(c, "playlists", lambda m: titles(m) == ["夜の作業用", "Songs for walking"])
+
+        c.call("openPlaylist", {"oid": drive["oid"]})
+        c.wait_prop(lambda p: p["playlistInfo"].get("status") == "Loaded")
+        info = c.props["playlistInfo"]
+        assert info["title"] == "Songs for walking" and info["editable"] and not info["smart"] and info["tracks"] == 14 and info["statusText"] == ""
+        rows = wait_model(c, "list:playlist", lambda m: len(m["rows"]) > 1)["rows"]
+        assert rows[0]["subtitle"] == "1. " + rows[0]["albumArtist"] and rows[0]["key"] == "0" and rows[1]["key"] == "1" and rows[0]["oid"] and rows[0]["album"], rows[0]
+        c.call("openPlaylist", {"oid": drive["oid"], "onlyDuplicates": True})
+        c.wait_prop(lambda p: p["playlistInfo"].get("onlyDuplicates") and p["playlistInfo"]["status"] == "Loaded")
+        wait_model(c, "list:playlist", lambda m: m["rows"] == [])
+
+        c.call("playlistExtras", {"oid": drive["oid"]})
+        c.wait_prop(lambda p: p.get("playlistExtras", {}).get("oid") == drive["oid"])
+        x = c.props["playlistExtras"]
+        assert not x["readOnly"] and x["readOnlyNote"] == "" and x["folder"] is None and not x["editorial"]
+        c.call("openPlaylist", {"oid": "130:0:gone"})
+        c.wait_prop(lambda p: p["playlistInfo"].get("status") == "Deleted")
+        assert c.props["playlistInfo"]["statusText"] == "This playlist has been deleted. Please select another."
+
+
+def test_tags():
+    """The tag list with its sorting and filter, the picker's `tags`, and a tag's page."""
+    with Env(ARCD, mock_args=("--ui",)) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"] and p["tagsView"].get("ready"))
+        home = json.load(open(os.path.join(ROOT, "tests/arc/fixtures/page-home.json")))
+        album, artist = (next(f["id"] for f in home if f["type"] == "object." + t) for t in ("album", "artist"))
+        first = e.c.call("addToTag", {"objectType": "album", "objectId": album, "newName": "Road trip"})["tagId"]
+        wait_model(c, "list:tags", lambda m: len(m["rows"]) == 1)
+        e.c.call("addToTag", {"objectType": "artist", "objectId": artist, "tagId": first})
+        e.c.call("addToTag", {"objectType": "album", "objectId": album, "newName": "Autumn"})
+        rows = wait_model(c, "list:tags", lambda m: [r["trailing"] for r in m["rows"]] == ["1 item", "2 items"])["rows"]
+        assert [r["title"] for r in rows] == ["Autumn", "Road trip"] and all(r["kind"] == "tag" and r["oid"] == r["key"] for r in rows)
+        c.wait_prop(lambda p: [t["name"] for t in p["tags"]] == ["Autumn", "Road trip"])
+        c.call("loadList", {"name": "tags", "filter": "road"})
+        wait_model(c, "list:tags", lambda m: [r["title"] for r in m["rows"]] == ["Road trip"])
+
+        c.call("openTag", {"id": first})
+        c.wait_prop(lambda p: p["tagInfo"].get("count") == 2)
+        rows = wait_model(c, "list:tagItems", lambda m: len(m["rows"]) == 2 and all(r.get("title") for r in m["rows"]))["rows"]
+        t = c.props["tagInfo"]
+        assert {r["kind"]: r["oid"] for r in rows} == {"album": album, "artist": artist}, rows
+        assert t["name"] == "Road trip" and t["countsText"] == "1 album, 1 artist" and t["state"] == "ready" and not t["smart"]
+        c.call("openTag", {"id": "53:1:gone"})
+        c.wait_prop(lambda p: p["tagInfo"].get("state") == "notfound")
+
+
+def test_mix():
+    """A Daily Mix: its header and rows; a work in parts is one row."""
+    with Env(ARCD, mock_args=("--ui",)) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"])
+        home = {f["type"]: f["value"] for f in json.load(open(os.path.join(ROOT, "tests/arc/fixtures/page-home.json")))}
+        mix = home["page.home.your_daily_mixes"]["mixes"][0]
+        c.call("openMix", {"oid": mix["mixId"]})
+        c.wait_prop(lambda p: p["mix"].get("status") == "Loaded" and not p["mix"]["loading"])
+        rows = wait_model(c, "list:mixItems", lambda m: len(m["rows"]) > 2)["rows"]
+        m, name = c.props["mix"], mix["artistMixDescription"]["artistName"]
+        assert m["title"] == name + " Mix" and m["saveName"] == "Daily Mix: " + name and m["kind"] == "performer" and m["touchstones"] and m["image"]
+        assert m["trackCount"] == len(rows) and m["counts"] == "%d tracks" % len(rows) and m["lengthSeconds"] == sum(r["length"] for r in rows)
+        assert rows[0]["parts"] == 2 and rows[0]["trailing"] == "2 parts" and rows[1]["parts"] == 1 and ":" in rows[1]["trailing"]
+        assert [r["index"] for r in rows] == list(range(len(rows)))
+        c.call("mixClear")
+        c.wait_prop(lambda p: p["mix"] == {})
+        c.call("openMix", {"oid": "4:0:gone"})
+        c.wait_prop(lambda p: p["mix"].get("status") == "NotFound")
+        assert c.props["mix"]["error"] == "There was an error loading your mix."
+
+
+def test_genre():
+    """The Genres list with its sorting and filter, and a genre's page."""
+    with Env(ARCD, mock_args=("--ui",)) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"])
+        c.call("loadList", {"name": "genres"})
+        rows = wait_model(c, "list:genres", lambda m: len(m["rows"]) == 6)["rows"]
+        jazz = next(r for r in rows if r["title"] == "Jazz")
+        assert jazz["oid"] == "Jazz" and jazz["trailing"] == "%d album%s" % (jazz["albums"], "" if jazz["albums"] == 1 else "s")
+        c.call("chooseSort", {"page": "genres", "key": "name"})
+        wait_model(c, "list:genres", lambda m: [r["title"] for r in m["rows"]] == sorted(r["title"] for r in m["rows"]))
+
+        c.call("openGenre", {"name": "Jazz"})
+        c.wait_prop(lambda p: p["genre"].get("name") == "Jazz" and p["genre"].get("recommended") and not p["genre"]["loading"])
+        g = c.props["genre"]
+        assert g["albumCount"] == jazz["albums"] and g["description"] == "Jazz (mock genre)." and [s["name"] for s in g["subgenres"]] == ["Modern Jazz", "Early Jazz"]
+        assert g["newReleases"] and g["recommended"][0]["review"] == "A quiet record." and g["worksByForm"] == []
+        assert all(a["subtitle"] == "If you like Ada, Ben, and Cy" for a in g["recommendedArtists"]) and len(g["recommendedArtists"]) > 0, (g["recommendedArtists"], g["artistCount"], g["albumCount"])
+        c.call("openGenre", {"name": "Nope"})
+        c.wait_prop(lambda p: p["genre"].get("missing"))
+        assert "notInArc" in refused(c, "loadList", {"name": "nope"})
+
+
+def test_listen_later():
+    with Env(ARCD, mock_args=("--ui",)) as e:
+        c = loom(e)
+        e.login()
+        rows = wait_model(c, "list:listenlater", lambda m: len(m["rows"]) == 3)["rows"]
+        r = rows[0]
+        assert r["kind"] == "album" and r["detail"] == "Album" and r["trailing"] == "Added Today" and r["listenLaterOid"] == r["oid"] and r["section"] == "" and not r["played"], r
+
+
 if __name__ == "__main__":
     globals()["test_" + sys.argv[2]]()
     print("ok")

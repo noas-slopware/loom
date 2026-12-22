@@ -176,7 +176,7 @@ void Playback::publishZone()
 {
     const Json &now = m_api.arc("nowPlaying"), &player = m_api.arc("player");
     const bool any = !jstr(now, "trackId").empty();
-    std::string state = jstrOr(player, "state", "stopped");
+    std::string state = textOr(player, "state", "stopped");
     if (state == "buffering")
         state = "loading";
     else if (state == "stopped" && jhas(now, "position"))
@@ -188,7 +188,7 @@ void Playback::publishZone()
         np = {{"title", jget(now, "title")}, {"artist", jget(now, "artist")}, {"album", jget(now, "album")},
               {"image", imageKey(jget(now, "imageUri"))}, {"length", int(jdouble(now, "lengthSeconds"))},
               {"position", state == "playing" ? m_state.position() : jhas(now, "position") ? jdouble(now, "position") : m_state.position()}};
-    const std::string outName = jstrOr(output, "name", "Output");
+    const std::string outName = textOr(output, "name", "Output");
     Json zone = {{"id", kZoneId}, {"name", m_zoneName}, {"state", state}, {"device", "speaker"}, {"mode", "Track"},
                  {"loop", repeat == "all" ? "loop" : repeat == "one" ? "loop_one" : "disabled"},
                  {"shuffle", jbool(player, "shuffle")}, {"radio", jbool(m_api.arc("radio"), "autoRadio")},
@@ -247,7 +247,7 @@ void Playback::publishSignalPath()
         stages.push_back({{"uid", int(stages.size()) + 1}, {"kind", st.kind}, {"title", jget(s, "title")}, {"subtitle", jget(s, "detail")},
                           {"quality", q.name}, {"label", q.label}, {"tone", q.tone}, {"learnMore", st.learnMore}});
     }
-    const Json endpoint = {{"id", kZoneId}, {"name", jstrOr(jget(m_api.arc("muse"), "output"), "name", "Output")}, {"available", true},
+    const Json endpoint = {{"id", kZoneId}, {"name", textOr(jget(m_api.arc("muse"), "output"), "name", "Output")}, {"available", true},
                            {"quality", all.name}, {"label", all.label}, {"tone", all.tone}, {"clipping", false}, {"processingSpeed", nullptr},
                            {"dropoutCount", 0}, {"dropoutSeconds", 0}, {"supportsMuse", true}, {"stages", stages}};
     m_state.props.set("signalPath", {{"quality", all.name}, {"label", all.label}, {"tone", all.tone}, {"tooltip", all.label}, {"clickable", true},

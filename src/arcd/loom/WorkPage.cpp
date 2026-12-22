@@ -54,7 +54,7 @@ void WorkPage::open(const std::string &id, Reply reply)
 
 void WorkPage::load()
 {
-    const std::string sort = jstrOr(m_view, "ordering", "Popularity");
+    const std::string sort = textOr(m_view, "ordering", "Popularity");
     // Without a direction the Core's own default: Popularity descending, the others ascending.
     Json args = {{"compositionId", m_id}, {"ascending", jboolOr(m_view, "ascending", sort != "Popularity")},
                  {"ordering", sort == "Popularity" ? "popularity" : sort == "ReleaseDate" ? "originalReleaseDate" : sort == "Title" ? "title"
@@ -132,7 +132,7 @@ void WorkPage::addPerformances(Json &w) const
 {
     const BrowseTab &tab = albums() ? m_albums : m_recordings;
     const Json &prefs = m_api.state().props.get("prefs");
-    const std::string sort = jstrOr(m_view, "ordering", "Popularity");
+    const std::string sort = textOr(m_view, "ordering", "Popularity");
     const std::vector<Json> groups = tab.shown();
     Json rows = Json::array();
     size_t total = 0;

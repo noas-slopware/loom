@@ -71,7 +71,7 @@ void BrowseTab::load(const std::string &list, const Json &more)
             return;
         m_loading = false;
         m_loaded = ok;
-        m_error = ok ? std::string() : jstrOr(r, "error", "error");
+        m_error = ok ? std::string() : textOr(r, "error", "error");
         m_groups = ok && jget(r, "groups").is_array() ? r["groups"] : Json::array();
         m_info = ok ? jget(r, "filterInfo") : Json();
         fetchShown();
@@ -220,7 +220,7 @@ Json BrowseTab::recordingRow(const Json &group, const std::string &sort) const
     const size_t tracks = jget(group, "items").size();
     return {{"performers", join(who, ", ")}, {"performerLinks", performers}, {"performed", join(performed, ", ")},
             {"released", year ? std::format("Released {}", year) : std::string()},
-            {"oid", id}, {"oids", oids}, {"trackKey", id}, {"performanceOid", id}, {"title", jstrOr(work, "title", jstr(first, "title"))}, {"tracks", tracks},
+            {"oid", id}, {"oids", oids}, {"trackKey", id}, {"performanceOid", id}, {"title", textOr(work, "title", jstr(first, "title"))}, {"tracks", tracks},
             {"length", length}, {"complete", jboolOr(first, "isCompletePerformance", true)}, {"image", imageKey(jget(album, "imageUri"))}, {"album", jstr(album, "title")},
             {"albumKey", jstr(album, "albumId")}, {"performedBy", jstr(album, "albumArtist")}, {"performedByPeople", ensembles.empty() ? mains : ensembles},
             {"composedBy", composers}, {"conductedBy", conductors}, {"featuring", ensembles.empty() ? Json::array() : mains}, {"ensembles", ensembles}, {"mainPerformers", mains},

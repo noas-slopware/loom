@@ -331,9 +331,11 @@ class UI:
             if not m:
                 return [{"type": "page.not_found", "id": req.get("mixId"), "value": None}]
             tracks = self.some_tracks(m["mixId"], 12)
+            # MixItem: one per entry of the mix; a work in parts is one entry with several tracks.
+            items = [{"tracks": [{"trackId": t["trackId"]} for t in part]} for part in [tracks[:2]] + [[t] for t in tracks[2:]]]
             return ([{"type": "object.track", "id": t["trackId"], "value": t} for t in tracks]
                     + [{"type": "page.mix.info", "id": None, "value": {"mix": m}},
-                       {"type": "page.mix.items", "id": None, "value": {"items": [{"tracks": [{"trackId": t["trackId"]} for t in tracks]}]}}])
+                       {"type": "page.mix.items", "id": None, "value": {"items": items}}])
         if name == "search":
             return self.search(req.get("q", ""), full=True)
         if name == "instantsearch":
@@ -639,12 +641,13 @@ class UI:
         g = req.get("genre")
         if g not in self.GENRES:
             return [{"type": "page.not_found", "id": None, "value": None}]
-        mine = [a for a in sorted(self.albums) if self.album_genre(a) == g][:12]
+        mine = [a for a in sorted(self.albums) if self.album_genre(a) == g]
         artists = []
         for a in mine:
             for x in self.albums[a].get("mainArtistsIds") or []:
                 if x in self.artists and x not in artists:
                     artists.append(x)
+        mine = mine[:12]
         rec = [x["albumId"] for x in self.some_albums(g, 8)]
         subs = [{"name": n, "localizedName": n, "imageUri": None, "parentGenre": g} for n in
                 ({"Pop/Rock": ["Alternative/Indie Rock", "Asian Pop", "Dance-Rock", "Glam Rock", "Heavy Metal"]}.get(g) or ["Modern " + g, "Early " + g])]
@@ -654,8 +657,8 @@ class UI:
                   {"type": "page.genre.your_albums", "id": None, "value": {"albums": [{"albumId": a} for a in mine]}},
                   {"type": "page.genre.your_artists", "id": None, "value": {"artists": [{"artistId": a} for a in artists[:8]]}},
                   {"type": "page.genre.new_releases_for_fans_of", "id": None, "value": {"albums": [{"albumId": a, "review": None} for a in rec[:4]]}},
-                  {"type": "page.genre.recommended_albums", "id": None, "value": {"albums": [{"albumId": a, "review": None} for a in rec[4:]]}},
-                  {"type": "page.genre.recommended_artists", "id": None, "value": {"artists": [dict(self.artists[a], albumIds=[], trackIds=[]) for a in artists[:4]]}},
+                  {"type": "page.genre.recommended_albums", "id": None, "value": {"albums": [{"albumId": a, "review": {"text": "A quiet  record.", "author": "Mock"}} for a in rec[4:]]}},
+                  {"type": "page.genre.recommended_artists", "id": None, "value": {"artists": [{"artistId": a, "biography": None, "touchstones": ["Ada", "Ben", "Cy", "Di"], "albumIds": [], "trackIds": [], "workIds": []} for a in artists[:4]]}},
                   {"type": "page.genre.top_composers", "id": None, "value": None},
                   {"type": "page.genre.notable_compositions", "id": None, "value": None},
                   {"type": "page.genre.popular_stations", "id": None, "value": None},

@@ -1134,6 +1134,8 @@ def test_offline_mode():
         wait_download(c, ONE_TRACK_ALBUM)
         root, idx = dl_index(e)
         tid = idx["items"]["album:" + ONE_TRACK_ALBUM]["trackIds"][0]
+        # The library lists load after the login: none of them may still be on its way at the switch.
+        e.mock.wait_log(lambda log: all(f"/pages/{k}browser " in log for k in ("album", "artist", "composer", "track", "composition")))
         c.call("setOfflineMode", {"on": True})
         c.wait_prop(lambda p: p["offline"] == {"forced": True, "active": True, "reason": "forced"} and p["connection"]["state"] == "offline")
         e.mock.wait_log(lambda log: True)

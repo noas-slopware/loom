@@ -50,6 +50,12 @@ std::string decode(const std::string &in)
 }
 } // namespace
 
+std::string textOr(const Json &obj, std::string_view key, std::string_view def)
+{
+    const std::string text = jstr(obj, key);
+    return text.empty() ? std::string(def) : text;
+}
+
 std::string imageKey(const Json &v)
 {
     const std::string uri = v.is_string() ? v.get<std::string>() : std::string();
@@ -264,7 +270,7 @@ std::string names(const Json &people, const char *between = ", ")
 // Where an object streams from, and what loomd's rows say about it.
 void addSource(Json &row, const Json &o)
 {
-    const std::string from = toLowerAscii(jstrOr(o, "contentSource", jstr(o, "source")));
+    const std::string from = toLowerAscii(textOr(o, "contentSource", jstr(o, "source")));
     row["isTidal"] = from == "tidal";
     row["isQobuz"] = from == "qobuz";
     row["isKkbox"] = from == "kkbox";

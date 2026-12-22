@@ -29,6 +29,9 @@ std::string dateWords(const Json &date);
 // the text without them, and as Markdown links (what loomd's texts have).
 Json linkParts(const std::string &text);
 std::string withoutLinks(const std::string &text);
+
+// The text of a member, or `def` when there is none: the Core sends null (or "") for what it doesn't have.
+std::string textOr(const Json &obj, std::string_view key, std::string_view def);
 std::string markdownLinks(const std::string &text);
 // The artists, albums and compositions a text links to: [{kind, key, name}].
 Json mentions(const std::string &text, bool works);

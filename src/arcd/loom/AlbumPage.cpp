@@ -29,8 +29,12 @@ Json rowsOf(const Json &list, const Json &objects, const Markers &markers, const
         if (type == "artist")
             row["title"] = row["name"];
         markers.mark(row, type, id);
-        if (const std::string review = jstr(item, "review"); !review.empty())
-            row["review"] = withoutLinks(review);
+        if (const std::string review = simplified(withoutLinks(jstr(jget(item, "review"), "text"))); !review.empty())
+            row["review"] = review;
+        std::vector<std::string> like = jstringList(jget(item, "touchstones"));
+        like.resize(std::min<size_t>(like.size(), 3));
+        if (!like.empty())
+            row["subtitle"] = "If you like " + (like.size() == 1 ? like[0] : like.size() == 2 ? like[0] + " and " + like[1] : like[0] + ", " + like[1] + ", and " + like[2]);
         out.push_back(std::move(row));
     }
     return out;
@@ -126,8 +130,8 @@ Json AlbumPage::trackRows(const Json &page, const std::string &id) const
         row["performanceDate"] = dateWords(jget(o, "performanceStartDate"));
         row["performanceEndDate"] = dateWords(jget(o, "performanceEndDate"));
         row["sectionName"] = jstr(t, "sectionName");
-        row["partName"] = jstrOr(t, "partName", jstr(o, "partName"));
-        row["source"] = toLowerAscii(jstrOr(o, "contentSource", jstr(o, "source")));
+        row["partName"] = textOr(t, "partName", jstr(o, "partName"));
+        row["source"] = toLowerAscii(textOr(o, "contentSource", jstr(o, "source")));
         row["workId"] = jstr(jget(o, "composition"), "compositionId");
         row["playable"] = jbool(row, "available") && !unavailable.contains(track);
         row["available"] = row["playable"];
@@ -154,10 +158,10 @@ Json AlbumPage::build(const Json &page, const std::string &id) const
     a["profileRating"] = m_markers.rating(id);
     a["rating"] = jget(info, "rating").is_number() ? info["rating"].get<int>() : -1;   // Roon's own
     a.erase("ratingMine");
-    const std::string line = jstrOr(info, "albumArtistWithLinks", jstr(o, "albumArtist"));
+    const std::string line = textOr(info, "albumArtistWithLinks", jstr(o, "albumArtist"));
     a["artist"] = withoutLinks(line);
     a["artists"] = linkParts(line);
-    a["source"] = toLowerAscii(jstrOr(o, "contentSource", jstr(o, "source")));
+    a["source"] = toLowerAscii(textOr(o, "contentSource", jstr(o, "source")));
     a["identified"] = jboolOr(info, "isIdentified", true);
     a["available"] = jboolOr(o, "isAvailableForPlayback", true);
     a["isCompilation"] = jbool(o, "isCompilation");
@@ -260,7 +264,7 @@ Json AlbumPage::build(const Json &page, const std::string &id) const
                 continue;
             Json row = albumRow(edition, prefs);
             m_markers.mark(row, "album", key);
-            row["version"] = jstrOr(v, "version", jstr(edition, "version"));
+            row["version"] = textOr(v, "version", jstr(edition, "version"));
             const int count = jint(v, "trackCount");
             row["tracks"] = count;
             row["tracksText"] = count == 1 ? std::string("1 track") : std::format("{} tracks", count);

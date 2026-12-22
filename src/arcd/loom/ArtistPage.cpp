@@ -112,14 +112,14 @@ void ArtistPage::open(const std::string &id, Reply reply)
 
 void ArtistPage::loadDiscography()
 {
-    const std::string sort = jstrOr(m_discography.view(), "sort", "Popularity");
+    const std::string sort = textOr(m_discography.view(), "sort", "Popularity");
     m_discography.load("artist/albums", {{"artistId", m_id}, {"ordering", sort == "Popularity" ? "popularity" : sort == "Title" ? "title" : "originalReleaseDate"},
                                             {"ascending", jboolOr(m_discography.view(), "ascending", sort != "Popularity")}, {"discographyVersion", 2}});
 }
 
 void ArtistPage::loadRecordings()
 {
-    const std::string sort = jstrOr(m_recordings.view(), "sort", "Popularity");
+    const std::string sort = textOr(m_recordings.view(), "sort", "Popularity");
     m_recordings.load("artist/recordings",
            {{"artistId", m_id}, {"ordering", sort == "Popularity" ? "popularity" : sort == "Title" ? "title" : sort == "Date" ? "date" : "originalReleaseDate"},
             {"ascending", jboolOr(m_recordings.view(), "ascending", sort != "Popularity")},
@@ -128,7 +128,7 @@ void ArtistPage::loadRecordings()
 
 void ArtistPage::loadWorks()
 {
-    const std::string sort = jstrOr(m_works.view(), "ordering", "Popularity");
+    const std::string sort = textOr(m_works.view(), "ordering", "Popularity");
     m_works.load("artist/compositions", {{"artistId", m_id}, {"ordering", sort == "Title" ? "title" : sort == "Popularity" ? "popularity" : sort == "CatalogNumber" ? "catalogNumber" : "compositionDate"},
                                             {"ascending", jboolOr(m_works.view(), "ascending", sort != "Popularity")}});
 }
@@ -238,18 +238,7 @@ Json ArtistPage::overview(const Json &page) const
     a["latest"] = rows(jget(recommended, "latestAlbumIds"));
     a["appearsOn"] = rows(jget(recommended, "appearsOnAlbumIds"));
     a["newReleases"] = in("page.artist.new_releases_for_fans_of", "albums");
-    a["similar"] = Json::array();
-    for (const Json &s : jget(jget(frags, "page.artist.similar_artists"), "artists")) {
-        const Json row = rows(Json::array({s}));
-        if (row.empty())
-            continue;
-        std::vector<std::string> like = jstringList(jget(s, "touchstones"));
-        like.resize(std::min<size_t>(like.size(), 3));
-        Json r = row[0];
-        if (!like.empty())
-            r["subtitle"] = "If you like " + (like.size() == 1 ? like[0] : like.size() == 2 ? like[0] + " and " + like[1] : like[0] + ", " + like[1] + ", and " + like[2]);
-        a["similar"].push_back(std::move(r));
-    }
+    a["similar"] = in("page.artist.similar_artists", "artists");
     a["similarComposers"] = in("page.artist.similar_composers", "artists");
     a["topConductors"] = in("page.artist.top_conductors_of", "artists");
     a["topPerformers"] = in("page.artist.top_performers", "artists");
@@ -330,7 +319,7 @@ void ArtistPage::addRecordings(Json &a) const
     if (!tab.loading() && !tab.loaded() && tab.error().empty())
         return;   // the tab wasn't opened
     const std::vector<Json> groups = tab.shown();
-    const std::string sort = jstrOr(tab.view(), "sort", "Popularity");
+    const std::string sort = textOr(tab.view(), "sort", "Popularity");
     Json rows = Json::array();
     for (size_t i = 0; i < std::min(groups.size(), tab.limit()); ++i) {
         Json row = tab.recordingRow(groups[i], sort);
