@@ -256,6 +256,8 @@ class UI:
                           {"trackId": t["trackId"], "isTrackHidden": False, "isCompositionInteresting": False, "sectionName": None,
                            "partName": None, "credits": t["credits"]} for t in tracks]}},
                       {"type": "page.album.review", "id": None, "value": None},
+                      {"type": "page.album.reviewv2.tivo:en", "id": None, "value": {
+                          "text": f"{a.get('title')} was taped in one night.", "author": "Ben Mock", "language": "en", "sourceTitle": "TiVo", "sourceUrl": None}},
                       {"type": "page.album.recommended_for_you", "id": None, "value": {"albums": rec}}]
             # A real Core (Quiet Window): similar_artists with touchstones and credits.creditedOn, artists not carried (docs/arc-ux.md 43).
             sim = [x for x in sorted(self.artists) if x not in (a.get("mainArtistsIds") or [])][_h(aid) % 30:][:6]
@@ -316,6 +318,14 @@ class UI:
                           {"type": "Discogs", "url": "https://discogs.com/mock"}, {"type": "OfficialWebsite", "url": "https://example.com/mock"}]}},
                       {"type": "page.artist.member_of", "id": None, "value": {"artists": [{"artistId": a} for a in member_of]}},
                       {"type": "page.artist.new_releases_for_fans_of", "id": None, "value": {"albums": [{"albumId": x} for x in fans]}}]
+            if _h(aid) % 4:   # three in four have a biography (invented)
+                frags.append({"type": "page.artist.biographyv2.tivo:en", "id": None, "value": {
+                    "text": f"{name} started out in a harbor town.", "author": "Ada Mock", "language": "en", "sourceTitle": "TiVo", "sourceUrl": None}})
+            if aid == self.nugs_artist():
+                shows = self.shows_of(aid)
+                frags += self.objects_for([x["albumId"] for x in shows[:15]])
+                frags += [{"type": "page.artist.latest_live_shows", "id": None, "value": {"shows": [{"albumId": x["albumId"]} for x in shows[:15]]}},
+                          {"type": "page.artist.popular_live_shows", "id": None, "value": {"shows": [{"albumId": x["albumId"]} for x in shows[3:8]]}}]
             return frags
         if name == "playlist":
             p = self.playlists.get(req.get("playlistId"))
@@ -847,8 +857,19 @@ class UI:
                   {"type": "page.artist.top_conductors_of", "id": None, "value": {"artists": [{"artistId": a} for a in conductors]}}]
         return frags
 
+    def nugs_artist(self):
+        """The one artist with live shows on nugs."""
+        return sorted(self.artists)[-1]
+
+    def shows_of(self, aid):
+        return self.some_albums(aid + "show", 40)
+
     def browse_artist(self, kind, aid, req):
-        """POST /browse/artist/{albums,compositions,recordings} (addition, doc 13.8 shapes)."""
+        """POST /browse/artist/{albums,compositions,recordings,shows} (addition, doc 13.8 shapes)."""
+        if kind == "shows":   # Module.cs API_browse_artist_shows: a group per year
+            ids = [x["albumId"] for x in self.shows_of(aid)] if aid == self.nugs_artist() else []
+            return {"groups": [{"year": 2026 - n, "items": [{"albumId": x, "sources": ["Nugs"], "librarySources": []} for x in ids[n * 12:n * 12 + 12]]}
+                               for n in range((len(ids) + 11) // 12)]}
         if aid not in self.artists and aid not in self.composer_objs:
             return None
         if kind == "compositions":

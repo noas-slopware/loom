@@ -131,7 +131,7 @@ Config Config::load()
     if (const char *e = getenv("ARC_LOOPBACK_ONLY"); e && *e && std::string(e) != "0")
         c.loopbackOnly = true;
     if (const char *e = getenv("ARC_NO_MPRIS"); e && *e && std::string(e) != "0")
-        c.mpris = false;
+        c.mpris = c.mprisAllowed = false;
     return c;
 }
 

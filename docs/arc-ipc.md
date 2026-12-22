@@ -162,15 +162,15 @@ the last one that was in ARC mode, with `--arc`.
 | `folderView` | translated | the eleven folder orders |
 | `artistDiscographyView` `artistRecordingsView` `artistWorksView` | translated | `/browse/artist/{albums,recordings,compositions}`; orders the route knows, no Focus panels |
 | `artistRecordingsMore` `artistWorksMore` `workMore` | translated | the route sends everything, so this shows the next rows |
-| `artistShowsMore` | translated | `/browse/artist/shows` (nugs) |
-| `artistLibrarySort` | translated | by the page's own sort keys |
+| `artistShowsMore` | translated | `/browse/artist/shows`, read for an artist whose page has nugs shows; 30 at a time |
+| `artistLibrarySort` | translated | by the page's own sort keys, without a request; kept in `LoomArc.conf` |
 | `workView` | translated | `/browse/composition/{albums,recordings}` |
 | `discVersions` `discVersionsClear` | translated | the disc's `openAlbumId` |
 | `goToFolder` | translated | `/contentlocation` |
 | `search` | translated | `/pages/search`: 20 of each kind, no labels, `isClassical` always false. `lib` is the Core's own library half of each list. Offline: a search seen before, else the downloads with these words |
 | `searchSuggest` `searchSuggestClear` | translated | `/pages/instantsearch`, no query suggestions |
 | `addRecentSearch` `removeRecentSearch` `clearRecentSearches` `loadRecentSearches` | translated | recents of type `search`: a text, album, artist, track, composition or playlist. The list holds ten |
-| `nowPlayingDetails` `nowPlayingFile` `nowPlayingBioIndex` | translated | album, artist and composition pages of the playing track |
+| `nowPlayingDetails` `nowPlayingFile` `nowPlayingBioIndex` | translated | album, composition and artist pages of the playing track, read while a frontend shows them. No file path, dates or file tags |
 | `languagesChanged` `prefsChanged` | same | |
 | `discoverLoad` `discoverClear` | absent | `discover` |
 | `artistExtrasLoad` `essentialsDeckLoad` `essentialsDeckClear` `essentialsHiddenCount` `essentialsHide` `essentialsListenLater` `essentialsShowAll` | absent | `essentials` |

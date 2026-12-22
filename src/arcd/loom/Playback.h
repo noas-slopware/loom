@@ -13,6 +13,8 @@ public:
     // Favorites, bans and Listen Later of the profile: whether an object has the marker.
     std::function<bool(const std::string &marker, const std::string &type, const std::string &id)> marked;
     void publish();   // the markers changed
+    // More of nowPlayingInfo for a track, from its pages (NowPlaying).
+    void setDetails(const std::string &track, const Json &more);
 
 private:
     void publishZone();
@@ -25,7 +27,8 @@ private:
 
     LoomApi &m_api;
     loom::daemon2::DaemonState &m_state;
-    std::string m_zoneName, m_lyricsTrack;
+    std::string m_zoneName, m_lyricsTrack, m_detailsTrack;
+    Json m_details = Json::object();
     loom::base::Lifetime m_life;
 };
 

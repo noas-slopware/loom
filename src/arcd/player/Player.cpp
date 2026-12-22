@@ -1673,6 +1673,10 @@ void Player::publish()
     const Item *item = p ? itemByUid(p->uid) : nullptr;
     if (item) {
         const Json &album = jget(item->meta, "album");
+        Json loudness = Json::object();   // as the Core has it (19.3.5)
+        for (const char *k : {"trackGainDb", "trackPeakDb", "albumGainDb", "albumPeakDb"})
+            if (const Json &v = jget(p->playbackInfo, k); v.is_number())
+                loudness[k] = v;
         now = {{"trackId", item->trackId},
                {"title", jstr(item->meta, "title")},
                {"artist", artistsOf(item->meta)},
@@ -1682,6 +1686,7 @@ void Player::publish()
                {"lengthSeconds", p->length > 0 ? Json(p->length) : jget(item->meta, "lengthSeconds")},
                {"info", p->info},
                {"signalPath", jget(p->playbackInfo, "sourceSignalPath")},
+               {"loudness", loudness},
                {"pipeline", pipeline(*p)},
                {"quality", overallQuality(pipeline(*p))},
                {"downloaded", jbool(p->playbackInfo, "downloaded")},

@@ -16,6 +16,7 @@
 #include "arc/Session.h"
 #include "arc/Store.h"
 #include "arc/Sync.h"
+#include "base/IniSettings.h"
 #include "base/Json.h"
 #include "base/Log.h"
 #include "loom/Account.h"
@@ -34,6 +35,7 @@
 #include "loom/Items.h"
 #include "loom/Menus.h"
 #include "loom/Play.h"
+#include "loom/NowPlaying.h"
 #include "loom/Playback.h"
 #include "loom/Radio.h"
 #include "loom/Search.h"
@@ -219,11 +221,19 @@ int main(int argc, char **argv)
     player.attach(&muse, &downloads, &env);
     player.onOutput = [&muse](const std::string &id, const std::string &name, const std::string &icon) { muse.setOutput(id, name, icon); };
     std::unique_ptr<player::Mpris> mpris;
-    if (config.mpris) {
-        mpris = std::make_unique<player::Mpris>(player);
-        if (!mpris->start())
-            mpris.reset();
-    }
+    const auto setMpris = [&](bool enabled) {
+        mpris.reset();
+        if (enabled && config.mprisAllowed) {
+            mpris = std::make_unique<player::Mpris>(player);
+            if (!mpris->start())
+                mpris.reset();
+        }
+        state.setMprisStatus({{"enabled", enabled}, {"active", mpris != nullptr}, {"dmsDetected", false}, {"autoDisabled", false},
+                              {"serviceName", "org.mpris.MediaPlayer2.Arc"}});
+        props.set("daemon", {{"version", ARCD_VERSION}, {"socket", socketPath}, {"stateDir", config.stateDir},
+                             {"cacheDir", config.cacheDir}, {"mpris", mpris != nullptr}});
+    };
+    setMpris(IniSettings(state.settingsFile()).boolValue("mpris/enabled", config.mpris));
 
     session.registerCalls(server);
     library.registerCalls(server);
@@ -242,7 +252,7 @@ int main(int argc, char **argv)
     loomapi::Markers loomMarkers(loomApi);
     loomapi::Browsers loomBrowsers(loomApi, library, loomMarkers);
     loomapi::Focus loomFocus(loomApi, loomBrowsers);
-    loomapi::AlbumPage loomAlbum(loomApi, loomMarkers);
+    loomapi::AlbumPage loomAlbum(loomApi, library, loomMarkers);
     loomapi::ArtistPage loomArtist(loomApi, library, loomMarkers);
     loomapi::WorkPage loomWork(loomApi, library, loomMarkers);
     loomapi::Lists loomLists(loomApi, library, loomMarkers);
@@ -259,14 +269,17 @@ int main(int argc, char **argv)
     loomPlayback.marked = [&loomMarkers](const std::string &marker, const std::string &type, const std::string &id) {
         return loomMarkers.has(marker, type, id);
     };
+    loomapi::NowPlaying loomNowPlaying(loomApi, library, loomAlbum, loomArtist, loomPlayback);
     loomMarkers.changed.connect([&loomPlayback] { loomPlayback.publish(); });
     loomPlayback.publish();
-    state.setMprisStatus({{"enabled", config.mpris}, {"active", mpris != nullptr}, {"dmsDetected", false}, {"autoDisabled", false},
-                          {"serviceName", "org.mpris.MediaPlayer2.Arc"}});
+    loomApi.on("setMprisEnabled", [&](const Json &args, ipc::Reply reply) {
+        const bool enabled = jboolOr(args, "enabled", true);
+        IniSettings(state.settingsFile()).setValue("mpris/enabled", enabled);
+        setMpris(enabled);
+        reply(true, Json::object());
+    });
     server.setPropHandler([&](const std::string &name, const Json &value) { return session.setProp(name, value); });
     server.quitRequested().connect([&] { loop.quit(0); });
-    props.set("daemon", {{"version", ARCD_VERSION}, {"socket", socketPath}, {"stateDir", config.stateDir},
-                         {"cacheDir", config.cacheDir}, {"mpris", mpris != nullptr}});
 
     if (!server.listen(socketPath)) {
         logError("arcd: cannot listen on {}: {}", socketPath, std::strerror(errno));

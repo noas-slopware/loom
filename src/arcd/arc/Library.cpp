@@ -305,7 +305,8 @@ void Library::registerCalls(ipc::Server &server)
             {"composition/albums", {"compositionId", {"popularity", "releaseDate", "originalReleaseDate", "title"}}},
             {"artist/recordings", {"artistId", {"popularity", "date", "releaseDate", "originalReleaseDate", "albumTitle", "title"}}},
             {"artist/albums", {"artistId", {"popularity", "releaseDate", "originalReleaseDate", "title"}}},
-            {"artist/compositions", {"artistId", {"popularity", "compositionDate", "title", "catalogNumber"}}}};
+            {"artist/compositions", {"artistId", {"popularity", "compositionDate", "title", "catalogNumber"}}},
+            {"artist/shows", {"artistId", {"popularity"}}}};   // nugs: by year, newest first, no orders
         const std::string list = jstr(args, "list");
         auto it = kLists.find(list);
         if (it == kLists.end())

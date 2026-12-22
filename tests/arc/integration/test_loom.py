@@ -167,6 +167,48 @@ def test_playback():
         c.wait_prop(lambda p: p["nowPlayingInfo"] == {} and zone(p)["nowPlaying"] == {})
 
 
+def test_now_playing():
+    """The pages beside the player: read while they show, for the track that plays."""
+    with Env(ARCD, mock_args=("--ui",), speed=1) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"])
+        wait_model(c, "albums", lambda m: m["count"] > 3)
+        album = next(r for r in fetch(c, "albums", 0, 40) if r["key"].startswith("47:"))
+        c.call("playAlbum", {"key": album["key"], "how": "now"})
+        c.wait_prop(lambda p: p["nowPlayingInfo"].get("albumKey") == album["key"], 30)
+        pages = lambda: e.mock.requests().count("POST /mobile/1/api/pages/album HTTP")
+        before = pages()
+        assert not c.props.get("nowPlayingFile") and "review" not in c.props["nowPlayingInfo"]
+
+        c.call("nowPlayingDetails", {"on": True})
+        c.wait_prop(lambda p: p.get("nowPlayingFile", {}).get("album") and p["nowPlayingFile"]["file"]["sampleRate"] and p["nowPlayingInfo"].get("review") and p.get("nowPlayingBio", {}).get("trackOid"), 20)
+        f, info = c.props["nowPlayingFile"], c.props["nowPlayingInfo"]
+        golden = json.load(open(os.path.join(ROOT, "tests/qtfree/data/live-golden.json")))
+        have = [x["state"]["props"]["nowPlayingFile"] for x in golden if (x["state"].get("props") or {}).get("nowPlayingFile")]
+        for want in have[:1]:
+            assert set(want) <= set(f) and set(want["file"]) <= set(f["file"]), (sorted(set(want) - set(f)), sorted(set(want.get("file", {})) - set(f["file"])))
+        assert f["trackKey"] == info["oid"] and f["albumKey"] == album["key"] and f["album"]["title"] == album["title"], f
+        assert "tracks" not in f["album"] and f["releaseInformation"] == [{"label": "Label", "value": "Mock Records"}], f["releaseInformation"]
+        assert f["file"]["format"] and f["file"]["inLibrary"] and f["album"]["typeName"] in ("Album", "Single", "EP", "Soundtrack") and f["credits"] and f["performers"], f
+        assert info["review"][0]["author"] == "Ben Mock" and info["review"][0]["text"].startswith(album["title"])
+        assert pages() == before + 1
+        # The person whose biography there is; one without it is not in the list.
+        c.wait_prop(lambda p: p.get("nowPlayingArtist", {}).get("name"), 20)
+        c.wait_prop(lambda p: p["nowPlayingBio"]["performers"] and p["nowPlayingArtist"].get("bioSources"), 20)
+        people = c.props["nowPlayingBio"]["performers"]
+        assert c.props["nowPlayingArtist"]["key"] == people[0]["key"] and "popularTracks" not in c.props["nowPlayingArtist"]
+        c.call("nowPlayingBioIndex", {"index": 99})
+        c.wait_prop(lambda p: p["nowPlayingBio"]["index"] == max(0, len(p["nowPlayingBio"]["performers"]) - 1))
+
+        # The next track of the album: its own file, and the album isn't read again.
+        c.call("next")
+        c.wait_prop(lambda p: p["nowPlayingInfo"].get("oid") not in ("", info["oid"], None) and p.get("nowPlayingFile", {}).get("trackKey") == p["nowPlayingInfo"]["oid"], 20)
+        assert c.props["nowPlayingInfo"]["review"] == info["review"] and pages() == before + 1
+        c.call("nowPlayingFile")
+        c.wait_prop(lambda p: pages() == before + 2 and p.get("nowPlayingFile", {}).get("album"), 20)
+
+
 def wait_ids(c, want):
     import time
     until = time.monotonic() + 10
@@ -467,6 +509,21 @@ def test_album():
         c.wait_prop(lambda p: p["album"]["tracks"][0]["favorite"] and p["album"]["profileRating"] == 7)
         assert c.props["album"]["rating"] == -1
 
+        # "Other versions" of a disc: the versions of the album the disc is, best first, next to the open page.
+        other = next(r["key"] for r in fetch(c, "albums", 0, 10) if r["key"] != key)
+        c.call("openAlbum", {"key": other})
+        c.wait_prop(lambda p: p["album"].get("key") == other and p["album"].get("status") == "Loaded", 20)
+        c.call("discVersions", {"disc": 2, "key": key})
+        c.wait_prop(lambda p: (p["album"].get("discVersions") or {}).get("status"), 20)
+        d = c.props["album"]["discVersions"]
+        assert d["disc"] == 2 and d["memberAlbumKey"] == key and d["title"] == "Other versions" and d["status"] == "loaded" and not d["loading"], d
+        assert {r["key"] for r in d["rows"]} == {r["key"] for r in a["versions"]} and [r["library"] for r in d["rows"]] == sorted((r["library"] for r in d["rows"]), reverse=True)
+        assert not any(r["current"] for r in d["rows"]) and c.props["album"]["key"] == other
+        c.call("discVersions", {"disc": 1})   # an ordinary disc
+        c.wait_prop(lambda p: p["album"]["discVersions"].get("status") == "notfound")
+        c.call("discVersionsClear")
+        c.wait_prop(lambda p: "discVersions" not in p["album"])
+
         assert "no album" in refused(c, "openAlbum", {"key": ""})
 
 
@@ -498,6 +555,20 @@ def test_artist():
         for shelf in ("popularTracks", "similar"):
             assert set(want[shelf][0]) <= set(a[shelf][0]), sorted(set(want[shelf][0]) - set(a[shelf][0]))
 
+        # "Albums in my library": by the page's sort keys; the choice stays for every artist and the next start.
+        assert c.props["artistLibrarySort"] == {"sort": "Popularity", "ascending": False}
+        own = lambda p: [x["title"] for x in p["artist"]["libraryGroups"][0]["albums"]]
+        popular = own(c.props)
+        c.call("artistLibrarySort", {"sort": "Title"})
+        c.wait_prop(lambda p: p["artistLibrarySort"] == {"sort": "Title", "ascending": True} and own(p) != popular)
+        assert own(c.props) == sorted(popular, key=str.lower), own(c.props)
+        c.call("artistLibrarySort", {"sort": "Title", "ascending": False})
+        c.wait_prop(lambda p: own(p) == sorted(popular, key=str.lower, reverse=True))
+        c.call("artistLibrarySort", {"sort": "Popularity"})
+        c.wait_prop(lambda p: own(p) == popular)
+        assert "unknown sort" in refused(c, "artistLibrarySort", {"sort": "Mood"})
+        assert "shows" not in a and "nugsRecent" not in a
+
         # A sort asks the Core; a filter is arcd's own and asks nothing.
         def asked(kind):
             return e.mock.requests().count(f"POST /mobile/1/api/browse/artist/{kind} HTTP")
@@ -525,6 +596,17 @@ def test_artist():
         c.call("openArtist", {"key": other})
         c.wait_prop(lambda p: p["artist"].get("key") == other and p["artist"].get("discographyCount"), 20)
         assert "recordings" not in c.props["artist"] and "discographyView" not in c.props["artist"]
+
+        # nugs: the strip on the Overview, and the Shows tab by year, thirty at a time.
+        live = sorted(r["key"] for r in fetch(c, "artists", 0, 500))[-1]
+        c.call("openArtist", {"key": live})
+        c.wait_prop(lambda p: p["artist"].get("key") == live and (p["artist"].get("shows") or {}).get("status") == "Loaded" and not p["artist"]["shows"]["loading"], 20)
+        s, strip = c.props["artist"]["shows"], c.props["artist"]["nugsRecent"]
+        assert strip["title"] == "Shows" and strip["tabs"] == ["Latest", "Popular"] and strip["latest"] and strip["popular"], strip
+        assert len(s["rows"]) == 30 < s["total"] and s["more"] and sum(x["count"] for x in s["sections"]) == 30, (len(s["rows"]), s["total"], s["sections"])
+        assert s["sections"][0] == {"label": "2026", "count": 12} and s["rows"][0]["year"] == "2026" and s["rows"][0]["isShow"]
+        c.call("artistShowsMore")
+        c.wait_prop(lambda p: len(p["artist"]["shows"]["rows"]) == s["total"] and not p["artist"]["shows"]["more"], 20)
         assert "no artist" in refused(c, "openArtist", {"key": ""})
 
 

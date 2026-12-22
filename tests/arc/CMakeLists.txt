@@ -25,7 +25,7 @@ foreach(t ${ARC_INTEGRATION_TESTS})
 endforeach()
 
 # loomd's IPC as arcd serves it (docs/arc-ipc.md), seen by a Loom frontend.
-set(ARC_LOOM_TESTS contract settings one_daemon playback lyrics images browsers album artist composer work playlists tags mix genre listen_later folders live_radio home shelves play menus edits search focus)
+set(ARC_LOOM_TESTS contract settings one_daemon playback lyrics images browsers album artist composer work playlists tags mix genre listen_later folders live_radio home shelves play menus edits search focus now_playing)
 foreach(t ${ARC_LOOM_TESTS})
     add_test(NAME arc_loom_${t} COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_loom.py $<TARGET_FILE:arcd> ${t})
     set_tests_properties(arc_loom_${t} PROPERTIES TIMEOUT 120)

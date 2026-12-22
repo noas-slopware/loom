@@ -3,6 +3,7 @@
 #include "AlbumPage.h"
 #include "Rows.h"
 
+#include "base/IniSettings.h"
 #include "base/Locale.h"
 #include "base/Unicode.h"
 #include "base/Strings.h"
@@ -19,7 +20,7 @@ namespace arc::loomapi {
 using namespace loom::base;
 
 namespace {
-constexpr size_t kWorks = 40, kRecordings = 24;   // what a tab shows first, and more of at a time
+constexpr size_t kWorks = 40, kRecordings = 24, kShows = 30;   // what a tab shows first, and more of at a time
 
 std::string pascal(std::string s)
 {
@@ -64,7 +65,7 @@ int ageAt(const std::string &born, const std::string &day)
 
 ArtistPage::ArtistPage(LoomApi &api, Library &library, Markers &markers)
     : m_api(api), m_markers(markers), m_discography(api, library, markers, "album", 0), m_recordings(api, library, markers, "track", kRecordings),
-      m_works(api, library, markers, "composition", kWorks)
+      m_works(api, library, markers, "composition", kWorks), m_shows(api, library, markers, "album", kShows)
 {
     api.on("openArtist", [this](const Json &a, Reply reply) { open(textOr(a, "key", jstr(a, "oid")), std::move(reply)); });
     // The view is kept with the page; picking a sort sets its direction, as in Roon: Popularity descending, the others ascending.
@@ -92,7 +93,26 @@ ArtistPage::ArtistPage(LoomApi &api, Library &library, Markers &markers)
         m_works.more();
         reply(true, Json::object());
     });
-    for (BrowseTab *t : {&m_discography, &m_recordings, &m_works})
+    api.on("artistShowsMore", [this](const Json &, Reply reply) {
+        m_shows.more();
+        reply(true, Json::object());
+    });
+    // "Albums in my library": the order is kept, as Roon's client setting.
+    api.on("artistLibrarySort", [this](const Json &a, Reply reply) {
+        const std::string sort = jstr(a, "sort");
+        if (sort != "Popularity" && sort != "ReleaseDate" && sort != "Title")
+            return reply(false, "unknown sort " + sort);
+        {
+            IniSettings st(m_api.state().settingsFile());
+            st.setValue("artist/librarySort", sort);
+            st.setValue("artist/librarySortFlip", std::string(!jhas(a, "ascending") ? "" : jbool(a, "ascending") ? "Ascending" : "Descending"));
+        }
+        publishLibrarySort();
+        render();
+        reply(true, Json::object());
+    });
+    publishLibrarySort();
+    for (BrowseTab *t : {&m_discography, &m_recordings, &m_works, &m_shows})
         t->changed.connect(m_life, [this] { render(); });
     api.follow({"page:artist"}, [this] { render(); });
     markers.changed.connect(m_life, [this] { render(); });
@@ -103,7 +123,7 @@ void ArtistPage::open(const std::string &id, Reply reply)
     if (id.empty())
         return reply(false, "no artist");
     m_id = id;
-    for (BrowseTab *t : {&m_discography, &m_recordings, &m_works})
+    for (BrowseTab *t : {&m_discography, &m_recordings, &m_works, &m_shows})
         t->clear();
     m_api.native("openPage", {{"page", "artist"}, {"artistId", id}}, [reply](bool ok, const Json &r) { reply(ok, ok ? Json::object() : r); });
     loadDiscography();
@@ -138,27 +158,33 @@ void ArtistPage::render()
     const Json &page = m_api.arc("page:artist");
     if (m_id.empty() || jstr(jget(page, "request"), "artistId") != m_id || jbool(page, "cancelled"))
         return;
-    Json a = overview(page);
+    // The Shows tab: only for an artist nugs has (the Core sends these two parts while nugs is signed in).
+    const Json &frags = jget(page, "fragments");
+    if (!m_shows.loading() && !m_shows.loaded() && m_shows.error().empty()
+        && (!jget(jget(frags, "page.artist.latest_live_shows"), "shows").empty() || !jget(jget(frags, "page.artist.popular_live_shows"), "shows").empty()))
+        return m_shows.load("artist/shows", {{"artistId", m_id}});   // renders again
+    Json a = overview(page, m_id);
     addStatus(a, "artist", page);
     addDiscography(a);
     addRecordings(a);
     addWorks(a);
+    addShows(a, page);
     m_api.controller().setArtist(a);
 }
 
-Json ArtistPage::overview(const Json &page) const
+Json ArtistPage::overview(const Json &page, const std::string &id) const
 {
     const Json &frags = jget(page, "fragments"), &objects = jget(page, "objects"), &prefs = m_api.state().props.get("prefs");
-    const Json &o = jget(objects, m_id), &info = jget(frags, "page.artist.info");
+    const Json &o = jget(objects, id), &info = jget(frags, "page.artist.info");
     if (!o.is_object())
-        return {{"key", m_id}, {"oid", m_id}};
+        return {{"key", id}, {"oid", id}};
     const auto rows = [&](const Json &list) { return rowsOf(list, objects, m_markers, prefs); };
     const auto in = [&](const char *type, const char *list) { return rows(jget(jget(frags, type), list)); };
 
     const std::string name = jstr(o, "name"), native = jstr(o, "nativeName"), avatar = imageKey(jget(o, "avatarUri")), photo = imageKey(jget(o, "photoUri"));
-    Json a = {{"key", m_id}, {"oid", m_id}, {"name", name}, {"nativeName", native == name ? std::string() : native}, {"image", photo.empty() ? avatar : photo},
+    Json a = {{"key", id}, {"oid", id}, {"name", name}, {"nativeName", native == name ? std::string() : native}, {"image", photo.empty() ? avatar : photo},
               {"banner", photo}, {"avatar", avatar}, {"country", ""}, {"composerTags", Json::array()}, {"essentialsHidden", false}};
-    m_markers.mark(a, "artist", m_id);
+    m_markers.mark(a, "artist", id);
 
     const std::string born = jstr(info, "birthDate"), died = jstr(info, "deathDate"), type = toLowerAscii(jstr(info, "type"));
     const Json members = in("page.artist.key_members_of", "artists");
@@ -228,7 +254,7 @@ Json ArtistPage::overview(const Json &page) const
     a["libraryGroups"] = Json::array();
     for (const Json &g : jget(jget(frags, "page.artist.library_albums"), "groups")) {
         const std::string t = pascal(jstr(g, "type"));
-        if (const Json albums = rows(jget(g, "items")); !albums.empty())
+        if (const Json albums = rows(inLibrarySort(jget(g, "items"))); !albums.empty())
             a["libraryGroups"].push_back({{"type", t}, {"title", groupTitle(t, true)}, {"albums", albums}});
     }
     a["popularTracks"] = in("page.artist.popular_tracks", "tracks");
@@ -264,6 +290,92 @@ Json ArtistPage::overview(const Json &page) const
         if (const Json who = rows(Json::array({jget(c, "artist")})); !who.empty())
             a["coveredPerformer"] = {{"title", "Performing the music of " + jstr(who[0], "name")}, {"performer", who[0]}, {"tracks", rows(jget(c, "tracks"))}};
     return a;
+}
+
+void ArtistPage::publishLibrarySort()
+{
+    const IniSettings st(m_api.state().settingsFile());
+    std::string sort = st.stringValue("artist/librarySort");
+    if (sort != "ReleaseDate" && sort != "Title")
+        sort = "Popularity";
+    const std::string flip = st.stringValue("artist/librarySortFlip");
+    m_api.state().props.set("artistLibrarySort", {{"sort", sort}, {"ascending", flip.empty() ? sort != "Popularity" : flip == "Ascending"}});
+}
+
+// The page's own keys: "5816\nartist\ttitle", the first line being what is sorted by. The rest orders equal ones.
+std::vector<Json> ArtistPage::inLibrarySort(const Json &items) const
+{
+    const Json &by = m_api.state().props.get("artistLibrarySort");
+    const std::string sort = jstr(by, "sort"), field = sort == "Title" ? "albumTitle" : sort == "ReleaseDate" ? "date" : "popularity";
+    const bool ascending = jbool(by, "ascending");
+    struct Keyed {
+        Json item;
+        double number;
+        std::string first, rest;
+    };
+    std::vector<Keyed> keyed;
+    for (const Json &i : items) {
+        const std::string key = toLowerUnicode(jstr(jget(i, "sortKeys"), field));
+        const size_t cut = std::min(key.find('\n'), key.size());
+        keyed.push_back({i, sort == "Title" ? 0 : double(parseInt64(key.substr(0, cut)).value_or(0)), sort == "Title" ? key.substr(0, cut) : std::string(), key.substr(cut)});
+    }
+    std::stable_sort(keyed.begin(), keyed.end(), [ascending](const Keyed &x, const Keyed &y) {
+        if (x.number != y.number)
+            return (x.number < y.number) == ascending;
+        if (x.first != y.first)
+            return (x.first < y.first) == ascending;
+        return x.rest < y.rest;
+    });
+    std::vector<Json> out;
+    for (Keyed &k : keyed)
+        out.push_back(std::move(k.item));
+    return out;
+}
+
+// nugs: the strip "Shows" (Latest, Popular) and the tab, a run of rows with the Core's years as its headers.
+void ArtistPage::addShows(Json &a, const Json &page) const
+{
+    const Json &prefs = m_api.state().props.get("prefs");
+    const auto card = [&](Json row, const Json &o) {
+        const std::string date = textOr(jget(o, "showData"), "performanceDate", jstr(o, "releaseDate"));
+        row["year"] = yearOf(date) ? std::to_string(yearOf(date)) : std::string();
+        row["showDate"] = dateWords(date);
+        row["isShow"] = true;
+        return row;
+    };
+    const auto strip = [&](const char *part) {
+        Json out = Json::array();
+        for (const Json &row : rowsOf(jget(jget(jget(page, "fragments"), part), "shows"), jget(page, "objects"), m_markers, prefs))
+            out.push_back(card(row, jget(jget(page, "objects"), jstr(row, "key"))));
+        return out;
+    };
+    const Json latest = strip("page.artist.latest_live_shows"), popular = strip("page.artist.popular_live_shows");
+    if (latest.empty() && popular.empty())
+        return;
+    a["nugsRecent"] = {{"title", "Shows"}, {"tabs", {"Latest", "Popular"}}, {"latest", latest}, {"popular", popular}};
+
+    Json rows = Json::array(), sections = Json::array();
+    size_t total = 0;
+    for (const Json &g : m_shows.shown()) {
+        const int year = jint(g, "year"), before = int(rows.size());
+        for (const Json &i : jget(g, "items")) {
+            const std::string id = BrowseTab::idOf(i);
+            if (total++ >= m_shows.limit())
+                continue;
+            const Json o = m_shows.object(id);
+            if (!o.is_object())
+                continue;
+            Json row = card(albumRow(o, prefs), o);
+            m_markers.mark(row, "album", id);
+            if (year > 0)
+                row["year"] = std::to_string(year);
+            rows.push_back(std::move(row));
+        }
+        if (const int n = int(rows.size()) - before; n > 0 && year > 0)
+            sections.push_back({{"label", std::to_string(year)}, {"count", n}});
+    }
+    a["shows"] = {{"loading", m_shows.loading()}, {"loadingText", "Loading shows..."}, {"empty", "No nugs releases found"}, {"rows", rows}, {"sections", sections},
+                  {"total", total}, {"more", total > m_shows.limit()}, {"status", !m_shows.error().empty() ? "NetworkError" : m_shows.loaded() ? "Loaded" : "InProgress"}};
 }
 
 void ArtistPage::addDiscography(Json &a) const

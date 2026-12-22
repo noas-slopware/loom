@@ -172,6 +172,15 @@ void Playback::publish()
     publishQueue();
 }
 
+void Playback::setDetails(const std::string &track, const Json &more)
+{
+    if (track == m_detailsTrack && more == m_details)
+        return;
+    m_detailsTrack = track;
+    m_details = more;
+    publishInfo();
+}
+
 void Playback::publishZone()
 {
     const Json &now = m_api.arc("nowPlaying"), &player = m_api.arc("player");
@@ -228,6 +237,8 @@ void Playback::publishInfo()
         : formatText(jstr(audio, "codec"), jint(audio, "rate"), jint(audio, "bits"));
     if (const Json &w = jget(now, "composition"); w.is_object())
         info["workKey"] = jstr(w, "compositionId");
+    if (track == m_detailsTrack)
+        info.update(m_details);
     m_state.props.set("nowPlayingInfo", info);
 }
 

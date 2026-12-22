@@ -153,6 +153,23 @@ def test_mpris():
             c.wait_prop(lambda p: p["player"]["repeat"] == "one", 10)
             busctl("call", *obj, "org.mpris.MediaPlayer2.Player", "Stop")
             c.wait_prop(lambda p: p["player"]["state"] == "stopped", 10)
+
+            # The switch in Settings: off the bus at once, and still off after a restart.
+            from harness import Client
+            name = lambda: busctl("call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", "s", obj[0])["data"][0]
+            f = Client(e.arcd.socket, loom=True)
+            assert name() and f.props["mprisStatus"]["enabled"] and f.props["mprisStatus"]["active"], f.props["mprisStatus"]
+            f.call("setMprisEnabled", {"enabled": False})
+            f.wait_prop(lambda p: not p["mprisStatus"]["enabled"] and not p["mprisStatus"]["active"], 10)
+            assert not name()
+            e.arcd.stop()
+            e.arcd = Arcd(ARCD, e.tmp, e.mock, speed=2, extra_conf="mpris=true",
+                          extra_env={"DBUS_SESSION_BUS_ADDRESS": addr, "ARC_NO_MPRIS": "0"})
+            f = Client(e.arcd.socket, loom=True)
+            assert not name() and not f.props["mprisStatus"]["enabled"]
+            f.call("setMprisEnabled", {"enabled": True})
+            f.wait_prop(lambda p: p["mprisStatus"]["active"], 10)
+            assert name()
         finally:
             e.arcd.stop()
             bus.terminate()

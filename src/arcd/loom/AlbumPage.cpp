@@ -8,6 +8,7 @@
 #include <format>
 #include <map>
 #include <set>
+#include <tuple>
 
 namespace arc::loomapi {
 
@@ -65,11 +66,21 @@ void addStatus(Json &prop, const std::string &kind, const Json &page)
     prop["statusText"] = status == "Loaded" ? std::string() : texts.at(kind).at(status);
 }
 
-AlbumPage::AlbumPage(LoomApi &api, Markers &markers) : m_api(api), m_markers(markers)
+AlbumPage::AlbumPage(LoomApi &api, Library &library, Markers &markers) : m_api(api), m_library(library), m_markers(markers)
 {
     api.on("openAlbum", [this](const Json &a, Reply reply) { open(jstr(a, "key"), std::move(reply)); });
     // A service's edition of a library album: the id is that of the service's album (`completeAlbum`, `versions`).
     api.on("openStreamingAlbum", [this](const Json &a, Reply reply) { open(jstr(a, "id"), std::move(reply)); });
+    api.on("discVersions", [this](const Json &a, Reply reply) {
+        loadDiscVersions(jint(a, "disc"), jstr(a, "key"));
+        reply(true, Json::object());
+    });
+    api.on("discVersionsClear", [this](const Json &, Reply reply) {
+        ++m_discSeq;
+        m_discVersions = Json();
+        render();
+        reply(true, Json::object());
+    });
     api.follow({"page:album"}, [this] { render(); });
     markers.changed.connect(m_life, [this] { render(); });
 }
@@ -79,6 +90,8 @@ void AlbumPage::open(const std::string &id, Reply reply)
     if (id.empty())
         return reply(false, "no album");
     m_id = id;
+    ++m_discSeq;
+    m_discVersions = Json();
     m_api.native("openPage", {{"page", "album"}, {"albumId", id}}, [reply](bool ok, const Json &r) { reply(ok, ok ? Json::object() : r); });
 }
 
@@ -89,6 +102,8 @@ void AlbumPage::render()
         return;
     Json album = build(page, m_id);
     addStatus(album, "album", page);
+    if (!m_discVersions.is_null())
+        album["discVersions"] = m_discVersions;
     m_api.controller().setAlbum(album);
 }
 
@@ -155,6 +170,105 @@ Json AlbumPage::trackRows(const Json &page, const std::string &id) const
     return rows;
 }
 
+Json AlbumPage::versionRows(const Json &page, const std::string &current) const
+{
+    const Json &frags = jget(page, "fragments"), &objects = jget(page, "objects"), &prefs = m_api.state().props.get("prefs");
+    Json out = Json::array();
+    for (const auto &[group, inLibrary] : {std::pair {"libraryGroupVersions", true}, {"libraryOtherVersions", true}, {"streamingVersions", false}})
+        for (const Json &v : jget(jget(frags, "page.album.versions"), group)) {
+            const std::string key = jstr(v, "albumId");
+            const Json &edition = jget(objects, key);
+            if (!edition.is_object())
+                continue;
+            Json row = albumRow(edition, prefs);
+            m_markers.mark(row, "album", key);
+            row["version"] = textOr(v, "version", jstr(edition, "version"));
+            const int count = jint(v, "trackCount");
+            row["tracks"] = count;
+            row["tracksText"] = count == 1 ? std::string("1 track") : std::format("{} tracks", count);
+            row["library"] = inLibrary;
+            row["grouped"] = std::string(group) == "libraryGroupVersions";
+            row["current"] = key == current;
+            row["primary"] = jbool(v, "isPrimary");
+            row["isDuplicate"] = false;
+            const std::vector<std::string> formats = jstringList(jget(v, "formats"));
+            row["formats"] = formats;
+            row["formatText"] = formats.size() > 1 ? "Mixed track formats" : formats.empty() ? "" : formats.front();
+            const std::vector<std::string> from = jstringList(jget(v, "contentSources"));
+            const auto on = [&from](const char *s) { return std::any_of(from.begin(), from.end(), [s](const std::string &x) { return toLowerAscii(x) == s; }); };
+            row["onTidal"] = on("tidal");
+            row["onQobuz"] = on("qobuz");
+            row["onKkbox"] = on("kkbox");
+            row["isLocal"] = on("local");
+            const double lr = jdouble(edition, "loudnessRange");
+            row["dynamicRange"] = lr > 0 ? std::to_string(int(lr + 0.5)) : std::string();
+            Json storage = Json::array();
+            for (const Json &l : jget(v, "contentLocations")) {
+                std::string path = jstr(l, "location");
+                for (const std::string &part : jstringList(jget(l, "path")))
+                    if (const std::string p = trimmed(part); p != "/" && !p.empty())
+                        path += (path.empty() ? "" : "/") + p;
+                storage.push_back(path);
+            }
+            row["storageLocations"] = storage;
+            row["canAddToLibrary"] = !inLibrary && !on("local");
+            out.push_back(std::move(row));
+        }
+    return out;
+}
+
+// A disc that is an album of its own: that album's versions in Roon's `by_quality` order (library first, primary first, FLAC
+// first, then the bit rate and MQA's, explicit).
+void AlbumPage::loadDiscVersions(int disc, std::string album)
+{
+    if (album.empty())
+        album = jstr(jget(jget(m_api.state().props.get("album"), "discHeaders"), std::to_string(disc)), "memberAlbumKey");
+    m_discVersions = {{"disc", disc}, {"memberAlbumKey", album}, {"title", "Other versions"}, {"loading", !album.empty()}, {"rows", Json::array()}};
+    if (album.empty())
+        m_discVersions["status"] = "notfound";
+    render();
+    if (album.empty())
+        return;
+    m_library.readPage("album", {{"albumId", album}}, [this, album, seq = ++m_discSeq, g = m_life.guard()](bool ok, const Json &page) {
+        if (!g || seq != m_discSeq || m_discVersions.is_null())
+            return;
+        std::vector<std::string> missing;
+        for (const char *group : {"libraryGroupVersions", "libraryOtherVersions", "streamingVersions"})
+            if (ok)
+                for (const Json &v : jget(jget(jget(page, "fragments"), "page.album.versions"), group))
+                    if (const std::string id = jstr(v, "albumId"); !jget(jget(page, "objects"), id).is_object())
+                        missing.push_back(id);
+        const auto show = [this, album, seq, g, ok](const Json &whole) {
+            if (!g || seq != m_discSeq || m_discVersions.is_null())
+                return;
+            const bool found = ok && jget(jget(whole, "objects"), album).is_object();
+            std::vector<Json> rows;
+            if (found)
+                for (const Json &r : versionRows(whole, m_id))
+                    rows.push_back(r);
+            const auto rank = [&whole](const Json &r) {
+                const Json &o = jget(jget(whole, "objects"), jstr(r, "key")), &f = jget(o, "albumFormat");
+                const int mqa = jint(f, "mqaOriginalSampleRate");
+                const int64_t rate = mqa ? 1728000 : jint(f, "sampleRate") && jint(f, "bitsPerSample") ? int64_t(jint(f, "sampleRate")) * jint(f, "bitsPerSample") : 705600;
+                return std::tuple(!jbool(r, "library"), !jbool(r, "primary"), toLowerAscii(jstr(f, "format")) != "flac", -rate, -mqa, !jbool(o, "containsExplicitContent"));
+            };
+            std::stable_sort(rows.begin(), rows.end(), [&rank](const Json &x, const Json &y) { return rank(x) < rank(y); });
+            m_discVersions["loading"] = false;
+            m_discVersions["status"] = found ? "loaded" : "notfound";
+            m_discVersions["rows"] = rows;
+            render();
+        };
+        if (missing.empty())
+            return show(page);
+        m_library.fetchObjects(missing, [page, show](bool got, const Json &objects) {
+            Json whole = page;
+            if (got)
+                whole["objects"].update(objects);
+            show(whole);
+        });
+    });
+}
+
 Json AlbumPage::build(const Json &page, const std::string &id) const
 {
     const Json &frags = jget(page, "fragments"), &objects = jget(page, "objects"), &prefs = m_api.state().props.get("prefs");
@@ -182,7 +296,8 @@ Json AlbumPage::build(const Json &page, const std::string &id) const
     a["mixedFormats"] = jbool(jget(o, "albumFormat"), "isMixed");
     a["formatLong"] = a["formatName"];
 
-    const std::string type = jstr(o, "albumType");
+    static const std::vector<std::string> kTypes = {"Album", "Single", "Compilation", "Other", "", "EP", "Soundtrack", "Show"};
+    const std::string type = kTypes[size_t(albumTypeNumber(jstr(o, "albumType")))];
     std::vector<std::string> types;
     if (type == "Show" || type == "Single" || type == "Soundtrack" || type == "EP" || type == "Other")
         types.push_back(type);
@@ -190,7 +305,7 @@ Json AlbumPage::build(const Json &page, const std::string &id) const
         if (jbool(o, on))
             types.push_back(text);
     a["typeLine"] = join(types, ", ");
-    a["typeName"] = type.empty() ? "Album" : type;
+    a["typeName"] = type;
 
     for (const auto &[to, from] : {std::pair {"releaseDate", "releaseDate"}, {"originalReleaseDate", "originalReleaseDate"}})
         a[to] = dateWords(jget(o, from));
@@ -266,48 +381,7 @@ Json AlbumPage::build(const Json &page, const std::string &id) const
     std::stable_sort(credited.begin(), credited.end(), [](const Json &x, const Json &y) { return jint(x, "rank") < jint(y, "rank"); });
     a["credited"] = credited;
 
-    a["versions"] = Json::array();
-    for (const auto &[group, inLibrary] : {std::pair {"libraryGroupVersions", true}, {"libraryOtherVersions", true}, {"streamingVersions", false}})
-        for (const Json &v : jget(jget(frags, "page.album.versions"), group)) {
-            const std::string key = jstr(v, "albumId");
-            const Json &edition = jget(objects, key);
-            if (!edition.is_object())
-                continue;
-            Json row = albumRow(edition, prefs);
-            m_markers.mark(row, "album", key);
-            row["version"] = textOr(v, "version", jstr(edition, "version"));
-            const int count = jint(v, "trackCount");
-            row["tracks"] = count;
-            row["tracksText"] = count == 1 ? std::string("1 track") : std::format("{} tracks", count);
-            row["library"] = inLibrary;
-            row["grouped"] = std::string(group) == "libraryGroupVersions";
-            row["current"] = key == id;
-            row["primary"] = jbool(v, "isPrimary");
-            row["isDuplicate"] = false;
-            const std::vector<std::string> formats = jstringList(jget(v, "formats"));
-            row["formats"] = formats;
-            row["formatText"] = formats.size() > 1 ? "Mixed track formats" : formats.empty() ? "" : formats.front();
-            const std::vector<std::string> from = jstringList(jget(v, "contentSources"));
-            const auto on = [&from](const char *s) { return std::any_of(from.begin(), from.end(), [s](const std::string &x) { return toLowerAscii(x) == s; }); };
-            row["onTidal"] = on("tidal");
-            row["onQobuz"] = on("qobuz");
-            row["onKkbox"] = on("kkbox");
-            row["isLocal"] = on("local");
-            const double lr = jdouble(edition, "loudnessRange");
-            row["dynamicRange"] = lr > 0 ? std::to_string(int(lr + 0.5)) : std::string();
-            Json storage = Json::array();
-            for (const Json &l : jget(v, "contentLocations")) {
-                std::string path = jstr(l, "location");
-                for (const std::string &part : jstringList(jget(l, "path")))
-                    if (const std::string p = trimmed(part); p != "/" && !p.empty())
-                        path += (path.empty() ? "" : "/") + p;
-                storage.push_back(path);
-            }
-            row["storageLocations"] = storage;
-            row["canAddToLibrary"] = !inLibrary && !on("local");
-            a["versions"].push_back(std::move(row));
-        }
-
+    a["versions"] = versionRows(page, id);
     a["reviews"] = editorialTexts(frags, "page.album.review", m_api.controller().editorialList());
     a["moreFromArtist"] = albums("page.album.selected_discography_in_library");
     const Json &timeline = jget(frags, "page.album.selected_discography");

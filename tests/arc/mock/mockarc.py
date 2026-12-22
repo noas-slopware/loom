@@ -303,10 +303,10 @@ class H(http.server.BaseHTTPRequestHandler):
             if not U.ordering_ok(kind, req.get("ordering")): return self.send(500)
             body = U.browse_composition(kind, req.get("compositionId"), req)
             return self.sealed_json(body) if body else self.send(404)
-        if UI and r in ("/browse/artist/albums", "/browse/artist/compositions", "/browse/artist/recordings"):   # doc 13.8 (--ui, addition)
+        if UI and r in ("/browse/artist/albums", "/browse/artist/compositions", "/browse/artist/recordings", "/browse/artist/shows"):   # doc 13.8 (--ui, addition)
             kind = r.rsplit("/", 1)[1]
             S.log.write("BROWSE " + r + " " + json.dumps({k: v for k, v in req.items() if k != "browseSettings"}, ensure_ascii=False, sort_keys=True) + "\n")
-            if not U.ordering_ok(kind, req.get("ordering")): return self.send(500)
+            if kind != "shows" and not U.ordering_ok(kind, req.get("ordering")): return self.send(500)
             body = U.browse_artist(kind, req.get("artistId"), req)
             return self.sealed_json(body) if body else self.send(404)
         if UI and r == "/folder/tracks": return self.sealed_json({"tracks": U.folder_tracks(req.get("contentLocation") or {})})

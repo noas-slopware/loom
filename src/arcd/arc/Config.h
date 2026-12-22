@@ -50,7 +50,8 @@ struct Config {
     std::string apkUrl = "https://download.roonlabs.net/builds/RoonARC.apk";   // where the app constants come from
     std::string audioSink;       // "pipewire" (default), "file:<path>", "null"
     bool openBrowser = true;     // false: only publish the SSO URL in the loginUrl prop
-    bool mpris = true;
+    bool mpris = true;          // the default of the switch in Settings
+    bool mprisAllowed = true;   // false: never on the bus (ARC_NO_MPRIS)
     bool loopbackOnly = false;
     // roonmobile.download_manager.out_of_storage_threshold (MiB): free space kept for the device (docs/arc-protocol.md 16.6, 17.4).
     int64_t storageBufferMiB = 5120;
