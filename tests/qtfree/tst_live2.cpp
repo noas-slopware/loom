@@ -1022,6 +1022,56 @@ void acceptReviewRefetch(const Json &oracle, Json &mine)
         ma["reviews"] = nullptr;
 }
 
+// A fix on purpose: ListenLaterItem is by value, so the Core sends the items inline (issue #9). The Qt loomd looks for
+// references and always has an empty list, so its bulk actions have nothing to send either. loomd2's rows, its two bulk calls,
+// the fake Core's refusal and the reload after each are checked here, then the oracle's state is put back. data/live-golden.json has the rows, so
+// against it nothing is taken out.
+void acceptListenLater(const Json &oracle, Json &mine)
+{
+    static const std::string id = "list:listenlater", call = "::SetListenLaterState(", refused = "Roon couldn't change Listen Later (NotFound).";
+    const Json &om = jget(jget(oracle, "models"), id);
+    if (!mine.contains("models") || !mine["models"].contains(id) || jint(jget(om, "meta"), "total") != 0)
+        return;
+    Json &mm = mine["models"][id];
+    if (jint(jget(mm, "meta"), "total") == 0)
+        return;
+    CHECK_EQ(jint(jget(mm, "meta"), "total"), 3);   // the fourth item is neither waiting nor played
+    const struct { const char *kind, *oid; bool played; } want[] = {{"track", "5522", false}, {"album", "5521", false}, {"artist", "5523", true}};
+    for (int i = 0; i < 3; ++i) {
+        const Json &r = jget(jget(mm, "rows"), std::to_string(i));
+        CHECK_EQ(jstr(r, "kind"), std::string(want[i].kind));
+        CHECK_EQ(jstr(r, "listenLaterOid"), std::string(want[i].oid));
+        CHECK_EQ(jbool(r, "played"), want[i].played);
+    }
+    for (const char *k : {"count", "total"})
+        mm["meta"][k] = om["meta"][k];
+    mm["rows"] = jget(om, "rows");
+
+    // one call for the played artist: "clear played" and "mark all unplayed" are in one sweep step each
+    int calls = 0, reloads = 0, messages = 0;
+    auto drop = [&](const char *key, int &n, auto &&is) {
+        if (!mine.contains(key) || !mine[key].is_array())
+            return;
+        const Json &theirs = jget(oracle, key);
+        int allowed = 0;
+        for (const Json &x : theirs.is_array() ? theirs : Json::array())
+            allowed += x.is_string() && is(x.get<std::string>());
+        Json kept = Json::array();
+        for (const Json &x : mine[key])
+            if (x.is_string() && is(x.get<std::string>()) && allowed-- <= 0)
+                ++n;
+            else
+                kept.push_back(x);
+        mine[key] = kept;
+    };
+    drop("calls", calls, [](const std::string &x) { return contains(x, call) && contains(x, "IEnumerable<Sooloos.Broker.Api.PerformerBase>"); });
+    drop("calls", reloads, [](const std::string &x) { return contains(x, "::GetListenLater("); });
+    drop("messages", messages, [](const std::string &x) { return x == refused; });
+    CHECK(calls <= 1);
+    CHECK_EQ(messages, calls);
+    CHECK_EQ(reloads, calls);
+}
+
 // One value that changed on purpose: props.displays[*].type. ZoneDisplay::Type is a string ("cast", "rock", "roonapi");
 // the Qt loomd read it as an int, so every display was "Display" there. loomd2 sends Roon's names (settings.broo:2608-2610).
 // Checked here against typeRaw, then the oracle's value is put back so the rest of the row is compared as usual.
@@ -1160,6 +1210,7 @@ TEST_CASE(loomd2AgainstQtLoomd)
     for (size_t i = 0; i < mine.size(); ++i) {
         acceptEditRefusals(oracle[i]["state"], mineCompared[i]["state"]);   // before dropAdditions takes `status`
         acceptReviewRefetch(oracle[i]["state"], mineCompared[i]["state"]);
+        acceptListenLater(oracle[i]["state"], mineCompared[i]["state"]);
         dropAddedRoles(oracle[i]["state"], mineCompared[i]["state"]);
         dropAdditions(oracle[i]["state"], mineCompared[i]["state"]);
         dropCallAdditions(oracle[i]["state"], mineCompared[i]["state"]);
