@@ -610,6 +610,11 @@ Kirigami.ApplicationWindow {
             hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.shotBar) it.shotBar(Number(sp[2]) || 2); pressTimer.start(); });
             return true;
         }
+        if (name.startsWith("year-")) {
+            const yp = name.split("-");
+            hookTimer.run(() => { root.openYear(); hookTimer2.run(() => yearLoader.item.shot(yp[1], Number(yp[2]) || 1)); });
+            return true;
+        }
         if (name.startsWith("menu-")) { ctxHost.shotHook(name.substring(5)); return true; }
         // "ctx@<function>[@<argument>]": call one of the item menu host's functions (its dialogs: editors, wizard, share ...).
         if (name.startsWith("ctx@")) {
@@ -662,6 +667,8 @@ Kirigami.ApplicationWindow {
         case "sleep": hookTimer.run(() => zoneDialogs.openSleepTimer()); return true;
         case "displays": hookTimer.run(() => zoneDialogs.openDisplays()); return true;
         case "share": hookTimer.run(() => ctxHost.openShare("album", "13863")); return true;
+        // The story; "year-<n>": on page n; "year-card-<n>", "year-feed-<n>": that page's share card; "year-all": the last page with every card.
+        case "year": hookTimer.run(() => root.openYear()); return true;
         case "alerts": hookTimer.run(() => root.openAlerts()); return true;
         case "searchpopup": hookTimer.run(() => shell.openSearchPopup()); return true;
         case "searchtype": hookTimer.run(() => shell.searchShot("cho")); return true;
@@ -963,7 +970,7 @@ Kirigami.ApplicationWindow {
         onActivated: pageStack.currentItem.selectNone()
     }
     // Esc and ←/→ belong to Now Playing while nothing pops up over it.
-    readonly property bool npKeys: nowPlayingOpen && !(activeFocusItem && (activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit))
+    readonly property bool npKeys: nowPlayingOpen && !yearLoader.active && !(activeFocusItem && (activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit))
     Shortcut { sequence: "Esc"; enabled: root.npKeys; onActivated: root.closeNowPlaying() }
     Shortcut { sequence: "Left"; enabled: root.npKeys; onActivated: if (pageStack.currentItem.step) pageStack.currentItem.step(-1) }
     Shortcut { sequence: "Right"; enabled: root.npKeys; onActivated: if (pageStack.currentItem.step) pageStack.currentItem.step(1) }
@@ -980,7 +987,7 @@ Kirigami.ApplicationWindow {
                 return;
             list.push(item.actions[i]);
         }
-        item.actions = list.concat([shareAction, alertsAction, notificationsAction, searchAction, bookmarkAction, profileAction]);
+        item.actions = list.concat([shareAction, alertsAction, giftAction, notificationsAction, searchAction, bookmarkAction, profileAction]);
         // One page gutter (Kirigami.Units.largeSpacing) on every page: Kirigami's own padding is a gridUnit, so pages with
         // loose content sat further in than the lists and grids, whose rows and covers start at largeSpacing.
         if (item.padding !== undefined && !(item.flickable && item.flickable.hasOwnProperty("model")))
@@ -1089,6 +1096,24 @@ Kirigami.ApplicationWindow {
                 }
             }
         }
+    }
+    // Year On Record (Roon's gift button in the top bar): there while the Core offers the year's recap. Beside the bell, so in the
+    // sidebar's bottom bar on a wide window; a phone has it in the top bar and in the sidebar.
+    readonly property bool yearWanted: Roon.features.yearOnRecord === true && !!Roon.libraryStatus && Roon.libraryStatus.yearOnRecord === true
+    function openYear() { yearLoader.active = true; yearLoader.item.start(); }
+    Loader {
+        id: yearLoader
+        active: false
+        sourceComponent: YearStory { onClosed: Qt.callLater(() => { yearLoader.active = false; }) }
+    }
+    Kirigami.Action {
+        id: giftAction
+        icon.name: "loom-gift-symbolic"
+        text: "Your Year On Record"
+        tooltip: text
+        visible: root.compact && root.yearWanted
+        displayHint: Kirigami.DisplayHint.KeepVisible | Kirigami.DisplayHint.IconOnly
+        onTriggered: root.openYear()
     }
     // Roon's notifications bell (topbar.notifications): shown when the Core has notification messages, a dot while one is unread.
     Kirigami.Action {
@@ -1351,6 +1376,7 @@ Kirigami.ApplicationWindow {
                     NavItem { pageId: "listenlater"; label: "Listen Later"; iconName: "chronometer" }
                     NavItem { pageId: "tags"; label: "Tags"; iconName: "tag"; activeAlso: ["tag"] }
                     NavItem { visible: Roon.features.history; pageId: "history"; label: "History"; iconName: "view-history" }
+                    NavItem { visible: root.compact && root.yearWanted; label: "Your Year On Record"; iconName: "loom-gift-symbolic"; opensPage: false; onTriggered: root.openYear() }
                     Section { text: "My Library" }
                     NavItem { pageId: "albums"; label: "Albums"; iconName: "media-optical-audio" }
                     NavItem { pageId: "artists"; label: "Artists"; iconName: "view-media-artist" }
@@ -1466,6 +1492,12 @@ Kirigami.ApplicationWindow {
                     onClicked: root.openAlerts()
                 }
                 SideButton {
+                    visible: root.yearWanted
+                    icon.name: "loom-gift-symbolic"
+                    text: "Your Year On Record"
+                    onClicked: root.openYear()
+                }
+                SideButton {
                     id: sideBell
                     visible: root.notificationsWanted
                     icon.name: "notifications"
@@ -1555,6 +1587,7 @@ Kirigami.ApplicationWindow {
         property string label
         property string iconName
         property var activeAlso: []
+        property bool opensPage: true
         signal triggered
         Layout.fillWidth: true
         text: label
@@ -1566,7 +1599,7 @@ Kirigami.ApplicationWindow {
         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
         onClicked: {
             navItem.triggered();
-            if (pageId !== "search")
+            if (opensPage && pageId !== "search")
                 root.showPage(pageId);
             if (root.compact)
                 drawer.close();

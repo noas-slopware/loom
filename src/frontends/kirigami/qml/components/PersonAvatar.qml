@@ -15,6 +15,7 @@ Item {
     property string fallbackIcon: "user"
     readonly property string initials: Ui.initials(name)
     readonly property color tint: KirigamiComponents.NameUtils.colorsFromString(name)
+    readonly property int status: img.status
     readonly property bool hasImage: img.status === Image.Ready
 
     implicitWidth: Kirigami.Units.gridUnit * 4
@@ -48,6 +49,8 @@ Item {
         visible: root.hasImage
         source: {
             Roon.artBase;   // as in CoverImage
+            if (root.imageKey.startsWith("data:"))
+                return root.imageKey;
             return root.imageKey !== "" ? Roon.artUrl(root.imageKey, root.requestSize, "1by1") : "";
         }
         sourceSize: Qt.size(root.requestSize, root.requestSize)

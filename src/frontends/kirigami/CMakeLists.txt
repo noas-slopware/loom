@@ -28,6 +28,7 @@ qt_add_qml_module(loom-kirigami
         ClientPrefs.h
         UrlGuard.h
         ShareImage.h
+        CoverColor.h
     QML_FILES
         qml/Main.qml
         qml/PillTabs.qml
@@ -427,6 +428,23 @@ qt_target_qml_sources(loom-kirigami QML_FILES
     qml/share/ShareItemPicker.qml
     qml/share/ShareSites.qml
 )
+# Year On Record: the story, its pages and the share cards.
+qt_target_qml_sources(loom-kirigami QML_FILES
+    qml/year/YearStory.qml
+    qml/year/YearPage.qml
+    qml/year/YearStyle.qml
+    qml/year/YearText.qml
+    qml/year/YearCover.qml
+    qml/year/YearWall.qml
+    qml/year/YearRow.qml
+    qml/year/YearHero.qml
+    qml/year/YearFace.qml
+    qml/year/YearPending.qml
+    qml/year/YearCalendar.qml
+    qml/year/YearFinale.qml
+    qml/year/YearCard.qml
+    qml/year/YearCardDialog.qml
+)
 # Slice C (lead): item menus, selection bar, delete, pickers, share and export.
 qt_target_qml_sources(loom-kirigami QML_FILES
     qml/muse/MuseIntro.qml
@@ -452,11 +470,16 @@ qt_add_resources(loom-kirigami "kirigami_theme_icons"
     BASE ${PROJECT_SOURCE_DIR}/assets/icons
     FILES ${PROJECT_SOURCE_DIR}/assets/icons/loom-speaker-symbolic.svg
 )
-# The two sites a card or a link can be shared on.
+# The two sites a card or a link can be shared on, and the gift of Year On Record (Breeze has none).
 qt_add_resources(loom-kirigami "kirigami_site_icons"
     PREFIX "/icons/hicolor/scalable/actions"
     BASE ${PROJECT_SOURCE_DIR}/assets/icons
     FILES ${PROJECT_SOURCE_DIR}/assets/icons/loom-mastodon-symbolic.svg ${PROJECT_SOURCE_DIR}/assets/icons/loom-bluesky-symbolic.svg
+)
+qt_add_resources(loom-kirigami "kirigami_own_icons"
+    PREFIX "/icons/hicolor/scalable/actions"
+    BASE ${CMAKE_CURRENT_SOURCE_DIR}/icons
+    FILES ${CMAKE_CURRENT_SOURCE_DIR}/icons/loom-gift-symbolic.svg
 )
 
 target_compile_definitions(loom-kirigami PRIVATE LOOM_VERSION="${PROJECT_VERSION}")

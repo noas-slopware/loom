@@ -542,7 +542,7 @@ int main(int argc, char **argv)
                     QWindowSystemInterface::registerInputDevice(d);
                     return d;
                 }();
-                auto point = [win, pos](QEventPoint::State st) {
+                auto point = [win](QEventPoint::State st, QPointF pos) {
                     QWindowSystemInterface::TouchPoint tp;
                     tp.id = 1;
                     tp.state = st;
@@ -551,13 +551,23 @@ int main(int argc, char **argv)
                     tp.pressure = st == QEventPoint::State::Released ? 0 : 1;
                     return tp;
                 };
-                QWindowSystemInterface::handleTouchEvent<QWindowSystemInterface::SynchronousDelivery>(win, touch, {point(QEventPoint::State::Pressed)});
+                QWindowSystemInterface::handleTouchEvent<QWindowSystemInterface::SynchronousDelivery>(win, touch, {point(QEventPoint::State::Pressed, pos)});
+                // "x,y,ms,w,dx,dy": a finger's swipe from (x,y) by (dx,dy), ten moves a frame apart.
+                if (kind == QLatin1String("w")) {
+                    for (int i = 1; i <= 11; ++i) {
+                        QTimer::singleShot(16 * i, win, [win, point, i, at = pos + delta * (qMin(i, 10) / 10.0)] {
+                            QWindowSystemInterface::handleTouchEvent<QWindowSystemInterface::SynchronousDelivery>(
+                                win, touch, {point(i > 10 ? QEventPoint::State::Released : QEventPoint::State::Updated, at)});
+                        });
+                    }
+                    return;
+                }
                 const int holdMs = kind == QLatin1String("t") ? 800 : 60;
-                QTimer::singleShot(holdMs, win, [win, point] {
-                    QWindowSystemInterface::handleTouchEvent<QWindowSystemInterface::SynchronousDelivery>(win, touch, {point(QEventPoint::State::Released)});
+                QTimer::singleShot(holdMs, win, [win, point, pos] {
+                    QWindowSystemInterface::handleTouchEvent<QWindowSystemInterface::SynchronousDelivery>(win, touch, {point(QEventPoint::State::Released, pos)});
                 });
 #else
-                qWarning() << "--tap kind t/s needs -DLOOM_KIRIGAMI_TEST_INPUT=ON";
+                qWarning() << "--tap kind t/s/w needs -DLOOM_KIRIGAMI_TEST_INPUT=ON";
 #endif
             });
         }
