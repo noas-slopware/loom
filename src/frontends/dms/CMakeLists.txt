@@ -271,6 +271,7 @@ qt_target_qml_sources(loom-dms QML_FILES
     qml/yor/YorMonths.qml
     qml/yor/YorSplit.qml
     qml/yor/YorPage.qml
+    qml/yor/YorMusic.qml
     qml/yor/YorCard.qml
     qml/yor/YorShareList.qml
     qml/yor/YorShareDialog.qml

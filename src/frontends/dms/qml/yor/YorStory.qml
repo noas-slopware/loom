@@ -19,7 +19,7 @@ Popup {
     readonly property bool ok: status === "ok" && pages.length > 0
     readonly property int count: pages.length + 1
     readonly property bool last: ok && index === count - 1
-    readonly property var page: ok && !last ? pages[index] : ({})
+    readonly property var page: (ok && !last && pages[index]) || ({})
     readonly property var c: Y.scheme(ok && !last ? page.kind : "opening", Theme)
     readonly property bool motion: !Theme.reduceMotion
     readonly property bool tall: width < 760 || width < height * 0.85
@@ -60,8 +60,21 @@ Popup {
         take();
         if (visible && !data_.status) Roon.muse("yearOnRecordOpen");   // loomd restarted under the open story
     }
+    // The music starts once, with the story on the screen, and rests on the last page. Never in a screenshot run.
+    property bool started: false
+    readonly property bool silentRun: Qt.application.arguments.some(a => String(a).startsWith("--screenshot"))
+    function startMusic() {
+        if (started || !visible || !ok) return;
+        started = true;
+        music.tell({ action: "start" });
+        if (last) music.tell({ sharing: true });
+    }
+    onOkChanged: { if (!ok) started = false; else if (!silentRun) startMusic(); }
+    onVisibleChanged: if (!silentRun) startMusic()
+    onLastChanged: if (started && ok) music.tell({ sharing: last })
+
     onAboutToShow: { if (win) win.popupOpened(root); take(); content.forceActiveFocus(); }
-    onClosed: { if (win) win.popupClosed(root); Roon.muse("yearOnRecordClose"); pages = []; index = 0; }
+    onClosed: { if (win) win.popupClosed(root); Roon.muse("yearOnRecordClose"); started = false; pages = []; index = 0; }
 
     contentItem: FocusScope {
         id: content
@@ -71,6 +84,7 @@ Popup {
             const by = { [Qt.Key_Up]: -80, [Qt.Key_Down]: 80, [Qt.Key_PageUp]: -flick.height * 0.8, [Qt.Key_PageDown]: flick.height * 0.8 }[ev.key];
             if (ev.key === Qt.Key_Left) root.step(-1);
             else if (ev.key === Qt.Key_Right) root.step(1);
+            else if (ev.key === Qt.Key_Space && music.there && content.Window.activeFocusItem === content) music.toggle();
             else if (by) flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, flick.contentY + by));
             else if ((ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) && content.Window.activeFocusItem === content) root.step(1);
             else return;
@@ -117,7 +131,7 @@ Popup {
                 visible: root.ok
                 anchors.left: where.right
                 anchors.leftMargin: Ui.spacingL
-                anchors.right: exit_.left
+                anchors.right: music.there ? music.left : exit_.left
                 anchors.rightMargin: Ui.spacingL
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 4
@@ -126,7 +140,8 @@ Popup {
                     delegate: Rectangle { required property int index; width: (bits.width - bits.spacing * (root.count - 1)) / root.count; height: 4; radius: 2; color: index <= root.index ? root.c.accent : Theme.withAlpha(root.c.accent, 0.25) }
                 }
             }
-            DIconButton { id: exit_; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; icon: "close"; iconColor: root.c.fg; tooltip: "Close\tEsc"; onClicked: root.close() }
+            YorMusic { id: music; c: root.c; narrow: root.tall; anchors.right: exit_.left; anchors.rightMargin: Ui.spacingXS; anchors.verticalCenter: parent.verticalCenter }
+            DIconButton { id: exit_; focusColor: root.c.accent; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; icon: "close"; iconColor: root.c.fg; tooltip: "Close\tEsc"; onClicked: root.close() }
         }
 
         // --- the page ---
@@ -230,6 +245,7 @@ Popup {
 
     // Screenshot hooks, --screenshot yor-<what>: a page's number or kind, "last", "last-all", "state" (whatever the daemon
     // answers), "gift" (the button alone); "+story" / "+feed" then opens that page's card.
+    // "+music", "+volume" and "+muted" (only with --socket, a mock) start the music and show its control closed, open and muted.
     property string _hook
     function hook(what) {
         if (what === "gift") return;
@@ -249,7 +265,12 @@ Popup {
                 root._hook = "";
                 if (w[0].startsWith("last")) { root.index = root.count - 1; cards.all = w[0] === "last-all"; }
                 else if (w[0] !== "state") root.index = n > 0 ? Math.min(n, root.count) - 1 : Math.max(0, root.pages.findIndex(p => p.kind === w[0]));
-                if (w[1]) { shareDlg.feed = w[1] === "feed"; shareDlg.begin(root.page, root.year); }
+                if (["music", "volume", "muted"].indexOf(w[1]) >= 0) {
+                    if (Qt.application.arguments.indexOf("--socket") < 0) return;
+                    root.startMusic();
+                    if (w[1] === "muted") music.tell({ muted: true });
+                    music.held = w[1] !== "music";
+                } else if (w[1]) { shareDlg.feed = w[1] === "feed"; shareDlg.begin(root.page, root.year); }
                 return;
             }
             calm = root._hook === "" && pg.pending === 0 && (!shareDlg.visible || shareDlg.ready) ? calm + 1 : 0;
