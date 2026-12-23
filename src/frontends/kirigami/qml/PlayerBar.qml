@@ -130,7 +130,7 @@ Controls.ToolBar {
                 Controls.RoundButton {
                     id: playBtn
                     readonly property bool pauses: Ui.zonePauses(bar.zone)
-                    icon.name: pauses ? "media-playback-pause" : "media-playback-start"
+                    icon.name: Ui.zoneLoading(bar.zone) ? "" : pauses ? "media-playback-pause" : "media-playback-start"
                     icon.width: Kirigami.Units.iconSizes.medium
                     icon.height: Kirigami.Units.iconSizes.medium
                     text: pauses ? "Pause" : "Play"
@@ -145,6 +145,13 @@ Controls.ToolBar {
                     property bool held: false
                     onPressAndHold: if (pauses) { held = true; Roon.stop(); }   // long press on Pause stops
                     onClicked: { if (held) { held = false; return; } Roon.playPause(); }
+                    Controls.BusyIndicator {
+                        anchors.centerIn: parent
+                        width: Math.min(parent.width, parent.height) - Kirigami.Units.smallSpacing
+                        height: width
+                        visible: Ui.zoneLoading(bar.zone)
+                        running: visible
+                    }
                 }
                 // Stop: live streams (a radio channel, an audio input).
                 Tool {

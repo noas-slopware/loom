@@ -39,6 +39,10 @@ public:
     void native(const std::string &method, const Json &args, Reply reply = {});
     // A reply whose failure the user is told about too: the frontends send these calls without waiting for an answer.
     Reply told(Reply reply);
+    // The reply of a call that starts playback: until it comes, the Core is still asked for the tracks.
+    Reply starting(Reply reply);
+    bool isStarting() const { return m_starting > 0; }
+    loom::base::Signal<> startingChanged;
     // Prop modelStatus: the last load failure of a list or shelf; no status clears it.
     void setModelStatus(const std::string &model, const std::string &status, const std::string &text = {});
     void dispatch(const std::string &method, const Json &args, Reply reply);
@@ -70,6 +74,7 @@ private:
     ipc::ModelStore &m_arcModels;
     std::map<std::string, Handler> m_handlers;
     std::map<std::string, Json> m_shownPlaylists;
+    int m_starting = 0;
     std::vector<loom::base::ScopedConnection> m_conns;
     loom::base::Lifetime m_life;
 };

@@ -135,7 +135,11 @@ void applyTransport(JsonObject *z, GtkWidget *play, GtkWidget *prev, GtkWidget *
                         : mode == "AudioInputTrack" ? jobj(z, "audioInput") != nullptr
                         : mode == "AudioInputChannel" ? false
                         : !jstr(jobj(z, "nowPlaying"), "title").empty();
-    gtk_button_set_icon_name(GTK_BUTTON(play), pauses ? "media-playback-pause-symbolic" : "media-playback-start-symbolic");
+    // Loom ARC streams from far away: a track that is still loading shows a spinner in the button (it still pauses).
+    if (state != "loading" || !S().arcMode())
+        gtk_button_set_icon_name(GTK_BUTTON(play), pauses ? "media-playback-pause-symbolic" : "media-playback-start-symbolic");
+    else if (GtkWidget *child = gtk_button_get_child(GTK_BUTTON(play)); !child || !ADW_IS_SPINNER(child))
+        gtk_button_set_child(GTK_BUTTON(play), adw_spinner_new());
     setKeyTip(play, pauses ? "Pause (Space)" : "Play (Space)");
     gtk_widget_set_sensitive(play, z && (pauses ? jbool(z, "canPause", true) : playable));
     gtk_widget_set_sensitive(prev, jbool(z, "canPrevious", true));

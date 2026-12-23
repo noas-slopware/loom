@@ -240,6 +240,21 @@ def test_lyrics():
         c.wait_prop(lambda p: p.get("lyricsCredit", {}).get("trackOid") == lite["trackId"])
 
 
+def test_no_lyrics():
+    """A track without lyrics: a plain notice, not a failure, and the Core isn't asked."""
+    with Env(ARCD, mock_args=("--ui",)) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"])
+        lite = next(f["value"] for f in json.load(open(os.path.join(ROOT, "tests/arc/fixtures/page-album.json")))
+                    if f["type"] == "object.track" and not f["value"]["hasLyrics"] and not f["value"]["hasLRC"])
+        c.call("trackAction", {"oid": lite["trackId"], "action": "lyrics"})   # raises if it fails
+        ev = c.wait_event(lambda x: x.get("event") == "message", 10)
+        assert "no lyrics" in json.dumps(ev), ev
+        log = e.mock.requests()
+        assert f"{lite['trackId']}/lyrics" not in log and f"{lite['trackId']}/lrc" not in log, log[-1500:]
+
+
 def test_images():
     """artBase: only Core images, only with the token; the same key at home and away."""
     with Env(ARCD, mock_args=("--ui",)) as e:
@@ -1071,6 +1086,29 @@ def menu(c, kind, oid=None, hint=None, **more):
     c.wait_prop(lambda p: p["trackMenu"].get("menu"))
     m = c.props["trackMenu"]
     return m, [x["id"] for x in m["menu"]["entries"]]
+
+
+def test_play_shows_loading():
+    """From the tap to the first sound the zone says it is loading, also while the Core is still asked for the tracks."""
+    with Env(ARCD, mock_args=("--ui",), speed=1) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"])
+        album = next(f["value"]["albumId"] for f in json.load(open(os.path.join(ROOT, "tests/arc/fixtures/page-album.json"))) if f["type"] == "object.album")
+        state = lambda p: p["zones"][0]["state"]
+        assert state(c.props) == "stopped", c.props["zones"]
+        e.mock.hook("hold-tracks")
+        c.start("activateRow", {"kind": "album", "oid": album})
+        c.wait_prop(lambda p: state(p) == "loading", 5)
+        assert not c.props["zones"][0]["nowPlaying"], c.props["zones"]   # still waiting for the Core
+        e.mock.hook("release-tracks")
+        c.wait_prop(lambda p: state(p) == "playing" and p["zones"][0]["nowPlaying"], 20)
+        # One that can't be played stops saying so.
+        c.start("playpause")
+        c.wait_prop(lambda p: state(p) == "paused", 5)
+        c.start("activateRow", {"kind": "album", "oid": "2:9:404404"})
+        c.wait_event(lambda x: x.get("event") == "message", 10)
+        c.wait_prop(lambda p: state(p) == "paused", 5)
 
 
 def test_menus():

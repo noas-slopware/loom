@@ -28,6 +28,8 @@ Rectangle {
     readonly property bool trackMode: mode === "Track" || mode === ""
     readonly property var output: zone.outputs && zone.outputs.length ? zone.outputs[0] : null
     readonly property bool playing: zone.state === "playing"
+    // Loom ARC streams from far away: while a track is still loading, the play button shows it.
+    readonly property bool loading: Roon.arcMode && zone.state === "loading"
     // Roon's transport (brooexposure Zone): Pause shows while playing or loading, enabled by IsPauseAllowed; otherwise
     // Play, enabled whenever there is something to play (play_sensitivity), not by IsPlayAllowed, which lands after the
     // state and greyed Play out for a moment on every pause.
@@ -182,7 +184,8 @@ Rectangle {
                 radius: playMouse.pressed ? Theme.radius("s") : root.pauses ? Theme.radius("l") : height / 2
                 color: can ? Theme.primary : Theme.withAlpha(Theme.onSurface, 0.12)
                 Behavior on radius { NumberAnimation { duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastSpatial } }
-                DIcon { anchors.centerIn: parent; name: root.pauses ? "pause" : "play_arrow"; filled: true; size: 28; color: play.can ? Theme.onPrimary : Theme.withAlpha(Theme.onSurface, 0.38) }
+                BusyIndicator { anchors.centerIn: parent; width: 32; height: 32; running: root.loading; visible: running; palette.dark: Theme.onPrimary }
+                DIcon { visible: !root.loading; anchors.centerIn: parent; name: root.pauses ? "pause" : "play_arrow"; filled: true; size: 28; color: play.can ? Theme.onPrimary : Theme.withAlpha(Theme.onSurface, 0.38) }
                 StateLayer { stateColor: Theme.onPrimary; hovered: playMouse.containsMouse; pressed: playMouse.pressed }
                 MouseArea {
                     id: playMouse

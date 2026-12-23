@@ -36,6 +36,9 @@ QtObject {
         return Qt.font({ family: d.family, pointSize: Math.max(7, Math.round(d.pointSize * 8.5) / 10) });
     }
 
+    // Loom ARC streams from far away: while a track is still loading, the play button shows it.
+    function zoneLoading(z) { return Roon.arcMode && !!z && z.state === "loading"; }
+
     // Roon's transport (brooexposure Zone): Pause shows while playing or loading, enabled by IsPauseAllowed; otherwise
     // Play, enabled whenever there is something to play (play_sensitivity), not by IsPlayAllowed, which lands after the
     // state and greyed Play out for a moment on every pause.

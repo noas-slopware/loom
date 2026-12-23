@@ -330,14 +330,23 @@ void Edits::sheet(const Item &track, const std::string &kind, Reply reply)
                                           {"releaseInformation", release}, {"mainPerformers", jget(creditsOf(o), "mainPerformers")}});
         return reply(true, Json::object());
     }
+    // As ARC: the track says what it has; for one without lyrics the Core isn't asked (it may answer with an error).
     const bool plain = jbool(o, "hasLyrics");
-    m_api.native("lyrics", {{"trackId", track.id}, {"lrc", !plain}}, [this, seq, plain, title = track.title(), reply, g = m_life.guard()](bool ok, const Json &r) {
+    const auto none = [this, title = track.title(), reply] {
+        say(std::format("Roon has no lyrics for {}.", title));
+        reply(true, Json::object());
+    };
+    if (!plain && !jbool(o, "hasLRC"))
+        return none();
+    m_api.native("lyrics", {{"trackId", track.id}, {"lrc", !plain}}, [this, seq, plain, title = track.title(), reply, none, g = m_life.guard()](bool ok, const Json &r) {
         if (!g || seq != m_sheetSeq)
             return reply(true, Json::object());
+        if (!ok)
+            return reply(false, "There was a problem loading lyrics. Try again later.");
         static const std::regex stamp(R"(\[[0-9:.]+\])");
-        const std::string text = !ok ? std::string() : plain ? jstr(r, "text") : trimmed(std::regex_replace(jstr(r, "lrcText"), stamp, ""));
+        const std::string text = plain ? jstr(r, "text") : trimmed(std::regex_replace(jstr(r, "lrcText"), stamp, ""));
         if (text.empty())
-            return reply(false, std::format("Roon has no lyrics for {}.", title));
+            return none();
         const std::string author = jstr(r, "author"), publisher = jstr(r, "publisher");
         m_api.controller().setTrackSheet({{"kind", "lyrics"}, {"title", title}, {"text", text}, {"footer", author}, {"author", author}, {"publisher", publisher},
                                           {"byline", author.empty() ? author : "-" + author + (publisher.empty() ? publisher : " (" + publisher + ")")},

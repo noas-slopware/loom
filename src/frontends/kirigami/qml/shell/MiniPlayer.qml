@@ -104,12 +104,19 @@ Controls.ToolBar {
             id: playBtn
             visible: !bar.noZones
             readonly property bool pauses: Ui.zonePauses(bar.zone)
-            icon.name: pauses ? "media-playback-pause" : "media-playback-start"
+            icon.name: Ui.zoneLoading(bar.zone) ? "" : pauses ? "media-playback-pause" : "media-playback-start"
             text: pauses ? "Pause" : "Play"
             enabled: pauses ? bar.zone.canPause !== false : Ui.zonePlayable(bar.zone, Roon.nowPlaying)
             property bool held: false
             onPressAndHold: if (pauses) { held = true; Roon.stop(); }   // Roon: a long press on Pause stops
             onClicked: { if (held) { held = false; return; } Roon.playPause(); }
+            Controls.BusyIndicator {
+                anchors.centerIn: parent
+                width: Math.min(parent.width, parent.height) - Kirigami.Units.smallSpacing
+                height: width
+                visible: Ui.zoneLoading(bar.zone)
+                running: visible
+            }
         }
         Tool {
             visible: !bar.noZones && bar.live

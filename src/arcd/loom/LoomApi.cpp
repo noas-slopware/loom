@@ -66,6 +66,17 @@ Reply LoomApi::told(Reply reply)
     };
 }
 
+Reply LoomApi::starting(Reply reply)
+{
+    if (++m_starting == 1)
+        startingChanged.emit();
+    return [this, reply = std::move(reply), g = m_life.guard()](bool ok, const Json &r) {
+        if (g && --m_starting == 0)
+            startingChanged.emit();
+        reply(ok, r);
+    };
+}
+
 void LoomApi::setModelStatus(const std::string &model, const std::string &status, const std::string &text)
 {
     Json all = m_state.props.get("modelStatus");

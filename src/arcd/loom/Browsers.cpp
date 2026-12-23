@@ -488,7 +488,7 @@ void Browsers::play(const Page &p, const std::string &how, Reply reply)
             std::reverse(list->begin(), list->end());   // each goes in front of the last one
         return appendAlbums(list, 0, mode, std::move(reply));
     }
-    m_api.native("playList", {{"kind", p.name}, {"ids", ids}, {"shuffle", how == "shuffle"}}, reply);
+    m_api.native("playList", {{"kind", p.name}, {"ids", ids}, {"shuffle", how == "shuffle"}}, m_api.starting(std::move(reply)));
 }
 
 void Browsers::appendAlbums(std::shared_ptr<std::vector<std::string>> ids, size_t at, const std::string &mode, Reply reply)

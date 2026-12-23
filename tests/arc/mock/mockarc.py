@@ -53,6 +53,7 @@ class State:
         self.keypair_id = str(uuid.uuid4()); self.play_kp_id = str(uuid.uuid4())
         self.cdn_token = "t"; self.offline = ""; self.drop_after = None; self.stall_after = None; self.audio = {}   # the /_test/ hooks below
         self.sync_answers = threading.Event(); self.sync_answers.set()
+        self.track_answers = threading.Event(); self.track_answers.set()
         self.services = base64.b64encode(os.urandom(64)).decode(); self.sync_seq = 1
         # openServerKeypair takes two constants; the real app's are (pk, sk) of different pairs. Here A = srv_pk, B = cli_sk:
         # box_open(c, n, pk=A, sk=B) succeeds for box(m, n, pk=cli_pk, sk=srv_sk).
@@ -216,6 +217,9 @@ class H(http.server.BaseHTTPRequestHandler):
         # The cloud preset sync's answers wait between these two.
         if p == "/_test/hold-sync": S.sync_answers.clear(); return self.send(200, b"{}", "application/json")
         if p == "/_test/release-sync": S.sync_answers.set(); return self.send(200, b"{}", "application/json")
+        # The Core's track lists (an album's, a playlist's...) wait between these two.
+        if p == "/_test/hold-tracks": S.track_answers.clear(); return self.send(200, b"{}", "application/json")
+        if p == "/_test/release-tracks": S.track_answers.set(); return self.send(200, b"{}", "application/json")
         # The network is gone (media, playback info and playback URIs fail; or only the media) and comes back.
         if p in ("/_test/offline", "/_test/media-offline", "/_test/online"): S.offline = {"offline": "all", "media-offline": "media"}.get(p.split("/")[-1], ""); return self.send(200, b"{}", "application/json")
         if not p.startswith("/mobile/1/api/"): return self.send(404)
@@ -355,6 +359,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if UI and r.startswith("/pages/"): return self.stream(U.page(r[len("/pages/"):], req))
         if UI and r == "/metadata": return self.stream(U.objects_for(req.get("objectIds", [])) + [{"type": "object.unknown", "id": i, "value": None} for i in req.get("objectIds", []) if not U.obj(i)[0]])
         if UI and r == "/tracks": return self.sealed_json({"tracks": [U.tracks[t] for t in req.get("trackIds", []) if t in U.tracks]})
+        if r.endswith("/tracks"): S.track_answers.wait(30)
         if UI and U.tracks_for(r) is not None: return self.sealed_json({"tracks": U.tracks_for(r)})
         if UI and re.fullmatch(r"/tracks/[^/]+/(lyrics|lrc)", r):
             t = r.split("/")[2]

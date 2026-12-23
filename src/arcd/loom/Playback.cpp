@@ -75,6 +75,7 @@ Playback::Playback(LoomApi &api) : m_api(api), m_state(api.state()), m_zoneName(
         publishSignalPath();
         loadLyrics();
     });
+    api.startingChanged.connect(m_life, [this] { publishZone(); });
     api.follow({"radio"}, [this] { publishRadio(); publishZone(); });
     api.followModel("queue", [this] { publishQueue(); });
 
@@ -199,6 +200,8 @@ void Playback::publishZone()
         state = "loading";
     else if (state == "stopped" && jhas(now, "position"))
         state = "paused";   // the queue of the last run, where it was left
+    if (state != "playing" && m_api.isStarting())
+        state = "loading";
     const std::string repeat = jstr(player, "repeat");
     const Json output = jget(m_api.arc("muse"), "output");
     Json np = Json::object();

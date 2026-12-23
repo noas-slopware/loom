@@ -81,7 +81,7 @@ Play::Play(LoomApi &api, Folders &folders) : m_api(api)
         const std::string how = jstr(a, "how");
         q["shuffle"] = how == "shuffle";
         q["mode"] = modeOf(how);
-        m_api.native("playFolder", q, m_api.told(reply));
+        m_api.native("playFolder", q, m_api.told(modeOf(how).empty() ? m_api.starting(reply) : reply));
     });
     api.on("activateRow", [this](const Json &a, Reply reply) {
         if (jstr(a, "kind") == "station")
@@ -99,6 +99,8 @@ void Play::play(const std::string &kind, const std::vector<std::string> &ids, co
 {
     if (ids.empty() || ids[0].empty())
         return reply(false, "There is nothing to play.");
+    if (modeOf(how).empty())
+        reply = m_api.starting(std::move(reply));
     const bool person = kind == "artist" || kind == "composer";
     if (person || kind == "genre" || how == "radio") {
         // ARC plays an artist as a radio session that stays with them, a genre as its radio.
@@ -134,6 +136,8 @@ void Play::container(const std::string &type, const std::string &id, const std::
 {
     if (id.empty() || (type != "album" && type != "playlist" && type != "mix"))
         return reply(false, "There is nothing to play.");
+    if (modeOf(how).empty())
+        reply = m_api.starting(std::move(reply));
     if (how == "radio")
         return type == "album" ? radio("albumRadio", id, std::move(reply)) : reply(false, "ARC can't start Roon Radio from that.");
     if (const std::string mode = modeOf(how); !mode.empty()) {
