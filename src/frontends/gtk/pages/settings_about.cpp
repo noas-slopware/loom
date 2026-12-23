@@ -70,12 +70,15 @@ void bridgeCards(GtkWidget *page)
 
 GtkWidget *aboutTab()
 {
-    st().call("roonBridgesRefresh");
+    if (st().feature("coreAdmin"))
+        st().call("roonBridgesRefresh");
     GtkWidget *page = adw_preferences_page_new();
-    serverVersionGroup(page);
-    bridgeCards(page);
-    GtkWidget *loom = group(page, "Loom");
-    GtkWidget *row = actionRow("About Loom", "Version " LOOM_VERSION ", credits and licenses");
+    if (st().feature("coreAdmin")) {
+        serverVersionGroup(page);
+        bridgeCards(page);
+    }
+    GtkWidget *loom = group(page, app().name());
+    GtkWidget *row = actionRow(std::string("About ") + app().name(), "Version " LOOM_VERSION ", credits and licenses");
     adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("go-next-symbolic"));
     gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
     gtk_widget_set_name(row, "about-loom");
@@ -117,6 +120,9 @@ GtkWidget *shortcutsTab()
         {"<Control>g", "Toggle focus (on music browsers)"},
     };
     for (const K &k : keys) {
+        const std::string a = k.accel;
+        if ((a == "<Control>y" && !st().feature("history")) || (a == "<Control>b" && !st().feature("bookmarks")))
+            continue;
         GtkWidget *row = actionRow(k.text);
         GtkWidget *sl = adw_shortcut_label_new(k.accel);
         gtk_widget_set_valign(sl, GTK_ALIGN_CENTER);

@@ -71,7 +71,8 @@ GtkWidget *newMenu(Pl *s)
 {
     GMenu *m = g_menu_new();
     g_menu_append(m, "New playlist", "pl.playlist");
-    g_menu_append(m, "New Smart Playlist", "pl.smart");
+    if (app().store.feature("smartPlaylists"))
+        g_menu_append(m, "New Smart Playlist", "pl.smart");
     g_menu_append(m, "New folder", "pl.folder");
     GtkWidget *mb = gtk_menu_button_new();
     GtkWidget *content = adw_button_content_new();

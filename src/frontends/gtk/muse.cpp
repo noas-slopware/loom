@@ -3,6 +3,7 @@
 // content shows the selected filter's editor. The prop `zoneDsp` is re-read on every change; an
 // editor that is being dragged is left alone until the drag ends.
 #include "muse.h"
+#include "arc.h"
 #include "spacing.h"
 
 #include "app.h"
@@ -1671,6 +1672,12 @@ void openMuseImpl(const std::string &select)
 
 } // namespace muse
 
-void openMuse(const std::string &select) { muse::openMuseImpl(select); }
+void openMuse(const std::string &select)
+{
+    if (arc::active())   // MUSE runs on this device there: a page of its own
+        app().go("muse");
+    else
+        muse::openMuseImpl(select);
+}
 
 } // namespace loom::gtk

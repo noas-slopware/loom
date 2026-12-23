@@ -94,6 +94,8 @@ struct EqState {
     int dragBand = -1;
     bool moved = false;
     double dragFx = 0, dragFy = 0;
+    std::function<void(JsonNode *)> own;   // Loom ARC's equalizer: gets every change, and its number of bands is fixed
+    double preMax = 12;                    // the pre-gain's range, dB
     ~EqState()
     {
         if (spec)
@@ -123,7 +125,10 @@ using EqPtr = std::shared_ptr<EqState>;
 
 void commit(const EqPtr &st)
 {
-    S().call("dspSetSpec", J{{"oid", st->subOid}, {"spec", Jv(json_node_copy(st->spec))}, {"apply", true}});
+    if (st->own)
+        st->own(st->spec);
+    else
+        S().call("dspSetSpec", J{{"oid", st->subOid}, {"spec", Jv(json_node_copy(st->spec))}, {"apply", true}});
 }
 
 void setNum(JsonObject *b, const char *key, double v)
@@ -476,15 +481,17 @@ GtkWidget *bandRow(const EqPtr &st, int i)
             summaryUpdate();
         }));
     }
-    GtkWidget *rm = adw_action_row_new();
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(rm), "Remove band");
-    GtkWidget *rmb = gtk_button_new_with_label("Remove");
-    addClasses(rmb, {"destructive-action"});
-    gtk_widget_set_valign(rmb, GTK_ALIGN_CENTER);
-    gtk_widget_set_name(rmb, (id + "remove").c_str());
-    onClick(rmb, [st, i] { removeBand(st, i); });
-    adw_action_row_add_suffix(ADW_ACTION_ROW(rm), rmb);
-    adw_expander_row_add_row(ADW_EXPANDER_ROW(er), rm);
+    if (!st->own) {
+        GtkWidget *rm = adw_action_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(rm), "Remove band");
+        GtkWidget *rmb = gtk_button_new_with_label("Remove");
+        addClasses(rmb, {"destructive-action"});
+        gtk_widget_set_valign(rmb, GTK_ALIGN_CENTER);
+        gtk_widget_set_name(rmb, (id + "remove").c_str());
+        onClick(rmb, [st, i] { removeBand(st, i); });
+        adw_action_row_add_suffix(ADW_ACTION_ROW(rm), rmb);
+        adw_expander_row_add_row(ADW_EXPANDER_ROW(er), rm);
+    }
     on(er, "notify::enable-expansion", [er, st, i] {
         if (i >= int(st->count()))
             return;
@@ -528,7 +535,8 @@ void zoom(const EqPtr &st, bool in)
     R = in ? std::max(3.0, R / 2) : std::min(48.0, R * 2);
     setNum(st->obj(), "yMinDb", -R);
     setNum(st->obj(), "yMaxDb", R);
-    commit(st);
+    if (!st->own)   // arcd doesn't keep the graph's range
+        commit(st);
     gtk_widget_queue_draw(st->graph);
 }
 
@@ -602,12 +610,49 @@ GtkWidget *presetMenu(const EqPtr &st)
     return mb;
 }
 
+GtkWidget *graphArea(const EqPtr &st)
+{
+    st->graph = gtk_drawing_area_new();
+    gtk_widget_set_name(st->graph, "muse-eq-graph");
+    gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(st->graph), 240);
+    gtk_widget_set_hexpand(st->graph, TRUE);
+    gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(st->graph), drawGraph, new EqPtr(st), +[](gpointer p) { delete static_cast<EqPtr *>(p); });
+    g_signal_connect_object(adw_style_manager_get_default(), "notify::dark", G_CALLBACK(gtk_widget_queue_draw), st->graph, G_CONNECT_SWAPPED);
+    return st->graph;
+}
+
+GtkWidget *buildEditor(const EqPtr &st, JsonNode *spec, bool withPresets);
+
 } // namespace
 
 GtkWidget *eqEditor(const std::string &subOid, JsonNode *spec, bool withPresets, const std::string &)
 {
     auto st = std::make_shared<EqState>();
     st->subOid = subOid;
+    return buildEditor(st, spec, withPresets);
+}
+
+GtkWidget *eqEditorOwn(JsonNode *spec, double preMax, std::function<void(JsonNode *)> changed)
+{
+    auto st = std::make_shared<EqState>();
+    st->own = std::move(changed);
+    st->preMax = preMax;
+    return buildEditor(st, spec, false);
+}
+
+GtkWidget *eqCurve(JsonNode *spec)
+{
+    auto st = std::make_shared<EqState>();
+    st->spec = json_node_copy(spec);
+    GtkWidget *frame = gtk_frame_new(nullptr);
+    gtk_widget_add_css_class(frame, "card");
+    gtk_frame_set_child(GTK_FRAME(frame), graphArea(st));
+    return frame;
+}
+
+namespace {
+GtkWidget *buildEditor(const EqPtr &st, JsonNode *spec, bool withPresets)
+{
     st->spec = spec ? json_node_copy(spec) : json_node_new(JSON_NODE_NULL);
     if (!JSON_NODE_HOLDS_OBJECT(st->spec)) {
         json_node_unref(st->spec);
@@ -624,12 +669,7 @@ GtkWidget *eqEditor(const std::string &subOid, JsonNode *spec, bool withPresets,
     // graph
     GtkWidget *frame = gtk_frame_new(nullptr);
     gtk_widget_add_css_class(frame, "card");
-    st->graph = gtk_drawing_area_new();
-    gtk_widget_set_name(st->graph, "muse-eq-graph");
-    gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(st->graph), 240);
-    gtk_widget_set_hexpand(st->graph, TRUE);
-    gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(st->graph), drawGraph, new EqPtr(st), +[](gpointer p) { delete static_cast<EqPtr *>(p); });
-    g_signal_connect_object(adw_style_manager_get_default(), "notify::dark", G_CALLBACK(gtk_widget_queue_draw), st->graph, G_CONNECT_SWAPPED);
+    graphArea(st);
     GtkGesture *drag = gtk_gesture_drag_new();
     g_signal_connect(drag, "drag-begin", cb(+[](GtkGestureDrag *gesture, double x, double y, gpointer ud) {
         auto &st = *static_cast<EqPtr *>(ud);
@@ -692,7 +732,7 @@ GtkWidget *eqEditor(const std::string &subOid, JsonNode *spec, bool withPresets,
 
     // pre-gain
     GtkWidget *pg = group();
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(pg), spinRow("muse-eq-pregain", "Pre-gain (dB)", "Applied before the bands.", -12, 12, 0.1, 1, jnum(st->obj(), "gainDb"), [st](double v) {
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(pg), spinRow("muse-eq-pregain", "Pre-gain (dB)", "Applied before the bands.", -st->preMax, st->preMax, 0.1, 1, jnum(st->obj(), "gainDb"), [st](double v) {
         setNum(st->obj(), "gainDb", v);
         commit(st);
         gtk_widget_queue_draw(st->graph);
@@ -735,11 +775,15 @@ GtkWidget *eqEditor(const std::string &subOid, JsonNode *spec, bool withPresets,
             selectBand(st, st->sel);
         });
     });
-    groupSuffix(st->bandGroup, add);
+    if (st->own)
+        g_object_unref(g_object_ref_sink(add));
+    else
+        groupSuffix(st->bandGroup, add);
     gtk_box_append(GTK_BOX(box), st->bandGroup);
     rebuildBands(st);
     return box;
 }
+} // namespace
 
 // ============================================================================================
 // Procedural EQ

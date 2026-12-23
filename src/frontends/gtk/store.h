@@ -60,6 +60,14 @@ public:
     void start();
     bool connected() const { return m_connected; }
 
+    // --- which daemon (base/Backend.h) ---
+    void setArcMode();                   // before start(): this frontend is Loom ARC and talks to arcd
+    bool arcMode() const { return m_ipc.kind() == backend::Kind::Arcd; }
+    // What the daemon can do (its hello; until then what its mode always has). Prop "features" fires when that changes.
+    bool feature(const std::string &name) const;
+    // A call with an answer: done(ok, result or reason).
+    void request(const std::string &method, const J &args, LoomIpcClient::ReplyCallback done);
+
     // --- props ---
     JsonNode *prop(const std::string &name) const;   // nullptr when missing/null
     JsonObject *propObj(const std::string &name) const { return jobj(prop(name)); }
@@ -131,6 +139,8 @@ private:
     void updateTick();
 
     LoomIpcClient m_ipc;
+    std::unordered_map<std::string, bool> m_features;
+    void setFeatures(const std::vector<std::pair<std::string, bool>> &list);
     bool m_connected = false;
     std::unordered_map<std::string, JsonNode *> m_props;
     std::unordered_map<std::string, std::string> m_derivedText;

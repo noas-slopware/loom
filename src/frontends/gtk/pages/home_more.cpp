@@ -440,6 +440,8 @@ GtkWidget *homeEmptyState()
          "Search", [] { app().search(); }},
     };
     for (const Tile &tl : tiles) {
+        if (&tl == tiles && !S().feature("coreAdmin"))   // folders are the server's settings
+            continue;
         GtkWidget *c = vbox(sp::s);
         gtk_widget_add_css_class(c, "card");
         GtkWidget *in = vbox(sp::s);

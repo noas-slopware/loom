@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include "base/TestIsolation.h"
 #include "app.h"
+#include "arc.h"
 #include "pages/browse.h"
 #include "pages/focus.h"
 #include "pages/pages.h"
@@ -796,6 +797,11 @@ void shotNavigate(App &a)
     if (p == "zonesettings") { openZoneSettings(); return; }
     if (p == "sleep") { openSleepTimer(); return; }
     if (p == "displays") { openDisplays(); return; }
+    if (arc::active() && (p == "muse" || (p == "arc" && arc::shot(k)))) {
+        if (p == "muse")
+            a.go("muse");
+        return;
+    }
     if (p == "dsp" || p == "muse") { openMuse(k); return; }
     if (p == "shortcuts") { showShortcuts(); return; }
     if (p == "about") { showAbout(); return; }
@@ -1148,7 +1154,9 @@ void startPerf(App &a)
 int main(int argc, char **argv)
 {
     loom::isolateTestRun(argc, argv);   // base/TestIsolation.h: test runs never touch the user's config, cache or data
-    auto *a = new App();
+    const auto kind = loom::backend::arcRequested(argc, argv) ? loom::backend::Kind::Arcd : loom::backend::Kind::Loomd;
+    const bool arcMode = kind == loom::backend::Kind::Arcd;
+    auto *a = new App(kind);
     std::vector<char *> gtkArgv{argv[0]};
     for (int i = 1; i < argc; ++i)
         a->launchArgs.push_back(argv[i]);
@@ -1158,7 +1166,9 @@ int main(int argc, char **argv)
             a->store.ipc().setSocketName(argv[++i]);
             if (std::strstr(argv[i], "mock"))
                 g_setenv("LOOM_NO_EXTERNAL", "1", TRUE);   // a mock daemon: URLs are only logged
-        } else if (std::strcmp(argv[i], "--dry-run") == 0)
+        } else if (std::strcmp(argv[i], "--arc") == 0)
+            ;   // read above
+        else if (std::strcmp(argv[i], "--dry-run") == 0)
             a->store.ipc().setDryRun(true), g_setenv("LOOM_NO_EXTERNAL", "1", TRUE);   // test runs never open URLs
         else if (arg("--page"))
             a->shot.page = argv[++i];
@@ -1198,7 +1208,7 @@ int main(int argc, char **argv)
             g_setenv("LOOM_GTK_SANDBOX", "1", TRUE);
 
     const char *flatpakId = g_getenv("FLATPAK_ID");
-    const char *appId = (flatpakId && *flatpakId) ? flatpakId : "codes.noa.LoomGtk";
+    const char *appId = (flatpakId && *flatpakId) ? flatpakId : arcMode ? "codes.noa.LoomGtk.Arc" : "codes.noa.LoomGtk";
     a->gapp = adw_application_new(a->shot.out.empty() ? appId : nullptr,
                                   a->shot.out.empty() ? G_APPLICATION_DEFAULT_FLAGS : G_APPLICATION_NON_UNIQUE);
     g_signal_connect(a->gapp, "activate", cb(+[](GtkApplication *, gpointer ud) {

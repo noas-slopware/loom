@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Loom ARC
+Comment=Your Roon library anywhere, over ROON ARC
+Exec=loom-gtk --arc
+Icon=codes.noa.Loom
+Terminal=false
+Categories=AudioVideo;Audio;Music;Player;GTK;GNOME;
+StartupWMClass=codes.noa.LoomGtk.Arc

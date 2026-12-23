@@ -5,6 +5,7 @@
 // Props: coreMessages, libraryStatus, coreVersionMismatch, internalLink, alerts, updates, backups, modelStatus, exportRun,
 // playFeedback, zones (docs/ipc-protocol.md "Shell services", "Version mismatch", "Alerts", "Zones and outputs").
 #include "shell.h"
+#include "arc.h"
 #include "spacing.h"
 
 #include "menus.h"
@@ -395,6 +396,15 @@ void reloadPage()
 std::vector<BarItem> barItems()
 {
     std::vector<BarItem> out;
+    if (JsonObject *off = arc::active() ? arc::obj("offline") : nullptr; jbool(off, "active") && jstr(arc::obj("session"), "state") == "loggedIn") {
+        const bool forced = jbool(off, "forced");
+        BarItem it{"arc_offline", "info", forced ? "Offline mode is on" : "You're offline",
+                   forced ? "Only your downloads play." : "Only your downloads play until your Roon Server can be reached again.", {}, {}};
+        if (forced)
+            it.buttons.push_back({"Go online", [] { arc::call("setOfflineMode", J{{"on", false}}); }});
+        it.buttons.push_back({"Downloads", [] { app().go("downloads"); }});
+        out.push_back(it);
+    }
     JsonArray *items = jarr(S().propObj("alerts"), "items");
     for (guint i = 0; i < jlen(items); ++i)
         if (jstr(jat(items, i), "id") == "no_internet")
@@ -508,9 +518,14 @@ GtkWidget *alertBar()
         }
         gtk_revealer_set_reveal_child(GTK_REVEALER(rev), any);
     };
-    S().watchMany(rev, {"alerts", "updates", "backups", "modelStatus", "exportRun"}, [rebuild] { (*rebuild)(); });
+    S().watchMany(rev, {"alerts", "updates", "backups", "modelStatus", "exportRun", "arc:offline", "arc:session"}, [rebuild] { (*rebuild)(); });
     on(app().nav, "notify::visible-page", [rebuild] { (*rebuild)(); });
     // Roon re-checks auto-hidden items on a timer: a dismissed one comes back when it is raised again later.
+    if (arc::active())
+        S().watch(rev, "arc:offline", [] {   // back online: the next time is news again
+            if (!jbool(arc::obj("offline"), "active"))
+                dismissedBars().erase("arc_offline");
+        });
     S().watchMany(rev, {"updates", "exportRun"}, [] {
         dismissedBars().erase("update_available");
         dismissedBars().erase("export_completed");
@@ -777,7 +792,7 @@ GtkWidget *forwardButton()
 // Roon's top bar share (topbar.share): album and artist pages, when the Core can share links.
 GtkWidget *shareButton(const NavArgs &args)
 {
-    if (args.page != "album" && args.page != "artist")
+    if (args.page != "album" && (args.page != "artist" || !S().feature("shareCards")))
         return nullptr;
     GtkWidget *b = iconButton("send-to-symbolic", "Share", {"flat"});
     gtk_widget_set_name(b, "topbar-share");
@@ -844,16 +859,20 @@ GtkWidget *wrapShellContent(GtkWidget *nav)
             gtk_widget_set_visible(screen, FALSE);
         }
     });
-    g_wasLostBar = resumingBar();
-    gtk_overlay_add_overlay(GTK_OVERLAY(ov), g_wasLostBar);
-    S().watch(g_wasLostBar, "internalLink", [] {
-        const bool connected = S().propStr("internalLink") == "connected";
-        if (connected)
-            g_everConnected = true;
-        setResuming(g_everConnected && !connected && !jbool(S().propObj("coreVersionMismatch"), "active"));
-    });
+    // Loom ARC goes on without its server: the alert bar says it is offline, the sign-in screen covers the rest.
+    if (!arc::active()) {
+        g_wasLostBar = resumingBar();
+        gtk_overlay_add_overlay(GTK_OVERLAY(ov), g_wasLostBar);
+        S().watch(g_wasLostBar, "internalLink", [] {
+            const bool connected = S().propStr("internalLink") == "connected";
+            if (connected)
+                g_everConnected = true;
+            setResuming(g_everConnected && !connected && !jbool(S().propObj("coreVersionMismatch"), "active"));
+        });
+    }
     installJump(ov);
-    gtk_overlay_add_overlay(GTK_OVERLAY(ov), connectScreen());
+    if (!arc::active())
+        gtk_overlay_add_overlay(GTK_OVERLAY(ov), connectScreen());
     installEdgeArrows(ov);
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), importStepHook());
     g_volPanel = volumePanel();
@@ -886,6 +905,13 @@ void installShellMore(GtkShortcutController *sc, const std::function<void(GtkSho
     shortcut(sc, "<Control>slash", [] {
         if (!S().currentZone())
             return;
+        if (arc::active()) {   // a page there; again goes back
+            if (app().current().page == "muse")
+                app().back();
+            else
+                openMuse();
+            return;
+        }
         if (AdwDialog *d = adw_application_window_get_visible_dialog(app().win); d && g_object_get_data(G_OBJECT(d), "loom-muse")) {
             adw_dialog_close(d);
             return;
@@ -908,7 +934,8 @@ void installShellMore(GtkShortcutController *sc, const std::function<void(GtkSho
     shortcut(sc, "<Control><Shift>Up", [] { volumeKey("uphard"); });
 
     sidebarKeys();
-    installImportDrop();
+    if (S().feature("files"))
+        installImportDrop();
     watchHero();
     watchPlayFeedback();
 }

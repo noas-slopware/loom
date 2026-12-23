@@ -135,6 +135,13 @@ AdwNavigationPage *pageServiceGenre(const NavArgs &);
 // Roon's view-all pages over a list a detail page holds (args prop, field, kind, title) and the Daily Mix page (args oid).
 AdwNavigationPage *pageViewAll(const NavArgs &);
 AdwNavigationPage *pageMix(const NavArgs &);
+// Loom ARC only (arc_downloads.cpp, arc_muse.cpp): Downloads (args: tab = manual | smart | queued), Smart Downloads, MUSE, one of
+// its blocks (args: block, base/ArcWords.h kBlocks) and its presets.
+AdwNavigationPage *pageArcDownloads(const NavArgs &);
+AdwNavigationPage *pageArcSmartDownloads(const NavArgs &);
+AdwNavigationPage *pageArcMuse(const NavArgs &);
+AdwNavigationPage *pageArcMuseDetail(const NavArgs &);
+AdwNavigationPage *pageArcMusePresets(const NavArgs &);
 
 // folderselect.cpp: the folder browser's selection (surface folder) and the composer page's compositions (surface composer).
 class Selection;

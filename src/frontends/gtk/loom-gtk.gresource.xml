@@ -7,6 +7,9 @@
     <file alias="loom-dice-symbolic.svg">icons/loom-dice-symbolic.svg</file>
     <file alias="loom-lyrics-symbolic.svg">icons/loom-lyrics-symbolic.svg</file>
     <file alias="loom-tag-symbolic.svg">icons/loom-tag-symbolic.svg</file>
+    <file alias="loom-car-symbolic.svg">icons/loom-car-symbolic.svg</file>
+    <file alias="loom-van-symbolic.svg">icons/loom-van-symbolic.svg</file>
+    <file alias="loom-smart-speaker-symbolic.svg">icons/loom-smart-speaker-symbolic.svg</file>
     <file alias="loom-radio-symbolic.svg">icons/loom-radio-symbolic.svg</file>
     <file alias="loom-stream-symbolic.svg">icons/loom-stream-symbolic.svg</file>
     <file alias="loom-playlist-symbolic.svg">icons/loom-playlist-symbolic.svg</file>

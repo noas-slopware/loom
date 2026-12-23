@@ -1,4 +1,5 @@
 #include "menus.h"
+#include "arc.h"
 #include "spacing.h"
 #include "queueextras.h"
 
@@ -117,7 +118,7 @@ void openTagEditor(const std::string &oid, const std::string &name, int shared)
     auto owners = std::make_shared<std::vector<std::string>>();
     GtkWidget *owner = nullptr;
     int ownerLoaded = 0;
-    if (shared >= 0) {
+    if (shared >= 0 && S().feature("playlistTools")) {
         GtkStringList *items = gtk_string_list_new(nullptr);
         gtk_string_list_append(items, "Shared (visible to all profiles)");
         owners->push_back("");
@@ -253,6 +254,7 @@ const char *entryIcon(const std::string &id)
         {"deleteTag", "user-trash-symbolic"}, {"reportJunk", "dialog-warning-symbolic"},
         {"move", "folder-symbolic"}, {"copy", "edit-copy-symbolic"}, {"saveLocal", "document-save-symbolic"},
         {"saveMix", "document-save-symbolic"}, {"deletePlaylist", "user-trash-symbolic"},
+        {"arcDownload", "document-save-symbolic"}, {"arcRemoveDownload", "user-trash-symbolic"},
         {"removeQueue", "list-remove-symbolic"}, {"dismiss", "window-close-symbolic"},
         {"ban", "action-unavailable-symbolic"}, {"unban", "action-unavailable-symbolic"},
         {"queuePlaylist", "view-list-symbolic"}, {"queueTag", "loom-tag-symbolic"}, {"queueExport", "document-save-symbolic"},
@@ -428,6 +430,11 @@ void entryChosen(Menu *m, const J &entry)
         if (call)
             S().call(jstr(call, "method"), J(jobj(call, "args")));
     };
+    if (id == "arcDownload" || id == "arcRemoveDownload") {
+        JsonObject *args = jobj(call, "args");
+        (id == "arcDownload" ? [](const std::string &t, const std::string &o) { arc::download(t, o); } : arc::removeDownload)(jstr(args, "objectType"), jstr(args, "objectId"));
+        return;
+    }
     if (m->selection) {
         // the entries of a list carry loomd's own calls (it resolved the items); the pickers and dialogs take them from there
         const J target = m->target;
@@ -1023,7 +1030,7 @@ void openQueueRowMenu(GtkWidget *anchor, double x, double y, const std::string &
             app().openAlbum(albumKey);
         }));
     add("queue-row-remove", "Remove", "list-remove-symbolic", "remove");
-    if (viewParts) {
+    if (viewParts && S().feature("queueParts")) {
         GtkWidget *b = menuButton("queue-row-parts", phone ? "View Parts" : "View parts...", "view-list-symbolic", "", [pop, id] {
             gtk_popover_popdown(GTK_POPOVER(pop));
             openQueueParts(id);
@@ -1414,6 +1421,7 @@ void editPlaylist(const std::string &oid)
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(owner), "Owner");
     adw_combo_row_set_model(ADW_COMBO_ROW(owner), G_LIST_MODEL(owners));
     adw_combo_row_set_selected(ADW_COMBO_ROW(owner), ownerSel);
+    gtk_widget_set_visible(owner, S().feature("playlistTools"));
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), owner);
     std::vector<std::string> folderIds{""};
     GtkStringList *folders = gtk_string_list_new(nullptr);
@@ -1538,7 +1546,7 @@ void editPlaylist(const std::string &oid)
         if (!n.empty() && n != origName)
             S().call("renamePlaylist", J{{"oid", oid}, {"name", n}});
         const std::string ow = ownerIds[std::min<size_t>(adw_combo_row_get_selected(ADW_COMBO_ROW(owner)), ownerIds.size() - 1)];
-        if (ow != origOwner)
+        if (ow != origOwner && S().feature("playlistTools"))
             S().call("setPlaylistOwner", J{{"oid", oid}, {"profileOid", ow}});
         const std::string fo = folderIds[std::min<size_t>(adw_combo_row_get_selected(ADW_COMBO_ROW(folder)), folderIds.size() - 1)];
         if (fo != origFolder)

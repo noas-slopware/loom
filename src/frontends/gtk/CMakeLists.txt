@@ -23,6 +23,7 @@ add_custom_command(
 add_executable(loom-gtk
     main.cpp
     app.h app.cpp
+    arc.h arc.cpp
     json.h json.cpp
     store.h store.cpp
     style.h style.cpp style_compat.cpp
@@ -92,6 +93,7 @@ add_executable(loom-gtk
     pages/settings_server.cpp
     pages/settings_tabs.cpp pages/settings_backups.cpp pages/settings_library.cpp pages/settings_play.cpp pages/settings_about.cpp pages/settings_ext.cpp pages/importdrop.cpp pages/folderselect.cpp
     pages/storage.cpp
+    pages/arc_downloads.cpp pages/arc_muse.cpp
     setupwizard.cpp
     pages/settings_audio.cpp
     pages/viewall.cpp
@@ -117,5 +119,9 @@ target_precompile_headers(loom-gtk PRIVATE
 
 install(TARGETS loom-gtk RUNTIME DESTINATION bin)
 install(FILES ${PROJECT_SOURCE_DIR}/codes.noa.LoomGtk.desktop DESTINATION share/applications)
+# "Loom ARC", the same program with --arc. It needs arcd.
+if(LOOM_BUILD_ARC)
+    install(FILES ${PROJECT_SOURCE_DIR}/codes.noa.LoomGtk.Arc.desktop DESTINATION share/applications)
+endif()
 # base/ApiLevel.h (header-only, shared with loomd and every frontend)
 target_include_directories(loom-gtk PRIVATE ${PROJECT_SOURCE_DIR}/src)

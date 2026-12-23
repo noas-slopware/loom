@@ -495,6 +495,10 @@ void listenLaterGroup(GtkWidget *page)
 {
     GtkWidget *g = group(page, "Listen Later", "Move content to the Played section after either:");
     propSwitch(g, "Show Listen Later on Home", "listenLaterOnHome", false, "A Listen Later card after Recent activity.");
+    if (!st().feature("coreAdmin")) {
+        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g), nullptr);
+        return;
+    }
     thresholdRow(g, "Duration played", "duration", {{"Never", 0}, {"15 min", 900}, {"30 min", 1800}, {"1 hr", 3600}, {"2 hrs", 7200}}, 1800);
     thresholdRow(g, "Percentage played (albums and tracks only)", "percent", {{"Never", 0}, {"25%", 0.25}, {"50%", 0.5}, {"75%", 0.75}, {"100%", 1.0}}, 0.25);
 }
@@ -579,16 +583,25 @@ void streamingGroup(GtkWidget *page)
     });
 }
 
+void desktopGroup(GtkWidget *page);
+
 GtkWidget *generalPage()
 {
     return lazyPage("general", "General", "preferences-system-symbolic", [](GtkWidget *page) {
-        coreGroup(page);
+        if (st().feature("coreAdmin"))
+            coreGroup(page);
         browsingGroup(page);
         albumPageGroup(page);
-        artistPageGroup(page);
+        if (st().feature("essentials"))
+            artistPageGroup(page);
         sortGroup(page);
         listenLaterGroup(page);
-        streamingGroup(page);
+        if (st().feature("coreAdmin"))
+            streamingGroup(page);
+        if (st().arcMode()) {   // what Loom has under Setup and Audio
+            sui::clientGroup(page);
+            desktopGroup(page);
+        }
     });
 }
 
@@ -695,7 +708,7 @@ void desktopGroup(GtkWidget *page)
                              [](bool on) { st().call("setMprisEnabled", J{{"enabled", on}}); }, {"mprisStatus"});
     st().watch(m, "mprisStatus", [m] {
         JsonObject *o = st().propObj("mprisStatus");
-        const std::string svc = jstr(o, "serviceName").empty() ? "org.mpris.MediaPlayer2.loom" : jstr(o, "serviceName");
+        const std::string svc = jstr(o, "serviceName").empty() ? (st().arcMode() ? "org.mpris.MediaPlayer2.Arc" : "org.mpris.MediaPlayer2.loom") : jstr(o, "serviceName");
         setSubtitle(m, jbool(o, "autoDisabled") ? "Auto-disabled because the DMS Roon extension (org.mpris.MediaPlayer2.roon) is active."
                        : jbool(o, "active")     ? "Active on D-Bus (" + svc + ")."
                                                 : "Expose playback controls and metadata to desktop media applets and lock screens.");

@@ -2,6 +2,7 @@
 // New releases, Daily Mixes, Playlists by Roon, Recent listening, What you've been listening to,
 // Popular local stations, Your recent artists, Genres for you, TIDAL playlists.
 #include "home_more.h"
+#include "../arc.h"
 #include "../spacing.h"
 #include "pages.h"
 #include "../menus.h"
@@ -559,10 +560,12 @@ GtkWidget *recentListening(JsonObject *l, bool narrow)
         GtkGesture *tg = gtk_gesture_click_new();
         on(tg, "released", [l] {   // the total: the whole span
             const int days = int(jlen(jarr(l, "weeks"))) * 7;
-            openListeningDetails(0, std::max(0, days - 1));
+            if (S().feature("listeningDetails"))
+                openListeningDetails(0, std::max(0, days - 1));
         });
         gtk_widget_add_controller(total, GTK_EVENT_CONTROLLER(tg));
-        gtk_widget_set_cursor_from_name(total, "pointer");
+        if (S().feature("listeningDetails"))
+            gtk_widget_set_cursor_from_name(total, "pointer");
         gtk_widget_set_tooltip_text(total, "Listening details");
     }
     gtk_box_append(GTK_BOX(card), left);
@@ -614,7 +617,7 @@ GtkWidget *recentListening(JsonObject *l, bool narrow)
     g_signal_connect(click, "released", cb(+[](GtkGestureClick *g, int, double x, double y, gpointer) {
         auto *f = static_cast<std::function<bool(double, double, int *, int *)> *>(g_object_get_data(G_OBJECT(g), "hit"));
         int a = 0, b = 0;
-        if ((*f)(x, y, &a, &b))
+        if (S().feature("listeningDetails") && (*f)(x, y, &a, &b))
             openListeningDetails(a, b);
     }), nullptr);
     gtk_widget_add_controller(area, GTK_EVENT_CONTROLLER(click));
@@ -1294,7 +1297,10 @@ AdwNavigationPage *pageHome(const NavArgs &args)
             JsonObject *st = jobj(h, "stats");
             if (st && jint(st, "tracks", -1) == 0 && jint(st, "albums", -1) == 0)
                 gtk_box_append(GTK_BOX(top), homeEmptyState());
-            gtk_box_append(GTK_BOX(top), homeDiscoverTile());
+            if (arc::active())
+                gtk_box_append(GTK_BOX(top), arc::continueCard());
+            if (S().feature("discover"))
+                gtk_box_append(GTK_BOX(top), homeDiscoverTile());
             return top;
         }, true);
         // The recents shelf switches its own tab (recentTab) in place; its data is both lists.

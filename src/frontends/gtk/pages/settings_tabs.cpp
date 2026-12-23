@@ -2,8 +2,10 @@
 // (AdwSidebar in an AdwNavigationSplitView, a list page at phone widths). Each tab is an AdwPreferencesPage built the
 // first time it is shown; subpages push onto the content's navigation view.
 #include "settings.h"
+#include "../arc.h"
 
 #include <cstring>
+#include <span>
 
 namespace loom::gtk {
 
@@ -30,6 +32,16 @@ const Tab kTabs[] = {
     {"about", "About", "help-about-symbolic"},
     {"shortcuts", "Keyboard shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic"},
 };
+// Loom ARC's: the account and playback of this device, and the tabs whose settings the ARC app knows too.
+const Tab kArcTabs[] = {
+    {"account", "Account", "avatar-default-symbolic"},
+    {"playback", "Playback and downloads", "audio-headphones-symbolic"},
+    {"general", "General", "preferences-system-symbolic"},
+    {"playactions", "Play actions", "media-playback-start-symbolic"},
+    {"about", "About", "help-about-symbolic"},
+    {"shortcuts", "Keyboard shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic"},
+};
+std::span<const Tab> tabs() { return arc::active() ? std::span<const Tab>(kArcTabs) : std::span<const Tab>(kTabs); }
 
 struct Shell {
     AdwDialog *dlg = nullptr;
@@ -40,14 +52,18 @@ struct Shell {
 
 int tabIndex(const std::string &id)
 {
-    for (size_t i = 0; i < std::size(kTabs); ++i)
-        if (id == kTabs[i].id)
+    for (size_t i = 0; i < tabs().size(); ++i)
+        if (id == tabs()[i].id)
             return int(i);
     return -1;
 }
 
 GtkWidget *buildTab(const std::string &id)
 {
+    if (id == "account")
+        return arc::accountTab();
+    if (id == "playback")
+        return arc::playbackTab();
     if (id == "storage")
         return storagePage();
     if (id == "services" || id == "setup" || id == "arc" || id == "library" || id == "backups")
@@ -63,9 +79,9 @@ GtkWidget *buildTab(const std::string &id)
 
 void showTab(int i)
 {
-    if (i < 0 || size_t(i) >= std::size(kTabs) || !g_shell.stack)
+    if (i < 0 || size_t(i) >= tabs().size() || !g_shell.stack)
         return;
-    const Tab &t = kTabs[i];
+    const Tab &t = tabs()[size_t(i)];
     GtkWidget *holder = gtk_stack_get_child_by_name(GTK_STACK(g_shell.stack), t.id);
     if (holder && !gtk_widget_get_first_child(holder)) {
         GtkWidget *page = buildTab(t.id);
@@ -91,6 +107,8 @@ void buildDialog()
     g_shell.split = adw_navigation_split_view_new();
     adw_navigation_split_view_set_min_sidebar_width(ADW_NAVIGATION_SPLIT_VIEW(g_shell.split), 220);
     adw_navigation_split_view_set_max_sidebar_width(ADW_NAVIGATION_SPLIT_VIEW(g_shell.split), 260);
+    if (st().arcMode())   // "Playback and downloads" fits
+        adw_navigation_split_view_set_min_sidebar_width(ADW_NAVIGATION_SPLIT_VIEW(g_shell.split), 256);
     AdwBreakpoint *bp = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 640sp"));
     GValue yes = G_VALUE_INIT;
     g_value_init(&yes, G_TYPE_BOOLEAN);
@@ -102,7 +120,7 @@ void buildDialog()
     g_shell.sidebar = ADW_SIDEBAR(adw_sidebar_new());
     gtk_widget_set_name(GTK_WIDGET(g_shell.sidebar), "settings-tabs");
     AdwSidebarSection *sec = adw_sidebar_section_new();
-    for (const Tab &t : kTabs) {
+    for (const Tab &t : tabs()) {
         AdwSidebarItem *it = adw_sidebar_item_new(t.title);
         adw_sidebar_item_set_icon_name(it, t.icon);
         adw_sidebar_section_append(sec, it);
@@ -128,7 +146,7 @@ void buildDialog()
     // content: the tabs in a stack, under a navigation view for the subpages
     g_shell.stack = gtk_stack_new();
     gtk_stack_set_transition_type(GTK_STACK(g_shell.stack), GTK_STACK_TRANSITION_TYPE_CROSSFADE);
-    for (const Tab &t : kTabs) {
+    for (const Tab &t : tabs()) {
         GtkWidget *holder = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
         gtk_stack_add_named(GTK_STACK(g_shell.stack), holder, t.id);
     }
@@ -157,6 +175,8 @@ void buildDialog()
 // Old names still in use (alerts, links): "core" was the Roon page.
 std::string tabFor(const std::string &page, const std::string &sub)
 {
+    if (arc::active() && (page.empty() || page == "core"))
+        return "account";
     if (page == "core") {
         if (sub == "backups" || sub == "library" || sub == "services" || sub == "setup" || sub == "arc")
             return sub;
@@ -193,7 +213,8 @@ void openSettings(const std::string &where)
     const bool fresh = sui::dialog() == nullptr;
     if (fresh) {
         buildDialog();
-        sui::st().call("coreLoad");   // the server, backups, library and service props follow the Core from here
+        if (sui::st().feature("coreAdmin"))
+            sui::st().call("coreLoad");   // the server, backups, library and service props follow the Core from here
         app().present(g_shell.dlg);
     }
     const std::string tab = tabFor(pageName, sub);

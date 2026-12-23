@@ -2,6 +2,7 @@
 // Improve (editable playlists) and ⋯, then the track table: play / now playing, cover, Track,
 // Length, Artist, Album with a column chooser. Rows play from there; their ⋯ has Remove from playlist.
 #include "pages.h"
+#include "../arc.h"
 #include "../spacing.h"
 #include "detail_more.h"
 
@@ -549,7 +550,7 @@ void renderHero(Pp *s)
         S().call("playPlaylist", J{{"how", how}, {"from", ""}, {"playlist", ""}});
     }));
     s->improveBtn = nullptr;
-    if (jbool(info, "editable") && !jbool(info, "smart")) {
+    if (jbool(info, "editable") && !jbool(info, "smart") && S().feature("playlistTools")) {
         const gint64 n = improveTotal(S().propObj("playlistImprover"));
         GtkWidget *b = gtk_button_new();
         GtkWidget *bc = adw_button_content_new();
@@ -563,8 +564,10 @@ void renderHero(Pp *s)
         adw_wrap_box_append(ADW_WRAP_BOX(buttons), b);
         s->improveBtn = b;
     }
-    GtkWidget *more = iconButton("view-more-symbolic", "More", {"circular"});
     const std::string oid = s->oid;
+    if (arc::active())
+        adw_wrap_box_append(ADW_WRAP_BOX(buttons), arc::downloadButton("playlist", oid, jbool(info, "downloadable")));
+    GtkWidget *more = iconButton("view-more-symbolic", "More", {"circular"});
     J hint{{"title", title}, {"subtitle", jstr(info, "subtitle")}, {"image", image}};
     onClick(more, [more, oid, hint] { openItemMenu(more, "playlist", oid, hint); });
     adw_wrap_box_append(ADW_WRAP_BOX(buttons), more);

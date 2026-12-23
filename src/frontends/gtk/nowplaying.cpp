@@ -242,7 +242,7 @@ GtkWidget *npInfoExtras()
             gtk_box_append(GTK_BOX(box), h);
         }
         // NP-33: "Part x of y", numbered chips (current one highlighted), "<n> more..."
-        if (row && jint(row, "partCount", 1) > 1) {
+        if (row && jint(row, "partCount", 1) > 1 && S().feature("queueParts")) {
             const std::string id = jstr(row, "id");
             const int n = int(jint(row, "partCount", 1)), cur = int(jint(row, "currentPart", 1));
             gtk_box_append(GTK_BOX(box), smallLink("Part " + std::to_string(cur) + " of " + std::to_string(n), "np-parts", [id] { openQueueParts(id); }));
@@ -598,7 +598,7 @@ GtkWidget *npGalleryStrip(GtkWidget *coverWidget)
             g->albumOid = oid;
             g->index = -1;
             g->user = false;
-            if (!oid.empty() && jint(album, "imageCount", 0) > 1)
+            if (!oid.empty() && jint(album, "imageCount", 0) > 1 && S().feature("metadataEdit"))
                 S().call("albumImages", J{{"oid", oid}});
         }
         JsonObject *ai = S().propObj("albumImages");

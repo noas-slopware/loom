@@ -1366,7 +1366,7 @@ void openMiniFocus(const std::string &pageArg)
     addClasses(done, {"suggested-action", "pill"});
     gtk_widget_set_name(done, "minifocus-done");
     std::vector<GtkWidget *> buttons;
-    if (sortable) {
+    if (sortable && S().feature("smartPlaylists")) {
         GtkWidget *sp = gtk_button_new_with_label("Create Smart Playlist");
         addClasses(sp, {"pill"});
         gtk_widget_set_name(sp, "minifocus-smart");
@@ -1613,7 +1613,7 @@ GtkWidget *browserBar(const Page &p, const BarSpec &spec)
                 });
                 adw_wrap_box_append(ADW_WRAP_BOX(bar->left), cancel);
                 bar->chips.push_back(cancel);
-            } else if (!f.empty() && (page == "albums" || page == "tracks")) {
+            } else if (!f.empty() && S().feature("smartPlaylists") && (page == "albums" || page == "tracks")) {
                 GtkWidget *smart = gtk_button_new_with_label("Create Smart Playlist");
                 gtk_widget_add_css_class(smart, "flat");
                 gtk_widget_set_valign(smart, GTK_ALIGN_CENTER);
@@ -1653,6 +1653,10 @@ GtkWidget *browserBar(const Page &p, const BarSpec &spec)
                     adw_status_page_set_title(ADW_STATUS_PAGE(bar->empty), ("You don't have any " + it->second + " in your library").c_str());
                     btn = gtk_button_new_with_label("Add Music");
                     onClick(btn, [] { openAddMusicDialog(); });
+                }
+                if (btn && !S().feature("coreAdmin")) {   // both lead to the server's settings
+                    g_object_unref(g_object_ref_sink(btn));
+                    btn = nullptr;
                 }
                 if (btn) {
                     addClasses(btn, {"pill", "suggested-action"});

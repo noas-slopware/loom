@@ -432,6 +432,7 @@ AdwNavigationPage *pageMyLiveRadio(const NavArgs &args)
     });
     GtkWidget *addBtn = headerButton("list-add-symbolic", "Add station", "Add station", false);
     onClick(addBtn, [] { openAddStation(); });   // Roon: dialog_add_or_browse
+    gtk_widget_set_visible(addBtn, S().feature("liveRadioEdit"));
     adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), addBtn);
     S().watchModel(holder, "list:myliveradio", [render](const ModelChange &) { render(); });
     render();

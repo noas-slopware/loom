@@ -358,7 +358,8 @@ GtkWidget *albumHeaderExtras(JsonObject *a)
     gtk_widget_set_name(box, "album-header-extras");
     const std::string oid = jstr(a, "oid");
     // "Unidentified" opens the album editor; "Duplicate"
-    if (jhas(a, "identified") && !jbool(a, "identified", true))
+    const bool editable = S().feature("metadataEdit");
+    if (editable && jhas(a, "identified") && !jbool(a, "identified", true))
         adw_wrap_box_append(ADW_WRAP_BOX(box), linkButton("Unidentified", "album-unidentified", [oid] { openMetadataEditor("album", oid); }, {"error"}));
     if (jbool(a, "isDuplicate"))
         adw_wrap_box_append(ADW_WRAP_BOX(box), label("Duplicate", {"dim-label", "caption-heading"}));
@@ -366,7 +367,7 @@ GtkWidget *albumHeaderExtras(JsonObject *a)
         adw_wrap_box_append(ADW_WRAP_BOX(box), label("Explicit", {"dim-label", "caption-heading"}));
     // "N Images" / "N PDFs"
     const gint64 images = jint(a, "imageCount", 0);
-    if (jbool(a, "available", true) && images > 0)
+    if (editable && jbool(a, "available", true) && images > 0)
         adw_wrap_box_append(ADW_WRAP_BOX(box), linkButton(images == 1 ? "1 Image" : std::to_string(images) + " Images", "album-images", [oid] { openAlbumImages(oid); }));
     JsonArray *docs = jarr(a, "documents");
     if (jbool(a, "available", true) && jlen(docs)) {

@@ -14,11 +14,14 @@ namespace loom::gtk {
 static App *g_app = nullptr;
 App &app() { return *g_app; }
 
-App::App()
+App::App(backend::Kind kind)
+    : art(kind == backend::Kind::Arcd ? "loom-gtk-arc" : "loom-gtk")   // Loom and Loom ARC can run at the same time
 {
+    if (kind == backend::Kind::Arcd)
+        store.setArcMode();
     g_app = this;
     state = g_key_file_new();
-    gchar *path = g_build_filename(g_get_user_config_dir(), "loom-gtk", "state.ini", nullptr);
+    gchar *path = g_build_filename(g_get_user_config_dir(), configFolder(), "state.ini", nullptr);
     g_key_file_load_from_file(state, path, G_KEY_FILE_KEEP_COMMENTS, nullptr);
     g_free(path);
     store.watch(nullptr, "artBase", [this] { art.setArtBase(store.propStr("artBase")); }, false);
@@ -26,7 +29,7 @@ App::App()
 
 void App::saveState()
 {
-    gchar *dir = g_build_filename(g_get_user_config_dir(), "loom-gtk", nullptr);
+    gchar *dir = g_build_filename(g_get_user_config_dir(), configFolder(), nullptr);
     g_mkdir_with_parents(dir, 0700);
     gchar *path = g_build_filename(dir, "state.ini", nullptr);
     g_key_file_save_to_file(state, path, nullptr);

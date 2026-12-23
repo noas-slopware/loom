@@ -48,6 +48,10 @@ void setExpanded(bool on);
 // Parametric EQ editor for the item (kind parametricEq) or a PEQ filter: graph, bands, presets.
 // `subOid` is what dspSetSpec takes, `spec` the node to start from.
 GtkWidget *eqEditor(const std::string &subOid, JsonNode *spec, bool withPresets, const std::string &presetOwner);
+// The same editor for an equalizer that isn't Roon's (Loom ARC): its bands stay as many as they are, `changed` gets the spec after
+// every edit. eqCurve: the graph alone, not editable.
+GtkWidget *eqEditorOwn(JsonNode *spec, double preMax, std::function<void(JsonNode *)> changed);
+GtkWidget *eqCurve(JsonNode *spec);
 // Procedural EQ operations.
 GtkWidget *peqEditor(JsonObject *item);
 

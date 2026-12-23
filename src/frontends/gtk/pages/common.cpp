@@ -263,9 +263,20 @@ const PageDef *findPage(const std::string &id)
         {"viewall", pageViewAll, false},   // group B: pages/viewall.cpp
         {"mix", pageMix, false},
     };
+    static const std::vector<PageDef> arcTable = {
+        {"downloads", pageArcDownloads, true},
+        {"smartdownloads", pageArcSmartDownloads, false},
+        {"muse", pageArcMuse, false},
+        {"musedetail", pageArcMuseDetail, false},
+        {"musepresets", pageArcMusePresets, false},
+    };
     static const PageDef service{"service", pageService, true};
     if (hasPrefix(id, "service:"))
         return &service;
+    if (app().store.arcMode())
+        for (const auto &d : arcTable)
+            if (id == d.id)
+                return &d;
     for (const auto &d : table)
         if (id == d.id)
             return &d;

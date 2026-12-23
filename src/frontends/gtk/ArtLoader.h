@@ -16,7 +16,7 @@ class ArtLoader {
 public:
     using Done = std::function<void(GdkTexture *)>;
 
-    ArtLoader();
+    explicit ArtLoader(const char *folder = "loom-gtk");   // under the user's cache folder
     ~ArtLoader();
 
     void setArtBase(const std::string &base);

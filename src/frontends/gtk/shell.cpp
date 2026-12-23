@@ -1,4 +1,5 @@
 #include "shell.h"
+#include "arc.h"
 #include "spacing.h"
 
 #include "menus.h"
@@ -84,7 +85,10 @@ void rebuildBrowse()
     adw_sidebar_section_append(s, sidebarItem("Live Radio", "loom-radio-symbolic", {"liveradio", {}}));
     adw_sidebar_section_append(s, sidebarItem("Listen Later", "alarm-symbolic", {"listenlater", {}}));
     adw_sidebar_section_append(s, sidebarItem("Tags", "loom-tag-symbolic", {"tags", {}}));
-    adw_sidebar_section_append(s, sidebarItem("History", "document-open-recent-symbolic", {"history", {}}));
+    if (S().feature("history"))
+        adw_sidebar_section_append(s, sidebarItem("History", "document-open-recent-symbolic", {"history", {}}));
+    if (S().feature("arcOffline"))
+        adw_sidebar_section_append(s, sidebarItem("Downloads", "document-save-symbolic", {"downloads", {}}));
 }
 
 void rebuildPlaylists()
@@ -172,17 +176,20 @@ GtkWidget *primaryMenuButton()
     GMenu *menu = g_menu_new();
     g_shell.bookmarksMenu = g_menu_new();
     rebuildBookmarksMenu();
-    GMenu *s1 = g_menu_new();
-    g_menu_append_submenu(s1, "Bookmarks", G_MENU_MODEL(g_shell.bookmarksMenu));
-    g_menu_append_section(menu, nullptr, G_MENU_MODEL(s1));
-    g_object_unref(s1);
+    if (S().feature("bookmarks")) {
+        GMenu *s1 = g_menu_new();
+        g_menu_append_submenu(s1, "Bookmarks", G_MENU_MODEL(g_shell.bookmarksMenu));
+        g_menu_append_section(menu, nullptr, G_MENU_MODEL(s1));
+        g_object_unref(s1);
+    }
     GMenu *s2 = g_menu_new();
     g_menu_append(s2, "Enter full screen", "app.fullscreen");
     g_shell.fullscreenSection = s2;
     g_menu_append(s2, "Settings", "app.settings");
     g_menu_append(s2, "Keyboard Shortcuts", "app.shortcuts");
-    g_menu_append(s2, "About", "app.about-roon");
-    g_menu_append(s2, "About Loom", "app.about");
+    if (!S().arcMode())   // the Roon Server's page; Loom ARC has it in Settings, Account
+        g_menu_append(s2, "About", "app.about-roon");
+    g_menu_append(s2, S().arcMode() ? "About Loom ARC" : "About Loom", "app.about");
     g_menu_append_section(menu, nullptr, G_MENU_MODEL(s2));
     g_object_unref(s2);
     GtkWidget *mb = gtk_menu_button_new();
@@ -199,7 +206,8 @@ GtkWidget *playlistsSuffix()
     GtkWidget *box = hbox(0);
     GMenu *add = g_menu_new();
     g_menu_append(add, "New Playlist", "app.new-playlist");
-    g_menu_append(add, "New Smart Playlist", "app.new-smart-playlist");
+    if (S().feature("smartPlaylists"))
+        g_menu_append(add, "New Smart Playlist", "app.new-smart-playlist");
     GtkWidget *plus = gtk_menu_button_new();
     gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(plus), "list-add-symbolic");
     gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(plus), G_MENU_MODEL(add));
@@ -312,7 +320,7 @@ GtkWidget *profileButton()
         GtkWidget *sic = gtk_image_new_from_icon_name("emblem-system-symbolic");
         gtk_widget_set_size_request(sic, 32, -1);
         gtk_box_append(GTK_BOX(srow), sic);
-        gtk_box_append(GTK_BOX(srow), label("Manage profiles"));
+        gtk_box_append(GTK_BOX(srow), label(S().feature("profileEdit") ? "Manage profiles" : "Account"));
         gtk_button_set_child(GTK_BUTTON(settings), srow);
         onClick(settings, [pop] {
             gtk_popover_popdown(GTK_POPOVER(pop));
@@ -449,8 +457,10 @@ void installShortcuts(App &a)
         else
             app().search();   // the Search page itself
     });
-    shortcut(sc, "<Control>b", [] { addBookmarkDialog(); });
-    shortcut(sc, "<Control>y", [] { app().go("history"); });
+    if (S().feature("bookmarks"))
+        shortcut(sc, "<Control>b", [] { addBookmarkDialog(); });
+    if (S().feature("history"))
+        shortcut(sc, "<Control>y", [] { app().go("history"); });
     shortcut(sc, "<Control>Left", [] { app().back(); });
     shortcut(sc, "<Alt>Left", [] { app().back(); });
     shortcut(sc, "F11", [] { toggleFullscreen(); });
@@ -497,6 +507,8 @@ void installShortcuts(App &a)
     shortcut(sc, "<Control>i", [] {
         // Roon's editor for what the page shows: the open album, playlist or genre (tracks have Edit track… in their ⋯ menu).
         const NavArgs cur = app().current();
+        if (!S().feature("metadataEdit") && cur.page != "playlist")
+            return;
         if (cur.page == "album")
             openMetadataEditor("album", "");
         else if (cur.page == "playlist")
@@ -559,6 +571,8 @@ void manualCoreDialog()
 
 void updateFallback()
 {
+    if (S().arcMode())   // the sign-in screen and Settings, Account say how the connection is
+        return;
     // the connection screen (shell_connect.cpp) covers the first connection; the banner is for a typed-in address
     const bool connected = S().propStr("internalLink") == "connected" || shellWasConnected() || S().propStr("manualCoreHost").empty();
     if (connected) {
@@ -659,7 +673,8 @@ void showShortcuts()
     auto section = [d](const char *title, std::initializer_list<Item> items) {
         AdwShortcutsSection *s = adw_shortcuts_section_new(title);
         for (const Item &i : items)
-            adw_shortcuts_section_add(s, adw_shortcuts_item_new(i.title, i.accel));
+            if ((S().feature("history") || strcmp(i.accel, "<Control>y")) && (S().feature("bookmarks") || strcmp(i.accel, "<Control>b")))
+                adw_shortcuts_section_add(s, adw_shortcuts_item_new(i.title, i.accel));
         adw_shortcuts_dialog_add(ADW_SHORTCUTS_DIALOG(d), s);
     };
     section("Playback", {{"Play or pause", "space"}, {"Previous track", "<Control>j"}, {"Next track", "<Control>k"}, {"Stop", "<Control>t"},
@@ -667,7 +682,7 @@ void showShortcuts()
     section("Navigation", {{"Back", "<Control>Left"}, {"Forward", "<Control>Right"}, {"MUSE", "<Control>slash"}, {"Search", "<Control>f"}, {"History", "<Control>y"},
                            {"Now Playing", "<Control>s"}, {"Queue", "<Control>e"}, {"Refresh", "F5"}, {"Toggle sidebar", "F9"}});
     section("Browsing", {{"Filter this page", "slash"}, {"Focus (My Albums)", "<Control>g"}, {"Select all", "<Control>a"}, {"Select none", "<Control>d"},
-                         {"Edit album", "<Control>i"}});
+                         {S().feature("metadataEdit") ? "Edit album" : "Edit playlist", "<Control>i"}});
     section("General", {{"Add bookmark", "<Control>b"}, {"Settings", "<Control>comma"}, {"Toggle full screen", "<Control>Return"}, {"Keyboard shortcuts", "<Control>question"}});
     app().present(d);
 }
@@ -675,11 +690,12 @@ void showShortcuts()
 void showAbout()
 {
     AdwDialog *d = adw_about_dialog_new();
-    adw_about_dialog_set_application_name(ADW_ABOUT_DIALOG(d), "Loom");
+    adw_about_dialog_set_application_name(ADW_ABOUT_DIALOG(d), app().name());
     adw_about_dialog_set_application_icon(ADW_ABOUT_DIALOG(d), "codes.noa.Loom");
     adw_about_dialog_set_version(ADW_ABOUT_DIALOG(d), LOOM_VERSION);
     adw_about_dialog_set_developer_name(ADW_ABOUT_DIALOG(d), "Noa Himesaka");
-    adw_about_dialog_set_comments(ADW_ABOUT_DIALOG(d), "A native Roon remote for Linux.\n\nNot made by or affiliated with Roon Labs.");
+    adw_about_dialog_set_comments(ADW_ABOUT_DIALOG(d), S().arcMode() ? "Your Roon library on this device, at home or away.\n\nNot made by or affiliated with Roon Labs."
+                                                                               : "A native Roon remote for Linux.\n\nNot made by or affiliated with Roon Labs.");
     adw_about_dialog_set_website(ADW_ABOUT_DIALOG(d), "https://github.com/noas-slopware/loom");
     adw_about_dialog_set_issue_url(ADW_ABOUT_DIALOG(d), "https://github.com/noas-slopware/loom/issues");
     adw_about_dialog_set_license_type(ADW_ABOUT_DIALOG(d), GTK_LICENSE_GPL_3_0);
@@ -688,7 +704,8 @@ void showAbout()
     adw_about_dialog_add_credit_section(ADW_ABOUT_DIALOG(d), "Protocol notes", protocol);
     adw_about_dialog_add_legal_section(ADW_ABOUT_DIALOG(d), "Protocol notes",
         "roon-api-reverse-engineering and rust-roon-api are MIT licensed, deep-roon-mcp is Apache-2.0.", GTK_LICENSE_CUSTOM, nullptr);
-    adw_about_dialog_add_legal_section(ADW_ABOUT_DIALOG(d), "raat-endpoint", "Built-in audio output.", GTK_LICENSE_GPL_3_0, nullptr);
+    if (!S().arcMode())
+        adw_about_dialog_add_legal_section(ADW_ABOUT_DIALOG(d), "raat-endpoint", "Built-in audio output.", GTK_LICENSE_GPL_3_0, nullptr);
     adw_about_dialog_add_legal_section(ADW_ABOUT_DIALOG(d), "Lucide", "App icon: Spool.", GTK_LICENSE_CUSTOM, "ISC License");
     app().present(d);
 }
@@ -725,7 +742,7 @@ void buildShell(App &a)
 {
     loadStyle();
     a.win = ADW_APPLICATION_WINDOW(adw_application_window_new(GTK_APPLICATION(a.gapp)));
-    gtk_window_set_title(GTK_WINDOW(a.win), "Loom");
+    gtk_window_set_title(GTK_WINDOW(a.win), a.name());
     gtk_window_set_default_size(GTK_WINDOW(a.win), 1280, 820);
     gtk_widget_set_size_request(GTK_WIDGET(a.win), 360, 400);
 
@@ -734,7 +751,7 @@ void buildShell(App &a)
     a.sheet = ADW_BOTTOM_SHEET(adw_bottom_sheet_new());
     adw_bottom_sheet_set_full_width(a.sheet, TRUE);
     adw_bottom_sheet_set_show_drag_handle(a.sheet, FALSE);
-    adw_toast_overlay_set_child(a.toasts, GTK_WIDGET(a.sheet));
+    adw_toast_overlay_set_child(a.toasts, a.store.arcMode() ? arc::signInScreen(GTK_WIDGET(a.sheet)) : GTK_WIDGET(a.sheet));
     a.split = ADW_OVERLAY_SPLIT_VIEW(adw_overlay_split_view_new());
     adw_overlay_split_view_set_min_sidebar_width(a.split, 220);
     adw_overlay_split_view_set_max_sidebar_width(a.split, 280);
@@ -744,7 +761,7 @@ void buildShell(App &a)
     GtkWidget *stv = adw_toolbar_view_new();
     GtkWidget *shdr = adw_header_bar_new();
     {
-        GtkWidget *title = adw_window_title_new("Loom", "");
+        GtkWidget *title = adw_window_title_new(app().name(), "");
         gtk_widget_set_name(title, "sidebar-header");
         GtkGesture *g = gtk_gesture_click_new();
         on(g, "released", [] {
@@ -806,6 +823,7 @@ void buildShell(App &a)
         gtk_widget_set_tooltip_text(bm, "Bookmarks");
         gtk_widget_add_css_class(bm, "flat");
         gtk_widget_set_name(bm, "sidebar-bookmarks");
+        gtk_widget_set_visible(bm, S().feature("bookmarks"));
         // Roon's sidebar "More" menu (sidebar_context_menu): Enter / Exit full screen (Community, Support and Roon Store are Roon identity)
         GMenu *more = g_menu_new();
         g_menu_append_section(more, nullptr, G_MENU_MODEL(g_shell.fullscreenSection));
@@ -837,7 +855,7 @@ void buildShell(App &a)
                 adw_banner_set_revealed(old, FALSE);
                 return;
             }
-            const std::string t = std::string(jstr(d, "text")) + " (loomd API level " + std::to_string(jint(d, "daemonLevel", 1))
+            const std::string t = std::string(jstr(d, "text")) + " (" + backend::daemonName(S().ipc().kind()) + " API level " + std::to_string(jint(d, "daemonLevel", 1))
                                   + ", this app needs " + std::to_string(jint(d, "appLevel", 0)) + ")";
             adw_banner_set_title(old, t.c_str());
             adw_banner_set_revealed(old, TRUE);
@@ -908,10 +926,13 @@ void buildShell(App &a)
         g_menu_remove(fs, 0);
         g_menu_insert(fs, 0, gtk_window_is_fullscreen(GTK_WINDOW(app().win)) ? "Exit full screen" : "Enter full screen", "app.fullscreen");
     });
-    addAction("add-bookmark", [] { addBookmarkDialog(); });
-    addAction("manage-bookmarks", [] { manageBookmarksDialog(); });
+    if (S().feature("bookmarks")) {
+        addAction("add-bookmark", [] { addBookmarkDialog(); });
+        addAction("manage-bookmarks", [] { manageBookmarksDialog(); });
+    }
     addAction("new-playlist", [] { newPlaylist(); });
-    addAction("new-smart-playlist", [] { newSmartPlaylist(); });
+    if (S().feature("smartPlaylists"))
+        addAction("new-smart-playlist", [] { newSmartPlaylist(); });
     addAction("new-playlist-folder", [] { newPlaylistFolder(""); });
     addAction("open-bookmark", {}, G_VARIANT_TYPE_STRING, [](GVariant *v) { openBookmark(g_variant_get_string(v, nullptr)); });
     a.bookmarksChanged = [] { rebuildBookmarksMenu(); };
@@ -921,8 +942,10 @@ void buildShell(App &a)
     installAddedToasts();
     installBookmarks();
     applyClientPrefs();
-    installImportDrop(GTK_WIDGET(a.win));   // Roon's drag and drop import
-    offerSetupWizard();                      // SH-80, SH-81
+    if (S().feature("files"))
+        installImportDrop(GTK_WIDGET(a.win));   // Roon's drag and drop import
+    if (S().feature("coreAdmin"))
+        offerSetupWizard();                      // SH-80, SH-81
 
     // events
     S().watchMany(a.win, {"internalLink", "manualCoreHost"}, [] { updateFallback(); });

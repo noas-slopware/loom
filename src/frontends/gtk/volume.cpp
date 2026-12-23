@@ -3,6 +3,7 @@
 // type (slider with hard and soft limits, + and - that repeat while held, incremental, fixed or unavailable), the
 // grouped zone's endpoint names, Mute all, the volume limits nag and its tip.
 #include "zones.h"
+#include "arc.h"
 #include "spacing.h"
 
 #include "app.h"
@@ -298,7 +299,7 @@ void fillVolumePopup(GtkWidget *box, GtkWidget *pop)
 
     // the zone's buttons (Roon's row above the list)
     GtkWidget *head = hbox(sp::toolbar);
-    GtkWidget *name = label(jstr(z, "name"), {"heading"});
+    GtkWidget *name = label(arc::active() ? arc::outputName() : jstr(z, "name"), {"heading"});
     gtk_label_set_ellipsize(GTK_LABEL(name), PANGO_ELLIPSIZE_END);
     gtk_widget_set_hexpand(name, TRUE);
     gtk_box_append(GTK_BOX(head), name);
@@ -326,6 +327,8 @@ void fillVolumePopup(GtkWidget *box, GtkWidget *pop)
         gtk_box_append(GTK_BOX(head), b);
     }
     JsonObject *zs = S().propObj("zoneSettings");
+    const bool zones = S().feature("zones");   // Loom ARC plays on this device: no zone to set up or move to
+    if (zones) {
     GtkWidget *sleep = tool(jbool(zs, "sleepOn") ? "night-light-symbolic" : "night-light-disabled-symbolic", "Sleep timer", "volume-sleep", openSleepTimer);
     if (jbool(zs, "sleepOn"))
         gtk_widget_add_css_class(sleep, "accent");
@@ -338,16 +341,18 @@ void fillVolumePopup(GtkWidget *box, GtkWidget *pop)
     GtkWidget *disp = tool("tv-symbolic", "Display zone", "volume-displays", openDisplays);
     if (anyDisplay)
         gtk_widget_add_css_class(disp, "accent");
+    }
     JsonObject *museCfg = jobj(S().propObj("zoneDsp"), "config");
     GtkWidget *muse = tool("multimedia-volume-control-symbolic", "MUSE (Ctrl+/)", "volume-muse", openDsp);
-    if (museCfg && !jbool(museCfg, "isBypass"))
+    if (arc::active() ? arc::museOn() : museCfg && !jbool(museCfg, "isBypass"))
         gtk_widget_add_css_class(muse, "accent");
-    if (!audioInput) {
+    if (!audioInput && zones) {
         GtkWidget *transfer = tool("send-to-symbolic", "Transfer zone", "volume-transfer", openTransfer);
         gtk_widget_set_sensitive(transfer, jlen(S().propArr("zones")) > 1);
     }
-    tool("audio-card-symbolic", "Device setup", "volume-device-setup", openZoneDeviceSetup);
-    GtkWidget *settingsBtn = tool("emblem-system-symbolic", "Zone settings", "volume-zone-settings", openZoneSettings);
+    if (S().feature("audioDevices"))
+        tool("audio-card-symbolic", "Device setup", "volume-device-setup", openZoneDeviceSetup);
+    GtkWidget *settingsBtn = zones ? tool("emblem-system-symbolic", "Zone settings", "volume-zone-settings", openZoneSettings) : nullptr;
     gtk_box_append(GTK_BOX(box), head);
 
     // endpoints: the ones with a level first (Roon's sort_endpoints_for_new_volume_control)

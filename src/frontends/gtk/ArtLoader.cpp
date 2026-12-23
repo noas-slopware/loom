@@ -19,13 +19,13 @@ void dropGuard(GObject **slot)
 }
 } // namespace
 
-ArtLoader::ArtLoader()
+ArtLoader::ArtLoader(const char *folder)
 {
     m_session = SOUP_SESSION(g_object_new(SOUP_TYPE_SESSION, "max-conns-per-host", 6, nullptr));
     // Pictures stay on disk between runs, so a start or a page shown again doesn't fetch them from the Core again (#20). The
     // Core answers with Cache-Control max-age and an ETag. A test run (base/TestIsolation.h) keeps its own folder.
     const char *test = g_getenv("LOOM_TEST_CACHE_DIR");
-    gchar *dir = test && *test ? g_build_filename(test, "gtk-art", nullptr) : g_build_filename(g_get_user_cache_dir(), "loom-gtk", "art", nullptr);
+    gchar *dir = test && *test ? g_build_filename(test, "gtk-art", nullptr) : g_build_filename(g_get_user_cache_dir(), folder, "art", nullptr);
     m_disk = soup_cache_new(dir, SOUP_CACHE_SINGLE_USER);
     g_free(dir);
     soup_cache_set_max_size(m_disk, 512u * 1024 * 1024);

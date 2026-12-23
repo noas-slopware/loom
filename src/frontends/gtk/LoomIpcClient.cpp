@@ -12,26 +12,20 @@ namespace loom::gtk {
 
 namespace {
 
-std::string defaultSocketName()
+std::string findDaemonBinary(backend::Kind kind)
 {
-    if (const char *env = std::getenv("LOOM_DAEMON_SOCKET"); env && *env)
-        return env;
-    return "codes.noa.Loomd-" + std::to_string(getuid());
-}
-
-std::string findDaemonBinary()
-{
+    const std::string name = backend::daemonName(kind);
     const char *home = g_get_home_dir();
     std::vector<std::string> candidates;
     if (home && *home)
-        candidates.push_back(std::string(home) + "/.local/bin/loomd");
-    candidates.push_back("/usr/local/bin/loomd");
-    candidates.push_back("/usr/bin/loomd");
+        candidates.push_back(std::string(home) + "/.local/bin/" + name);
+    candidates.push_back("/usr/local/bin/" + name);
+    candidates.push_back("/usr/bin/" + name);
     for (const auto &c : candidates) {
         if (g_file_test(c.c_str(), G_FILE_TEST_IS_EXECUTABLE))
             return c;
     }
-    return "loomd";
+    return name;
 }
 
 std::string nodeToCompactJson(JsonNode *node)
@@ -49,8 +43,19 @@ std::string nodeToCompactJson(JsonNode *node)
 } // namespace
 
 LoomIpcClient::LoomIpcClient()
-    : m_socketName(defaultSocketName())
+    : m_socketName(backend::defaultSocket(m_kind))
 {
+}
+
+void LoomIpcClient::setKind(backend::Kind kind)
+{
+    m_kind = kind;
+    m_socketName = backend::defaultSocket(kind);
+}
+
+bool LoomIpcClient::isDefaultSocket() const
+{
+    return (m_socketName.starts_with('/') ? m_socketName : "/tmp/" + m_socketName) == backend::defaultSocket(m_kind);
 }
 
 LoomIpcClient::~LoomIpcClient()
@@ -84,7 +89,7 @@ void LoomIpcClient::stop()
         g_io_stream_close(G_IO_STREAM(m_conn), nullptr, nullptr);
         g_clear_object(&m_conn);
     }
-    m_connected = false;
+    m_connected = m_accepted = false;
 }
 
 void LoomIpcClient::scheduleRetry(guint ms)
@@ -104,9 +109,9 @@ gboolean LoomIpcClient::onRetryTimer(gpointer userData)
 
 bool LoomIpcClient::trySpawnDaemon(bool replace)
 {
-    const std::string bin = findDaemonBinary();
+    const std::string bin = findDaemonBinary(m_kind);
     std::vector<std::string> args = {bin};
-    if (m_socketName != defaultSocketName()) {
+    if (!isDefaultSocket()) {
         args.push_back("--socket");
         args.push_back(m_socketName);
     }
@@ -122,7 +127,7 @@ bool LoomIpcClient::trySpawnDaemon(bool replace)
     const gboolean ok = g_spawn_async(nullptr, argv.data(), nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, &err);
     if (!ok) {
         if (err) {
-            g_warning("loom-gtk: failed to spawn loomd: %s", err->message);
+            g_warning("loom-gtk: failed to spawn %s: %s", backend::daemonName(m_kind), err->message);
             g_error_free(err);
         }
         return false;
@@ -147,7 +152,8 @@ void LoomIpcClient::tryConnect()
             g_error_free(err);
         // Only the user's own daemon is started on demand. A named socket is a test, a mock or another instance: a
         // loomd started for it would use the user's Core identity (her config and token) and fight her loomd.
-        if (m_socketName == defaultSocketName() && !m_spawnedOnce && trySpawnDaemon()) {
+        // (arcd has no dry run: a test names its socket.)
+        if (isDefaultSocket() && !(m_dryRun && m_kind == backend::Kind::Arcd) && !m_spawnedOnce && trySpawnDaemon()) {
             m_spawnedOnce = true;
             scheduleRetry(300);
             return;
@@ -165,19 +171,35 @@ void LoomIpcClient::tryConnect()
     g_buffered_input_stream_set_buffer_size(G_BUFFERED_INPUT_STREAM(m_in), 65536);
     m_out = g_io_stream_get_output_stream(G_IO_STREAM(m_conn));
 
-    sendJson(R"({"v":1,"cmd":"hello","client":"loom-gtk","role":"ui","subscribe":"full"})");
-    // The user's own loomd running a program that was replaced on disk (a package upgrade; base/PeerExe.h): start the
-    // installed one with --replace, which stops this one and takes over; the retry below reconnects to it.
-    if (m_socketName == defaultSocketName()) {
+    m_accepted = false;
+    write(R"({"v":1,"cmd":"hello","client":"loom-gtk","role":"ui","subscribe":"full"})");
+    readNextLine();
+}
+
+void LoomIpcClient::onHello(JsonObject *msg)
+{
+    const char *kind = json_object_get_string_member_with_default(msg, "backend", "");
+    // Before anything else: the other mode's daemon is left alone, never replaced or stopped (docs/arc-ipc.md).
+    if (!backend::matches(m_kind, kind ? kind : "")) {
+        const std::string why = backend::wrongDaemonText(m_kind);
+        g_warning("loom-gtk: %s", why.c_str());
+        stop();
+        if (m_onWrong)
+            m_onWrong(why);
+        return;
+    }
+    m_accepted = true;
+    // The user's own daemon running a program that was replaced on disk (a package upgrade; base/PeerExe.h): start the
+    // installed one with --replace, which stops this one and takes over; the retry after the drop reconnects to it.
+    if (isDefaultSocket()) {
         GSocket *sock = g_socket_connection_get_socket(m_conn);
         if (sock && loom::base::peerExecutableReplaced(g_socket_get_fd(sock))) {
-            g_message("loom-gtk: loomd runs a program that was replaced on disk; starting the installed one");
+            g_message("loom-gtk: %s runs a program that was replaced on disk; starting the installed one", backend::daemonName(m_kind));
             trySpawnDaemon(true);
         }
     }
     if (m_onConn)
         m_onConn(true);
-    readNextLine();
 }
 
 void LoomIpcClient::readNextLine()
@@ -211,8 +233,19 @@ void LoomIpcClient::onLineRead(GObject *src, GAsyncResult *res, gpointer userDat
             if (root && JSON_NODE_HOLDS_OBJECT(root)) {
                 JsonObject *obj = json_node_get_object(root);
                 const char *ev = json_object_has_member(obj, "event") ? json_object_get_string_member(obj, "event") : "";
-                if (self->m_onMessage && ev && *ev)
+                if (ev && std::strcmp(ev, "hello") == 0)
+                    self->onHello(obj);
+                if (ev && std::strcmp(ev, "result") == 0 && json_object_has_member(obj, "id")) {
+                    const auto it = self->m_requests.find(int(json_object_get_int_member(obj, "id")));
+                    if (it != self->m_requests.end()) {
+                        const ReplyCallback done = std::move(it->second);
+                        self->m_requests.erase(it);
+                        const bool ok = json_object_get_boolean_member_with_default(obj, "ok", FALSE);
+                        done(ok, json_object_get_member(obj, ok ? "result" : "error"));
+                    }
+                } else if (self->m_accepted && self->m_onMessage && ev && *ev) {
                     self->m_onMessage(ev, obj);
+                }
             }
         }
         g_object_unref(parser);
@@ -224,8 +257,8 @@ void LoomIpcClient::onLineRead(GObject *src, GAsyncResult *res, gpointer userDat
 
 void LoomIpcClient::handleDisconnect()
 {
-    const bool was = m_connected;
-    m_connected = false;
+    const bool was = m_accepted;
+    m_connected = m_accepted = false;
     if (m_cancel) {
         g_cancellable_cancel(m_cancel);
         g_clear_object(&m_cancel);
@@ -238,14 +271,35 @@ void LoomIpcClient::handleDisconnect()
     }
     if (was && m_onConn)
         m_onConn(false);
+    failRequests();
     if (m_started)
         scheduleRetry(1000);
 }
 
+// Requests whose answer can't come any more.
+void LoomIpcClient::failRequests()
+{
+    std::map<int, ReplyCallback> gone;
+    gone.swap(m_requests);
+    if (gone.empty())
+        return;
+    JsonNode *why = json_node_new(JSON_NODE_VALUE);
+    json_node_set_string(why, (std::string(backend::daemonName(m_kind)) + " is not running").c_str());
+    for (const auto &[id, done] : gone)
+        done(false, why);
+    json_node_unref(why);
+}
+
 void LoomIpcClient::sendJson(const std::string &jsonLine)
 {
+    if (m_accepted)
+        write(jsonLine);
+}
+
+bool LoomIpcClient::write(const std::string &jsonLine)
+{
     if (!m_connected || !m_out)
-        return;
+        return false;
     std::string data = jsonLine;
     if (data.empty() || data.back() != '\n')
         data.push_back('\n');
@@ -255,7 +309,28 @@ void LoomIpcClient::sendJson(const std::string &jsonLine)
         if (err)
             g_error_free(err);
         handleDisconnect();
+        return false;
     }
+    return true;
+}
+
+void LoomIpcClient::sendRequest(const std::string &method, JsonObject *args, ReplyCallback done)
+{
+    const int id = ++m_lastRequest;
+    m_requests[id] = std::move(done);
+    if (!m_accepted) {
+        failRequests();
+        return;
+    }
+    JsonObject *obj = json_object_new();
+    json_object_set_string_member(obj, "cmd", "call");
+    json_object_set_int_member(obj, "id", id);
+    json_object_set_string_member(obj, "method", method.c_str());
+    json_object_set_object_member(obj, "args", args ? json_object_ref(args) : json_object_new());
+    JsonNode *node = json_node_new(JSON_NODE_OBJECT);
+    json_node_take_object(node, obj);
+    sendJson(nodeToCompactJson(node));
+    json_node_unref(node);
 }
 
 void LoomIpcClient::sendCall(const std::string &method, JsonObject *args)

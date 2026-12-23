@@ -738,7 +738,7 @@ AdwNavigationPage *pageRadioStation(const NavArgs &args)
         gtk_box_append(GTK_BOX(col), badges);
         GtkWidget *actions = hbox(sp::s);
         const std::string oid = jstr(s, "oid");
-        if (!jbool(s, "inLibrary")) {
+        if (!jbool(s, "inLibrary") && S().feature("liveRadioEdit")) {
             GtkWidget *add = gtk_button_new_with_label("Add to library");
             addClasses(add, {"pill", "suggested-action"});
             gtk_widget_set_name(add, "station-add-library");

@@ -202,9 +202,40 @@ Store::Store()
         J msg{{"connected", on}};
         fireEvent("connection", msg.obj());
     });
+    m_ipc.setWrongDaemonCallback([this](const std::string &why) {
+        JsonNode *node = json_node_new(JSON_NODE_VALUE);
+        json_node_set_string(node, why.c_str());
+        setPropNode("wrongDaemon", node);
+        json_node_unref(node);
+        fire("wrongDaemon");
+    });
+    setFeatures(backend::expectedFeatures(backend::Kind::Loomd));
 }
 
 void Store::start() { m_ipc.start(); }
+
+void Store::setArcMode()
+{
+    m_ipc.setKind(backend::Kind::Arcd);
+    setFeatures(backend::expectedFeatures(backend::Kind::Arcd));
+}
+
+void Store::setFeatures(const std::vector<std::pair<std::string, bool>> &list)
+{
+    std::unordered_map<std::string, bool> next(list.begin(), list.end());
+    if (next == m_features)
+        return;
+    m_features = std::move(next);
+    fire("features");
+}
+
+bool Store::feature(const std::string &name) const
+{
+    const auto it = m_features.find(name);
+    return it != m_features.end() && it->second;
+}
+
+void Store::request(const std::string &method, const J &args, LoomIpcClient::ReplyCallback done) { m_ipc.sendRequest(method, args.obj(), std::move(done)); }
 
 JsonNode *Store::prop(const std::string &name) const
 {
@@ -619,6 +650,11 @@ void Store::onMessage(const std::string &ev, JsonObject *msg)
 {
     ++m_batch;
     if (ev == "hello") {
+        std::vector<std::string> names;
+        JsonArray *listed = jarr(msg, "features");
+        for (guint i = 0; listed && i < json_array_get_length(listed); ++i)
+            names.push_back(jstr(json_array_get_element(listed, i)));
+        setFeatures(backend::features(listed ? &names : nullptr));
         // A loomd older than this app (base/ApiLevel.h; a loomd without apiLevel is level 1): prop daemonOutdated
         // {outdated, daemonLevel, appLevel, text} for the shell's banner, null when it's current.
         const int daemonLevel = msg && json_object_has_member(msg, "apiLevel") ? int(json_object_get_int_member(msg, "apiLevel")) : 1;

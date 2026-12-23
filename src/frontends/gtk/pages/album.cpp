@@ -1,6 +1,7 @@
 // Album page (DMS AlbumPage.qml parity): hero with play split, heart, Listen Later, tags and ⋯;
 // review + facts; Tracks / Credits / Versions; shelves of more albums.
 #include "pages.h"
+#include "../arc.h"
 #include "../spacing.h"
 
 #include "../menus.h"
@@ -144,7 +145,7 @@ GtkWidget *hero(JsonObject *a, bool narrow)
         gtk_widget_set_halign(art, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(row), art);
     // Roon's album gallery: the cover opens the album's images (and "Set as album cover")
-    if (!jstr(a, "oid").empty()) {
+    if (!jstr(a, "oid").empty() && S().feature("metadataEdit")) {
         const std::string albumOid = jstr(a, "oid");
         gtk_widget_set_name(art, "album-cover");
         gtk_widget_set_tooltip_text(art, "Album images");
@@ -240,6 +241,7 @@ GtkWidget *hero(JsonObject *a, bool narrow)
                                    [oid, on = jbool(a, "isPick")](bool) { S().call("albumPick", J{{"oid", oid}, {"on", !on}}); });
     gtk_widget_set_name(pick, "album-pick");
     toggleButtonSet(pick, jbool(a, "isPick"));
+    gtk_widget_set_visible(pick, S().feature("metadataEdit"));
     adw_wrap_box_append(ADW_WRAP_BOX(rateRow), pick);
     // Roon's "Rating" row is for library albums that aren't shows; the editorial rating shows beside "Your rating"
     if (jint(a, "rating", -1) > 0) {
@@ -275,6 +277,8 @@ GtkWidget *hero(JsonObject *a, bool narrow)
         gtk_widget_add_css_class(later, "suggested-action");
     onClick(later, [inLater] { S().call("albumAction", J{{"action", inLater ? "removeListenLater" : "listenLater"}}); });
     adw_wrap_box_append(ADW_WRAP_BOX(buttons), later);
+    if (arc::active())
+        adw_wrap_box_append(ADW_WRAP_BOX(buttons), arc::downloadButton("album", oid.empty() ? key : oid, jbool(a, "downloadable")));
     GtkWidget *tags = iconButton("loom-tag-symbolic", "Tags", {"circular"});
     onClick(tags, [tags] { openTagPicker(tags, "", ""); });
     adw_wrap_box_append(ADW_WRAP_BOX(buttons), tags);
@@ -791,7 +795,8 @@ GtkWidget *versionsTab(JsonObject *a)
     });
     onClick(all, [libraryOids] { S().call("versionsGroup", J{{"oids", Jv::strings(libraryOids)}}); });
     gtk_widget_set_visible(all, libraryOids.size() >= 2);
-    gtk_widget_set_visible(bar, libraryOids.size() >= 2);
+    const bool canGroup = S().feature("metadataEdit");
+    gtk_widget_set_visible(bar, canGroup && libraryOids.size() >= 2);
     gtk_box_append(GTK_BOX(box), bar);
     sync();
     if (jlen(versions) <= 1)
@@ -812,7 +817,7 @@ GtkWidget *versionsTab(JsonObject *a)
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row), jstr(v, "artist").c_str());
             const std::string aoid = jstr(v, "oid"), key = jstr(v, "key");
             const bool current = jbool(v, "current"), grouped = jbool(v, "grouped");
-            if (lib) {
+            if (lib && canGroup) {
                 GtkWidget *check = gtk_check_button_new();
                 gtk_widget_set_name(check, ("version-check-" + key).c_str());
                 gtk_widget_set_valign(check, GTK_ALIGN_CENTER);
@@ -841,7 +846,7 @@ GtkWidget *versionsTab(JsonObject *a)
             if (GtkWidget *vx = albumVersionExtras(v))
                 gtk_box_append(GTK_BOX(meta), vx);
             adw_action_row_add_suffix(ADW_ACTION_ROW(row), meta);
-            if (lib && grouped) {
+            if (lib && grouped && canGroup) {
                 // Make primary / Remove from group, the row's menu (the ⋯ and a right-click or long press)
                 GtkWidget *mb = gtk_menu_button_new();
                 gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "view-more-symbolic");

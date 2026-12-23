@@ -1,4 +1,5 @@
 #include "player.h"
+#include "arc.h"
 #include "spacing.h"
 
 #include "lyrics.h"
@@ -340,6 +341,8 @@ void volPopRebuild(VolPop *v)
 
 GtkWidget *zoneButton(bool showName)
 {
+    if (arc::active())
+        return arc::outputButton(showName);
     GtkWidget *mb = gtk_menu_button_new();
     gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
     GtkWidget *content = adw_button_content_new();
@@ -1037,7 +1040,7 @@ Player::Player(App &a)
             linkLabelSet(title, esc(jstr(in, "twoLine1").empty() ? jstr(in, "displayName") : jstr(in, "twoLine1")));
             linkLabelSet(artists, esc(jstr(in, "twoLine2")));
         } else if (t.empty()) {
-            const char *msg = link == "pairing" ? "Enable Loom in Roon" : link == "connected" ? "Nothing playing" : link == "searching" ? "Looking for your Roon Server" : link == "offline" ? "Waiting for your Roon Server" : "Connecting";
+            const char *msg = arc::active() && jbool(arc::obj("offline"), "active") ? "Nothing playing" : link == "pairing" ? "Enable Loom in Roon" : link == "connected" ? "Nothing playing" : link == "searching" ? "Looking for your Roon Server" : link == "offline" ? "Waiting for your Roon Server" : "Connecting";
             linkLabelSet(title, esc(msg));
             linkLabelSet(artists, link == "pairing" ? esc("Settings › Extensions › Loom › Enable") : std::string());
         } else {
@@ -1100,7 +1103,9 @@ Player::Player(App &a)
     GtkWidget *hdrTitle = adw_window_title_new("Now Playing", "");
     adw_header_bar_set_title_widget(ADW_HEADER_BAR(hdr), hdrTitle);
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hdr);
-    s.watch(hdrTitle, "currentZone", [hdrTitle] { adw_window_title_set_subtitle(ADW_WINDOW_TITLE(hdrTitle), jstr(S().currentZone(), "name").c_str()); });
+    s.watch(hdrTitle, arc::active() ? "arc:outputs" : "currentZone", [hdrTitle] {
+        adw_window_title_set_subtitle(ADW_WINDOW_TITLE(hdrTitle), (arc::active() ? arc::outputName() : jstr(S().currentZone(), "name")).c_str());
+    });
 
     // player column
     GtkWidget *pcol = vbox(sp::m);

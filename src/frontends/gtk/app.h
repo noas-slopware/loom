@@ -43,13 +43,16 @@ class Player;
 
 class App {
 public:
-    App();
+    explicit App(backend::Kind kind);   // which daemon: chosen before anything is read or connected
 
     Store store;
     ArtLoader art;
     AdwApplication *gapp = nullptr;
     AdwApplicationWindow *win = nullptr;
     AdwToastOverlay *toasts = nullptr;
+    // Loom and Loom ARC keep their own window state.
+    const char *configFolder() { return store.arcMode() ? "loom-gtk-arc" : "loom-gtk"; }
+    const char *name() { return backend::displayName(store.ipc().kind()); }
     AdwOverlaySplitView *split = nullptr;
     AdwNavigationView *nav = nullptr;
     AdwBottomSheet *sheet = nullptr;
