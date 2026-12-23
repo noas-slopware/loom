@@ -14,6 +14,11 @@
       KDE Plasma / Plasma Mobile Kirigami frontend (loom-kirigami) together with the
       Qt-free background daemon (loomd), built-in RAAT audio output, and CLI (loom).
     </p>
+    <p>
+      Loom ARC, its second launcher entry, is a client for Roon ARC: it plays your
+      library on this device, at home or away, with downloads, MUSE and bit-perfect
+      output over PipeWire or ALSA.
+    </p>
   </description>
   <launchable type="desktop-id">codes.noa.LoomKirigami.desktop</launchable>
   <url type="homepage">https://github.com/noas-slopware/loom</url>

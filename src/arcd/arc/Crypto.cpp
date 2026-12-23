@@ -71,7 +71,8 @@ Bytes boxEasy(std::string_view message, std::string_view pk, std::string_view sk
 {
     Bytes out(crypto_box_NONCEBYTES + crypto_box_MACBYTES + message.size(), '\0');
     randombytes_buf(out.data(), crypto_box_NONCEBYTES);
-    crypto_box_easy(u(out) + crypto_box_NONCEBYTES, u(message), message.size(), u(out), u(pk), u(sk));
+    if (crypto_box_easy(u(out) + crypto_box_NONCEBYTES, u(message), message.size(), u(out), u(pk), u(sk)) != 0)
+        return {};   // a public key that is no key
     return out;
 }
 

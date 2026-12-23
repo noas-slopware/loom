@@ -15,6 +15,11 @@
       for GNOME (GTK4/libadwaita), KDE Plasma / Plasma Mobile (Kirigami),
       Dux Modular Shell (Material 3 Expressive), terminal (TUI), and CLI.
     </p>
+    <p>
+      Loom ARC, its second launcher entry, is a client for Roon ARC: it plays your
+      library on this device, at home or away, with downloads, MUSE and bit-perfect
+      output over PipeWire or ALSA.
+    </p>
   </description>
   <launchable type="desktop-id">codes.noa.Loom.desktop</launchable>
   <url type="homepage">https://github.com/noas-slopware/loom</url>
