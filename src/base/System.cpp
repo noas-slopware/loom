@@ -1,5 +1,6 @@
 #include "System.h"
 
+#include "HostEnvironment.h"
 #include "Log.h"
 #include "Loop.h"
 #include "Strings.h"
@@ -374,32 +375,6 @@ void watchChild(pid_t pid)
     });
 }
 
-// Our AppImage's AppRun puts the bundled libraries and plugins on search paths (LD_LIBRARY_PATH and more). A program of
-// the host, such as the browser behind xdg-open, must not load those: it gets our environment without the AppImage's entries.
-std::vector<std::string> hostEnvironment(const std::string &appDir)
-{
-    std::vector<std::string> out;
-    for (char **e = environ; e && *e; ++e) {
-        const std::string var = *e;
-        const size_t eq = var.find('=');
-        if (eq == std::string::npos || var.find(appDir, eq + 1) == std::string::npos || var.compare(0, eq, "APPDIR") == 0) {
-            out.push_back(var);
-            continue;
-        }
-        std::string kept;
-        for (size_t at = eq + 1; at <= var.size();) {
-            const size_t end = std::min(var.find(':', at), var.size());
-            const std::string entry = var.substr(at, end - at);
-            if (!entry.empty() && entry != appDir && entry.rfind(appDir + "/", 0) != 0)
-                kept += (kept.empty() ? "" : ":") + entry;
-            at = end + 1;
-        }
-        if (!kept.empty())
-            out.push_back(var.substr(0, eq + 1) + kept);
-    }
-    return out;
-}
-
 } // namespace
 
 bool spawnDetached(const std::string &program, const std::vector<std::string> &args, pid_t *pidOut,
@@ -429,7 +404,7 @@ bool spawnDetached(const std::string &program, const std::vector<std::string> &a
 
     std::vector<std::string> hostVars;
     std::vector<char *> hostEnv;
-    if (const char *appDir = std::getenv("APPDIR"); appDir && *appDir && findExecutable(program).rfind(std::string(appDir) + "/", 0) != 0) {
+    if (const std::string appDir = appImageDir(); !appDir.empty() && findExecutable(program).rfind(appDir + "/", 0) != 0) {
         hostVars = hostEnvironment(appDir);
         for (std::string &v : hostVars)
             hostEnv.push_back(v.data());

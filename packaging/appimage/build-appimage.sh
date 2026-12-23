@@ -226,6 +226,7 @@ cat > "$APPDIR/AppRun" <<EOF
 #!/bin/sh
 set -eu
 HERE="\$(dirname "\$(readlink -f "\$0")")"
+export APPDIR="\$HERE"   # base/HostEnvironment.h: what a program of the host must not inherit starts with this
 export PATH="\$HERE/usr/bin:\$PATH"
 export LD_LIBRARY_PATH="\$HERE/usr/lib:\${LD_LIBRARY_PATH:-}"
 export XDG_DATA_DIRS="\$HERE/usr/share:\${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"

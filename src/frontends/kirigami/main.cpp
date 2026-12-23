@@ -349,6 +349,9 @@ int main(int argc, char **argv)
         for (const char *scheme : {"http", "https", "file", "mailto", "ftp", "tel", "sms"})
             QDesktopServices::setUrlHandler(QString::fromLatin1(scheme), &urlGuard, "blocked");
         loom::ClientPrefs::sandboxed = true;   // "Restart now" only quits
+    } else if (!loom::base::appImageDir().empty()) {
+        for (const char *scheme : {"http", "https", "file", "mailto", "ftp", "tel", "sms"})
+            QDesktopServices::setUrlHandler(QString::fromLatin1(scheme), &urlGuard, "openOnHost");
     }
 
     RoonController controller(nullptr);

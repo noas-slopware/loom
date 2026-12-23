@@ -5,6 +5,8 @@
 #include "player.h"
 #include "sandbox.h"
 
+#include "base/HostEnvironment.h"
+
 #include <glib/gstdio.h>
 
 #include <cstdlib>
@@ -276,6 +278,16 @@ void App::openUri(const std::string &uri)
     }
     if (sandboxBlocks(uri))
         return;
+    if (const std::string appDir = base::appImageDir(); !appDir.empty()) {
+        std::vector<std::string> vars = base::hostEnvironment(appDir);
+        std::vector<gchar *> env;
+        for (std::string &v : vars)
+            env.push_back(v.data());
+        env.push_back(nullptr);
+        gchar *argv[] = {const_cast<gchar *>("xdg-open"), const_cast<gchar *>(uri.c_str()), nullptr};
+        if (g_spawn_async(nullptr, argv, env.data(), G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, nullptr))
+            return;
+    }
     GtkUriLauncher *l = gtk_uri_launcher_new(uri.c_str());
     gtk_uri_launcher_launch(l, win ? GTK_WINDOW(win) : nullptr, nullptr, nullptr, nullptr);
     g_object_unref(l);
