@@ -49,7 +49,7 @@ You need a Core that ARC can reach (Roon Settings → Roon ARC) and your Roon ac
 your browser; Loom ARC never sees your password. It needs a few values from the official ARC app, and gets them itself or
 from an APK you give it. None are in this repository.
 
-`loomd` and `arcd` don't need each other. Install either or both.
+`arcd` runs without `loomd`. On Arch the frontend packages bring `loomd` along, but Loom ARC never starts it.
 
 ## Install (Arch Linux, x86_64 and aarch64)
 

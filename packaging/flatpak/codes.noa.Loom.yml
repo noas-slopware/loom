@@ -99,7 +99,7 @@ modules:
       - gcc $CFLAGS -fPIC -shared -Wl,-soname,libbs2b.so.0 src/bs2b.c -o libbs2b.so.0
       - install -Dm755 libbs2b.so.0 /app/lib/libbs2b.so.0
       - ln -sf libbs2b.so.0 /app/lib/libbs2b.so
-      - install -Dm644 -t /app/include/bs2b src/bs2b.h src/bs2bversion.h
+      - install -Dm644 -t /app/include/bs2b src/bs2b.h src/bs2bversion.h src/bs2btypes.h
       - mkdir -p /app/lib/pkgconfig
       - printf 'Name%s bs2b\nDescription%s Bauer stereophonic-to-binaural DSP\nVersion%s 3.1.0\nLibs%s -L/app/lib -lbs2b\nCflags%s -I/app/include\n' ':' ':' ':' ':' ':' > /app/lib/pkgconfig/libbs2b.pc
     sources:

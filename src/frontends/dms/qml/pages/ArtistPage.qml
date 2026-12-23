@@ -829,7 +829,7 @@ Flickable {
 
         // Bio: the user's editorial sources in order (Roon's Overview; the Info tab on a phone).
         EditorialCard {
-            visible: !Ui.compact
+            visible: !Ui.compact && filled
             onOpenAlbum: key => root.openAlbum(key)
             width: parent.width
             texts: root.artist.bioSources || []
@@ -866,11 +866,12 @@ Flickable {
             id: topTracks
             property string which: "popular"
             readonly property var rows: which === "popular" ? (root.artist.popularTracks || []) : (root.artist.libraryTracks || [])
-            Row {
-                spacing: Ui.spacingL
-                StyledText { text: "Tracks"; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium; anchors.verticalCenter: parent.verticalCenter }
+            // Wraps on a phone; every item is as high as the buttons.
+            Flow {
+                width: parent.width
+                spacing: Ui.compact ? Ui.spacingS : Ui.spacingL
+                StyledText { text: "Tracks"; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium; height: Ui.buttonHeightXS; verticalAlignment: Text.AlignVCenter }
                 ConnectedButtonGroup {
-                    anchors.verticalCenter: parent.verticalCenter
                     buttonHeight: Ui.buttonHeightXS
                     value: topTracks.which
                     options: [{ text: "Popular", value: "popular" }].concat((root.artist.libraryTracks || []).length ? [{ text: "My library", value: "library" }] : [])
@@ -879,7 +880,6 @@ Flickable {
                 // component_artist_toptracks: the whole list ("Popular tracks by" / "Top tracks in my library by").
                 DButton {
                     visible: topTracks.rows.length > 6
-                    anchors.verticalCenter: parent.verticalCenter
                     variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "View all"
                     onClicked: root.openPeople((topTracks.which === "popular" ? "Popular tracks by " : "Top tracks in my library by ") + (root.artist.name || ""),
                                                topTracks.rows.map(r => Object.assign({ kind: "track", subtitle: r.artist || "", detail: r.album || "" }, r)))
@@ -888,7 +888,6 @@ Flickable {
                 DButton {
                     id: viewAllBtn
                     visible: !!root.artist.oid
-                    anchors.verticalCenter: parent.verticalCenter
                     variant: "tonal"; buttonHeight: Ui.buttonHeightXS; text: "View all"; iconName: "arrow_drop_down"; iconTrailing: true
                     onClicked: viewAllMenu.open()
                     DMenu {

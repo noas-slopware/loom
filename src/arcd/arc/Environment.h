@@ -13,10 +13,7 @@
 
 #include <memory>
 
-typedef struct sd_bus sd_bus;
-typedef struct sd_bus_slot sd_bus_slot;
-typedef struct sd_bus_message sd_bus_message;
-typedef struct sd_bus_error sd_bus_error;
+#include <systemd/sd-bus.h>   // not declared here: sd_bus_error is an unnamed struct before systemd 258
 
 namespace arc {
 

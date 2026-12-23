@@ -95,7 +95,7 @@ LibraryListPage {
             }
             DTextField {
                 toolbar: true
-                width: 200
+                width: Ui.compact ? 140 : 200   // leaves the line room for Download and "•••" on a phone
                 placeholder: "Filter"
                 onEdited: root.filterText = text.trim().toLowerCase()
             }

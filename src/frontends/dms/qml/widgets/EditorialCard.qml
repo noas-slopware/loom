@@ -48,7 +48,8 @@ Rectangle {
 
     // Facts with no value aren't drawn, so a card of only empty facts is no card at all.
     readonly property bool hasFacts: facts.some(f => !!f.value)
-    visible: !!shown || hasFacts
+    readonly property bool filled: !!shown || hasFacts   // a page with a `visible` of its own asks this too
+    visible: filled
     height: row.height + Ui.spacingL * 2
     radius: Theme.radius("xl")
     color: Theme.surfaceContainerLow

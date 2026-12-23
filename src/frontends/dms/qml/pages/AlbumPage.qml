@@ -459,7 +459,7 @@ Flickable {
         }
         EditorialCard {
             onOpenAlbum: key => root.openAlbum(key)
-            visible: !Ui.compact || root.tab === "info"
+            visible: filled && (!Ui.compact || root.tab === "info")
             width: parent.width
             texts: root.album.reviews || []
             onOpenArtist: key => root.openArtist(key)
