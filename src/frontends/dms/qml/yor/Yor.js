@@ -7,8 +7,13 @@ function plain(v) {
     return typeof v === "string" ? v : Array.from(v).map(r => r.t || "").join("");
 }
 function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
-// A display line never breaks at a hyphen ("mid-nineties" stays whole).
-function whole(s) { return s.replace(/-(?=\S)/g, "-\u2060"); }
+// A display line doesn't break a short word at its hyphen ("mid-nineties" stays whole); a long double name may break there.
+function whole(s) { return s.replace(/\S*-\S+/g, w => w.length <= 14 ? w.replace(/-(?=\S)/g, "-\u2060") : w); }
+// How much smaller a display line is set for a very long word or a very long text.
+function shrink(s, cjk) {
+    const word = cjk ? 0 : s.split(/[\s-]+/).reduce((n, w) => Math.max(n, w.length), 0);
+    return Math.max(0.5, Math.min(1, 13 / Math.max(13, word), Math.sqrt(75 / Math.max(75, s.length))));
+}
 function html(runs, accent) {
     return Array.from(runs).map(r => r.s ? '<font color="' + accent + '">' + whole(esc(r.t || "")) + "</font>" : whole(esc(r.t || ""))).join("");
 }

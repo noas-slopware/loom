@@ -21,7 +21,7 @@ Text {
     color: tint
     font.family: display ? Ui.displayFamily(plainText) : Theme.fontFamily
     font.weight: display ? Ui.displayWeight(plainText) : strong ? Ui.fontWeightBold : Theme.fontWeight
-    font.pixelSize: Math.max(1, k.f(px))
+    font.pixelSize: Math.max(1, k.f(px * (display ? Y.shrink(plainText, Ui.hasCjk(plainText)) : 1)))
     lineHeight: display && !Ui.hasCjk(plainText) ? 0.8 : 1.08
     wrapMode: Text.Wrap
     renderType: k.card || font.pixelSize > 24 ? Text.QtRendering : Text.NativeRendering

@@ -21,13 +21,14 @@ Item {
         id: leadCol
         width: root.leadW
         spacing: root.leadSpacing
-        y: root.k.tall ? 0 : (root.height - height) / 2
+        // Beside a picture that is longer than the page the words stay in the middle of the first screenful.
+        y: root.k.tall ? 0 : Math.max(0, (Math.min(root.height, root.k.roomH) - height) / 2)
     }
     Column {
         id: artCol
         width: root.artW
         spacing: root.artSpacing
         x: root.k.tall ? 0 : root.leadW + root.gap
-        y: root.k.tall ? leadCol.height + root.gap : (root.height - height) / 2
+        y: root.k.tall ? leadCol.height + root.gap : Math.max(0, (Math.min(root.height, root.k.roomH) - height) / 2)
     }
 }

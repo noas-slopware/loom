@@ -11,7 +11,7 @@ Grid {
     readonly property var list: Y.months(calendar, Qt.locale().firstDayOfWeek % 7)
     readonly property real gap: k.s(k.pick(26, 14))
     readonly property real cell: ((w - gap * (columns - 1)) / columns) / 7
-    columns: Math.min(k.card && !k.feed ? 3 : 4, Math.max(1, list.length))
+    columns: Math.min(4, Math.max(1, list.length))
     columnSpacing: gap
     rowSpacing: k.s(k.pick(20, 12))
     Accessible.role: Accessible.Graphic

@@ -31,6 +31,7 @@ DDialog {
                 width: card.width * fit
                 height: card.height * fit
                 color: "transparent"
+                opacity: card.settled ? 1 : 0
                 YorCard { id: card; page: root.page; year: root.year; feed: root.feed; scale: shot.fit; transformOrigin: Item.TopLeft }
                 Rectangle { anchors.fill: parent; color: "transparent"; border.width: 1; border.color: Theme.outlineVariant }
             }

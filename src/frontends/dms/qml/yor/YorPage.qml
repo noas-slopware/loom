@@ -89,7 +89,7 @@ Item {
             id: sp
             k: pg
             Eyebrow { k: pg }
-            YorPhoto { visible: pg.tall; k: pg; size: pg.roomW * (pg.feed ? 0.42 : 0.62); image: pg.page.image || ""; name: pg.page.name || "" }
+            YorPhoto { visible: pg.tall; k: pg; size: pg.roomW * (pg.feed ? 0.46 : pg.card ? 0.86 : 0.62); image: pg.page.image || ""; name: pg.page.name || "" }
             YorText { k: pg; width: parent.width; px: pg.pick(84, 48); display: true; value: pg.page.name || "" }
             Column {
                 width: parent.width

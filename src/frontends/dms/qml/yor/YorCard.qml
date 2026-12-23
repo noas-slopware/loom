@@ -9,7 +9,23 @@ Rectangle {
     property var page: ({})
     property int year: 0
     property bool feed: false
-    readonly property alias pending: pg.pending
+    readonly property int pending: pg.pending + (settled ? 0 : 1)
+    // The type is as big as the page allows: it starts large and comes down until everything fits.
+    property bool settled: false
+    function refit() { settled = false; pg.u = 2.9; fitter.calm = 0; fitter.start(); }
+    onPageChanged: refit()
+    onFeedChanged: refit()
+    Timer {
+        id: fitter
+        interval: 20
+        repeat: true
+        property int calm: 0
+        onTriggered: {
+            const over = pg.implicitHeight / Math.max(1, frame.height);
+            if (over > 1.005 && pg.u > 1.3) { pg.u = Math.max(1.3, Math.min(pg.u - 0.05, pg.u / Math.sqrt(over))); calm = 0; }
+            else if (++calm >= 2) { stop(); root.settled = true; }
+        }
+    }
     readonly property var c: Y.scheme(page.kind, Theme)
     width: 1080
     height: feed ? 1350 : 1920
@@ -29,12 +45,12 @@ Rectangle {
             tall: true
             feed: root.feed
             page: root.page
-            u: 2.36
+            u: 2.9
             roomW: frame.width
             roomH: frame.height
             width: frame.width
             height: implicitHeight
-            // A page with more on it than fits is drawn a little smaller, whole.
+            // What still doesn't fit at the smallest type is drawn smaller, whole.
             readonly property real fit: Math.min(1, frame.height / Math.max(1, implicitHeight))
             scale: fit
             transformOrigin: Item.Top
