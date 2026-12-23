@@ -66,7 +66,6 @@ SheetDialog {
         clip.copy();
         if (Router.window) Router.window.showPassiveNotification("Copied to clipboard");
     }
-    TextEdit { id: clip; visible: false }
     // Roon: a click on a "Label" role builds the album focus with the label and opens the album browser.
     function openLabel(name) {
         root.close();
@@ -81,10 +80,10 @@ SheetDialog {
         : [{ title: "Composers and performers", rows: creditRows.filter(c => c.section !== "Production").map(c => ({ name: c.name, key: c.key, role: c.role })) },
            { title: "Production", rows: creditRows.filter(c => c.section === "Production").map(c => ({ name: c.name, key: c.key, role: c.role })) }]
 
+    // The dialog's only item: Kirigami.Dialog gives its width to the first one, and scrolls by the height of a single one.
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
-        Layout.maximumWidth: root.bodyWidth
-        implicitWidth: root.bodyWidth
+        TextEdit { id: clip; visible: false }
 
         // ------------------------------------------------------------------ lyrics
         RowLayout {
