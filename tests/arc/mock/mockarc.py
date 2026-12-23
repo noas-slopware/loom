@@ -16,7 +16,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import apk as AP
 import struct  # noqa: E402  (ETDP, --ui)
 
 HERE = os.path.dirname(os.path.abspath(__file__)); FIX = os.path.join(HERE, "..", "fixtures")
-na = ctypes.CDLL("libsodium.so.26"); assert na.sodium_init() >= 0
+def sodium():
+    for v in ("26", "23"):   # Arch, Debian 13 / Ubuntu 24.04: the calls used here are the same in both
+        try: return ctypes.CDLL("libsodium.so." + v)
+        except OSError: pass
+    raise SystemExit("mockarc.py needs libsodium")
+na = sodium(); assert na.sodium_init() >= 0
 def ub(n): return (ctypes.c_ubyte * n)()
 def kp():
     pk, sk = ub(32), ub(32); na.crypto_box_keypair(pk, sk); return bytes(pk), bytes(sk)
