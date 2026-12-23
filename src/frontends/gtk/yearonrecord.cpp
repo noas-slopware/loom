@@ -640,6 +640,13 @@ GtkWidget *newStory()
         return static_cast<Story *>(u)->key(val, mods);
     }), s);
     gtk_widget_add_controller(root, k);
+    // Home and End go to the first and the last page: a page that scrolls would take them for itself when the focus is in it.
+    GtkEventController *ends = gtk_event_controller_key_new();
+    gtk_event_controller_set_propagation_phase(ends, GTK_PHASE_CAPTURE);
+    g_signal_connect(ends, "key-pressed", cb(+[](GtkEventControllerKey *, guint val, guint, GdkModifierType mods, gpointer u) -> gboolean {
+        return (val == GDK_KEY_Home || val == GDK_KEY_End) && static_cast<Story *>(u)->key(val, mods);
+    }), s);
+    gtk_widget_add_controller(s->body, ends);
     setStepAction(root, [s](const std::string &name) {   // act:yor-story=Right
         guint val = 0;
         GdkModifierType mods = GdkModifierType(0);

@@ -8,6 +8,7 @@
 
 #include <adwaita.h>
 
+#include <algorithm>
 #include <cmath>
 
 namespace loom::gtk::yor {
@@ -55,6 +56,8 @@ struct Sound {
         const bool inside = f && gtk_widget_is_ancestor(f, root);
         if (!inside && !wants)
             held = false;
+        // on a phone it takes what Close and the window's buttons leave
+        gtk_widget_set_size_request(scale, std::clamp(gtk_widget_get_width(GTK_WIDGET(app().win)) - 332, 28, 120), -1);
         gtk_revealer_set_reveal_child(GTK_REVEALER(reveal), hover || held || (inside && gtk_window_get_focus_visible(GTK_WINDOW(app().win))));
     }
 
@@ -140,7 +143,6 @@ GtkWidget *soundControl()
     gtk_scale_set_draw_value(GTK_SCALE(s->scale), FALSE);
     gtk_range_set_increments(GTK_RANGE(s->scale), 0.05, 0.1);
     gtk_range_set_round_digits(GTK_RANGE(s->scale), 2);
-    gtk_widget_set_size_request(s->scale, windowCollapsed() ? 84 : 120, -1);
     gtk_widget_set_name(s->scale, "yor-sound-volume");
     gtk_widget_set_tooltip_text(s->scale, "Music volume");
     gtk_accessible_update_property(GTK_ACCESSIBLE(s->scale), GTK_ACCESSIBLE_PROPERTY_LABEL, "Music volume", -1);

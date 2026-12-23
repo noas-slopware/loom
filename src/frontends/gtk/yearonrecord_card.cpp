@@ -684,7 +684,7 @@ private:
         bool ring = false;
     };
     // Squares over the whole width; more columns while the pictures shrink.
-    void wall(std::vector<Tile> t, int cols, double gap)
+    void wall(std::vector<Tile> t, int cols, double gap, double most = 448)
     {
         if (t.empty())
             return;
@@ -693,7 +693,7 @@ private:
             while (c < int(n) && n % size_t(c) == 1 && n > size_t(c))   // no lonely cover in the last row
                 ++c;
             *g = c > 8 ? 10 : 16;
-            *s = std::min((m_w - (c - 1) * *g) / c, (n == 1 ? 780 : 448) * m_ki);
+            *s = std::min((m_w - (c - 1) * *g) / c, most * m_ki);
             return c;
         };
         m_blocks.push_back({gap, [=, n = t.size()] {
@@ -851,7 +851,7 @@ void Card::build(JsonObject *p, int year)
         for (guint i = 0; i < jlen(jarr(p, "performers")); ++i) {
             JsonObject *o = jat(jarr(p, "performers"), i);
             row("", "", false, false, jstr(o, "name"), "", jstr(o, "time"), 0, i ? 40 : 52);
-            wall(tiles(jarr(o, "albums"), 5), 5, 18);
+            wall(tiles(jarr(o, "albums"), 5), 5, 18, 290);
         }
         if (JsonObject *o = jobj(p, "others"); o && !jstr(o, "name").empty())
             row("", "", false, false, jstr(o, "name"), jstr(o, "detail"), jstr(o, "time"), 0, 40);
@@ -863,7 +863,7 @@ void Card::build(JsonObject *p, int year)
         for (guint i = 0; i < jlen(jarr(p, "groups")); ++i) {
             JsonObject *o = jat(jarr(p, "groups"), i);
             rich(o, "label", 42, 800, m_p.ink, i ? 36 : 52);
-            wall(tiles(jarr(o, "albums")), 4, 18);
+            wall(tiles(jarr(o, "albums")), 4, 18, 290);
         }
     } else if (kind == "genres") {
         head(plain(jarr(p, "headline")), markup(jarr(p, "headline"), ac), 92, 6, 0);
@@ -913,7 +913,7 @@ void Card::build(JsonObject *p, int year)
         for (guint i = 0; i < jlen(albums); ++i) {
             JsonObject *a = jat(albums, i);
             if (i == 0) {
-                wall({{jstr(a, "image"), "", 1, false}}, 1, 44);
+                wall({{jstr(a, "image"), "", 1, false}}, 1, 44, 780);
                 words(esc(jstr(a, "title")), 58, 800, m_p.ink, 26);
                 words(esc(jstr(a, "artist")), 38, 500, m_p.dim, 4);
                 words(esc(jstr(a, "time")), 52, 800, ac, 10);
@@ -937,7 +937,7 @@ void Card::build(JsonObject *p, int year)
         }
     } else if (kind == "forNext") {
         JsonObject *a = jobj(p, "album");
-        wall({{jstr(a, "image"), "", 1, false}}, 1, 0);
+        wall({{jstr(a, "image"), "", 1, false}}, 1, 0, 780);
         head(jstr(a, "title"), "", 128, 4, 52);
         words(esc(joined(jstr(a, "artist"), jstr(p, "year"))), 44, 600, m_p.dim, 16);
         words(esc(jstr(p, "headline")), 48, 800, ac, 44);
