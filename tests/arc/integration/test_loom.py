@@ -492,10 +492,15 @@ def test_album():
         fixture = json.load(open(os.path.join(ROOT, "tests/arc/fixtures/page-album.json")))
         frag = {f["type"]: f["value"] for f in fixture if not f["type"].startswith("object.")}
         key = frag["page.album.info"]["albumId"]
+        # The page's own format and dynamic range always show; the short line under a cover is a display setting, off at first.
+        c.call("openAlbum", {"key": key})
+        c.wait_prop(lambda p: p["album"].get("key") == key and p["album"].get("status") == "Loaded", 20)
+        a = c.props["album"]
+        assert a["formatLong"] == "FLAC 44.1kHz 16bit" and a["dynamicRange"] == "\u222b 5" and a["format"] == "", (a["dynamicRange"], a["format"])
         for name in ("albumFormat", "albumLoudness"):
             c.call("setPref", {"key": name, "value": True})
         c.call("openAlbum", {"key": key})
-        c.wait_prop(lambda p: p["album"].get("key") == key and p["album"].get("status") == "Loaded", 20)
+        c.wait_prop(lambda p: p["album"].get("format") and p["album"].get("status") == "Loaded", 20)
         a = c.props["album"]
         obj = next(f["value"] for f in fixture if f["type"] == "object.album" and f["value"]["albumId"] == key)
         assert a["title"] == obj["title"] and a["artist"] == "Various Artists" and a["artists"] == [{"name": "Various Artists"}], a["artists"]

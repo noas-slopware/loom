@@ -737,6 +737,37 @@ TEST_CASE(spawnDetachedLeavesTheAppImageBehind)
     CHECK(got == "unset /usr/share:/tmp/.mount_Loomier");
 }
 
+// A bundled program (loomd starts its frontend) keeps the AppImage's paths, named or by its full path.
+TEST_CASE(spawnDetachedKeepsTheAppImageForItsOwn)
+{
+    const std::string app = tempDir(), out = app + "/out";
+    std::filesystem::create_directories(app + "/usr/bin");
+    {
+        std::ofstream f(app + "/usr/bin/loom-tst-own");
+        f << "#!/bin/sh\necho \"$LOOM_TST_ONLY\" > " << out << ".new; mv " << out << ".new " << out << "\n";
+    }
+    std::filesystem::permissions(app + "/usr/bin/loom-tst-own", std::filesystem::perms::owner_all);
+    const std::string path = std::getenv("PATH") ? std::getenv("PATH") : "";
+    setenv("APPDIR", app.c_str(), 1);
+    setenv("PATH", (app + "/usr/bin:" + path).c_str(), 1);
+    setenv("LOOM_TST_ONLY", (app + "/usr/lib").c_str(), 1);
+    for (const std::string &program : {std::string("loom-tst-own"), app + "/usr/bin/loom-tst-own"}) {
+        std::filesystem::remove(out);
+        REQUIRE(spawnDetached(program, {}));
+        std::string got;
+        for (int i = 0; i < 200 && got.empty(); ++i) {
+            usleep(10000);
+            std::ifstream f(out);
+            std::getline(f, got);
+        }
+        CHECK(got == app + "/usr/lib");
+    }
+    setenv("PATH", path.c_str(), 1);
+    unsetenv("APPDIR");
+    unsetenv("LOOM_TST_ONLY");
+    removeTree(app);
+}
+
 TEST_CASE(spawnDetachedReaps)
 {
     pid_t pid = 0;
