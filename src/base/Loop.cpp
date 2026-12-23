@@ -154,6 +154,15 @@ void Loop::drainPosted()
             fn();
 }
 
+void Loop::blockSignals(std::initializer_list<int> signals)
+{
+    sigset_t set;
+    sigemptyset(&set);
+    for (int sig : signals)
+        sigaddset(&set, sig);
+    pthread_sigmask(SIG_BLOCK, &set, nullptr);
+}
+
 void Loop::quitOnSignals(std::initializer_list<int> signals, std::function<bool(int)> hook)
 {
     if (!m_event)

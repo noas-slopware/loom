@@ -48,6 +48,10 @@ public:
         invokeLater([raw] { delete raw; });
     }
 
+    // Block signals in this thread and every thread it starts from here on. quitOnSignals only covers its own thread: one
+    // started before it would still take a process-wide SIGTERM and end the process. Call it before the first thread.
+    static void blockSignals(std::initializer_list<int> signals);
+
     // Quit the loop on these signals (blocked and routed through the loop with
     // SD_EVENT_SIGNAL_PROCMASK); `hook` runs first and may veto by returning false.
     void quitOnSignals(std::initializer_list<int> signals, std::function<bool(int)> hook = {});

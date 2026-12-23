@@ -157,6 +157,8 @@ class Arcd:
                 self.proc.wait()
         self.pump.join(5)
         self.log.close()
+        # A stopped arcd shuts down (saves its queue, says goodbye); it isn't killed by the signal, nor by a crash on the way.
+        assert self.proc.returncode == 0, f"arcd ended with {self.proc.returncode}"
 
 
 class Client:
@@ -306,8 +308,10 @@ class Env:
         return self
 
     def __exit__(self, et, ev, tb):
-        self.arcd.stop()
-        self.mock.stop()
+        try:
+            self.arcd.stop()
+        finally:
+            self.mock.stop()
         if et is None and not os.environ.get("ARC_KEEP_TMP"):
             shutil.rmtree(self.tmp, ignore_errors=True)
         else:

@@ -176,6 +176,7 @@ int main(int argc, char **argv)
     loom::daemon2::InstanceLock instanceLock(socketPath + ".lock");
     if (!loom::daemon2::claimSocket(loop, socketPath, instanceLock, quit, replace))
         return 0;
+    Loop::blockSignals({SIGTERM, SIGINT});   // the audio threads start below, before quitOnSignals
     if (!crypto::init()) {
         logError("arcd: libsodium failed to initialise");
         return 1;
