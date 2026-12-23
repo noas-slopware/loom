@@ -157,8 +157,13 @@ std::vector<Json> App::searchSuggestions() const
 {
     std::vector<Json> out;
     if (base::trimmed(m_searchText).empty()) {
-        for (const auto &r : m_store.prop("recentSearches"))
-            out.push_back(Json{{"title", r.is_string() ? r.get<std::string>() : jstr(r, "terms")}, {"suggestKind", "recent"}});
+        // A typed text (kind "query"), or the album, artist ... that was opened from a search.
+        for (const auto &r : m_store.prop("recentSearches")) {
+            Json row = r;
+            const std::string kind = jstr(r, "kind");
+            row["suggestKind"] = kind == "query" ? "recent" : kind;
+            out.push_back(std::move(row));
+        }
         return out;
     }
     for (const auto &r : jget(m_store.prop("searchSuggest"), "rows"))

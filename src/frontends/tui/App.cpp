@@ -539,7 +539,7 @@ void App::handle(const InputEvent &e)
             if (kind.empty() || kind == "text" || kind == "recent" || jstr(x, "key").empty()) {
                 m_searchText = jstr(x, "title");
                 m_ipc.call("search", Json{{"terms", base::trimmed(m_searchText)}});
-                m_ipc.call("addRecentSearch", Json{{"terms", base::trimmed(m_searchText)}});
+                m_ipc.call("addRecentSearch", Json{{"kind", "query"}, {"title", base::trimmed(m_searchText)}});
                 m_search = {};
             } else {
                 Json row = x;
@@ -555,7 +555,7 @@ void App::handle(const InputEvent &e)
             m_searchEditing = false;
             if (!base::trimmed(m_searchText).empty()) {
                 m_ipc.call("search", Json{{"terms", base::trimmed(m_searchText)}});
-                m_ipc.call("addRecentSearch", Json{{"terms", base::trimmed(m_searchText)}});
+                m_ipc.call("addRecentSearch", Json{{"kind", "query"}, {"title", base::trimmed(m_searchText)}});
                 m_search = {};
             }
             m_ipc.call("searchSuggestClear");
