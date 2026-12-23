@@ -16,6 +16,7 @@ Rectangle {
     property bool iconFilled: checkable && checked
     property color iconColor: filled ? (variant === "filled" ? Theme.onPrimary : Theme.onSecondaryContainer)
                                      : (checked ? Theme.primary : Theme.onSurfaceVariant)
+    property color focusColor: Theme.primary   // the keyboard ring; a page with its own colours sets it
     property string tooltip
     // A round Core picture in place of the icon (the profile button): drawn in the icon's place, the icon's size plus
     // 4 px, inside the same button box as every other icon button; the icon shows until the picture has loaded.
@@ -35,7 +36,7 @@ Rectangle {
         NumberAnimation { duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveStandard }
     }
     Accessible.role: Accessible.Button
-    Accessible.name: tooltip || icon
+    Accessible.name: tooltip.split("\t")[0] || icon
     // Keyboard: Tab reaches it, Enter and Space press it, a ring shows where it is.
     activeFocusOnTab: true
     Keys.onPressed: ev => { if (enabled && (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space)) { root.clicked(); ev.accepted = true; } }
@@ -79,7 +80,7 @@ Rectangle {
         radius: root.radius + 3
         color: "transparent"
         border.width: 2
-        border.color: Theme.primary
+        border.color: root.focusColor
     }
     MouseArea {
         id: mouse

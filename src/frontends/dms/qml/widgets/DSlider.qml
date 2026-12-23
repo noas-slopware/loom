@@ -14,6 +14,9 @@ Item {
     property real handleHeight: 28
     property bool showStop: true
     property bool live: true
+    property bool keepDrag: false   // on a page that is swiped sideways: a drag that starts here stays here
+    property color accent: Theme.primary
+    property color track: Theme.secondaryContainer
     readonly property bool dragging: mouse.pressed
     property real _dragValue: value
     readonly property real shownValue: dragging ? _dragValue : value
@@ -41,7 +44,7 @@ Item {
         bottomLeftRadius: root.outerRadius
         topRightRadius: 2
         bottomRightRadius: 2
-        color: root.enabled ? Theme.primary : Theme.withAlpha(Theme.onSurface, 0.38)
+        color: root.enabled ? root.accent : Theme.withAlpha(Theme.onSurface, 0.38)
         visible: width > 0
     }
     Rectangle {
@@ -54,7 +57,7 @@ Item {
         bottomLeftRadius: 2
         topRightRadius: root.outerRadius
         bottomRightRadius: root.outerRadius
-        color: Theme.secondaryContainer
+        color: root.track
         visible: width > 0
 
         Rectangle {
@@ -66,7 +69,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             anchors.right: parent.right
             anchors.rightMargin: (root.trackHeight - 4) / 2
-            color: Theme.primary
+            color: root.accent
         }
     }
     Rectangle {
@@ -76,13 +79,14 @@ Item {
         width: root.handleWidth
         height: root.handleHeight
         radius: width / 2
-        color: root.enabled ? Theme.primary : Theme.withAlpha(Theme.onSurface, 0.38)
+        color: root.enabled ? root.accent : Theme.withAlpha(Theme.onSurface, 0.38)
     }
     MouseArea {
         id: mouse
         anchors.fill: parent
         anchors.margins: -6
         hoverEnabled: true
+        preventStealing: root.keepDrag
         cursorShape: Qt.PointingHandCursor
         function valueAt(x) {
             const r = Math.max(0, Math.min(1, (x - 6 - 2) / (root.width - 4)));
