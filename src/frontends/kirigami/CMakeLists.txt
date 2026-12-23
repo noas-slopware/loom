@@ -442,6 +442,7 @@ qt_target_qml_sources(loom-kirigami QML_FILES
     qml/year/YearPending.qml
     qml/year/YearCalendar.qml
     qml/year/YearFinale.qml
+    qml/year/YearMusic.qml
     qml/year/YearCard.qml
     qml/year/YearCardDialog.qml
 )

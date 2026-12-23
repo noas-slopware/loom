@@ -49,8 +49,6 @@ Item {
         visible: root.hasImage
         source: {
             Roon.artBase;   // as in CoverImage
-            if (root.imageKey.startsWith("data:"))
-                return root.imageKey;
             return root.imageKey !== "" ? Roon.artUrl(root.imageKey, root.requestSize, "1by1") : "";
         }
         sourceSize: Qt.size(root.requestSize, root.requestSize)

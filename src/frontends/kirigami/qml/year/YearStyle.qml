@@ -62,7 +62,7 @@ QtObject {
     readonly property CoverColor cover: CoverColor {
         source: {
             Roon.artBase;
-            return st.art.startsWith("data:") ? st.art : st.art !== "" ? Roon.artUrl(st.art, 300) : "";
+            return st.art !== "" ? Roon.artUrl(st.art, 300) : "";
         }
     }
 

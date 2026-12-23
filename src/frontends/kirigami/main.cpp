@@ -562,7 +562,7 @@ int main(int argc, char **argv)
                     }
                     return;
                 }
-                const int holdMs = kind == QLatin1String("t") ? 800 : 60;
+                const int holdMs = kind == QLatin1String("t") ? 1000 : 60;
                 QTimer::singleShot(holdMs, win, [win, point, pos] {
                     QWindowSystemInterface::handleTouchEvent<QWindowSystemInterface::SynchronousDelivery>(win, touch, {point(QEventPoint::State::Released, pos)});
                 });

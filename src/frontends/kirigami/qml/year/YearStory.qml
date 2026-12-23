@@ -72,7 +72,18 @@ Controls.Popup {
     dim: false
     focus: true
     closePolicy: Controls.Popup.CloseOnEscape
-    onOpened: next.forceActiveFocus()
+    onOpened: {
+        page.forceActiveFocus();
+        startMusic();
+    }
+    // The music starts with the story and gives way on the last page (loomd fades it), where the cards are shared.
+    readonly property bool sharing: showing && last
+    function startMusic() {
+        if (opened && showing && !(Router.window && Router.window.shotRun))
+            music.call({ action: "start" });
+    }
+    onShowingChanged: startMusic()
+    onSharingChanged: if (opened) music.call({ sharing: sharing })
     onClosed: Roon.muse("yearOnRecordClose")
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Kirigami.Units.longDuration } }
     exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Kirigami.Units.longDuration } }
@@ -93,8 +104,14 @@ Controls.Popup {
     }
 
     contentItem: Item {
+        id: page
         focus: true
         Keys.onPressed: event => {
+            if (event.key === Qt.Key_Space && !event.isAutoRepeat && music.visible) {
+                music.toggle();
+                event.accepted = true;
+                return;
+            }
             const by = event.key === Qt.Key_Right || event.key === Qt.Key_PageDown ? 1 : event.key === Qt.Key_Left || event.key === Qt.Key_PageUp ? -1 : 0;
             if (!by || event.modifiers & ~Qt.KeypadModifier)
                 return;
@@ -124,7 +141,7 @@ Controls.Popup {
                     model: story.count
                     delegate: Rectangle {
                         required property int index
-                        width: (ticks.width - (story.count - 1) * ticks.gap) / story.count
+                        width: Math.max(0, ticks.width - (story.count - 1) * ticks.gap) / story.count
                         height: 4
                         radius: 2
                         color: index <= story.index ? story.look.accent : story.look.faint
@@ -132,6 +149,7 @@ Controls.Popup {
                 }
             }
             Item { visible: !story.showing; Layout.fillWidth: true }
+            YearMusic { id: music; look: story.look; z: 1; onDone: page.forceActiveFocus() }
             Controls.ToolButton {
                 icon.name: "window-close"
                 text: "Close"
@@ -157,6 +175,7 @@ Controls.Popup {
             readonly property real margin: Math.round((story.wide ? 48 : 20) * k)
             readonly property real pageWidth: Math.min(width - 2 * margin, (story.wide ? 1180 : 620) * k)
 
+            TapHandler { enabled: music.editing; onTapped: page.forceActiveFocus() }
             DragHandler {
                 id: drag
                 target: null

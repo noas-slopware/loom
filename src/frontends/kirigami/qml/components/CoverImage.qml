@@ -24,8 +24,6 @@ Item {
         anchors.fill: parent
         source: {
             Roon.artBase;   // artUrl() builds on it: a cover shown before the daemon answered, or across its restart, asks again
-            if (root.imageKey.startsWith("data:"))   // a picture sent along with the page (Year On Record)
-                return root.imageKey;
             return root.imageKey !== "" ? Roon.artUrl(root.imageKey, root.requestSize, root.aspect) : "";
         }
         sourceSize: root.aspect === "1by1" ? Qt.size(root.requestSize, root.requestSize) : Qt.size(root.requestSize, 0)
