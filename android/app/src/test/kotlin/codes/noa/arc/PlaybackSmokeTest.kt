@@ -41,7 +41,7 @@ import java.util.concurrent.TimeUnit
  * exactly as PlayerHub does, and play to STATE_ENDED with Media3 for the direct FLAC, the HLS Ogg Opus and the TIDAL tracks.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = TestApp::class)
+@Config(sdk = [28, 36], application = TestApp::class)
 class PlaybackSmokeTest {
     companion object {
         private lateinit var proc: Process

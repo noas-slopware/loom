@@ -760,8 +760,8 @@ class UsbRoutingAudioSink(private val default: AudioSink, private val usb: UsbOu
     }
     override fun enableTunnelingV21() = default.enableTunnelingV21()
     override fun disableTunneling() = default.disableTunneling()
-    override fun setOffloadMode(offloadMode: Int) = default.setOffloadMode(offloadMode)
-    override fun setOffloadDelayPadding(delayInFrames: Int, paddingInFrames: Int) = default.setOffloadDelayPadding(delayInFrames, paddingInFrames)
+    @androidx.annotation.RequiresApi(29) override fun setOffloadMode(offloadMode: Int) = default.setOffloadMode(offloadMode)
+    @androidx.annotation.RequiresApi(29) override fun setOffloadDelayPadding(delayInFrames: Int, paddingInFrames: Int) = default.setOffloadDelayPadding(delayInFrames, paddingInFrames)
     override fun setVolume(volume: Float) = default.setVolume(volume)
     override fun setPreferredDevice(audioDeviceInfo: android.media.AudioDeviceInfo?) { default.setPreferredDevice(audioDeviceInfo); builtin?.preferredDevice = audioDeviceInfo }
 

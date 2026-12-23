@@ -62,7 +62,7 @@ object DsdFiles {
 
 /** DSD files whose sound data has an odd byte count per channel (docs/arc-protocol.md 23, DSD): the extractors pad to whole DoP frames. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = TestApp::class)
+@Config(sdk = [28, 36], application = TestApp::class)
 class DsdOddTest {
     private fun extract(ex: Extractor, bytes: ByteArray): Pair<ByteArray, Long> {
         val input = FakeExtractorInput.Builder().setData(bytes).build()

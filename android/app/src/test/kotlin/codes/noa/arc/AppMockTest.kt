@@ -61,7 +61,7 @@ class MuseRobolectricRunner(k: Class<*>) : RobolectricTestRunner(k) {
  * app's extractors, renderer, sink and MUSE's DSD to PCM (19.3.8).
  */
 @RunWith(MuseRobolectricRunner::class)
-@Config(sdk = [36], application = TestApp::class)
+@Config(sdk = [28, 36], application = TestApp::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class AppMockTest {
     companion object {
@@ -356,12 +356,14 @@ class AppMockTest {
             codes.noa.arc.proto.MuseStore(presets = listOf(ios))))
         val am = ctx.getSystemService(android.media.AudioManager::class.java)
         val sh = org.robolectric.Shadows.shadowOf(am)
-        fun device(type: Int, name: String?, address: String?) = org.robolectric.shadows.AudioDeviceInfoBuilder.newBuilder().setType(type).build().also { d ->
+        // Android grants the app its own signature permission at install, Robolectric doesn't (androidx uses it below API 33).
+        org.robolectric.Shadows.shadowOf(ctx.applicationContext as android.app.Application).grantPermissions(ctx.packageName + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+        fun device(type: Int, name: String, address: String?) = org.robolectric.shadows.AudioDeviceInfoBuilder.newBuilder().setType(type).build().also { d ->
             val port = org.robolectric.util.ReflectionHelpers.getField<Any>(d, "mPort")
-            name?.let { org.robolectric.util.ReflectionHelpers.setField(port, "mName", it) }
+            org.robolectric.util.ReflectionHelpers.setField(port, "mName", name)
             address?.let { org.robolectric.util.ReflectionHelpers.setField(port, "mAddress", it) }
         }
-        val speaker = device(android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, null, "")
+        val speaker = device(android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "", "")
         sh.setOutputDevices(listOf(speaker))
         val engine = codes.noa.arc.player.muse.MuseEngine(ctx, repo, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO), { "dop" }, { true })
         engine.watch(am, null)

@@ -27,7 +27,7 @@ android {
     defaultConfig {
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         applicationId = "codes.noa.arc"
-        minSdk = 29
+        minSdk = 28
         targetSdk = 36
         versionCode = loomVersionCode
         versionName = loomVersion

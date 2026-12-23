@@ -35,7 +35,7 @@ on the device in your hands, at home or away, with downloads for when there's no
 |---|---|---|---|
 | Backend | `arcd` | `arcd` | Headless daemon, no Qt. Signs in, syncs, streams, downloads, decodes and plays, over PipeWire or straight to ALSA. Speaks the same socket protocol as `loomd`. |
 | Linux app | any Loom frontend with `--arc` | `loom-arc` | "Loom ARC" in your launcher, for whichever frontend you have. `loom --arc` and `loom-tui --arc` work too. |
-| Android app | | `Loom-ARC-android.apk` on [Releases](https://github.com/noas-slopware/loom/releases) | Android 10 and newer, phones, tablets and foldables. |
+| Android app | | `Loom-ARC-android.apk` on [Releases](https://github.com/noas-slopware/loom/releases) | Android 9 and newer, phones, tablets and foldables. |
 
 - **Bit-perfect output.** On Linux, exclusive mode gives Loom ARC the sound card alone, at the file's own rate, DSD
   included, through PipeWire or ALSA. On Android it can play past the system mixer: to a USB DAC with its own driver, or
