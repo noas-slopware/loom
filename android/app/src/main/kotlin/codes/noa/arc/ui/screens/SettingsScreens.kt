@@ -198,7 +198,7 @@ fun SettingsScreen(
             title = { Text(if (cell) "Cellular" else "WiFi") },
             text = {
                 Column { listOf(Quality.Original, Quality.Cd, Quality.LossyHigh, Quality.Lossy).forEach { q ->
-                    ListItem(headlineContent = { Text(q.label()) }, modifier = Modifier.clickable {
+                    ListItem(headlineContent = { Text(q.label()) }, leadingContent = { RadioButton(selected = q == (if (cell) s.cellularQuality else s.streamingQuality), onClick = null) }, colors = InDialog, modifier = Modifier.clickable {
                         onChange { if (cell) it.copy(cellularQuality = q) else it.copy(streamingQuality = q) }; qualityPicker = null
                     })
                 } }
@@ -208,7 +208,7 @@ fun SettingsScreen(
         is Picker.Choice -> AlertDialog(onDismissRequest = { picker = null }, confirmButton = { TextButton(onClick = { picker = null }) { Text("Done") } },
             title = { Text(p.title) },
             text = { Column { p.options.forEach { (label, v) ->
-                ListItem(headlineContent = { Text(label) }, leadingContent = { RadioButton(selected = v == p.current, onClick = null) },
+                ListItem(headlineContent = { Text(label) }, leadingContent = { RadioButton(selected = v == p.current, onClick = null) }, colors = InDialog,
                     modifier = Modifier.clickable { p.set(v); picker = null })
             } } })
         Picker.UiLanguage -> AlertDialog(onDismissRequest = { picker = null }, confirmButton = { TextButton(onClick = { picker = null }) { Text("Done") } },
@@ -217,7 +217,7 @@ fun SettingsScreen(
                 Text("Roon sends genres and other texts in this language; Loom's own texts stay English.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 BrowseSettings.UI_LANGUAGES.forEach { (id, label) ->
-                    ListItem(headlineContent = { Text(label) }, leadingContent = { RadioButton(selected = id == s.uiLanguage, onClick = null) },
+                    ListItem(headlineContent = { Text(label) }, leadingContent = { RadioButton(selected = id == s.uiLanguage, onClick = null) }, colors = InDialog,
                         modifier = Modifier.clickable { onChange { it.copy(uiLanguage = id) }; picker = null })
                 }
             } })
@@ -284,3 +284,5 @@ fun usbStatus(usb: UsbDacState): String {
     ListItem(headlineContent = { Text(t) }, trailingContent = { Switch(checked = v, onCheckedChange = null, enabled = enabled) },
         modifier = Modifier.toggleable(value = v, enabled = enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = on))
 
+/** Rows on a dialog's own surface. */
+private val InDialog @Composable get() = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)

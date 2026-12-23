@@ -610,6 +610,32 @@ void Player::replan()
         seek(position());
 }
 
+// The Core's own conversions before it encodes (its TranscodeStream), in the words of MUSE's steps.
+static std::string conversionTitle(const std::string &type, const std::string &given)
+{
+    if (!given.empty())
+        return given;
+    static const std::map<std::string, std::string> titles = {
+        {"upgrade_bit_depth", "Bit depth conversion"}, {"truncate", "Bit depth conversion"}, {"dither", "Bit depth conversion"},
+        {"pcm_sample_rate_conversion", "Sample rate conversion"}, {"dsd_to_pcm", "DSD to PCM conversion"},
+        {"channel_mixing", "Channel mixing"}, {"channel_mapping", "Channel mapping"}};
+    const auto it = titles.find(type);
+    return it == titles.end() ? type : it->second;
+}
+
+static std::string conversionDetail(const Json &e)
+{
+    if (const std::string d = jstr(e, "description"); !d.empty())
+        return d;
+    const auto depth = [](int bits) { return std::to_string(bits) + (bits == 64 ? "bit Float" : "bit"); };
+    const auto rate = [](int hz) { return formatDoubleG(hz / 1000.0, 5) + "kHz"; };
+    if (const int from = jint(e, "from_bits_per_sample"), to = jint(e, "to_bits_per_sample"); from && to)
+        return depth(from) + " to " + depth(to);
+    if (const int from = jint(e, "from_sample_rate"), to = jint(e, "to_sample_rate"); from && to)
+        return rate(from) + " to " + rate(to);
+    return {};
+}
+
 // The whole signal path (19.7): the Core's source (or the download's), the stream, MUSE's steps, the output.
 Json Player::pipeline(const Playing &p) const
 {
@@ -630,6 +656,7 @@ Json Player::pipeline(const Playing &p) const
     }
     if (!src.is_array())
         src = Json::array();
+    bool encoded = false;   // its row already is the stream's
     for (const auto &e : src) {
         const std::string type = jstrOr(e, "type", "source");
         Json row = {{"type", type}, {"quality", jstrOr(e, "quality", "lossless")}};
@@ -649,10 +676,11 @@ Json Player::pipeline(const Playing &p) const
             row["title"] = downloaded ? "Converted for download" : "Streaming to ARC";
             row["detail"] = jstr(e, "description");
         } else {
-            row["title"] = jstrOr(e, "title", type);
-            row["detail"] = jstr(e, "description");
+            row["title"] = conversionTitle(type, jstr(e, "title"));
+            row["detail"] = conversionDetail(e);
         }
         out.push_back(row);
+        encoded = encoded || type == "encoding";
     }
     if (downloaded) {
         const std::string q = toLowerAscii(jstr(dl, "quality"));
@@ -660,7 +688,7 @@ Json Player::pipeline(const Playing &p) const
                        {"detail", q == "lossyhigh" ? "Balanced" : q == "lossy" ? "Bandwidth Optimized" : q == "cd" ? "CD Quality" : "Original Format"},
                        {"quality", jstrOr(jget(dl, "track_format"), "quality", "lossless")}});
     }
-    else if (!p.job.request.url.empty())
+    else if (!p.job.request.url.empty() && !encoded)
         out.push_back({{"type", "stream"}, {"title", "Streaming to ARC"}, {"detail", "MUSE Precision Audio Control"},
                        {"quality", quality() == "original" || quality() == "cd" ? "lossless" : "low"}});
     for (const auto &st : jget(p.info, "dsp"))

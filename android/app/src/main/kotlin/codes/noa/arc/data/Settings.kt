@@ -141,3 +141,10 @@ class SettingsStore(private val ctx: Context) {
         }
     }
 }
+
+/** ARC's "Automatically pick best quality": Original Format on Wi-Fi and Balanced on mobile data. Off, the choice made for each. */
+fun UserSettings.streamQuality(cellular: Boolean): Quality = when {
+    autoQuality -> if (cellular) Quality.LossyHigh else Quality.Original
+    cellular -> cellularQuality
+    else -> streamingQuality
+}

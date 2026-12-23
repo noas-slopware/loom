@@ -243,6 +243,19 @@ def test_stream_broken_off():
             assert open(e.arcd.pcm, "rb").read() == reference_pcm(fixture("sine-12s.flac")), kind
 
 
+def test_transcoded_signal_path():
+    """The Core's own conversions have names and values, the stream has one row, and the whole is lossy."""
+    with Env(ARCD) as e:
+        e.login()
+        e.c.call("play", {"trackIds": [TRACKS["hls"]]})
+        now = e.c.wait_prop(lambda p: len((p["nowPlaying"] or {}).get("pipeline") or []) > 1)["nowPlaying"]
+        rows = [(s["title"], s["detail"]) for s in now["pipeline"][:-1]]
+        assert rows == [("Source", "FLAC 44.1 kHz 16bit 2ch"), ("Bit depth conversion", "16bit to 64bit Float"),
+                        ("Sample rate conversion", "44.1kHz to 48kHz"), ("Bit depth conversion", "64bit Float to 24bit"),
+                        ("Streaming to ARC", "Opus 48kHz 2ch 256kbps")], rows
+        assert now["quality"] == {"tier": "low", "label": "Lossy"}, now["quality"]
+
+
 def test_stream_goes_silent():
     """Another network takes over: nothing closes the old connection, it only stops answering. The rest comes over a new
     one, sample-exact."""

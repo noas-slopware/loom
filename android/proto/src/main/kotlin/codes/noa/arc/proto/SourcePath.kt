@@ -34,17 +34,33 @@ fun sourcePath(info: PlaybackInfo, quality: Quality, file: TrackFile? = null): L
         when (s.type ?: "source") {
             "source" -> PathStep("source", "Source", s.sourceText(), tier)
             "encoding" -> PathStep("encoding", if (file != null) "Converted for download" else "Streaming to ARC", s.description.orEmpty(), tier)
-            else -> PathStep(s.type!!, s.title ?: s.type, s.description.orEmpty(), tier)
+            else -> PathStep(s.type!!, s.title ?: CONVERSIONS[s.type] ?: s.type, s.conversionText(), tier)
         }
     }
     if (file != null) {
         val got = Quality.entries.firstOrNull { it.wire.equals(file.quality ?: file.meta.text("quality"), ignoreCase = true) } ?: Quality.Original
         val name = when (got) { Quality.LossyHigh -> "Balanced"; Quality.Lossy -> "Bandwidth Optimized"; Quality.Cd -> "CD Quality"; Quality.Original -> "Original Format" }
         out += PathStep("downloaded", "Downloaded", name, Tier.of(file.format.text("quality")).wire)
-    } else {
+    } else if (steps.none { it.type == "encoding" }) {   // the encoder's row already is the stream's
         out += PathStep("stream", "Streaming to ARC", "MUSE Precision Audio Control", (if (quality == Quality.Original || quality == Quality.Cd) Tier.Lossless else Tier.Low).wire)
     }
     return out
+}
+
+/** The Core's own conversions before it encodes (its TranscodeStream), in the words of MUSE's steps. */
+private val CONVERSIONS = mapOf("upgrade_bit_depth" to "Bit depth conversion", "truncate" to "Bit depth conversion", "dither" to "Bit depth conversion",
+    "pcm_sample_rate_conversion" to "Sample rate conversion", "dsd_to_pcm" to "DSD to PCM conversion",
+    "channel_mixing" to "Channel mixing", "channel_mapping" to "Channel mapping")
+
+private fun SignalStep.conversionText(): String {
+    description?.takeIf { it.isNotEmpty() }?.let { return it }
+    fun depth(bits: Int) = if (bits == 64) "64bit Float" else "${bits}bit"
+    fun rate(hz: Int) = if (hz % 1000 == 0) "${hz / 1000}kHz" else "%.1fkHz".format(Locale.ROOT, hz / 1000.0)
+    return when {
+        from_bits_per_sample != null && to_bits_per_sample != null -> "${depth(from_bits_per_sample)} to ${depth(to_bits_per_sample)}"
+        from_sample_rate != null && to_sample_rate != null -> "${rate(from_sample_rate)} to ${rate(to_sample_rate)}"
+        else -> ""
+    }
 }
 
 private fun JsonObject?.text(key: String): String? = (this?.get(key) as? JsonPrimitive)?.contentOrNull

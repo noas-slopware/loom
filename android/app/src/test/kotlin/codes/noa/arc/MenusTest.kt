@@ -1,5 +1,7 @@
 package codes.noa.arc
 
+import codes.noa.arc.proto.Quality
+import codes.noa.arc.data.streamQuality
 import codes.noa.arc.player.AutoRadioTimer
 import codes.noa.arc.proto.Marker
 import codes.noa.arc.proto.SyncState
@@ -142,6 +144,13 @@ class MenusTest {
     }
 
     /** Settings PLAYBACK Volume leveling is ARC's device preference, Auto out of the box (`TransportPreferences.volumeLevelType` default 3). */
+    @Test fun mobileDataHasItsOwnQuality() {
+        val auto = codes.noa.arc.data.UserSettings(autoQuality = true, streamingQuality = Quality.Cd, cellularQuality = Quality.Original)
+        assertEquals(Quality.Original to Quality.LossyHigh, auto.streamQuality(false) to auto.streamQuality(true))
+        val manual = codes.noa.arc.data.UserSettings(autoQuality = false, streamingQuality = Quality.Cd, cellularQuality = Quality.Lossy)
+        assertEquals(Quality.Cd to Quality.Lossy, manual.streamQuality(false) to manual.streamQuality(true))
+    }
+
     @Test fun volumeLevelingDefaultsToAuto() = assertEquals("auto", codes.noa.arc.data.UserSettings().volumeLeveling)
 
     @Test fun albumFormatAsArcWritesIt() {

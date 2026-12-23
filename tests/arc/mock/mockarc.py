@@ -250,6 +250,11 @@ class H(http.server.BaseHTTPRequestHandler):
             if t == TRACK_HLS or (lossy and t != TRACK_TIDAL):
                 info["hlsPlaylist"] = "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TARGETDURATION:9.960\n#EXT-X-VERSION:4\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-ROON-MEDIA-FORMAT:ogg/opus\n" + \
                     "".join(f"#EXTINF:9.960,\n__PLAYBACK_URI__/{transcode_for(t, r)}/{i:05}.opus\n" for i in range(3)) + "#EXT-X-ENDLIST\n"
+                info["sourceSignalPath"] += [   # its TranscodeStream's steps, 44.1/16 to Opus
+                    {"type": "upgrade_bit_depth", "quality": "lossless", "from_bits_per_sample": 16, "to_bits_per_sample": 64},
+                    {"type": "pcm_sample_rate_conversion", "quality": "high", "from_sample_rate": 44100, "to_sample_rate": 48000},
+                    {"type": "truncate", "quality": "lossless", "from_bits_per_sample": 64, "to_bits_per_sample": 24},
+                    {"type": "encoding", "quality": "low", "description": "Opus 48kHz 2ch 256kbps"}]
             return self.sealed_json(info)
         if r.startswith("/link/"):   # API_link_generate: albums and tracks, a bare URL that isn't sealed
             what = {"47": "album", "50": "track"}.get(r[len("/link/"):].split(":")[0])

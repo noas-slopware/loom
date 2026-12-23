@@ -612,6 +612,7 @@ Segments:
 | `lossy` | Ogg Opus 96 kbps, 48 kHz | 9.960 s | same |
 
 - Segments are listed before they exist; a GET blocks until the encoder has written that segment. Transcodes expire 30 min after the last `/playback/info` for the same `(track, quality)`; segment fetches do not extend it. Unknown/expired transcode: 404. [core]
+- Measured on a real Core: an album on repeat played for 2 h 20 min on both clients without an error; URLs that had ended were replaced in between. When the default network changes from Wi-Fi to mobile data and back, playback goes on, what is buffered plays out and the next requests use the new network. An old connection may just go silent, so `arcd` asks again on a new one after 20 s without a byte.
 - **[impl]** (2026-12-13) Both clients keep a lease per HLS item: a segment opened 20 min or more after the item's last `/playback/info` asks `/playback/info` again first (same track id and quality), which renews the transcode while it lives or starts a new one under new URIs; the segment is then fetched from the new answer's URI at the same index. Without it, repeat one (the same segments read again each loop), a pause over 30 min, a track over 30 min or a next track resolved early stopped on a 404. Android: `SegmentDataSource.Factory.current`; arcd: `Decoder::segmentUri` (`ARC_HLS_RENEW_SECONDS` shortens it for `it_hls_transcode_renewed`, whose mock transcodes live 2 s).
 - The playlist is not standard-HLS-friendly (per-segment Ogg streams, custom tags): decode segments yourself (libFLAC/libopusfile on Linux; MediaCodec or bundled libopus/libFLAC on Android; the Android client bundles libFLAC, 15a) rather than handing it to ExoPlayer/GStreamer HLS. [inf]
 
@@ -1711,6 +1712,8 @@ Opened from the quality pill while playing. Title = overall quality name, subtit
 | `truncate` / `dither` | "Bit depth conversion" / "Dither" | "The bit-depth of the audio stream is being reduced before transmission ..." |
 | `output` | device model, green dot | |
 | unknown | | "Unknown element in the Signal path. Check to make sure your software is up to date." |
+
+Before it encodes, the Core converts, and each step is an element of its own [core]: `upgrade_bit_depth` and `truncate` with `from_bits_per_sample`, `to_bits_per_sample` (64 = float), `pcm_sample_rate_conversion` and `dsd_to_pcm` with `from_sample_rate`, `to_sample_rate`, `channel_mixing` and `channel_mapping` with `description` ("5.1 → 2.0"), and last `encoding` with `description` ("Opus 48kHz 2ch 256kbps"). They carry no title: the client words them.
 
 Quality tiers (pill and stars): `lossless` "Lossless", `enhanced` "Enhanced", `high` "High Quality", `low` (lossy), `clipping` "Clipping"; the overall value is the worst element [inf]. While paused the pill only shows a dot.
 

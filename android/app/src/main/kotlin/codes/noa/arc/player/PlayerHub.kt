@@ -1,5 +1,6 @@
 package codes.noa.arc.player
 
+import codes.noa.arc.data.streamQuality
 import android.content.ComponentName
 import android.content.Context
 import android.net.ConnectivityManager
@@ -236,11 +237,10 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
 
     private fun quality(): Quality {
         val s = settings()
-        if (!s.autoQuality) return s.streamingQuality
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
         val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
         val cellular = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
-        return if (cellular) s.cellularQuality else s.streamingQuality
+        return s.streamQuality(cellular)
     }
 
     /*

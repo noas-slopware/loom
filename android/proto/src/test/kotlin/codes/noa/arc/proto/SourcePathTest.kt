@@ -33,5 +33,16 @@ class SourcePathTest {
         assertEquals("Lossy", label(p))
     }
 
+    @Test fun theCoresConversionsHaveNames() {
+        val p = sourcePath(PlaybackInfo(sourceSignalPath = listOf(flac,
+            SignalStep(type = "upgrade_bit_depth", quality = "lossless", from_bits_per_sample = 16, to_bits_per_sample = 64),
+            SignalStep(type = "pcm_sample_rate_conversion", quality = "high", from_sample_rate = 44100, to_sample_rate = 48000),
+            SignalStep(type = "truncate", quality = "lossless", from_bits_per_sample = 64, to_bits_per_sample = 24),
+            SignalStep(type = "encoding", quality = "low", description = "Opus 48kHz 2ch 256kbps"))), Quality.LossyHigh)
+        assertEquals(listOf("Bit depth conversion" to "16bit to 64bit Float", "Sample rate conversion" to "44.1kHz to 48kHz",
+            "Bit depth conversion" to "64bit Float to 24bit", "Streaming to ARC" to "Opus 48kHz 2ch 256kbps"), p.drop(1).map { it.title to it.detail })
+        assertEquals("Lossy", label(p))
+    }
+
     @Test fun nothingKnown() = assertNull(Tier.worst(emptyList()))
 }
