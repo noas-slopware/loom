@@ -257,6 +257,26 @@ qt_target_qml_sources(loom-dms QML_FILES
     qml/widgets/SettingsNote.qml
 )
 
+# Year On Record, and sharing to Mastodon and Bluesky.
+qt_target_qml_sources(loom-dms QML_FILES
+    qml/widgets/SymbolicIcon.qml
+    qml/widgets/ShareSites.qml
+    qml/yor/Yor.js
+    qml/yor/YorText.qml
+    qml/yor/YorShape.qml
+    qml/yor/YorPhoto.qml
+    qml/yor/YorCover.qml
+    qml/yor/YorTile.qml
+    qml/yor/YorWall.qml
+    qml/yor/YorMonths.qml
+    qml/yor/YorSplit.qml
+    qml/yor/YorPage.qml
+    qml/yor/YorCard.qml
+    qml/yor/YorShareList.qml
+    qml/yor/YorShareDialog.qml
+    qml/yor/YorStory.qml
+)
+
 # What only Loom ARC (loom-dms --arc) has: sign-in, outputs, downloads, its own MUSE, account and playback settings. The logic
 # and the words are shared with the Kirigami frontend.
 set_source_files_properties(../shared/EqMath.js PROPERTIES QT_RESOURCE_ALIAS qml/shell/muse/EqMath.js)
@@ -305,6 +325,8 @@ qt_add_resources(loom-dms "app_icons"
     PREFIX "/loom/icons"
     BASE ${PROJECT_SOURCE_DIR}/assets/icons
     FILES ${PROJECT_SOURCE_DIR}/assets/icons/codes.noa.Loom.svg
+          ${PROJECT_SOURCE_DIR}/assets/icons/loom-mastodon-symbolic.svg
+          ${PROJECT_SOURCE_DIR}/assets/icons/loom-bluesky-symbolic.svg
 )
 
 target_compile_definitions(loom-dms PRIVATE LOOM_SOURCE_DIR="${PROJECT_SOURCE_DIR}" LOOM_VERSION="${PROJECT_VERSION}")

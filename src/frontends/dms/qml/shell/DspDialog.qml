@@ -420,7 +420,7 @@ Popup {
                                         anchors.leftMargin: Ui.spacingM
                                         anchors.right: rowCtrls.left
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: fr.modelData.title || fr.modelData.kind
+                                        text: fr.modelData.title || fr.modelData.kind || ""
                                         opacity: fr.modelData.enabled ? 1 : 0.6
                                         color: lr.selected ? Theme.onSecondaryContainer : Theme.onSurface
                                     }

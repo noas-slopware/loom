@@ -2,9 +2,14 @@
 // clearing this device's image cache, hiding the mouse pointer, restarting the app.
 #pragma once
 
+#include <QImage>
+#include <QJSValue>
 #include <QObject>
+#include <QQuickItem>
 #include <QString>
 #include <QtQmlIntegration/qqmlintegration.h>
+
+#include <functional>
 
 class QNetworkAccessManager;
 
@@ -17,6 +22,11 @@ public:
     explicit DmsTools(QObject *parent = nullptr);
     // Downloads `url` (the Core's temp image) to the desktop as `fileName` (" (2)" ... when taken); saved(path, ok).
     Q_INVOKABLE void saveUrl(const QString &url, const QString &fileName);
+    // Share cards: a picture to the clipboard (from the Core's temp image, or drawn by Loom), or an item drawn at width x height
+    // to the Pictures folder as `fileName`, never over an existing file (" (2)" ...). The callback gets (ok) or (ok, path).
+    Q_INVOKABLE void copyImageUrl(const QString &url, const QJSValue &done);
+    Q_INVOKABLE void copyImageItem(QQuickItem *item, int width, int height, const QJSValue &done);
+    Q_INVOKABLE void saveImageItem(QQuickItem *item, int width, int height, const QString &fileName, const QJSValue &done);
     // Removes the image cache on disk; the app restarts to drop what is in memory too.
     Q_INVOKABLE bool clearImageCache();
     // Starts a new instance with the same arguments and quits (test runs only log it).
@@ -34,6 +44,8 @@ signals:
     void pointerHiddenChanged();
 private:
     void applyPointer();
+    static bool copyImage(const QImage &image);
+    void grab(QQuickItem *item, int width, int height, std::function<void(const QImage &)> done);
     QNetworkAccessManager *m_nam = nullptr;
     bool m_pointerHidden = false;
     bool m_overrideOn = false;

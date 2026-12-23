@@ -2,7 +2,7 @@ import QtQuick
 import Loom
 
 // Roon's dialog_share_link (socialshare.broo): "Share album" / "Share track" / "Share artist" with the item's
-// picture and names, "Copy link" and "Email"; the link is fetched when it opens. dialog_share_error's two
+// picture and names, "Copy link" and "Email", and Loom's own Mastodon and Bluesky; the link is fetched when it opens. dialog_share_error's two
 // states when the Core can't make one (shareLinkOpen.error).
 DDialog {
     id: root
@@ -27,6 +27,8 @@ DDialog {
         Roon.loadShareLink(k, oid || "");
         open();
     }
+    readonly property bool ready: mine && !!link.url
+    readonly property string postText: (kind === "artist" ? itemTitle : Ui.titleBy(itemTitle, itemSubtitle)) + "\n" + (link.url || "")
     // The header: picture and names.
     Row {
         visible: root.err === "" && (root.itemTitle !== "" || root.image !== "")
@@ -44,23 +46,32 @@ DDialog {
     StyledText { visible: root.err === "" && root.mine && !!root.link.loading; width: parent.width; text: "Getting the link…"; color: Theme.onSurfaceVariant }
     StyledText { visible: root.err === "" && root.mine && !!root.link.failed; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Loom couldn't make a link for this."; color: Theme.error }
     ClipboardHelper { id: clip }
-    buttons: [
-        DButton { variant: "text"; text: root.err !== "" ? "OK" : "Done"; onClicked: root.close() },
+    // Where to: two by two, so all four keep their names on a phone too.
+    Grid {
+        id: ways
+        visible: root.err === ""
+        width: parent.width
+        topPadding: Ui.spacingS
+        columns: 2
+        spacing: Ui.spacingS
+        readonly property real cell: (width - spacing) / 2
         DButton {
-            visible: root.err === ""
-            variant: "tonal"
-            iconName: "mail"
-            text: "Email"
-            enabled: root.mine && !!root.link.url
-            onClicked: Ui.openWebLink("mailto:?subject=" + encodeURIComponent(root.itemTitle) + "&body=" + encodeURIComponent(root.link.url))
-        },
-        DButton {
-            visible: root.err === ""
+            width: ways.cell
             variant: "filled"
             iconName: "content_copy"
             text: "Copy link"
-            enabled: root.mine && !!root.link.url
+            enabled: root.ready
             onClicked: { clip.copy(root.link.url); root.close(); root.toast("Sharable link created"); }
         }
-    ]
+        DButton {
+            width: ways.cell
+            variant: "tonal"
+            iconName: "mail"
+            text: "Email"
+            enabled: root.ready
+            onClicked: Ui.openWebLink("mailto:?subject=" + encodeURIComponent(root.itemTitle) + "&body=" + encodeURIComponent(root.link.url))
+        }
+        ShareSites { buttonWidth: ways.cell; enabled: root.ready; onShare: site => Ui.shareText(site, root.postText) }
+    }
+    buttons: DButton { variant: "text"; text: root.err !== "" ? "OK" : "Done"; onClicked: root.close() }
 }

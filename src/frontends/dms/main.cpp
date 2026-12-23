@@ -628,7 +628,8 @@ int main(int argc, char **argv)
         for (const QString &k : p.values(QStringLiteral("key"))) {
             const QStringList at = k.split(QLatin1Char('@'));
             static const QHash<QString, int> keys{{QStringLiteral("Tab"), Qt::Key_Tab}, {QStringLiteral("Backtab"), Qt::Key_Backtab}, {QStringLiteral("Return"), Qt::Key_Return},
-                                                  {QStringLiteral("Space"), Qt::Key_Space}, {QStringLiteral("Escape"), Qt::Key_Escape}, {QStringLiteral("Down"), Qt::Key_Down}, {QStringLiteral("Up"), Qt::Key_Up}};
+                                                  {QStringLiteral("Space"), Qt::Key_Space}, {QStringLiteral("Escape"), Qt::Key_Escape}, {QStringLiteral("Down"), Qt::Key_Down}, {QStringLiteral("Up"), Qt::Key_Up},
+                                                  {QStringLiteral("Left"), Qt::Key_Left}, {QStringLiteral("Right"), Qt::Key_Right}};
             int key = keys.value(at.value(0));
             // A single letter types it (type to jump on the browsers).
             const bool letter = at.value(0).size() == 1 && at.value(0).at(0).isLetter();
