@@ -223,6 +223,7 @@ QVariantMap RoonController::exportProperties() const
         {QStringLiteral("alerts"), m_alerts},
         {QStringLiteral("discover"), m_discover},
         {QStringLiteral("homeStatsMore"), m_homeStatsMore},
+        {QStringLiteral("yearOnRecord"), m_yearOnRecord},
         {QStringLiteral("exportInfo"), m_exportInfo},
         {QStringLiteral("shareLink"), m_shareLink},
         {QStringLiteral("liveRadio"), m_liveRadio},
@@ -339,6 +340,7 @@ void RoonController::applyRemoteProperty(const QString &name, const QVariant &va
     else if (name == QLatin1String("alerts")) setAlerts(value.toMap());
     else if (name == QLatin1String("discover")) setDiscover(value.toMap());
     else if (name == QLatin1String("homeStatsMore")) setHomeStatsMore(value.toMap());
+    else if (name == QLatin1String("yearOnRecord")) setYearOnRecord(value.toMap());
     else if (name == QLatin1String("exportInfo")) setExportInfo(value.toMap());
     else if (name == QLatin1String("shareLink")) setShareLink(value.toMap());
     // loomd2-only props (not in exportProperties: the frozen Qt loomd never sends them).

@@ -12,6 +12,7 @@
 #include "base/Paths.h"
 #include "base/Signal.h"
 #include "base/Socket.h"
+#include "base/ShareTargets.h"
 #include "base/Strings.h"
 #include "base/System.h"
 #include "base/Unicode.h"
@@ -1323,6 +1324,13 @@ TEST_CASE(localeDateTimeMatchesQtUnderTz)
     CHECK_EQ(text(fromDotnetTicks(INT64_MIN | 638000000000000000LL)), "2022-9-29 7:13:20.0 off=32400 json=2022-09-29T07:13:20.000");
     CHECK(!DateTime().isValid());
     CHECK_EQ(dateTimeToJsonString(DateTime()), "");
+}
+
+TEST_CASE(shareComposePages)
+{
+    CHECK_EQ(loom::share::composeUrl("bluesky", "A & B #1\nhttps://x/?a=1"), "https://bsky.app/intent/compose?text=A%20%26%20B%20%231%0Ahttps%3A%2F%2Fx%2F%3Fa%3D1");
+    CHECK_EQ(loom::share::composeUrl("mastodon", "音"), "https://share.joinmastodon.org/#text=%E9%9F%B3");
+    CHECK_EQ(loom::share::composeUrl("other", "x"), "");
 }
 
 HARNESS_MAIN()

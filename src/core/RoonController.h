@@ -6,6 +6,8 @@
 #include "ListModels.h"
 #include "Lyrics.h"
 
+#include "base/ShareTargets.h"
+
 #include <QAbstractListModel>
 #include <QObject>
 #include <QSet>
@@ -681,6 +683,11 @@ public:
     Q_PROPERTY(QVariantMap libraryStatus READ libraryStatus NOTIFY libraryStatusChanged)
     QVariantMap libraryStatus() const { return m_libraryStatus; }
     void setLibraryStatus(const QVariantMap &m) { if (m != m_libraryStatus) { m_libraryStatus = m; emit libraryStatusChanged(); } }
+    // Roon's yearly recap while its page is open ({} otherwise): {status, year, pages, playlist, play, listenLater}, or {status,
+    // title, text, canRetry}. docs/ipc-protocol.md "Year On Record". Calls: muse("yearOnRecordOpen" / "...Close" / ...).
+    Q_PROPERTY(QVariantMap yearOnRecord READ yearOnRecord NOTIFY yearOnRecordChanged)
+    QVariantMap yearOnRecord() const { return m_yearOnRecord; }
+    void setYearOnRecord(const QVariantMap &m) { if (m != m_yearOnRecord) { m_yearOnRecord = m; emit yearOnRecordChanged(); } }
     // Import locations (Locations.ImportLocations): {items:[{oid, id, name, online, freeText, current}], current, notice?, empty?}. loomd2 only.
     Q_PROPERTY(QVariantMap importLocations READ importLocations NOTIFY importLocationsChanged)
     QVariantMap importLocations() const { return m_importLocations; }
@@ -1082,6 +1089,11 @@ public:
     // Cover URL on the Core's HTTP port; size 0 = original.
     // aspect: Roon's scale spec prefix ("1by1", "16by7"). The Core 404s a bare size for performer
     // photos (nrcaaaaa.300.jpg) but serves nrcaaaaa.1by1_300.jpg, which is what Roon itself requests.
+    // The post page of "mastodon" / "bluesky" with `text` filled in (base/ShareTargets.h).
+    Q_INVOKABLE QUrl shareComposeUrl(const QString &service, const QString &text) const
+    {
+        return QUrl(QString::fromStdString(share::composeUrl(service.toStdString(), text.toStdString())), QUrl::StrictMode);
+    }
     Q_INVOKABLE QUrl artUrl(const QString &key, int size = 0, const QString &aspect = QStringLiteral("1by1")) const;
 
     // Transport on the current zone.
@@ -1315,6 +1327,7 @@ signals:
     void bookmarksChanged();
     void coreMessagesChanged();
     void libraryStatusChanged();
+    void yearOnRecordChanged();
     void importLocationsChanged();
     void shareLinkOpenChanged();
     void shareCardChanged();
@@ -1472,6 +1485,7 @@ private:
     QVariantMap m_bookmarks;
     QVariantMap m_coreMessages;
     QVariantMap m_libraryStatus;
+    QVariantMap m_yearOnRecord;
     QVariantMap m_importLocations;
     QVariantMap m_shareLinkOpen;
     QVariantMap m_shareCard;

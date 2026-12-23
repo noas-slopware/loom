@@ -291,6 +291,7 @@ default. No next, previous or seek while one plays.
 |---|---|---|
 | `album` `artist` `work` `genre` `mix` | translated | see "Where page fields come from" |
 | `home` `homeStatsMore` | translated | no `stats` counts before the browsers are loaded |
+| `yearOnRecord` | absent | `yearOnRecord` |
 | `playlistInfo` `playlistExtras` | translated | |
 | `tagInfo` `folderInfo` | translated | |
 | `searchView` `searchSuggest` `recentSearches` | translated | |
