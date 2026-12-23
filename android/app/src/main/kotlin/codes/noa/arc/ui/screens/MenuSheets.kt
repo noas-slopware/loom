@@ -1,6 +1,5 @@
 package codes.noa.arc.ui.screens
 
-import androidx.compose.foundation.background
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,9 +41,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import codes.noa.arc.proto.Lrc
 import codes.noa.arc.ui.components.Artwork
@@ -203,12 +209,22 @@ fun CreditsSheetContent(t: TrackItem, onArtist: (String) -> Unit) {
     }
 }
 
+/** The content itself fades out at its top and bottom, so whatever is behind it (Now Playing's gradient) shows through. */
+private fun Modifier.fadingEdges(edge: Dp) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
+    val part = (edge.toPx() / size.height).coerceIn(0f, 0.5f)
+    val mask = Brush.verticalGradient(0f to Color.Transparent, part to Color.Black, 1f - part to Color.Black, 1f to Color.Transparent)
+    onDrawWithContent {
+        drawContent()
+        drawRect(mask, blendMode = BlendMode.DstIn)
+    }
+}
+
 /**
  * Lyrics inside Now Playing (np_lyrics): synced lines fill the top, the sung line bright and large, past and future
  * dimmed, top and bottom fade out, auto-scroll; a tap on a line seeks there. Plain text when there is no LRC.
  */
 @Composable
-fun InlineLyrics(state: LyricsState, positionMs: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier, background: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.surface) {
+fun InlineLyrics(state: LyricsState, positionMs: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
     Box(modifier) {
         when (state) {
             LyricsState.Loading -> Loading(Modifier.fillMaxSize())
@@ -219,16 +235,13 @@ fun InlineLyrics(state: LyricsState, positionMs: Long, onSeek: (Long) -> Unit, m
                 val list = rememberLazyListState()
                 val current = if (d.lines.isNotEmpty()) Lrc.indexAt(d.lines, positionMs) else -1
                 if (current >= 0) LaunchedEffect(current) { list.animateScrollToItem((current - 1).coerceAtLeast(0)) }
-                val bg = background
-                LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(vertical = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyColumn(Modifier.fillMaxSize().fadingEdges(32.dp), state = list, contentPadding = PaddingValues(vertical = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (d.lines.isNotEmpty()) itemsIndexed(d.lines) { i, line ->
                         Text(line.text.ifEmpty { "♪" }, Modifier.fillMaxWidth().clickable { onSeek(line.ms) },
                             style = if (i == current) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
                             color = if (i == current) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f))
                     } else item { Text(d.text ?: "", style = MaterialTheme.typography.titleLarge) }
                 }
-                Box(Modifier.fillMaxWidth().height(32.dp).align(Alignment.TopCenter).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(bg, bg.copy(alpha = 0f)))))
-                Box(Modifier.fillMaxWidth().height(32.dp).align(Alignment.BottomCenter).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(bg.copy(alpha = 0f), bg))))
             }
         }
     }

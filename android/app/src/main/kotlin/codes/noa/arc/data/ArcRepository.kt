@@ -31,6 +31,7 @@ import codes.noa.arc.proto.PlaylistItems
 import codes.noa.arc.proto.Tag
 import codes.noa.arc.proto.TagItem
 import codes.noa.arc.ui.model.LyricsData
+import codes.noa.arc.ui.model.TrackItem
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import codes.noa.arc.proto.Mutations
@@ -1017,14 +1018,17 @@ class ArcRepository(
     suspend fun albumTrackIds(albumId: String): List<String> = album(albumId)?.tracks?.map { it.id } ?: emptyList()
     suspend fun playlistTrackIds(playlistId: String): List<String> = playlistItems(playlistId).map { it.trackId }
 
-    /** View lyrics: `/lyrics` and `/lrc` together; null when the Core has neither (both 404). */
-    suspend fun lyrics(trackId: String): LyricsData? = io {
+    /**
+     * View lyrics: `/lyrics` and `/lrc`, whichever the track says it has; null when there are none. As ARC
+     * (`_currentTrackLyricsType`), a track with neither flag is not asked about: the Core may answer that with an error.
+     */
+    suspend fun lyrics(t: TrackItem): LyricsData? = if (!t.hasLyrics && !t.hasLrc) null else io {
         val lib = libraryApi()
         coroutineScope {
-            val text = async { lib.lyrics(trackId) }; val lrc = async { lib.lrc(trackId) }
-            val t = text.await(); val l = lrc.await()
-            if (t?.text.isNullOrBlank() && l?.lrcText.isNullOrBlank()) null
-            else LyricsData(t?.text, l?.lrcText?.let { Lrc.parse(it) } ?: emptyList(), t?.author ?: l?.author, t?.publisher ?: l?.publisher)
+            val text = async { if (t.hasLyrics) lib.lyrics(t.id) else null }; val lrc = async { if (t.hasLrc) lib.lrc(t.id) else null }
+            val p = text.await(); val l = lrc.await()
+            if (p?.text.isNullOrBlank() && l?.lrcText.isNullOrBlank()) null
+            else LyricsData(p?.text, l?.lrcText?.let { Lrc.parse(it) } ?: emptyList(), p?.author ?: l?.author, p?.publisher ?: l?.publisher)
         }
     }
 

@@ -81,6 +81,7 @@ data class NowPlaying(
     val isPlaying: Boolean = false,
     val positionMs: Long = 0,
     val durationMs: Long = 0,
+    /** The track is asked for but not heard yet: its file is looked up or its stream is still filling. */
     val buffering: Boolean = false,
     val shuffle: Boolean = false,
     val repeat: RepeatMode = RepeatMode.Off,
@@ -506,7 +507,7 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
 
     fun toggle() {
         if (dormant) { wake(); return }
-        if (player.isPlaying) player.pause() else { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0, 0); player.play() }
+        if (player.isPlaying || (player.playbackState == Player.STATE_BUFFERING && player.playWhenReady)) player.pause() else { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0, 0); player.play() }
     }
     fun next() {
         if (!dormant && player.currentMediaItemIndex + 1 < player.mediaItemCount) player.seekToNextMediaItem()
@@ -616,7 +617,10 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
     }
 
     private val listener = object : Player.Listener {
-        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { wantsToPlay = playWhenReady }
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            wantsToPlay = playWhenReady
+            if (player.playbackState != Player.STATE_IDLE) _state.value = _state.value.copy(buffering = playWhenReady && player.playbackState == Player.STATE_BUFFERING)
+        }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) heard.play(player.currentPosition / 1000.0) else heard.stop(player.currentPosition / 1000.0)
@@ -628,7 +632,7 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            _state.value = _state.value.copy(buffering = playbackState == Player.STATE_BUFFERING)
+            if (playbackState != Player.STATE_IDLE) _state.value = _state.value.copy(buffering = player.playWhenReady && playbackState == Player.STATE_BUFFERING)
             if (playbackState == Player.STATE_READY) armAutoRadio()   // the duration is known now
             if (playbackState == Player.STATE_ENDED) {
                 finishHeard(player.duration.coerceAtLeast(player.currentPosition)); report("stopped"); persistPosition()

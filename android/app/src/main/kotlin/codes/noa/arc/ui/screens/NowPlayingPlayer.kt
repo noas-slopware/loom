@@ -168,7 +168,7 @@ fun NowPlayingScreen(np: NowPlaying, actions: Actions, usb: UsbDacState = UsbDac
                     }
                     Surface(Modifier.weight(1f).fillMaxHeight(), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                         Crossfade(lyricsOn, animationSpec = ms.defaultEffectsSpec(), label = "lyrics") { on ->
-                            if (on) LiveLyrics(lastLyrics ?: LyricsState.Loading, np, actions.seek, Modifier.fillMaxSize().padding(horizontal = 24.dp), MaterialTheme.colorScheme.surfaceContainerLow)
+                            if (on) LiveLyrics(lastLyrics ?: LyricsState.Loading, np, actions.seek, Modifier.fillMaxSize().padding(horizontal = 24.dp))
                             else QueueSheetContent(np, actions, radio, state = queue)
                         }
                     }
@@ -195,8 +195,8 @@ fun NowPlayingScreen(np: NowPlaying, actions: Actions, usb: UsbDacState = UsbDac
 
 /** [InlineLyrics] that follows the music: only this is built again as the position moves. */
 @Composable
-private fun LiveLyrics(state: LyricsState, np: NowPlaying, onSeek: (Long) -> Unit, modifier: Modifier, background: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.surface) =
-    InlineLyrics(state, codes.noa.arc.ui.components.positionOf(np), onSeek, modifier, background)
+private fun LiveLyrics(state: LyricsState, np: NowPlaying, onSeek: (Long) -> Unit, modifier: Modifier) =
+    InlineLyrics(state, codes.noa.arc.ui.components.positionOf(np), onSeek, modifier)
 
 /**
  * The pager over the queue that follows the queue's current index and skips when the user settles on another page
@@ -318,12 +318,7 @@ private fun NowPlayingControls(np: NowPlaying, t: TrackItem, actions: Actions, l
             modifier = Modifier.size(IconButtonDefaults.largeContainerSize(IconButtonDefaults.IconButtonWidthOption.Wide)),
             colors = IconButtonDefaults.filledIconToggleButtonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
                 checkedContainerColor = MaterialTheme.colorScheme.primary, checkedContentColor = MaterialTheme.colorScheme.onPrimary)) {
-            AnimatedContent(np.isPlaying, transitionSpec = {
-                (scaleIn(ms.fastSpatialSpec(), 0.6f) + fadeIn(ms.fastEffectsSpec())) togetherWith
-                    (scaleOut(ms.fastSpatialSpec(), 0.6f) + fadeOut(ms.fastEffectsSpec()))
-            }, label = "playpause") { playing ->
-                Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", Modifier.size(40.dp))
-            }
+            codes.noa.arc.ui.components.PlayPauseIcon(np, 40.dp)
         }
         IconButton(onClick = actions.next, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(56.dp)) { Icon(Icons.Rounded.SkipNext, "Next", Modifier.size(36.dp)) }
         IconToggleButton(checked = np.shuffle, onCheckedChange = { actions.shuffle(it) }, shapes = IconButtonDefaults.toggleableShapes(), colors = modeToggleColors()) { Icon(Icons.Rounded.Shuffle, "Shuffle") }

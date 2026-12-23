@@ -46,13 +46,15 @@ class AutoLibrary(private val repo: ArcRepository, private val downloads: () -> 
         private fun encode(t: TrackItem) = ArcJson.encodeToString(JsonObject.serializer(), JsonObject(mapOf(
             "id" to JsonPrimitive(t.id), "title" to JsonPrimitive(t.title), "subtitle" to JsonPrimitive(t.subtitle), "image" to JsonPrimitive(t.image),
             "len" to JsonPrimitive(t.lengthSec), "albumId" to JsonPrimitive(t.albumId), "albumTitle" to JsonPrimitive(t.albumTitle),
-            "artists" to kotlinx.serialization.json.JsonArray(t.artists.map { JsonPrimitive(it) }), "pid" to JsonPrimitive(t.playbackTrackId), "source" to JsonPrimitive(t.source))))
+            "artists" to kotlinx.serialization.json.JsonArray(t.artists.map { JsonPrimitive(it) }), "pid" to JsonPrimitive(t.playbackTrackId), "source" to JsonPrimitive(t.source),
+            "lyrics" to JsonPrimitive(t.hasLyrics), "lrc" to JsonPrimitive(t.hasLrc))))
 
         private fun decode(s: String): TrackItem {
             val o = ArcJson.parseToJsonElement(s).jsonObject
             fun str(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
             return TrackItem(str("id")!!, str("title") ?: "", str("subtitle") ?: "", str("image"), str("len")?.toDoubleOrNull(), str("albumId"), str("albumTitle"),
-                o["artists"]?.jsonArray?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(), playbackTrackId = str("pid"), source = str("source"))
+                o["artists"]?.jsonArray?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(), playbackTrackId = str("pid"), source = str("source"),
+                hasLyrics = str("lyrics") == "true", hasLrc = str("lrc") == "true")
         }
 
         fun parse(id: String): Pair<String, Map<String, String>> {

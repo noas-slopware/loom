@@ -38,7 +38,18 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,7 +95,7 @@ private fun WideBar(np: NowPlaying, actions: Actions, onOutput: () -> Unit) {
                 }
             }
             IconButton(onClick = actions.previous, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.SkipPrevious, "Previous") }
-            FilledIconButton(onClick = actions.toggle, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(52.dp)) { PlayPauseIcon(np.isPlaying) }
+            FilledIconButton(onClick = actions.toggle, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(52.dp)) { PlayPauseIcon(np) }
             IconButton(onClick = actions.next, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.SkipNext, "Next") }
             Box(Modifier.weight(1.1f).padding(horizontal = 8.dp)) { SeekBar(np, if (np.durationMs > 0) np.durationMs else ((t.lengthSec ?: 0.0) * 1000).toLong(), actions.seek, inline = true) }
             IconButton(onClick = onOutput, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Speaker, "Output") }
@@ -95,12 +106,24 @@ private fun WideBar(np: NowPlaying, actions: Actions, onOutput: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PlayPauseIcon(playing: Boolean) {
+fun PlayPauseIcon(np: NowPlaying, size: Dp = 24.dp) {
     val ms = MaterialTheme.motionScheme
-    AnimatedContent(playing, transitionSpec = {
+    AnimatedContent(if (rememberLoading(np.buffering)) null else np.isPlaying, transitionSpec = {
         (scaleIn(ms.fastSpatialSpec(), 0.6f) + fadeIn(ms.fastEffectsSpec())) togetherWith (scaleOut(ms.fastSpatialSpec(), 0.6f) + fadeOut(ms.fastEffectsSpec()))
-    }, label = "miniplay") { on -> Icon(if (on) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (on) "Pause" else "Play") }
+    }, label = "playpause") { on ->
+        if (on == null) LoadingIndicator(Modifier.size(size + 8.dp).semantics { contentDescription = "Loading" }, color = LocalContentColor.current)
+        else Icon(if (on) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (on) "Pause" else "Play", Modifier.size(size))
+    }
 }
+
+/** [loading], once it has lasted a moment: a track that starts at once shows no flash of an indicator. */
+@Composable
+fun rememberLoading(loading: Boolean): Boolean {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(loading) { if (loading) delay(LOADING_SHOWS_AFTER_MS); shown = loading }
+    return shown && loading
+}
+private const val LOADING_SHOWS_AFTER_MS = 250L
 
 /**
  * Mini player above the tabs (ARC's `now_playing_bar.dart`): art, title, artists, play/pause, progress line. Its track
@@ -127,7 +150,7 @@ fun MiniPlayer(np: NowPlaying, onOpen: () -> Unit, onToggle: () -> Unit, modifie
                         }
                     }
                 }
-                FilledTonalIconButton(onClick = onToggle, shapes = IconButtonDefaults.shapes()) { PlayPauseIcon(np.isPlaying) }
+                FilledTonalIconButton(onClick = onToggle, shapes = IconButtonDefaults.shapes()) { PlayPauseIcon(np) }
             }
             ProgressWave(np)
         }

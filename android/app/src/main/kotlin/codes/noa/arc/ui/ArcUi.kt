@@ -322,6 +322,9 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
     fun say(text: String) { scope.launch { snack.showSnackbar(text) } }
     /** Runs a menu action; failures surface as a snackbar instead of vanishing. */
     fun act(block: suspend () -> Unit) { scope.launch { runCatching { block() }.onFailure { say(it.message ?: "Something went wrong") } } }
+    /** Fetches that end in playback (an album, a mix, a folder): shown while they last. */
+    var fetching by remember { mutableStateOf(0) }
+    suspend fun <T> fetch(block: suspend () -> T): T { fetching++; try { return block() } finally { fetching-- } }
     var queueOpen by remember { mutableStateOf(false) }
     val search = remember { SearchState(scope, graph.repo::instantSearch, graph.repo::search, graph.repo::searchLanding) }
     var outputOpen by remember { mutableStateOf(false) }
@@ -340,7 +343,7 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
         when (kind) {
             "album" -> push(Route.Album(id)); "artist" -> push(Route.Artist(id)); "playlist" -> push(Route.Playlist(id))
             "composition" -> push(Route.Composition(id))
-            "track" -> scope.launch { runCatching { graph.repo.tracks(listOf(id)) }.getOrNull()?.map { it.item(subtitleWithAlbum = true) }?.let { graph.player.play(it, 0) } }
+            "track" -> scope.launch { runCatching { fetch { graph.repo.tracks(listOf(id)) } }.getOrNull()?.map { it.item(subtitleWithAlbum = true) }?.let { graph.player.play(it, 0) } }
         }
     }
     fun runSearch(q: String) { scope.launch { graph.repo.recordSearch(q) }; search.submit(q) }
@@ -355,7 +358,7 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
         previous = graph.player::previous, skipTo = graph.player::skipTo, seek = graph.player::seekTo, shuffle = graph.player::setShuffle, repeat = graph.player::cycleRepeat,
         openQueue = { queueOpen = true }, clearUpcoming = graph.player::clearUpcoming, clearAll = graph.player::clearAll, addNext = graph.player::addNext, addToQueue = graph.player::addToQueue,
         continueListening = { c -> scope.launch {
-            runCatching { graph.repo.continueQueue(c) }.onSuccess { (l, i) -> graph.player.play(l, i, (c.session.seekSeconds * 1000).toLong()) }
+            runCatching { fetch { graph.repo.continueQueue(c) } }.onSuccess { (l, i) -> graph.player.play(l, i, (c.session.seekSeconds * 1000).toLong()) }
         } },
         dismissContinue = { c -> dismissed = dismissed + (c.session.zoneId to c.session.startedAt); scope.launch { runCatching { graph.repo.dismissContinue(c) } } },
         search = { q -> if (q.isNotBlank()) runSearch(q) },
@@ -371,7 +374,7 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
         openComposition = { push(Route.Composition(it)) },
         openFolders = { if (stack.last() is Route.Browser || stack.last() == Route.Downloads) { stack[stack.lastIndex] = Route.Folders } else push(Route.Folders) },
         openFolder = { push(Route.Folder(it)) },
-        playFolder = { loc, sort, shuffle -> scope.launch { runCatching { graph.repo.folderTracks(loc, sort, shuffle) }.getOrNull()?.let { graph.player.play(it, 0) } } },
+        playFolder = { loc, sort, shuffle -> scope.launch { runCatching { fetch { graph.repo.folderTracks(loc, sort, shuffle) } }.getOrNull()?.let { graph.player.play(it, 0) } } },
         openTile = { open(it.kind, it.id) },
         removeRecentSearch = { r -> recentSearches = recentSearches - r; scope.launch { runCatching { graph.repo.deleteRecent(r.recentId) } } },
         openRecentSearch = { r -> if (r.kind == null) runSearch(r.label) else r.objectId?.let { open(r.kind, it) } },
@@ -418,7 +421,7 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
         openTidalList = { kind, category, title -> push(Route.TidalList(kind, category, title)) },
         openTidalGenreList = { kind, path, title -> push(Route.TidalList(kind, "genre", title, path)) },
         openTidalSub = { link, genre -> push(Route.TidalSub(link, genre)) },
-        playMix = { id -> scope.launch { runCatching { graph.repo.mix(id) }.getOrNull()?.tracks?.takeIf { it.isNotEmpty() }?.let { graph.player.play(it, 0) } ?: say("This mix can't be played") } },
+        playMix = { id -> scope.launch { runCatching { fetch { graph.repo.mix(id) } }.getOrNull()?.tracks?.takeIf { it.isNotEmpty() }?.let { graph.player.play(it, 0) } ?: say("This mix can't be played") } },
     )
     val museActions = codes.noa.arc.ui.screens.MuseActions(
         edit = { f -> graph.muse.edit(f) }, select = graph.muse::select, create = graph.muse::create, rename = graph.muse::rename, remove = graph.muse::remove,
@@ -478,7 +481,7 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
         graph.player.setShuffle(shuffle)
         var started = false
         for (id in order.take(ALBUMS_PER_PLAY)) {
-            val tracks = runCatching { graph.repo.album(id)?.tracks }.getOrNull().orEmpty()
+            val tracks = runCatching { if (started) graph.repo.album(id) else fetch { graph.repo.album(id) } }.getOrNull()?.tracks.orEmpty()
             if (tracks.isEmpty()) continue
             if (!started) { graph.player.play(tracks, 0); started = true } else tracks.forEach { graph.player.addToQueue(it) }
         }
@@ -499,8 +502,8 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
             codes.noa.arc.ui.screens.PlaylistMenuTarget(id, card.name, card.subtitle, pl?.imageUris?.take(4) ?: listOfNotNull(card.image), pl?.canEdit == true,
                 pl?.canDelete ?: (pl?.canEdit == true), local, folder),
             actions.queueSeconds(), codes.noa.arc.ui.screens.PlaylistMenuActions(
-                play = { act { tracks().takeIf { it.isNotEmpty() }?.let { graph.player.play(it, 0, from = "playlist" to id) } } },
-                shuffle = { act { tracks().takeIf { it.isNotEmpty() }?.let { graph.player.setShuffle(true); graph.player.play(it.shuffled(), 0, from = "playlist" to id) } } },
+                play = { act { fetch { tracks() }.takeIf { it.isNotEmpty() }?.let { graph.player.play(it, 0, from = "playlist" to id) } } },
+                shuffle = { act { fetch { tracks() }.takeIf { it.isNotEmpty() }?.let { graph.player.setShuffle(true); graph.player.play(it.shuffled(), 0, from = "playlist" to id) } } },
                 addNext = { act { tracks().reversed().forEach { graph.player.addNext(it) } } },
                 addToQueue = { act { tracks().forEach { graph.player.addToQueue(it) } } },
                 downloadState = dlUi.state.items.firstOrNull { it.objectType == "playlist" && it.objectId == id }?.status,
@@ -521,8 +524,8 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
                 if (r.downloadable.isEmpty()) emptyList() else listOf(codes.noa.arc.ui.screens.SheetEntry("Download ${r.downloadable.size} albums", androidx.compose.material.icons.Icons.Rounded.Download) {
                     prompt = Prompt.DownloadAll(r.downloadable) }), onDismiss)
             "track" -> codes.noa.arc.ui.screens.BrowserHeaderMenuContent("TRACKS", "${r.ids.size} Items",
-                { act { graph.player.setShuffle(false); graph.repo.trackItems(r.ids).takeIf { it.isNotEmpty() }?.let { graph.player.play(it, 0) } } },
-                { act { graph.repo.trackItems(r.ids).takeIf { it.isNotEmpty() }?.let { graph.player.setShuffle(true); graph.player.play(it.shuffled(), 0) } } }, emptyList(), onDismiss)
+                { act { graph.player.setShuffle(false); fetch { graph.repo.trackItems(r.ids) }.takeIf { it.isNotEmpty() }?.let { graph.player.play(it, 0) } } },
+                { act { fetch { graph.repo.trackItems(r.ids) }.takeIf { it.isNotEmpty() }?.let { graph.player.setShuffle(true); graph.player.play(it.shuffled(), 0) } } }, emptyList(), onDismiss)
             else -> codes.noa.arc.ui.screens.BrowserHeaderMenuContent("", "Playlists", null, null, listOf(
                 codes.noa.arc.ui.screens.SheetEntry("New playlist...", androidx.compose.material.icons.Icons.Rounded.Add) { prompt = Prompt.NewPlaylistWith(r.folderId, emptyList()) },
                 codes.noa.arc.ui.screens.SheetEntry("New folder...", androidx.compose.material.icons.Icons.Rounded.CreateNewFolder) { prompt = Prompt.NewFolder(r.folderId) }), onDismiss)
@@ -625,7 +628,7 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
             val cur = np.current
             val lyr by produceState<LyricsState?>(null, cur?.id, lyricsOn) {
                 value = if (!lyricsOn || cur == null) null else { value = LyricsState.Loading
-                    runCatching { graph.repo.lyrics(cur.id) }.fold({ it?.let { d -> LyricsState.Loaded(d) } ?: LyricsState.None }, { LyricsState.Failed }) }
+                    runCatching { graph.repo.lyrics(cur) }.fold({ it?.let { d -> LyricsState.Loaded(d) } ?: LyricsState.None }, { LyricsState.Failed }) }
             }
             Box(Modifier.fillMaxSize()) {
                 NowPlayingScreen(np.copy(qualityLabel = pathLabel(np, museUi.active)), actions, usbState, graph.usb::setVolume, museUi.active, lyr,
@@ -635,6 +638,9 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
             }
         }
     }
+    // What was tapped is still being fetched; from there on the play button shows it.
+    if (codes.noa.arc.ui.components.rememberLoading(fetching > 0 || (np.buffering && np.current == null)))
+        androidx.compose.material3.LinearWavyProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter).statusBarsPadding())
     // The APK download of a key refresh (doc 14) runs in the background; show it while it lasts.
     conn.download?.let { (d, t) -> androidx.compose.material3.LinearProgressIndicator(progress = { if (t > 0) d.toFloat() / t else 0f },
         Modifier.fillMaxWidth().align(Alignment.TopCenter).statusBarsPadding()) }
@@ -702,7 +708,7 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
                 }
                 is Sheet.Lyrics -> {
                     val state by produceState<LyricsState>(LyricsState.Loading, sh.t.id) {
-                        value = runCatching { graph.repo.lyrics(sh.t.id) }.fold({ it?.let { d -> LyricsState.Loaded(d) } ?: LyricsState.None }, { LyricsState.Failed })
+                        value = runCatching { graph.repo.lyrics(sh.t) }.fold({ it?.let { d -> LyricsState.Loaded(d) } ?: LyricsState.None }, { LyricsState.Failed })
                     }
                     LyricsSheetContent(sh.t, state, position().takeIf { np.current?.id == sh.t.id }, actions.seek)
                 }

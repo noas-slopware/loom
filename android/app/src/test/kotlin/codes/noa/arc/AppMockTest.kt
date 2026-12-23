@@ -35,6 +35,7 @@ import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.FixMethodOrder
 import org.junit.Rule
@@ -664,6 +665,18 @@ class AppMockTest {
      * No network when play is pressed, then a server that doesn't give the stream: the queue and the place stay, and each
      * play tries again from there.
      */
+    /** As ARC, the track's flags say whether to ask: one without lyrics has none, without a question the Core may answer with an error. */
+    @Test fun u_lyricsOnlyWhereTheTrackHasThem() = runBlocking {
+        val tracks = Fixtures.album.tracks
+        val with = tracks.first { it.hasLyrics && it.hasLrc }; val without = tracks.first { !it.hasLyrics && !it.hasLrc }
+        val l = repo.lyrics(with)!!
+        assertTrue(l.text!!.contains("first line") && l.lines.isNotEmpty())
+        assertNull(repo.lyrics(without))
+        val log = File(dirPath(), "requests.log").readText()
+        assertTrue("/tracks/${with.id}/lyrics" in log)
+        assertFalse("/tracks/${without.id}/l" in log)
+    }
+
     @Test fun u_playGoesOnAfterAnError() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         // No media session here: Robolectric has no service to bind the hub's controller to.
@@ -686,9 +699,13 @@ class AppMockTest {
         try {
             for (failure in listOf("offline", "media-offline")) {
                 hook(failure)
+                // It wakes up and goes dormant again. An error that is there at once ends the second part before toggle() returns.
+                val seen = mutableListOf<Boolean>()
+                hub.onDormantChanged = { seen += hub.dormant }
                 hub.toggle()
-                assertFalse(hub.dormant)
-                until(failure) { hub.dormant }
+                until(failure) { seen.size >= 2 }
+                hub.onDormantChanged = {}
+                assertEquals(failure, listOf(false, true), seen)
                 val s = hub.state.value
                 assertEquals(failure, 8_000L, s.positionMs); assertEquals(0, s.index); assertEquals(2, s.queue.size)
                 assertTrue("$failure: ${s.error}", !s.error.isNullOrEmpty()); assertFalse(s.buffering)
