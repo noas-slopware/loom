@@ -66,11 +66,11 @@ const BAND_TYPES = [
 function choiceText(list, v) { return (list.find(x => x.value === v) || { text: v || "" }).text; }
 // Preset device icons (wire names) as Breeze icons.
 const PRESET_ICONS = {
-    headphones: "audio-headphones", earbuds: "audio-headset", speaker: "audio-speakers", smartSpeaker: "speaker",
-    car1: "car", car2: "car", usbDAC: "audio-card", genericBluetooth: "preferences-system-bluetooth", usbDrive: "drive-removable-media-usb",
-    phone: "smartphone", tablet: "tablet", chromecast: "video-television", airplay: "network-wireless", hdmi: "video-display", custom: "configure"
+    headphones: "audio-headphones-symbolic", earbuds: "audio-headset-symbolic", speaker: "loom-speaker-symbolic", smartSpeaker: "loom-speaker-symbolic",
+    car1: "car", car2: "car", usbDAC: "audio-card-symbolic", genericBluetooth: "preferences-system-bluetooth", usbDrive: "drive-removable-media-usb-symbolic",
+    phone: "smartphone-symbolic", tablet: "tablet", chromecast: "video-television-symbolic", airplay: "network-wireless", hdmi: "video-television-symbolic", custom: "configure"
 };
-function presetIcon(name) { return PRESET_ICONS[name] || "audio-speakers"; }
+function presetIcon(name) { return PRESET_ICONS[name] || "loom-speaker-symbolic"; }
 // The same as Material Symbols.
 const PRESET_SYMBOLS = {
     headphones: "headphones", earbuds: "earbuds", speaker: "speaker", smartSpeaker: "nest_audio", car1: "directions_car", car2: "airport_shuttle",

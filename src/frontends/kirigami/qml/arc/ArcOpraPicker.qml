@@ -102,7 +102,7 @@ SheetDialog {
                             sourceSize.width: 200
                             fillMode: Image.PreserveAspectFit
                             asynchronous: true
-                            Kirigami.Icon { anchors.centerIn: parent; width: Kirigami.Units.iconSizes.medium; height: width; source: "audio-headphones"; visible: logo.status !== Image.Ready }
+                            Kirigami.Icon { anchors.centerIn: parent; width: Kirigami.Units.iconSizes.medium; height: width; source: "audio-headphones-symbolic"; visible: logo.status !== Image.Ready }
                         }
                         Controls.Label { Layout.fillWidth: true; text: v.text; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight }
                     }
@@ -127,7 +127,7 @@ SheetDialog {
                         sourceSize.width: 120
                         fillMode: Image.PreserveAspectFit
                         asynchronous: true
-                        Kirigami.Icon { anchors.centerIn: parent; width: Kirigami.Units.iconSizes.medium; height: width; source: "audio-headphones"; visible: photo.status !== Image.Ready }
+                        Kirigami.Icon { anchors.centerIn: parent; width: Kirigami.Units.iconSizes.medium; height: width; source: "audio-headphones-symbolic"; visible: photo.status !== Image.Ready }
                     }
                     ColumnLayout {
                         Layout.fillWidth: true

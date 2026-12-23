@@ -32,7 +32,7 @@ Kirigami.PlaceholderMessage {
     readonly property Kirigami.Action ownAction: Kirigami.Action { text: root.actionText; onTriggered: root.action() }
     readonly property Kirigami.Action storageAction: Kirigami.Action {
         text: "Storage"
-        icon.name: "drive-harddisk"
+        icon.name: "drive-harddisk-symbolic"
         onTriggered: Router.window.openSettingsTarget("settings/storage")
     }
     // Roon's "Add Music" dialog (dialog_add_music).

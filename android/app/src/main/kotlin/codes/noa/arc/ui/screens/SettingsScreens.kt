@@ -83,7 +83,7 @@ fun SettingsScreen(
     storage: codes.noa.arc.data.StorageLine = codes.noa.arc.data.StorageLine(0, 0, 0),
     onRemoveAllDownloads: () -> Unit = {}, onSmartDownloads: () -> Unit = {},
     /** Editorial sources and Language preferences for names open ARC's full pages. */
-    onEditorialSources: () -> Unit = {}, onNameLanguages: () -> Unit = {},
+    onEditorialSources: () -> Unit = {}, onNameLanguages: () -> Unit = {}, onLicenses: () -> Unit = {},
 ) {
     var removeAll by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
@@ -174,6 +174,7 @@ fun SettingsScreen(
         Row1("Playlists", pls.first { it.second == s.carPlaylists }.first) { choice("Playlists", pls, s.carPlaylists) { v -> onChange { it.copy(carPlaylists = v) } } }
         Header("ABOUT")
         Row1("Software version", version)
+        Row1("Open source licenses", null, onClick = onLicenses)
         // App constants come from Roon's public ARC download (doc 14); a refresh checks it again, a file stays the fallback.
         Row1("App keys", if (conn.download != null) "Updating..." else "Update from the ARC download", onClick = onRefreshKeys)
         Toggle("Use the early access ARC download", s.earlyAccessApk) { v -> onChange { it.copy(earlyAccessApk = v) } }

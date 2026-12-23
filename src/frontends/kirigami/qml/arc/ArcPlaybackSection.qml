@@ -80,7 +80,7 @@ ColumnLayout {
         }
         FormCard.FormDelegateSeparator {}
         FormCard.FormTextDelegate {
-            icon.name: "drive-harddisk"
+            icon.name: "drive-harddisk-symbolic"
             text: "Storage"
             description: Fmt.bytes(root.storage.roonBytes) + " of downloads, " + Fmt.bytes(root.storage.freeBytes) + " free."
         }

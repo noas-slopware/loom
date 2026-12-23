@@ -704,7 +704,10 @@ void showAbout()
     adw_about_dialog_add_credit_section(ADW_ABOUT_DIALOG(d), "Protocol notes", protocol);
     adw_about_dialog_add_legal_section(ADW_ABOUT_DIALOG(d), "Protocol notes",
         "roon-api-reverse-engineering and rust-roon-api are MIT licensed, deep-roon-mcp is Apache-2.0.", GTK_LICENSE_CUSTOM, nullptr);
-    if (!S().arcMode())
+    if (S().arcMode())
+        adw_about_dialog_add_legal_section(ADW_ABOUT_DIALOG(d), "Audio",
+            "FFmpeg, soxr and alsa-lib are LGPL-2.1-or-later, Apple's ALAC decoder is Apache-2.0, bs2b and PipeWire are MIT.", GTK_LICENSE_CUSTOM, nullptr);
+    else
         adw_about_dialog_add_legal_section(ADW_ABOUT_DIALOG(d), "raat-endpoint", "Built-in audio output.", GTK_LICENSE_GPL_3_0, nullptr);
     adw_about_dialog_add_legal_section(ADW_ABOUT_DIALOG(d), "Lucide", "App icon: Spool.", GTK_LICENSE_CUSTOM, "ISC License");
     app().present(d);

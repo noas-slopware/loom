@@ -131,6 +131,7 @@ sealed interface Route {
     data class Browser(val kind: String) : Route
     data object NowPlaying : Route
     data object Settings : Route
+    data class Licenses(val file: String? = null) : Route
     /** Settings > Editorial sources and Language preferences for names: ARC's full pages. */
     data object EditorialSources : Route
     data object NameLanguages : Route
@@ -609,7 +610,8 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
                     onLeveling = { v -> scope.launch { graph.settings.update({ it.copy(volumeLeveling = v) }, settings) }
                         graph.muse.edit { s -> val l = s.leveling!!; s.copy(leveling = l.copy(enabled = v != "off", mode = if (v == "off") l.mode else v)) } },
                     storage = graph.downloads.storage(), onRemoveAllDownloads = { graph.downloads.removeAll() }, onSmartDownloads = { push(Route.SmartDownloads) },
-                    onEditorialSources = { push(Route.EditorialSources) }, onNameLanguages = { push(Route.NameLanguages) })
+                    onEditorialSources = { push(Route.EditorialSources) }, onNameLanguages = { push(Route.NameLanguages) }, onLicenses = { push(Route.Licenses()) })
+                r is Route.Licenses -> codes.noa.arc.ui.screens.LicensesScreen(r.file, actions.back) { push(Route.Licenses(it)) }
                 r == Route.Downloads -> DownloadsScreen(dlUi, dlActions, showBack = showBack)
                 r == Route.EditorialSources -> codes.noa.arc.ui.screens.EditorialSourcesScreen(settings, actions.back) { f -> scope.launch { graph.settings.update(f, settings) } }
                 r == Route.NameLanguages -> codes.noa.arc.ui.screens.NameLanguagesScreen(settings, actions.back) { f -> scope.launch { graph.settings.update(f, settings) } }

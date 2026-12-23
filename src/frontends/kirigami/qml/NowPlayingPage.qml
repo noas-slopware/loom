@@ -1109,7 +1109,7 @@ Kirigami.Page {
                     id: mZone
                     Layout.fillWidth: true
                     Layout.maximumWidth: implicitWidth
-                    icon.name: Roon.currentZone.device === "computer" ? "computer" : "audio-speakers"
+                    icon.name: Roon.currentZone.device === "computer" ? "computer-symbolic" : "loom-speaker-symbolic"
                     text: Roon.currentZone.name || "No zone"
                     display: Controls.AbstractButton.TextBesideIcon
                     onClicked: if (Router.window) Router.window.openZones(mZone)

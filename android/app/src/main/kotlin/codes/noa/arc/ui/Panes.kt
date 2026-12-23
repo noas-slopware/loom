@@ -50,7 +50,7 @@ private fun isList(r: Route) = r == Route.Root(Tab.Search) || r == Route.Root(Ta
     r == Route.Folders || r is Route.Folder || r == Route.Downloads
 
 /** Pages with panes of their own, or that no list opened: always the whole width. */
-private fun isWhole(r: Route) = r is Route.Muse || r == Route.Settings || r == Route.EditorialSources || r == Route.NameLanguages || r == Route.SmartDownloads ||
+private fun isWhole(r: Route) = r is Route.Muse || r == Route.Settings || r is Route.Licenses || r == Route.EditorialSources || r == Route.NameLanguages || r == Route.SmartDownloads ||
     r == Route.Tidal || r is Route.TidalList || r is Route.TidalSub
 
 fun sceneOf(stack: List<Route>, width: Dp): Scene {

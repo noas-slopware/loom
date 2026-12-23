@@ -228,7 +228,7 @@ Controls.ToolBar {
                 id: zoneBtn
                 readonly property real room: bar.sideWidth - spBtn.width - volBtn.width - lyricsBtn.width - queueBtn.width - Kirigami.Units.smallSpacing * 5
                 Layout.maximumWidth: Math.max(Kirigami.Units.gridUnit * 2.5, room)
-                icon.name: bar.zone.device === "computer" ? "computer" : "audio-speakers"
+                icon.name: bar.zone.device === "computer" ? "computer-symbolic" : "loom-speaker-symbolic"
                 text: bar.zone.name || "No zone"
                 display: room > Kirigami.Units.gridUnit * 6 ? Controls.AbstractButton.TextBesideIcon : Controls.AbstractButton.IconOnly
                 down: pressed
@@ -291,7 +291,7 @@ Controls.ToolBar {
             anchors.centerIn: parent
             spacing: Kirigami.Units.largeSpacing
             Controls.Label { text: "No audio devices found"; color: Kirigami.Theme.disabledTextColor }
-            Controls.Button { icon.name: "audio-speakers"; text: "Audio"; onClicked: bar.openZones() }
+            Controls.Button { icon.name: "loom-speaker-symbolic"; text: "Audio"; onClicked: bar.openZones() }
         }
     }
 

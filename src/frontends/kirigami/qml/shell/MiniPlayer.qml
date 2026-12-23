@@ -54,7 +54,7 @@ Controls.ToolBar {
         }
         Controls.Button {
             visible: bar.noZones
-            icon.name: "audio-speakers"
+            icon.name: "loom-speaker-symbolic"
             text: "Audio"
             onClicked: bar.openZones(this)
         }
@@ -127,7 +127,7 @@ Controls.ToolBar {
         Tool {
             id: zoneBtn
             visible: !bar.noZones
-            icon.name: "audio-speakers"
+            icon.name: "loom-speaker-symbolic"
             text: "Zones: " + (bar.zone.name || "")
             onClicked: bar.openZones(zoneBtn)
         }

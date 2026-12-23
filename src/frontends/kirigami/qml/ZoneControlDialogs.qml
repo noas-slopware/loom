@@ -146,7 +146,7 @@ Item {
         Controls.MenuItem {
             visible: ((Roon.zoneSetup && Roon.zoneSetup.endpoints) || []).length > 0
             height: visible ? implicitHeight : 0
-            icon.name: "audio-card"
+            icon.name: "audio-card-symbolic"
             text: "Device setup"
             onTriggered: host.openZoneDeviceSetup()
         }

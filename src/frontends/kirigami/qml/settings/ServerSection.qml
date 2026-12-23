@@ -137,7 +137,7 @@ ColumnLayout {
         FormCard.FormButtonDelegate {
             text: "Add HQPlayer"
             description: "Type the IP address of the device running HQPlayer."
-            icon.name: "audio-card"
+            icon.name: "audio-card-symbolic"
             onClicked: { hqDialog.value1 = ""; hqDialog.open(); }
         }
     }

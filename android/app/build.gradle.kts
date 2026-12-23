@@ -100,6 +100,25 @@ roborazzi {
 
 val repoRoot = rootProject.projectDir.parentFile
 
+/** The licence texts of the app and of what is built into it, as assets for Settings > Open source licenses (LicensesScreen). */
+abstract class LicenseAssets : DefaultTask() {
+    @get:Input abstract val texts: MapProperty<String, String>
+    @get:InputFiles val files: Provider<Collection<String>> get() = texts.map { it.values }
+    @get:OutputDirectory abstract val out: DirectoryProperty
+    @TaskAction fun run() {
+        val dir = out.get().asFile.resolve("licenses")
+        dir.mkdirs()
+        texts.get().forEach { (name, f) -> File(f).copyTo(dir.resolve("$name.txt"), overwrite = true) }
+    }
+}
+val licenseAssets = tasks.register<LicenseAssets>("licenseAssets") {
+    val cpp = file("src/main/cpp")
+    texts.set(mapOf("loom" to repoRoot.resolve("LICENSE"), "alac" to cpp.resolve("alac/LICENSE"), "flac" to cpp.resolve("flac/COPYING.Xiph"),
+        "libusb" to cpp.resolve("libusb/COPYING"), "soxr" to cpp.resolve("soxr/LICENCE"), "lgpl" to cpp.resolve("soxr/COPYING.LGPL"),
+        "libsodium" to file("licenses/libsodium.txt"), "mpl" to file("licenses/MPL-2.0.txt")).mapValues { it.value.path })
+}
+androidComponents { onVariants { v -> v.sources.assets?.addGeneratedSourceDirectory(licenseAssets, LicenseAssets::out) } }
+
 /** The same ALAC JNI sources built for this host, so JVM tests run Apple's decoder for real (AlacHostTest). */
 val alacHostLib = layout.buildDirectory.file("alac-host/libarcalac.so")
 val buildAlacHost by tasks.registering(Exec::class) {

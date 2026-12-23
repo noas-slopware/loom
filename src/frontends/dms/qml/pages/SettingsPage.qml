@@ -1398,9 +1398,11 @@ Flickable {
                 first: true
                 last: true
                 title: (Roon.arcMode ? "Loom ARC " : "Loom ") + Qt.application.version
-                detail: "A native Roon remote for Linux, by Noa Himesaka. Not made by or affiliated with Roon Labs.\n\n"
+                detail: (Roon.arcMode ? "Your Roon library on this device, at home or away. By Noa Himesaka. " : "A native Roon remote for Linux, by Noa Himesaka. ")
+                      + "Not made by or affiliated with Roon Labs.\n\n"
                       + "Protocol notes from roon-api-reverse-engineering (MIT), deep-roon-mcp (Apache-2.0) and rust-roon-api (MIT). "
-                      + "Built-in audio output by raat-endpoint (GPL-3.0-or-later). "
+                      + (Roon.arcMode ? "Audio by FFmpeg (LGPL-2.1-or-later), Apple's ALAC decoder (Apache-2.0), soxr (LGPL-2.1-or-later), bs2b (MIT), PipeWire (MIT) and alsa-lib (LGPL-2.1-or-later). "
+                                      : "Built-in audio output by raat-endpoint (GPL-3.0-or-later). ")
                       + "Looks follow Dux Modular Shell (MIT) and Material 3 Expressive.\n\n"
                       + "App icon: Lucide Spool (ISC). Icons: Material Symbols (Apache-2.0). Font: DM Serif Display (OFL).\n\n"
                       + "Licensed GPL-3.0-or-later. Source: github.com/noas-slopware/loom"

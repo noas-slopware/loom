@@ -106,7 +106,7 @@ FormCard.FormCardPage {
         }
         FormCard.FormDelegateSeparator {}
         Block {
-            block: "hpeq"; key: "headphone_eq"; icon.name: "audio-headphones"
+            block: "hpeq"; key: "headphone_eq"; icon.name: "audio-headphones-symbolic"
         }
         FormCard.FormDelegateSeparator {}
         Block {

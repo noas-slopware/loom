@@ -29,7 +29,7 @@ FormCard.FormCardPage {
         { id: "profiles", title: "Profiles", description: "Each profile keeps its own history, favorites, tags and picks.", icon: "system-users" },
         { id: "playactions", title: "Play actions", description: "Which play options each Play button offers.", icon: "media-playback-start" },
         { id: "library", title: "Library", description: "Maintenance, skipped files, audio analysis and import.", icon: "library-music" },
-        { id: "audio", title: "Audio", description: "Loom's own audio output and the devices Roon sees.", icon: "audio-speakers" },
+        { id: "audio", title: "Audio", description: "Loom's own audio output and the devices Roon sees.", icon: "loom-speaker-symbolic" },
         { id: "displays", title: "Displays", description: "Show Now Playing on a display, and start it with playback.", icon: "video-display", hidden: !Roon.displays },
         { id: "backups", title: "Backups", description: "Scheduled and manual backups.", icon: "folder-sync" },
         { id: "extensions", title: "Extensions", description: "Roon extensions on your network.", icon: "plugins" },

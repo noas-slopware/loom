@@ -96,7 +96,7 @@ Controls.Popup {
                     Layout.alignment: Qt.AlignHCenter
                     Layout.preferredWidth: Kirigami.Units.iconSizes.enormous
                     Layout.preferredHeight: Kirigami.Units.iconSizes.enormous
-                    source: "audio-headphones"
+                    source: "audio-headphones-symbolic"
                 }
                 Title { visible: scr.step === "login"; text: "Sign in to your Roon account" }
                 Para {
@@ -222,7 +222,7 @@ Controls.Popup {
                             Kirigami.Icon {
                                 Layout.preferredWidth: Kirigami.Units.iconSizes.large
                                 Layout.preferredHeight: Kirigami.Units.iconSizes.large
-                                source: "computer"
+                                source: "computer-symbolic"
                             }
                             ColumnLayout {
                                 Layout.fillWidth: true

@@ -263,7 +263,7 @@ FormCard.FormCardPage {
                 }
                 FormCard.FormDelegateSeparator { visible: !!hp.line }
                 FormCard.FormButtonDelegate {
-                    icon.name: "audio-headphones"
+                    icon.name: "audio-headphones-symbolic"
                     text: hp.line ? (((detail.s.vendor || {}).data || {}).name || "") + " " + (((detail.s.product || {}).data || {}).name || "") : "Select your headphones"
                     description: hp.updated ? "There's a newer version of this preset. Choose it again to update."
                                : hp.line ? "Preset by " + ((hp.line.data || {}).author || "") + "." : "Search by manufacturer or model."

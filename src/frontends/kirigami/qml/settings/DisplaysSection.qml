@@ -82,7 +82,7 @@ ColumnLayout {
             FormCard.FormCard {
                 FormCard.FormTextDelegate {
                     text: root.statusText(card.modelData)
-                    icon.name: card.modelData.type === "Chromecast" ? "video-television" : card.modelData.type === "Web display" ? "internet-web-browser" : "video-display"
+                    icon.name: card.modelData.type === "Chromecast" ? "video-television-symbolic" : card.modelData.type === "Web display" ? "internet-web-browser" : "video-display"
                 }
                 FormCard.FormSwitchDelegate {
                     text: "Display on"

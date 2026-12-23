@@ -147,7 +147,7 @@ Controls.Popup {
         Controls.SwitchDelegate {
             Layout.fillWidth: true
             visible: !!Roon.raatEndpoint.compiled
-            icon.name: "audio-headphones"
+            icon.name: "audio-headphones-symbolic"
             text: "This device (RAAT)"
             checked: !!Roon.raatEndpoint.enabled
             onToggled: Roon.setRaatEndpointConfig({ enabled: checked })

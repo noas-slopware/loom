@@ -443,6 +443,14 @@ qt_add_resources(loom-kirigami "kirigami_icons"
     FILES ${PROJECT_SOURCE_DIR}/assets/icons/codes.noa.Loom.svg
 )
 
+# Breeze's "audio-speakers" is full colour on scaled screens, and its symbolic one is a volume glyph at 16 px.
+# KIconLoader also looks in :/icons/<theme>.
+qt_add_resources(loom-kirigami "kirigami_theme_icons"
+    PREFIX "/icons/hicolor/scalable/devices"
+    BASE ${PROJECT_SOURCE_DIR}/assets/icons
+    FILES ${PROJECT_SOURCE_DIR}/assets/icons/loom-speaker-symbolic.svg
+)
+
 target_compile_definitions(loom-kirigami PRIVATE LOOM_VERSION="${PROJECT_VERSION}")
 option(LOOM_KIRIGAMI_PERF "loom-kirigami: --perf page profiling hook" OFF)
 if(LOOM_KIRIGAMI_PERF)

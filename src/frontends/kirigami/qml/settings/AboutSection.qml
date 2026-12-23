@@ -32,7 +32,8 @@ ColumnLayout {
         FormCard.FormTextDelegate {
             text: "Credits"
             description: "Protocol work builds on roon-api-reverse-engineering (MIT), deep-roon-mcp (Apache-2.0) and rust-roon-api (MIT). "
-                       + "Native RAAT audio via raat-endpoint (GPL-3.0-or-later). "
+                       + (Roon.arcMode ? "Audio by FFmpeg (LGPL-2.1-or-later), Apple's ALAC decoder (Apache-2.0), soxr (LGPL-2.1-or-later), bs2b (MIT), PipeWire (MIT) and alsa-lib (LGPL-2.1-or-later). "
+                                       : "Native RAAT audio via raat-endpoint (GPL-3.0-or-later). ")
                        + "Looks from KDE's Kirigami and Breeze. App icon: Lucide Spool (ISC)."
         }
     }

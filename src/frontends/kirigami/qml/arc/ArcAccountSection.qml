@@ -21,7 +21,7 @@ ColumnLayout {
     FormCard.FormHeader { title: "Roon Server" }
     FormCard.FormCard {
         FormCard.FormTextDelegate {
-            icon.name: "computer"
+            icon.name: "computer-symbolic"
             text: Roon.coreName || root.core.name || "No Roon Server"
             description: [Roon.coreVersion || root.core.displayVersion || "",
                           ArcApi.offline.forced ? "Offline mode is on" : ({ connected: "Connected", connecting: "Connecting…", unreachable: "Can't be reached, trying again", error: "Error", idle: "Not connected" })[root.conn.state] || ""]

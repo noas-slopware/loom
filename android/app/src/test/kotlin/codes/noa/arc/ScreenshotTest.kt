@@ -286,6 +286,9 @@ abstract class ScreenshotTest(private val device: String, private val dark: Bool
         val direct = codes.noa.arc.player.direct.DirectState(true, true, codes.noa.arc.player.direct.DirectStream(96000, 24, false, 24, 48000))
         shot("79c-signal-path-builtin") { Sheet { SignalPathContent(usbNp, codes.noa.arc.player.usb.UsbDacState(), {}, direct = direct) } }
         shot("80-settings") { SettingsScreen(UserSettings(), Fixtures.conn(Phase.Ready), "0.1.0", a) }
+        shot("80c-licenses") { codes.noa.arc.ui.screens.LicensesScreen(null, {}, {}) }
+        shot("80d-license-flac") { codes.noa.arc.ui.screens.LicensesScreen("flac", {}, {}) }
+        for (l in codes.noa.arc.ui.screens.LICENSES) androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().assets.open("licenses/${l.file}.txt").close()
         shot("80-settings-usb") { SettingsScreen(UserSettings(usbDriver = true), Fixtures.conn(Phase.Ready), "0.1.0", a, usb = usbPlaying) }
         shot("80b-settings-manual-quality") { SettingsScreen(UserSettings(autoQuality = false, smartDownloads = true), Fixtures.conn(Phase.Ready), "0.1.0", a,
             leveling = "auto", storage = Fixtures2.storage) }
@@ -313,7 +316,7 @@ abstract class ScreenshotTest(private val device: String, private val dark: Bool
             val img = javax.imageio.ImageIO.read(f)
             org.junit.Assert.assertEquals("${f.name} size", w to h, img.width to img.height)
         }
-        org.junit.Assert.assertEquals(104, written.size)
+        org.junit.Assert.assertEquals(106, written.size)
     }
 
     /** A bottom sheet as it sits over Now Playing: scrim, then the sheet surface. */

@@ -20,8 +20,8 @@ ColumnLayout {
     readonly property var setup: (Roon.serverSettings && Roon.serverSettings.setup) || ({})
     readonly property var sb: setup.squeezebox || ({})
     readonly property var sections: [
-        { id: "roonReady", title: "Roon Ready", icon: "audio-card" },
-        { id: "roonTested", title: "Roon Tested", icon: "audio-card" },
+        { id: "roonReady", title: "Roon Ready", icon: "audio-card-symbolic" },
+        { id: "roonTested", title: "Roon Tested", icon: "audio-card-symbolic" },
         { id: "other", title: "Other network devices", icon: "network-wireless" }
     ]
     function inSection(id) { return others.filter(d => (d.listSection || "other") === id); }
@@ -148,7 +148,7 @@ ColumnLayout {
         }
         FormCard.FormButtonDelegate {
             visible: root.inSection("squeezebox").length === 0 && !!root.sb.activity && !root.sb.enabled
-            icon.name: "audio-card"
+            icon.name: "audio-card-symbolic"
             text: "Enable Squeezebox support"
             onClicked: Roon.muse("coreSetEnableSqueezebox", { on: true })
         }

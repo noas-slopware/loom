@@ -79,7 +79,7 @@ SheetDialog {
         width: ListView.view ? ListView.view.width : implicitWidth
         highlighted: modelData.oid === root.br.drive
         text: root.driveName(modelData)
-        icon.name: modelData.type === 1 ? "folder-network" : "drive-harddisk"
+        icon.name: modelData.type === 1 ? "folder-network" : "drive-harddisk-symbolic"
         onClicked: root.pickDrive(dr.index)
         contentItem: RowLayout {
             spacing: Kirigami.Units.smallSpacing
