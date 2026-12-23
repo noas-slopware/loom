@@ -10,8 +10,10 @@ Item {
     property real gap: k.s(k.pick(64, 24))
     property real leadSpacing: k.s(k.pick(18, 12))
     property real artSpacing: k.s(k.pick(24, 18))
-    readonly property real leadW: k.tall ? width : (width - gap) * ratio
-    readonly property real artW: k.tall ? width : width - gap - leadW
+    // Without a picture the words have the whole page.
+    readonly property bool bare: artCol.height <= 0
+    readonly property real leadW: k.tall || bare ? width : (width - gap) * ratio
+    readonly property real artW: k.tall ? width : (width - gap) * (1 - ratio)
     // How tall the picture may be.
     readonly property real artH: k.tall ? Math.max(width * 0.62, k.roomH - leadCol.height - gap) : k.roomH
     width: k.roomW
@@ -28,7 +30,7 @@ Item {
         id: artCol
         width: root.artW
         spacing: root.artSpacing
-        x: root.k.tall ? 0 : root.leadW + root.gap
+        x: root.k.tall ? 0 : root.width - width
         y: root.k.tall ? leadCol.height + root.gap : Math.max(0, (Math.min(root.height, root.k.roomH) - height) / 2)
     }
 }

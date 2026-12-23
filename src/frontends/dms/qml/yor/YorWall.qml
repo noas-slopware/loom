@@ -39,7 +39,6 @@ Item {
                 Grid {
                     visible: !!tile.modelData.more
                     columns: 2
-                    opacity: 0.35
                     Repeater {
                         model: tile.modelData.images || []
                         delegate: YorCover { required property var modelData; k: root.k; album: ({ image: modelData }); size: tile.width / 2 }
@@ -49,7 +48,8 @@ Item {
                     visible: !tile.cover
                     anchors.fill: parent
                     radius: Math.min(width * 0.09, Theme.radius("l") * root.k.u)
-                    color: tile.modelData.month ? root.k.c.accent : root.k.c.fill
+                    // Over the covers behind "+N" the page's own colour, thick enough to read the number on.
+                    color: tile.modelData.month ? root.k.c.accent : (tile.modelData.images || []).length ? Theme.withAlpha(root.k.c.bg, 0.72) : root.k.c.fill
                     Text {
                         anchors.centerIn: parent
                         text: tile.modelData.month || "+" + tile.modelData.more
