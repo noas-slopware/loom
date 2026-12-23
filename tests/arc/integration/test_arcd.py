@@ -152,9 +152,10 @@ def test_album_page():
 
 def play_and_collect(e, track, frames):
     c = e.c
+    before = os.path.getsize(e.arcd.pcm) if os.path.exists(e.arcd.pcm) else 0   # the recording goes on across plays
     c.call("play", {"trackIds": [track]})
     wait_stopped_after_playing(c)
-    data = open(e.arcd.pcm, "rb").read()
+    data = open(e.arcd.pcm, "rb").read()[before:]
     assert frames_f32(data) == frames, (track, frames_f32(data), frames)
     return data
 
@@ -659,6 +660,7 @@ def test_cl_dismiss():
         c = e.c
         s = c.call("continueListening")["session"]
         assert s and s["zoneId"] == "a1b2c3d4", s
+        assert re.fullmatch(r"[A-Za-z0-9_-]+", s["image"]), s
         c.call("dismissContinueListening")
         c.wait_prop(lambda p: p.get("continueListening") is None)
         line = log_lines(e, "CL /continue_listening/dismiss")
@@ -995,6 +997,14 @@ def test_downloads():
         assert any(l.startswith(f"ETDP {tid} lossyHigh LossyHigh") for l in e.mock.requests().splitlines())
         assert f"/playback/info/{tid}?quality=lossyHigh&mode=download" in e.mock.requests()
         assert os.path.exists(os.path.join(root, "pages", "album-" + ONE_TRACK_ALBUM.replace(":", "_") + ".json"))
+        # Played, it is what it is: an Opus file made from a FLAC isn't lossless.
+        c.call("play", {"trackIds": [tid]})
+        now = c.wait_prop(lambda p: p["nowPlaying"] and any(s["type"] == "downloaded" for s in p["nowPlaying"].get("pipeline") or []))["nowPlaying"]
+        path = {s["type"]: s for s in now["pipeline"]}
+        assert path["downloaded"]["detail"] == "Balanced" and path["downloaded"]["quality"] == "low", path
+        assert path["encoding"]["detail"].startswith("Opus") and now["quality"]["tier"] == "low", now
+        c.call("stop")
+        c.wait_prop(lambda p: p["player"]["state"] == "stopped")
         e.mock.wait_log(lambda log: '"downloadCompleted"' in log)
         done = [m for m in sync_mutations(e) if m["mutationType"] == "downloadCompleted"]
         assert done[-1]["item"] == {"objectType": "album", "objectId": ONE_TRACK_ALBUM}, done
@@ -1134,6 +1144,8 @@ def test_offline_mode():
         tid = idx["items"]["album:" + ONE_TRACK_ALBUM]["trackIds"][0]
         # The library lists load after the login: none of them may still be on its way at the switch.
         e.mock.wait_log(lambda log: all(f"/pages/{k}browser " in log for k in ("album", "artist", "composer", "track", "composition")))
+        c.wait_prop(lambda p: p.get("page:home", {}).get("complete"))
+        c.drain(1)   # and what Home's rows show
         c.call("setOfflineMode", {"on": True})
         c.wait_prop(lambda p: p["offline"] == {"forced": True, "active": True, "reason": "forced"} and p["connection"]["state"] == "offline")
         e.mock.wait_log(lambda log: True)
@@ -1143,7 +1155,7 @@ def test_offline_mode():
         assert r["fragments"] > 0
         page = c.wait_prop(lambda p: p.get("page:album", {}).get("complete") is True)["page:album"]
         assert ONE_TRACK_ALBUM in page["objects"] and "page.album.tracks" in page["fragments"]
-        assert "offline" in call_err(c, "openPage", {"page": "home"})
+        assert "offline" in call_err(c, "openPage", {"page": "composition", "compositionId": "1:1:1"})   # never opened: not stored
         c.call("playAlbum", {"albumId": ONE_TRACK_ALBUM})
         wait_stopped_after_playing(c)
         # Balanced = the Ogg Opus download (the mock's three segments as one stream, 48 kHz).
@@ -1566,6 +1578,7 @@ def test_settings_r3():
         c.call("download", {"objectType": "album", "objectId": "47:9:129010"})
         d = wait_model(c, "downloads", lambda rs: any(r["status"] == "completed" for r in rs), 60)
         assert re.fullmatch(r"[A-Z]+ [0-9.]+ kHz(, [0-9]+kbps| [0-9]+bit)", d[0]["format"]), d[0]["format"]
+        assert re.fullmatch(r"[A-Za-z0-9_-]+", d[0]["image"]), d[0]   # a key for artBase, as in loomd's rows
         # Disconnect: the Core goes, the sign-in and the Core list stay; picking it again connects.
         core = c.props["coreId"]
         c.call("disconnectCore")
@@ -1644,7 +1657,7 @@ def test_search_recents_dedupe():
         c.call("addSearchRecent", {"objectType": "album", "objectId": "47:9:129010"})
         c.call("sync")
         e.mock.wait_log(lambda log: log.count('"type": "search"') >= 19)
-        rs = wait_model(c, "searchRecents", lambda r: r and not any(x.get("pending") for x in r), 30)
+        rs = wait_model(c, "searchRecents", lambda r: r and not any(x.get("pending") for x in r) and r[0]["title"], 30)   # the album's own data comes after its row
         keys = [x.get("text") or json.dumps({k: v for k, v in x.items() if k in ("album", "track", "artist")}) for x in rs]
         # ARC's walk (_getRecents(["search"], 10)): newest first, each once, up to ten -> album, Lighthouse, lighthouse, q11 ... q5
         assert keys == [json.dumps({"album": {"albumId": "47:9:129010"}}), "Lighthouse", "lighthouse"] + [f"q{i}" for i in range(11, 4, -1)], keys

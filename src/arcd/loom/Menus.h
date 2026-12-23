@@ -15,6 +15,7 @@ public:
 private:
     void open(const Json &args, Reply reply);
     Json one(const Item &item, const Json &hint) const;
+    Json download(const Item &item) const;
     Json several(const std::string &kind, const std::vector<Item> &items, const Json &hint) const;
     Json queue(const Json &hint) const;
     void bar(const Json &args, Reply reply);

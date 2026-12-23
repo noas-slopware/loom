@@ -182,7 +182,7 @@ the last one that was in ARC mode, with `--arc`.
 
 | Call | State | Notes |
 |---|---|---|
-| `itemMenu` | translated | `trackMenu`, built from what ARC allows for that object; entries of absent features are left out. Shuffle is not offered for an artist |
+| `itemMenu` | translated | `trackMenu`, built from what ARC allows for that object; entries of absent features are left out. An album or playlist the Core lets an app download gets one more: `arcDownload` ("Download", "Keep in downloads" for a Smart Download) or `arcRemoveDownload`. `album` and `playlistInfo` say the same with `downloadable`. Shuffle is not offered for an artist |
 | `itemAction` | translated | play actions, `favorite`, `unfavorite`, `ban`, `unban`, `listenLater`, `removeListenLater`, `addLibrary`, `playlist`, `newPlaylist`, `removeFromPlaylist`, `copy`, `delete`, `rename`, `credits`, `lyrics`, queue actions |
 | `trackAction` `albumAction` | translated | the same actions |
 | `selectionBar` `selectionBarClear` | translated | the same, for a selection or select-all with exceptions |

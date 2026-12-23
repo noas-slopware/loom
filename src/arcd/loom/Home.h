@@ -34,6 +34,7 @@ private:
     Markers &m_markers;
     Browsers &m_browsers;
     Objects m_objects;
+    std::string m_loadedFor;   // Core and profile Home was last fetched for by itself
     bool m_wanted = false;   // a frontend has asked for Home
     uint64_t m_statsSeq = 0;
     loom::base::Timer m_midnight;   // Daily Picks and mixes are a day's

@@ -192,6 +192,17 @@ void Edits::action(const Json &a, Reply reply)
 
     if (static const std::set<std::string> plays = {"now", "next", "queue", "shuffle", "radio"}; plays.contains(action))
         return play(items, action, std::move(reply));
+    if (type == "track" && action.ends_with("FromHere")) {   // from the menu of a row: the rest of the album or playlist it's on
+        const Json &menu = m_api.state().props.get("trackMenu"), &album = m_api.state().props.get("album");
+        const std::string id = items.front().id;
+        if (jstr(menu, "oid") == id && jstr(menu, "context") == "playlistItem" && !jstr(menu, "playlistItem").empty())
+            return m_api.dispatch("playPlaylist", {{"from", jget(menu, "playlistItem")}, {"how", action}}, std::move(reply));
+        const Json &tracks = jget(album, "tracks");
+        for (int i = 0; i < int(tracks.size()); ++i)
+            if (jstr(tracks[size_t(i)], "oid") == id)
+                return m_api.dispatch("playAlbumTrack", {{"index", i}, {"how", action}}, std::move(reply));
+        return play(items, action.substr(0, action.size() - 8), std::move(reply));   // the page is gone: only that track
+    }
     if (media && (action == "favorite" || action == "unfavorite" || action == "ban" || action == "unban"))
         return then([this, action, reply](std::vector<Item> list) { mark(list, action, reply); });
     if (media && (action == "listenLater" || action == "removeListenLater"))
@@ -213,7 +224,7 @@ void Edits::action(const Json &a, Reply reply)
         if (action == "copy")
             return m_api.dispatch("copyPlaylistToFolder", {{"oid", id}, {"name", name}}, std::move(reply));
     }
-    reply(false, "notInArc");
+    m_api.notInArc("itemAction " + type + " " + action, reply);
 }
 
 void Edits::play(const std::vector<Item> &items, const std::string &how, Reply reply)

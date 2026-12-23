@@ -283,6 +283,7 @@ Json AlbumPage::build(const Json &page, const std::string &id) const
     a["profileRating"] = m_markers.rating(id);
     a["rating"] = jget(info, "rating").is_number() ? info["rating"].get<int>() : -1;   // Roon's own
     a.erase("ratingMine");
+    a["downloadable"] = jbool(o, "isDownloadSupported");
     const std::string line = textOr(info, "albumArtistWithLinks", jstr(o, "albumArtist"));
     a["artist"] = withoutLinks(line);
     a["artists"] = linkParts(line);

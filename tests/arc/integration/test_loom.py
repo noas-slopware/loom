@@ -52,7 +52,7 @@ def test_contract():
         assert {"zones", "nowPlayingInfo", "sorts", "prefs", "cores", "home"} <= set(c.props), sorted(c.props)
         own = {n[4:] for n in c.props if n.startswith("arc:")}
         public = {n for n, s in arc_names("arc prop").items() if s == "public"}
-        assert own <= public and {"session", "offline", "muse"} <= own, own ^ public
+        assert own <= public and {"session", "offline", "muse", "outputs", "downloads", "player"} <= own, own ^ public
         assert {"queue", "albums", "playlists", "arc:downloads"} <= set(c.models), sorted(c.models)
         assert not [m for m in c.models if m.startswith("arc:") and m != "arc:downloads"], sorted(c.models)
         # ... and that stays so after changes: the raw client sees them, this one doesn't.
@@ -702,6 +702,10 @@ def test_playlists():
         assert info["title"] == "Songs for walking" and info["editable"] and not info["smart"] and info["tracks"] == 14 and info["statusText"] == ""
         rows = wait_model(c, "list:playlist", lambda m: len(m["rows"]) > 1)["rows"]
         assert rows[0]["subtitle"] == "1. " + rows[0]["albumArtist"] and rows[0]["key"] == "0" and rows[1]["key"] == "1" and rows[0]["oid"] and rows[0]["album"], rows[0]
+        c.call("itemMenu", {"kind": "track", "oid": rows[1]["oid"], "hint": {"context": "playlistItem", "playlistItem": "1"}})
+        c.call("itemAction", {"kind": "track", "oid": rows[1]["oid"], "action": "nowFromHere"})   # "Play from here" in the row's menu
+        c.wait_prop(lambda p: p["nowPlayingInfo"].get("oid") == rows[1]["oid"])
+        wait_model(e.c, "queue", lambda m: [r.get("trackId") for r in m["rows"]] == [r["oid"] for r in rows])   # the playlist as it is
         c.call("openPlaylist", {"oid": drive["oid"], "onlyDuplicates": True})
         c.wait_prop(lambda p: p["playlistInfo"].get("onlyDuplicates") and p["playlistInfo"]["status"] == "Loaded")
         wait_model(c, "list:playlist", lambda m: m["rows"] == [])
@@ -892,7 +896,7 @@ def test_home():
         c = loom(e)
         e.login()
         c.wait_prop(lambda p: p["profileId"])
-        c.call("loadHome")
+        # nobody asked: it comes by itself once the Core answers, as loomd's does
         c.wait_prop(lambda p: p["home"].get("newAlbums") and p["home"].get("recentAdded") and len(p["home"].get("stats", {})) == 4)
         h = c.props["home"]
         page = {f["type"][len("page.home."):]: f["value"] for f in json.load(open(os.path.join(FIX, "page-home.json"))) if f["type"].startswith("page.home.")}
@@ -964,6 +968,7 @@ def test_shelves():
         assert wait_model(c, "shelf:nugs/GetAllPerformanceYears", lambda m: m["rows"])["rows"][0]["years"] == [1994, 1997]
         c.call("shelf", {"service": "nugs", "method": "GetNothing", "key": "song"})
         c.wait_prop(lambda p: p.get("modelStatus", {}).get("shelf:song"))
+        assert list(c.props["modelStatus"]) == ["shelf:song"], c.props["modelStatus"]   # a list nobody opened hasn't failed
         assert c.props["modelStatus"]["shelf:song"]["status"] == "NotSupported"
 
 
@@ -995,6 +1000,12 @@ def test_play():
         c.call("playAlbumTrack", {"index": 1, "how": "queueFromHere"})
         queue(lambda q: q == [tracks[2]] + tracks[1:])
         c.call("playAlbumTrack", {"index": 1, "how": "nowFromHere"})
+        queue(lambda q: q == tracks)
+        c.wait_prop(lambda p: p["nowPlayingInfo"].get("oid") == tracks[1])
+        c.call("playAlbumTrack", {"index": 2, "how": "now"})
+        queue(lambda q: q == [tracks[2]])
+        c.call("itemMenu", {"kind": "track", "oid": tracks[1], "hint": {"context": "albumTrack"}})
+        c.call("itemAction", {"kind": "track", "oid": tracks[1], "action": "nowFromHere"})   # the menu's own "Play from here"
         queue(lambda q: q == tracks)
         c.wait_prop(lambda p: p["nowPlayingInfo"].get("oid") == tracks[1])
         c.call("playAlbumDisc", {"disc": 1, "how": "now"})
@@ -1067,7 +1078,9 @@ def test_menus():
         tiles = lambda m: {q["id"]: q["enabled"] for q in m["menu"]["quick"]}
 
         m, ids_ = menu(c, "album", album["albumId"], {"context": "grid"})
-        assert ids_ == ["addTag", "share", "goFolder", "ban"], ids_
+        assert ids_ == ["addTag", "share", "goFolder", "ban", "arcDownload"], ids_
+        assert c.props["album"].get("downloadable") is None   # not open yet
+        assert m["menu"]["entries"][-1]["call"] == {"method": "arc:download", "args": {"objectType": "album", "objectId": album["albumId"]}}
         assert m["title"] == m["menu"]["header"]["title"] == album["title"] and m["menu"]["header"]["heart"] == "favorite" and m["local"]
         assert tiles(m) == {"library": False, "playlist": True, "listenLater": True}
         assert [p["how"] for p in m["menu"]["play"]][0] == "now" and "radio" in [p["how"] for p in m["menu"]["play"]]
@@ -1093,11 +1106,12 @@ def test_menus():
         c.call("openAlbum", {"key": album["albumId"]})
         c.wait_prop(lambda p: p["album"].get("tracks") and not p["album"].get("loading"))
         assert menu(c, "album", hint={"context": "albumPage"})[0]["oid"] == album["albumId"]   # no oid: the open page's
+        assert c.props["album"]["downloadable"] is True
 
         c.wait_prop(lambda p: len(p["playlistRows"]) == 3)
         rows = {r["title"]: r for r in c.props["playlistRows"]}
         m, ids_ = menu(c, "playlist", rows["Songs for walking"]["oid"])
-        assert ids_ == ["addTag", "edit", "move", "copy", "deletePlaylist"] and m["editable"] and m["subtitle"] == "14 tracks", ids_
+        assert ids_ == ["addTag", "edit", "move", "copy", "deletePlaylist", "arcDownload"] and m["editable"] and m["subtitle"] == "14 tracks", ids_
         c.call("loadHome")
         c.wait_prop(lambda p: p.get("home", {}).get("roonPlaylists"))
         streamed = c.props["home"]["roonPlaylists"][0]   # Roon's own: not synced

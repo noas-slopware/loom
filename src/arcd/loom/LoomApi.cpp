@@ -1,5 +1,7 @@
 #include "LoomApi.h"
 
+#include "base/Log.h"
+
 #include <memory>
 #include <utility>
 
@@ -122,11 +124,17 @@ void LoomApi::followModel(const std::string &model, std::function<void()> fn)
     m_conns.push_back(m->dataChanged.scoped([soon](int, int) { soon(); }));
 }
 
+void LoomApi::notInArc(const std::string &what, const Reply &reply)
+{
+    logInfo("arcd: a frontend asked for {}, which ARC doesn't have", what);
+    reply(false, "notInArc");
+}
+
 void LoomApi::dispatch(const std::string &method, const Json &args, Reply reply)
 {
     const auto it = m_handlers.find(method);
     if (it == m_handlers.end())
-        return reply(false, "notInArc");
+        return notInArc(method, reply);
     it->second(args, std::move(reply));
 }
 

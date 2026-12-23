@@ -102,6 +102,23 @@ void Menus::open(const Json &a, Reply reply)
     });
 }
 
+// ARC's Download line, for what the Core lets an app download. A Smart Download can be kept, one asked for removed.
+Json Menus::download(const Item &i) const
+{
+    if (i.type != "album" && i.type != "playlist")
+        return {};
+    std::string mode;
+    for (const Json &r : m_api.arcRows("downloads"))
+        if (jstr(r, "objectType") == i.type && jstr(r, "objectId") == i.id)
+            mode = jstr(r, "mode");
+    if (mode.empty() && !jbool(i.object, "isDownloadSupported"))
+        return {};
+    const bool remove = mode == "manual";
+    return {{"id", remove ? "arcRemoveDownload" : "arcDownload"},
+            {"label", remove ? "Remove from downloads" : mode.empty() ? "Download" : "Keep in downloads"},
+            {"call", {{"method", remove ? "arc:removeDownload" : "arc:download"}, {"args", {{"objectType", i.type}, {"objectId", i.id}}}}}};
+}
+
 Json Menus::one(const Item &i, const Json &hint) const
 {
     const Json &o = i.object;
@@ -238,6 +255,8 @@ Json Menus::one(const Item &i, const Json &hint) const
     if (kind == "station")   // ARC can't change My Live Radio
         for (Json &q : menu["quick"])
             q["enabled"] = false;
+    if (const Json d = download(i); !d.is_null())
+        menu["entries"].push_back(d);
     Json &header = menu["header"];
     header["title"] = title;
     header["subtitle"] = subtitle;

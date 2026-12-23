@@ -78,6 +78,7 @@ class UI:
             elif t == "object.artist": self.artists[f["id"]] = v
             elif t == "object.track": self.tracks[f["id"]] = v
         self.album_fix_id = next(f["id"] for f in self.album_fix if f["type"] == "object.album")
+        self.albums[self.album_fix_id]["imageUri"] = "api:image/fixalbum.__ROON_IMAGE_SIZE__.jpg"   # the recorded one has no cover
         frag = {f["type"]: f.get("value") for f in self.home}
         self.playlists = {}
         for k in ("page.home.roon_editorial_playlists", "page.home.tidal_playlists"):

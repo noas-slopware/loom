@@ -42,6 +42,8 @@ public:
     // Prop modelStatus: the last load failure of a list or shelf; no status clears it.
     void setModelStatus(const std::string &model, const std::string &status, const std::string &text = {});
     void dispatch(const std::string &method, const Json &args, Reply reply);
+    // Answers a call ARC can't do, and says so in the log: the frontend should have hidden the control (docs/arc-ipc.md).
+    static void notInArc(const std::string &what, const Reply &reply);
     bool setArcProp(const std::string &name, const Json &value) { return m_server.setProp(name, value); }
 
     loom::daemon2::DaemonState &state() { return m_state; }

@@ -19,7 +19,7 @@ Server::Server(loom::daemon2::DaemonState &state, loom::daemon2::DaemonCommands 
     ext.models = &models;
     // docs/arc-ipc.md, "arcd's own names": the public ones.
     ext.publicProps = {"session", "loginUrl", "constants", "connection", "cores", "sync", "browseSettings", "offline", "downloads",
-                       "environment", "player", "continueListening", "muse"};
+                       "environment", "player", "continueListening", "muse", "outputs"};
     ext.publicModels = {"downloads"};
     ext.frontendArgs = {"--arc"};
     ext.call = [this](const std::string &method, const Json &args, Reply reply) {

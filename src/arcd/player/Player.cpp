@@ -1,5 +1,7 @@
 #include "Player.h"
 
+#include "loom/Rows.h"
+
 #include "arc/Cloud.h"
 #include "base/Log.h"
 #include "base/Strings.h"
@@ -614,7 +616,9 @@ Json Player::pipeline(const Playing &p) const
     Json out = Json::array();
     const Json &info = p.playbackInfo;
     const Json &dl = jget(info, "downloadMeta");
-    Json src = jget(info, "sourceSignalPath");
+    const bool downloaded = jbool(info, "downloaded");
+    // The file on disk has its own path, with what the Core did to the original (an Opus download of a FLAC is lossy).
+    Json src = downloaded && jget(dl, "signal_path").is_array() ? jget(dl, "signal_path") : jget(info, "sourceSignalPath");
     if (!src.is_array() || src.empty()) {
         if (const Json &sp = jget(dl, "signal_path"); sp.is_array())
             src = sp;
@@ -642,7 +646,7 @@ Json Player::pipeline(const Playing &p) const
             row["title"] = "Source";
             row["detail"] = d;
         } else if (type == "encoding") {
-            row["title"] = "Streaming to ARC";
+            row["title"] = downloaded ? "Converted for download" : "Streaming to ARC";
             row["detail"] = jstr(e, "description");
         } else {
             row["title"] = jstrOr(e, "title", type);
@@ -650,8 +654,12 @@ Json Player::pipeline(const Playing &p) const
         }
         out.push_back(row);
     }
-    if (jbool(info, "downloaded"))
-        out.push_back({{"type", "downloaded"}, {"title", "Downloaded"}, {"detail", jstr(dl, "quality")}, {"quality", "lossless"}});
+    if (downloaded) {
+        const std::string q = toLowerAscii(jstr(dl, "quality"));
+        out.push_back({{"type", "downloaded"}, {"title", "Downloaded"},
+                       {"detail", q == "lossyhigh" ? "Balanced" : q == "lossy" ? "Bandwidth Optimized" : q == "cd" ? "CD Quality" : "Original Format"},
+                       {"quality", jstrOr(jget(dl, "track_format"), "quality", "lossless")}});
+    }
     else if (!p.job.request.url.empty())
         out.push_back({{"type", "stream"}, {"title", "Streaming to ARC"}, {"detail", "MUSE Precision Audio Control"},
                        {"quality", quality() == "original" || quality() == "cd" ? "lossless" : "low"}});
@@ -1997,8 +2005,19 @@ void Player::selectContinueListening(ipc::Reply reply)
             return reply(false, r.error.empty() ? "HTTP " + std::to_string(r.status) : r.error);
         Json s = jget(r.value, "session");
         m_session.core().expandAll(s);
-        m_props.set("continueListening", s);
-        reply(true, Json {{"session", s}});
+        const auto publish = [this, reply](Json session, const Json &uri) {
+            if (session.is_object())
+                session["image"] = loomapi::imageKey(uri);
+            m_props.set("continueListening", session);
+            reply(true, Json {{"session", session}});
+        };
+        // A queue from an album names no cover of its own, only the album.
+        const std::string album = jstr(s, "albumId");
+        if (const Json &keys = jget(s, "imageKeys"); !s.is_object() || (keys.is_array() && !keys.empty()) || album.empty())
+            return publish(s, s.is_object() ? jat(jget(s, "imageKeys"), 0) : Json());
+        m_library.fetchObjects({album}, [s, album, publish](bool ok, const Json &objects) {
+            publish(s, ok ? jget(jget(objects, album), "imageUri") : Json());
+        });
     });
 }
 

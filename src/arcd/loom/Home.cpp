@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <chrono>
 #include <format>
+#include <utility>
 
 namespace arc::loomapi {
 
@@ -66,6 +67,14 @@ Home::Home(LoomApi &api, Library &library, Markers &markers, Browsers &browsers)
         reply(true, Json::object());
     });
     api.follow({"page:home", "profiles", "profileId"}, [this] { render(); });
+    // As loomd: Home comes by itself once the Core answers. A frontend asks when its first page opens, which can be too early.
+    api.follow({"connection", "offline", "coreId", "profileId"}, [this] {
+        const bool up = jstr(m_api.arc("connection"), "state") == "connected" && !jbool(m_api.arc("offline"), "active");
+        const std::string profile = jstr(m_api.state().props.get("profileId"));
+        const std::string now = up && !profile.empty() ? jstr(m_api.state().props.get("coreId")) + "/" + profile : std::string();
+        if (std::exchange(m_loadedFor, now) != now && !now.empty())
+            load({});
+    });
     api.followModel("recents", [this] { render(); });
     api.followModel("recentlyAdded", [this] { render(); });
     markers.changed.connect(m_life, [this] { render(); });

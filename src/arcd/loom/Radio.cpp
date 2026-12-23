@@ -108,7 +108,7 @@ void Radio::ask(Want &want)
 
 void Radio::failed(const std::vector<std::string> &lists, const Json &page)
 {
-    if (jbool(page, "loading") || jbool(page, "cancelled"))
+    if (!page.is_object() || jbool(page, "loading") || jbool(page, "cancelled"))   // no page: never asked for, or signed out
         return;
     for (const std::string &list : lists)
         m_api.setModelStatus("list:" + list, jbool(page, "complete") ? "" : jbool(page, "notFound") ? "NotFound" : "NetworkError");

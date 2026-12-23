@@ -54,7 +54,7 @@ Lists::Lists(LoomApi &api, Library &library, Markers &markers) : m_api(api), m_m
     api.on("loadList", [this](const Json &a, Reply reply) {
         const auto at = m_lists.find(jstr(a, "name"));
         if (at == m_lists.end())
-            return reply(false, "notInArc");
+            return m_api.notInArc("loadList " + jstr(a, "name"), reply);
         at->second(a);
         reply(true, Json::object());
     });
@@ -219,7 +219,7 @@ void Lists::renderPlaylist()
     const std::string status = jbool(page, "loading") ? "InProgress" : jbool(page, "notFound") ? "Deleted" : jbool(page, "complete") ? "Loaded" : "Error";
     m_api.controller().setPlaylistInfo(
         {{"oid", m_playlist}, {"title", trimmed(jstr(p, "name"))}, {"tracks", tracks}, {"length", length}, {"subtitle", loom::daemon2::playlistSubtitle(tracks, length)},
-         {"editable", jbool(synced, "canEdit") && type == 5}, {"smart", type == 15}, {"onlyDuplicates", m_onlyDuplicates}, {"status", status},
+         {"editable", jbool(synced, "canEdit") && type == 5}, {"smart", type == 15}, {"onlyDuplicates", m_onlyDuplicates}, {"downloadable", jbool(p, "isDownloadSupported")}, {"status", status},
          {"statusText", status == "Deleted" ? "This playlist has been deleted. Please select another."
                         : status == "Error" ? std::format("There was an error loading your playlist ({}).", textOr(page, "error", "NetworkError")) : std::string()}});
     if (status == "InProgress" && jget(frags, "page.playlist.items").is_null())

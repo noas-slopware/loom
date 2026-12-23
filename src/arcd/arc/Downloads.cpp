@@ -1,5 +1,7 @@
 #include "Downloads.h"
 
+#include "loom/Rows.h"
+
 #include "Cloud.h"
 
 #include "base/Log.h"
@@ -116,7 +118,7 @@ Downloads::Downloads(Config &config, Store &store, Session &session, Library &li
       m_props(props), m_models(models)
 {
     m_models.rows("downloads", {"id", "objectType", "objectId", "mode", "status", "quality", "requestedAt", "completedAt",
-                                "sizeBytes", "tracksTotal", "tracksDone", "progress", "title", "subtitle", "imageUri", "error"});
+                                "sizeBytes", "tracksTotal", "tracksDone", "progress", "title", "subtitle", "imageUri", "image", "format", "error"});
     m_smartTimer.setSingleShot(true);
     m_smartTimer.setCallback([this] { smartRequest(false); });
     m_retryTimer.setSingleShot(true);
@@ -921,7 +923,7 @@ void Downloads::publish()
                         {"requestedAt", jget(item, "requestedAt")}, {"completedAt", jget(item, "completedAt")},
                         {"sizeBytes", jget(item, "sizeBytes")}, {"tracksTotal", int(ids.size())}, {"tracksDone", done},
                         {"progress", progress}, {"title", title}, {"subtitle", jstrOr(o, "albumArtist", jstr(o, "curatedBy"))},
-                        {"imageUri", image}, {"error", jget(item, "error")}});
+                        {"imageUri", image}, {"image", loomapi::imageKey(image)}, {"error", jget(item, "error")}});
     }
     m_models.rows("downloads", {})->setRows(rows);
     m_models.rows("downloads", {})->setLoading(false);
