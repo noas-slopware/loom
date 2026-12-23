@@ -472,18 +472,10 @@ qt_add_resources(loom-kirigami "kirigami_theme_icons"
     FILES ${PROJECT_SOURCE_DIR}/assets/icons/loom-speaker-symbolic.svg
 )
 # The two sites a card or a link can be shared on, and the gift of Year On Record (Breeze has none).
-# KIconLoader only recolours what has its colour class, so the shared SVGs get it here instead of their fixed #222.
-foreach(site mastodon bluesky)
-    set(site_svg ${PROJECT_SOURCE_DIR}/assets/icons/loom-${site}-symbolic.svg)
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${site_svg})
-    file(READ ${site_svg} site_data)
-    string(REPLACE "<path fill=\"#222\"" "<style id=\"current-color-scheme\" type=\"text/css\">.ColorScheme-Text { color: #232629 }</style><path class=\"ColorScheme-Text\" fill=\"currentColor\"" site_data "${site_data}")
-    file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/icons/loom-${site}-symbolic.svg CONTENT "${site_data}" @ONLY)
-endforeach()
 qt_add_resources(loom-kirigami "kirigami_site_icons"
     PREFIX "/icons/hicolor/scalable/actions"
-    BASE ${CMAKE_CURRENT_BINARY_DIR}/icons
-    FILES ${CMAKE_CURRENT_BINARY_DIR}/icons/loom-mastodon-symbolic.svg ${CMAKE_CURRENT_BINARY_DIR}/icons/loom-bluesky-symbolic.svg
+    BASE ${PROJECT_SOURCE_DIR}/assets/icons
+    FILES ${PROJECT_SOURCE_DIR}/assets/icons/loom-mastodon-symbolic.svg ${PROJECT_SOURCE_DIR}/assets/icons/loom-bluesky-symbolic.svg
 )
 qt_add_resources(loom-kirigami "kirigami_own_icons"
     PREFIX "/icons/hicolor/scalable/actions"
