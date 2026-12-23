@@ -17,33 +17,27 @@
 
 namespace loom::client2 {
 
-std::string defaultSocketName()
-{
-    if (const char *env = std::getenv("LOOM_DAEMON_SOCKET"); env && *env)
-        return env;
-    return "codes.noa.Loomd-" + std::to_string(getuid());
-}
-
 std::string socketPath(const std::string &name)
 {
     return !name.empty() && name.front() == '/' ? name : "/tmp/" + name;
 }
 
-std::string findDaemonBinary()
+std::string findDaemonBinary(backend::Kind kind)
 {
-    if (const char *env = std::getenv("LOOM_DAEMON_BINARY"); env && *env)
+    const std::string name = backend::daemonName(kind);
+    if (const char *env = std::getenv(kind == backend::Kind::Arcd ? "ARC_DAEMON_BINARY" : "LOOM_DAEMON_BINARY"); env && *env)
         return env;
     std::vector<std::string> candidates;
     const std::string home = base::paths::home();
     if (!home.empty())
-        candidates.push_back(home + "/.local/bin/loomd");
-    candidates.push_back("/usr/local/bin/loomd");
-    candidates.push_back("/usr/bin/loomd");
+        candidates.push_back(home + "/.local/bin/" + name);
+    candidates.push_back("/usr/local/bin/" + name);
+    candidates.push_back("/usr/bin/" + name);
     for (const auto &c : candidates)
         if (access(c.c_str(), X_OK) == 0)
             return c;
-    const std::string onPath = base::findExecutable("loomd");
-    return onPath.empty() ? std::string("loomd") : onPath;
+    const std::string onPath = base::findExecutable(name);
+    return onPath.empty() ? name : onPath;
 }
 
 bool spawnDaemon(const std::string &binary, const std::string &socketName, bool passSocket, bool replace)
@@ -131,11 +125,11 @@ IpcClient::IpcClient(base::Loop &loop)
             if (m_inotify < 0)
                 m_retry.start(5000);   // no inotify: a slow retry is all there is
             if (onFailure)
-                onFailure("loomd is not answering on " + m_path + " (waiting for it)");
+                onFailure(std::string(daemon()) + " is not answering on " + m_path + " (waiting for it)");
             return;
         }
-        fail(m_spawned ? "started loomd, but it did not open " + m_path + " in time"
-                       : "cannot connect to loomd at " + m_path);
+        fail(m_spawned ? std::string("started ") + daemon() + ", but it did not open " + m_path + " in time"
+                       : std::string("cannot connect to ") + daemon() + " at " + m_path);
     });
 }
 
@@ -148,8 +142,9 @@ IpcClient::~IpcClient()
 void IpcClient::start(ConnectOptions opts)
 {
     m_opts = std::move(opts);
-    m_name = m_opts.socketName.empty() ? defaultSocketName() : m_opts.socketName;
-    m_path = socketPath(m_name);
+    m_path = m_opts.socketName.empty() ? backend::defaultSocket(m_opts.kind) : socketPath(m_opts.socketName);
+    m_features = backend::expectedFeatures(m_opts.kind);
+    m_wrongDaemon = false;
     m_started = true;
     m_spawned = false;
     m_finishing = false;
@@ -171,6 +166,15 @@ void IpcClient::stop()
         m_loop.deleteLater(std::move(m_conn));
     }
     m_ready = false;
+    failRequests();
+}
+
+bool IpcClient::feature(const std::string &name) const
+{
+    for (const auto &[f, there] : m_features)
+        if (f == name)
+            return there;
+    return false;
 }
 
 void IpcClient::armWait()
@@ -227,14 +231,14 @@ void IpcClient::tryConnect()
     if (!conn->connectToPath(m_path)) {
         if (m_opts.spawn && !m_spawned) {
             m_spawned = true;
-            const std::string bin = m_opts.daemonBinary.empty() ? findDaemonBinary() : m_opts.daemonBinary;
-            if (!spawnDaemon(bin, m_name, m_name != defaultSocketName() || !m_opts.socketName.empty())) {
-                fail("loomd is not running and " + bin + " could not be started");
+            const std::string bin = m_opts.daemonBinary.empty() ? findDaemonBinary(m_opts.kind) : m_opts.daemonBinary;
+            if (!spawnDaemon(bin, m_path, !isDefaultSocket() || !m_opts.socketName.empty())) {
+                fail(std::string(daemon()) + " is not running and " + bin + " could not be started");
                 return;
             }
         }
         if (!m_opts.spawn && !m_opts.reconnect) {
-            fail("loomd is not running (no socket at " + m_path + ")");
+            fail(std::string(daemon()) + " is not running (no socket at " + m_path + ")");
             return;
         }
         armWait();
@@ -258,7 +262,7 @@ void IpcClient::onConnected()
     m_ready = false;
     m_conn->onData = [this](const base::Bytes &b) { onData(b); };
     m_conn->onError = [](const std::string &) {};
-    m_conn->onDisconnected = [this] { onDropped("loomd closed the connection"); };
+    m_conn->onDisconnected = [this] { onDropped(std::string(daemon()) + " closed the connection"); };
     send(Json{{"v", 1}, {"cmd", "hello"}, {"client", m_opts.clientName}, {"role", m_opts.role}, {"subscribe", m_opts.subscribe}});
 }
 
@@ -281,15 +285,30 @@ void IpcClient::onData(const std::string &chunk)
             continue;
         const std::string ev = base::jstr(msg, "event");
         if (ev == "hello") {
+            // Before anything else: the other mode's daemon is left alone, never replaced or stopped (docs/arc-ipc.md).
+            if (!backend::matches(m_opts.kind, base::jstr(msg, "backend"))) {
+                m_wrongDaemon = true;
+                stop();
+                fail(backend::wrongDaemonText(m_opts.kind));
+                return;
+            }
+            if (const Json &list = base::jget(msg, "features"); list.is_array()) {
+                std::vector<std::string> names;
+                for (const Json &f : list)
+                    names.push_back(base::jstr(f));
+                m_features = backend::features(&names);
+            } else {
+                m_features = backend::features(nullptr);
+            }
             m_ready = true;
             m_deadline.stop();
             m_daemonVersion = base::jstr(msg, "version");
             // A long-lived frontend (it reconnects) that may start loomd replaces one whose program was upgraded on disk
             // (base/PeerExe.h): `loomd --replace` stops it and takes over, and this client reconnects to the new one.
-            if (m_opts.reconnect && m_opts.spawn && m_opts.socketName.empty() && m_name == defaultSocketName() && m_conn
+            if (m_opts.reconnect && m_opts.spawn && m_opts.socketName.empty() && m_conn
                 && base::peerExecutableReplaced(m_conn->fd())) {
-                const std::string bin = m_opts.daemonBinary.empty() ? findDaemonBinary() : m_opts.daemonBinary;
-                spawnDaemon(bin, m_name, false, true);
+                const std::string bin = m_opts.daemonBinary.empty() ? findDaemonBinary(m_opts.kind) : m_opts.daemonBinary;
+                spawnDaemon(bin, m_path, false, true);
             }
             m_daemonApiLevel = msg.contains("apiLevel") ? base::jint(msg.at("apiLevel")) : 1;
             if (onEvent)
@@ -298,6 +317,16 @@ void IpcClient::onData(const std::string &chunk)
                 return;
             if (onConnection)
                 onConnection(true);
+        } else if (ev == "result" && m_requests.count(base::jint(msg, "id"))) {
+            const auto it = m_requests.find(base::jint(msg, "id"));
+            const Request r = std::move(it->second);
+            m_requests.erase(it);
+            const bool good = base::jbool(msg, "ok");
+            const Json &value = base::jget(msg, good ? "result" : "error");
+            if (r.done)
+                r.done(good, value);
+            else if (!good && onRefused)
+                onRefused(r.method, value);
         } else if (!ev.empty() && onEvent) {
             onEvent(ev, msg);
         }
@@ -319,6 +348,9 @@ void IpcClient::onDropped(const std::string &why)
     if (m_finishing)
         return;
     const base::Guard g = m_life.guard();
+    failRequests();
+    if (!g)
+        return;
     if (wasReady && onConnection)
         onConnection(false);
     if (!g)
@@ -353,7 +385,33 @@ bool IpcClient::send(const Json &msg)
 
 bool IpcClient::call(const std::string &method, const Json &args)
 {
-    return send(Json{{"cmd", "call"}, {"method", method}, {"args", args.is_object() ? args : Json::object()}});
+    Json msg{{"cmd", "call"}, {"method", method}, {"args", args.is_object() ? args : Json::object()}};
+    if (arc() && connected()) {   // with an id arcd says when it refuses
+        msg["id"] = ++m_lastRequest;
+        m_requests[m_lastRequest] = {method, nullptr};
+    }
+    return send(msg);
+}
+
+void IpcClient::request(const std::string &method, const Json &args, Reply done)
+{
+    if (!connected()) {
+        done(false, std::string(daemon()) + " is not running");
+        return;
+    }
+    const int id = ++m_lastRequest;
+    m_requests[id] = {method, std::move(done)};
+    send(Json{{"cmd", "call"}, {"id", id}, {"method", method}, {"args", args.is_object() ? args : Json::object()}});
+}
+
+// Requests whose answer can't come any more.
+void IpcClient::failRequests()
+{
+    std::map<int, Request> gone;
+    gone.swap(m_requests);
+    for (const auto &[id, r] : gone)
+        if (r.done)
+            r.done(false, std::string(daemon()) + " is not running");
 }
 
 bool IpcClient::setProp(const std::string &name, const Json &value)

@@ -4,6 +4,13 @@ qt_add_executable(tst_lyrics tst_lyrics.cpp)
 target_link_libraries(tst_lyrics PRIVATE loom_core Qt6::Test)
 add_test(NAME tst_lyrics COMMAND tst_lyrics)
 
+# The Qt client's rules for loomd and arcd (built with a Qt frontend).
+if(TARGET loom_client)
+    qt_add_executable(tst_backend tst_backend.cpp)
+    target_link_libraries(tst_backend PRIVATE loom_client Qt6::Test)
+    add_test(NAME tst_backend COMMAND tst_backend)
+endif()
+
 # The old Qt Roon library and daemon (LOOM_BUILD_QT_DAEMON).
 if(NOT TARGET loom_roon)
     return()

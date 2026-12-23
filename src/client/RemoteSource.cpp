@@ -15,25 +15,28 @@
 #include <QJsonDocument>
 #include <QProcess>
 
+#include <utility>
+
 namespace loom {
 
 namespace {
-QString findDaemonBinary()
+QString findDaemonBinary(backend::Kind kind)
 {
+    const QString name = QString::fromLatin1(backend::daemonName(kind));
     const QString appDir = QCoreApplication::applicationDirPath();
     const QStringList candidates = {
-        appDir + QStringLiteral("/loomd"),
-        appDir + QStringLiteral("/../../daemon/loomd"),
-        QDir::homePath() + QStringLiteral("/.local/bin/loomd"),
-        QStringLiteral("/usr/local/bin/loomd"),
-        QStringLiteral("/usr/bin/loomd"),
+        appDir + QLatin1Char('/') + name,
+        appDir + (kind == backend::Kind::Arcd ? QStringLiteral("/../../arcd/") : QStringLiteral("/../../daemon/")) + name,
+        QDir::homePath() + QStringLiteral("/.local/bin/") + name,
+        QStringLiteral("/usr/local/bin/") + name,
+        QStringLiteral("/usr/bin/") + name,
     };
     for (const QString &c : candidates) {
         const QFileInfo fi(c);
         if (fi.exists() && fi.isExecutable())
             return fi.canonicalFilePath();
     }
-    return QStringLiteral("loomd");
+    return name;
 }
 
 QStringList toStringList(const QJsonArray &arr)
@@ -65,7 +68,7 @@ RemoteSource::RemoteSource(RoonController *roon, const QString &clientName, QObj
             return;
         // Only the user's own daemon is started on demand. A named socket is a test, a mock or another instance: a
         // loomd started for it would use the user's Core identity (her config and token) and fight her loomd.
-        if (m_autoSpawn && m_socketName == ipc::daemonSocketName() && !m_spawnedOnce && trySpawnDaemon()) {
+        if (m_autoSpawn && isDefaultSocket() && !m_spawnedOnce && trySpawnDaemon()) {
             m_spawnedOnce = true;
             m_retryTimer.start(250);
             return;
@@ -81,6 +84,20 @@ RemoteSource::RemoteSource(RoonController *roon, const QString &clientName, QObj
         });
     });
 
+    connect(m_roon, &RoonController::requestMade, this, [this](int id, const QString &method, const QVariantMap &args) {
+        m_requests.insert(id);
+        if (!m_connected) {
+            QMetaObject::invokeMethod(this, &RemoteSource::failRequests, Qt::QueuedConnection);
+            return;
+        }
+        sendRaw(QJsonObject{
+            {QStringLiteral("cmd"), QStringLiteral("call")},
+            {QStringLiteral("id"), id},
+            {QStringLiteral("method"), method},
+            {QStringLiteral("args"), QJsonObject::fromVariantMap(args)},
+        });
+    });
+
     connect(m_roon, &RoonController::remotePropertyRequested, this, [this](const QString &name, const QVariant &value) {
         sendRaw(QJsonObject{
             {QStringLiteral("cmd"), QStringLiteral("setProp")},
@@ -89,6 +106,15 @@ RemoteSource::RemoteSource(RoonController *roon, const QString &clientName, QObj
         });
     });
 }
+
+void RemoteSource::setArcMode(bool on)
+{
+    m_kind = on ? backend::Kind::Arcd : backend::Kind::Loomd;
+    m_socketName = ipc::daemonSocketName(m_kind);
+    m_roon->setArcMode(on);
+}
+
+bool RemoteSource::isDefaultSocket() const { return m_socketName == ipc::daemonSocketName(m_kind); }
 
 void RemoteSource::setSocketName(const QString &name)
 {
@@ -123,6 +149,22 @@ void RemoteSource::stop()
 
 void RemoteSource::sendRaw(const QJsonObject &obj)
 {
+    if (m_connected && !m_accepted)
+        m_waiting.append(obj);
+    else
+        write(obj);
+}
+
+// Requests whose answer can't come any more.
+void RemoteSource::failRequests()
+{
+    const QSet<int> gone = std::exchange(m_requests, {});
+    for (const int id : gone)
+        emit m_roon->replied(id, false, QStringLiteral("%1 is not running").arg(QLatin1String(backend::daemonName(m_kind))));
+}
+
+void RemoteSource::write(const QJsonObject &obj)
+{
     if (!m_connected || m_sock.state() != QLocalSocket::ConnectedState)
         return;
     m_sock.write(ipc::encodeMessage(obj));
@@ -137,9 +179,9 @@ void RemoteSource::connectToDaemon()
 
 bool RemoteSource::trySpawnDaemon(bool replace)
 {
-    const QString bin = findDaemonBinary();
+    const QString bin = findDaemonBinary(m_kind);
     QStringList args = m_spawnArgs;
-    if (m_socketName != ipc::daemonSocketName())
+    if (!isDefaultSocket())
         args << QStringLiteral("--socket") << m_socketName;
     if (replace)
         args << QStringLiteral("--replace");
@@ -155,31 +197,30 @@ void RemoteSource::onConnected()
     m_roon->setRemoteLive(true);
     m_spawnedOnce = false;
     m_buf.clear();
-    sendRaw(QJsonObject{
+    m_accepted = false;
+    m_waiting.clear();
+    write(QJsonObject{
         {QStringLiteral("v"), ipc::kProtocolVersion},
         {QStringLiteral("cmd"), QStringLiteral("hello")},
         {QStringLiteral("client"), m_clientName},
         {QStringLiteral("role"), QStringLiteral("ui")},
         {QStringLiteral("subscribe"), QStringLiteral("full")},
     });
-    // The user's own loomd running a program that was replaced on disk (a package upgrade; base/PeerExe.h): start the
-    // installed one with --replace, which stops this one and takes over; the retry after the drop reconnects to it.
-    if (m_autoSpawn && m_socketName == ipc::daemonSocketName() && loom::base::peerExecutableReplaced(int(m_sock.socketDescriptor()))) {
-        qInfo("loom: loomd runs a program that was replaced on disk; starting the installed one");
-        trySpawnDaemon(true);
-    }
-    emit connected();
 }
 
 void RemoteSource::onDisconnected()
 {
     const bool was = m_connected;
+    const bool wasAccepted = std::exchange(m_accepted, false);
     m_connected = false;
+    m_waiting.clear();
     m_roon->setRemoteLive(false);
     m_buf.clear();
     if (was) {
         m_roon->setConnection(m_roon->coreName(), QStringLiteral("offline"), QStringLiteral("offline"));
-        emit disconnected();
+        if (wasAccepted)
+            emit disconnected();
+        failRequests();
     }
     if (m_started)
         m_retryTimer.start(1000);
@@ -206,6 +247,30 @@ void RemoteSource::handleMessage(const QJsonObject &msg)
     const QString ev = msg.value(QStringLiteral("event")).toString();
 
     if (ev == QLatin1String("hello")) {
+        // Before anything else: the other mode's daemon is left alone, never replaced or stopped (docs/arc-ipc.md).
+        if (!backend::matches(m_kind, msg.value(QStringLiteral("backend")).toString().toStdString())) {
+            const QString why = QString::fromStdString(backend::wrongDaemonText(m_kind));
+            qWarning("loom: %s", qPrintable(why));
+            m_roon->setWrongDaemon(why);
+            stop();
+            return;
+        }
+        m_roon->setWrongDaemon({});
+        m_accepted = true;
+        // The user's own daemon running a program that was replaced on disk (a package upgrade; base/PeerExe.h): start the
+        // installed one with --replace, which stops this one and takes over; the retry after the drop reconnects to it.
+        if (m_autoSpawn && isDefaultSocket() && loom::base::peerExecutableReplaced(int(m_sock.socketDescriptor()))) {
+            qInfo("loom: %s runs a program that was replaced on disk; starting the installed one", backend::daemonName(m_kind));
+            trySpawnDaemon(true);
+        }
+        const bool listed = msg.contains(QStringLiteral("features"));
+        std::vector<std::string> names;
+        for (const QJsonValue &v : msg.value(QStringLiteral("features")).toArray())
+            names.push_back(v.toString().toStdString());
+        QVariantMap features;
+        for (const auto &[name, on] : backend::features(listed ? &names : nullptr))
+            features.insert(QString::fromStdString(name), on);
+        m_roon->setFeatures(features);
         // A loomd without apiLevel predates it: level 1.
         const int daemonLevel = msg.value(QStringLiteral("apiLevel")).toInt(1);
         m_roon->setDaemonOutdated(daemonLevel < loom::kApiLevel
@@ -213,6 +278,18 @@ void RemoteSource::handleMessage(const QJsonObject &msg)
                                                     {QStringLiteral("appLevel"), loom::kApiLevel},
                                                     {QStringLiteral("text"), QString::fromUtf8(loom::kOutdatedDaemonText)}}
                                       : QVariantMap());
+        for (const QJsonObject &o : std::exchange(m_waiting, {}))
+            write(o);
+        emit connected();
+        return;
+    }
+    if (!m_accepted)
+        return;
+    if (ev == QLatin1String("result")) {
+        const int id = msg.value(QStringLiteral("id")).toInt();
+        const bool ok = msg.value(QStringLiteral("ok")).toBool();
+        if (m_requests.remove(id))
+            emit m_roon->replied(id, ok, msg.value(ok ? QStringLiteral("result") : QStringLiteral("error")).toVariant());
         return;
     }
     if (ev == QLatin1String("snapshot")) {
@@ -383,6 +460,7 @@ RowModel *RemoteSource::rowModelFor(const QString &id) const
     if (id == QLatin1String("queue")) return m_roon->rowQueue();
     if (id == QLatin1String("recent")) return m_roon->rowRecent();
     if (id == QLatin1String("dailyPicks")) return m_roon->rowDailyPicks();
+    if (id == QLatin1String("arc:downloads")) return m_roon->arcDownloadsModel();
     if (id.startsWith(QLatin1String("list:"))) return m_roon->listModel(id.mid(5));
     if (id.startsWith(QLatin1String("shelf:"))) return m_roon->shelfModel(id.mid(6));
     return nullptr;

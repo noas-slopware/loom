@@ -4,10 +4,14 @@
 
 #include <QHash>
 #include <QJsonObject>
+#include <QList>
 #include <QLocalSocket>
 #include <QObject>
+#include <QSet>
 #include <QTimer>
 #include <QVariantMap>
+
+#include "base/Backend.h"
 
 namespace loom {
 
@@ -21,6 +25,9 @@ public:
     explicit RemoteSource(RoonController *roon, const QString &clientName = QStringLiteral("loom-qt"), QObject *parent = nullptr);
     ~RemoteSource() override;
 
+    // ARC mode: arcd's socket, arcd started on demand, loomd refused (and the other way round without it; base/Backend.h).
+    // Call it before setSocketName() and start().
+    void setArcMode(bool on);
     void setSocketName(const QString &name);
     void setAutoSpawn(bool on) { m_autoSpawn = on; }
     void setSpawnArgs(const QStringList &args) { m_spawnArgs = args; }
@@ -29,6 +36,7 @@ public:
     void start();
     void stop();
     bool isConnected() const { return m_connected; }
+    // Goes out once the daemon said it is the right one (`hello`); until then it waits.
     void sendRaw(const QJsonObject &obj);
 
 signals:
@@ -38,6 +46,9 @@ signals:
     void daemonLyricsReceived(const QString &lrc, const QString &plain, const QString &source);
 
 private:
+    void write(const QJsonObject &obj);
+    void failRequests();
+    bool isDefaultSocket() const;
     void connectToDaemon();
     bool trySpawnDaemon(bool replace = false);   // replace: `loomd --replace` (base/PeerExe.h)
     void onConnected();
@@ -50,6 +61,7 @@ private:
 
     RoonController *m_roon;
     QString m_clientName;
+    backend::Kind m_kind = backend::Kind::Loomd;
     QString m_socketName;
     bool m_autoSpawn = true;
     bool m_externalLyrics = false;
@@ -60,6 +72,9 @@ private:
     QTimer m_retryTimer;
     bool m_started = false;
     bool m_connected = false;
+    bool m_accepted = false;          // its hello came and it is this mode's daemon
+    QList<QJsonObject> m_waiting;     // what the app asked for before that
+    QSet<int> m_requests;             // RoonController::request() calls without an answer yet
     bool m_spawnedOnce = false;
 
     QHash<QString, RemotePagedModel *> m_remoteModels;

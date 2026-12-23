@@ -9,6 +9,8 @@
 #include <QVariant>
 #include <unistd.h>
 
+#include "base/Backend.h"
+
 namespace loom::ipc {
 
 inline constexpr int kProtocolVersion = 1;
@@ -21,17 +23,14 @@ inline QString socketPath(const QString &name)
     return name.startsWith(QLatin1Char('/')) ? name : QStringLiteral("/tmp/") + name;
 }
 
-inline QString daemonSocketName()
+inline QString daemonSocketName(backend::Kind kind = backend::Kind::Loomd)
 {
-    const QString env = qEnvironmentVariable("LOOM_DAEMON_SOCKET").trimmed();
-    if (!env.isEmpty())
-        return socketPath(env);
-    return socketPath(QStringLiteral("codes.noa.Loomd-%1").arg(getuid()));
+    return QString::fromStdString(backend::defaultSocket(kind));
 }
 
-inline QString frontendSocketName()
+inline QString frontendSocketName(backend::Kind kind = backend::Kind::Loomd)
 {
-    return socketPath(QStringLiteral("codes.noa.Loom-%1").arg(getuid()));
+    return socketPath((kind == backend::Kind::Arcd ? QStringLiteral("codes.noa.LoomArc-%1") : QStringLiteral("codes.noa.Loom-%1")).arg(getuid()));
 }
 
 inline QByteArray encodeMessage(const QJsonObject &obj)

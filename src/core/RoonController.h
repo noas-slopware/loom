@@ -543,6 +543,28 @@ public:
     Q_PROPERTY(QVariantMap daemonOutdated READ daemonOutdated NOTIFY daemonOutdatedChanged)
     QVariantMap daemonOutdated() const { return m_daemonOutdated; }
     void setDaemonOutdated(const QVariantMap &m) { if (m != m_daemonOutdated) { m_daemonOutdated = m; emit daemonOutdatedChanged(); } }
+    // Started with --arc: the daemon is arcd (ROON ARC's side), not loomd. Set once, before the first page (base/Backend.h).
+    Q_PROPERTY(bool arcMode READ arcMode NOTIFY arcModeChanged)
+    bool arcMode() const { return m_arcMode; }
+    void setArcMode(bool on);
+    // What the daemon has, {name: bool} for every feature of docs/arc-ipc.md ("Hello and features"): a page hides what isn't.
+    Q_PROPERTY(QVariantMap features READ features NOTIFY featuresChanged)
+    QVariantMap features() const { return m_features; }
+    void setFeatures(const QVariantMap &m) { if (m != m_features) { m_features = m; emit featuresChanged(); } }
+    // Why there is no daemon to talk to: the other mode's daemon answered on the socket. Empty when all is well.
+    Q_PROPERTY(QString wrongDaemon READ wrongDaemon NOTIFY wrongDaemonChanged)
+    QString wrongDaemon() const { return m_wrongDaemon; }
+    void setWrongDaemon(const QString &s) { if (s != m_wrongDaemon) { m_wrongDaemon = s; emit wrongDaemonChanged(); } }
+    // arcd's own props (`arc:session` is arc.session): docs/arc-ipc.md, "arcd's own names". Empty with loomd.
+    Q_PROPERTY(QVariantMap arc READ arc NOTIFY arcChanged)
+    QVariantMap arc() const { return m_arc; }
+    // arcd's download list (`arc:downloads`).
+    Q_PROPERTY(loom::ListModelBase *arcDownloads READ arcDownloads CONSTANT)
+    ListModelBase *arcDownloads();
+    RowModel *arcDownloadsModel();
+    // A call that wants its answer: replied() comes with the returned id, ok = false and the reason when it failed or the
+    // daemon went away. Calls nobody waits for go through the invokables above.
+    Q_INVOKABLE int request(const QString &method, const QVariantMap &args = {});
     // "Albums in my library" order {sort: Popularity | ReleaseDate | Title, ascending}; loomd2 only.
     Q_PROPERTY(QVariantMap artistLibrarySort READ artistLibrarySort NOTIFY artistLibrarySortChanged)
     QVariantMap artistLibrarySort() const { return m_artistLibrarySort; }
@@ -1263,6 +1285,12 @@ signals:
     void playlistsErrorChanged();
     void artistLibrarySortChanged();
     void daemonOutdatedChanged();
+    void arcModeChanged();
+    void featuresChanged();
+    void wrongDaemonChanged();
+    void arcChanged();
+    void requestMade(int id, const QString &method, const QVariantMap &args);
+    void replied(int id, bool ok, const QVariant &value);
     void callResultChanged();
     void bookmarkOpenChanged();
     void queuePartsChanged();
@@ -1414,6 +1442,12 @@ private:
     QString m_playlistsError;
     QVariantMap m_artistLibrarySort;
     QVariantMap m_daemonOutdated;
+    bool m_arcMode = false;
+    QVariantMap m_features;
+    QString m_wrongDaemon;
+    QVariantMap m_arc;
+    RowModel *m_arcDownloads = nullptr;
+    int m_lastRequest = 0;
     QVariantMap m_callResult;
     QVariantMap m_bookmarkOpen;
     QVariantMap m_queueParts;

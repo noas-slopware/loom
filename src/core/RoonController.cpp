@@ -45,6 +45,7 @@ RoonController::RoonController(QObject *parent)
     , m_playlists(kPlaylistRoles)
     , m_railPlaylists(kPlaylistRoles)
 {
+    setArcMode(false);   // the features to assume until a daemon says what it has
     s_instance = this;
     m_currentZoneId = QSettings().value(QStringLiteral("ui/zone")).toString();
     loadSorts();

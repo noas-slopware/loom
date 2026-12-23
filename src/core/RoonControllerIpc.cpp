@@ -1,6 +1,8 @@
 // Serialization and model-registry helpers on RoonController for loomd <-> RemoteSource IPC.
 #include "RoonController.h"
 
+#include "base/Backend.h"
+
 namespace loom {
 
 QHash<QString, ListModelBase *> RoonController::allModels() const
@@ -82,6 +84,48 @@ QVariantMap RoonController::exportSettings() const
         {QStringLiteral("playlistsSort"), playlistsSort()},
         {QStringLiteral("railPlaylistsSort"), railPlaylistsSort()},
     };
+}
+
+namespace {
+QVariantMap featureMap(const std::vector<std::pair<std::string, bool>> &list)
+{
+    QVariantMap m;
+    for (const auto &[name, on] : list)
+        m.insert(QString::fromStdString(name), on);
+    return m;
+}
+} // namespace
+
+void RoonController::setArcMode(bool on)
+{
+    setFeatures(featureMap(backend::expectedFeatures(on ? backend::Kind::Arcd : backend::Kind::Loomd)));
+    if (on == m_arcMode)
+        return;
+    m_arcMode = on;
+    emit arcModeChanged();
+}
+
+RowModel *RoonController::arcDownloadsModel()
+{
+    // The roles of arcd's model (docs/arcd-ipc.md, "downloads").
+    if (!m_arcDownloads)
+        m_arcDownloads = new RowModel({QStringLiteral("id"), QStringLiteral("objectType"), QStringLiteral("objectId"), QStringLiteral("mode"),
+                                       QStringLiteral("status"), QStringLiteral("quality"), QStringLiteral("requestedAt"), QStringLiteral("completedAt"),
+                                       QStringLiteral("sizeBytes"), QStringLiteral("tracksTotal"), QStringLiteral("tracksDone"), QStringLiteral("progress"),
+                                       QStringLiteral("title"), QStringLiteral("subtitle"), QStringLiteral("image"), QStringLiteral("format"), QStringLiteral("error")}, this);
+    return m_arcDownloads;
+}
+
+ListModelBase *RoonController::arcDownloads() { return arcDownloadsModel(); }
+
+int RoonController::request(const QString &method, const QVariantMap &args)
+{
+    const int id = ++m_lastRequest;
+    if (m_mock)
+        QMetaObject::invokeMethod(this, [this, id] { emit replied(id, false, QStringLiteral("mock data")); }, Qt::QueuedConnection);
+    else
+        emit requestMade(id, method, args);
+    return id;
 }
 
 // A setting changed on this client: loomd persists it and pushes it back to every frontend.
@@ -206,7 +250,13 @@ void RoonController::applyRemoteProperty(const QString &name, const QVariant &va
     m_applyingRemote = true;
     struct Guard { bool &flag; ~Guard() { flag = false; } } guard{m_applyingRemote};
 
-    if (settingKeys().contains(name)) cacheRemoteSetting(name, value);
+    if (name.startsWith(QLatin1String("arc:"))) {
+        const QString key = name.mid(4);
+        if (m_arc.contains(key) && m_arc.value(key) == value)
+            return;
+        m_arc.insert(key, value);
+        emit arcChanged();
+    } else if (settingKeys().contains(name)) cacheRemoteSetting(name, value);
     else if (name == QLatin1String("coreName")) setCoreName(value.toString());
     else if (name == QLatin1String("publicLink")) setPublicLink(value.toString());
     else if (name == QLatin1String("internalLink")) setInternalLink(value.toString());
