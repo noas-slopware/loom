@@ -1,0 +1,30 @@
+#!/bin/sh
+# Loom ARC's launcher entries: one for each frontend that is installed. The entries' TryExec says the same, but not every
+# launcher reads it (Quickshell, so DMS, doesn't). Run by loom-arc's pacman hooks; "remove" is for when loom-arc goes.
+cd /usr/share/loom-arc/applications || exit 1
+wanted() { [ "$action" != remove ] && [ -x "$1" ]; }
+action=$1
+
+if wanted /usr/bin/loom-dms; then
+    install -m644 codes.noa.Loom.Arc.desktop /usr/share/applications/codes.noa.Loom.Arc.desktop
+else
+    rm -f /usr/share/applications/codes.noa.Loom.Arc.desktop
+fi
+
+if wanted /usr/bin/loom-gtk; then
+    install -m644 codes.noa.LoomGtk.Arc.desktop /usr/share/applications/codes.noa.LoomGtk.Arc.desktop
+else
+    rm -f /usr/share/applications/codes.noa.LoomGtk.Arc.desktop
+fi
+
+if wanted /usr/bin/loom-kirigami; then
+    install -m644 codes.noa.LoomKirigami.Arc.desktop /usr/share/applications/codes.noa.LoomKirigami.Arc.desktop
+else
+    rm -f /usr/share/applications/codes.noa.LoomKirigami.Arc.desktop
+fi
+
+if wanted /usr/bin/loom-tui; then
+    install -m644 codes.noa.LoomTui.Arc.desktop /usr/share/applications/codes.noa.LoomTui.Arc.desktop
+else
+    rm -f /usr/share/applications/codes.noa.LoomTui.Arc.desktop
+fi

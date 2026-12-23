@@ -1,0 +1,9 @@
+[Trigger]
+Operation = Remove
+Type = Package
+Target = loom-arc
+
+[Action]
+Description = Removing the Loom ARC launcher entries...
+When = PreTransaction
+Exec = /usr/share/libalpm/scripts/loom-arc-entries remove

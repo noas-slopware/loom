@@ -43,7 +43,7 @@ package_arcd() {
     install -Dm644 loom/third_party/alac/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE.alac"
 }
 
-# The launcher entries: one per frontend, each shown only while its frontend is installed (TryExec).
+# The launcher entries: one per frontend. The hooks put an entry in the launcher only while its frontend is installed.
 package_loom-arc() {
     pkgdesc='Loom ARC, the Loom frontends in ARC mode (launcher entries)'
     arch=('any')
@@ -52,6 +52,8 @@ package_loom-arc() {
                 'loom-qt: frontend for KDE Plasma and Plasma Mobile'
                 'loom-gtk: frontend for GNOME'
                 'loom-tui: terminal frontend')
-    install -Dm644 -t "$pkgdir/usr/share/applications" loom/codes.noa.*.Arc.desktop
+    install -Dm644 -t "$pkgdir/usr/share/loom-arc/applications" loom/codes.noa.*.Arc.desktop
+    install -Dm755 -t "$pkgdir/usr/share/libalpm/scripts" loom/packaging/arch/arcd/loom-arc-entries
+    install -Dm644 -t "$pkgdir/usr/share/libalpm/hooks" loom/packaging/arch/arcd/loom-arc.hook loom/packaging/arch/arcd/loom-arc-remove.hook
     install -Dm644 loom/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
