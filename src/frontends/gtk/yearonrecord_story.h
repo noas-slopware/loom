@@ -31,4 +31,10 @@ GtkWidget *bigText(const std::string &text, double width, int lines, double maxP
 GtkWidget *pillButton(const std::string &text, const char *icon, const char *name, bool filled, std::function<void()> fn);
 void setPill(GtkWidget *button, const std::string &text, const char *icon);
 
+// The music behind the story (yearonrecord_sound.cpp).
+GtkWidget *soundControl();                            // hidden while there is none
+void soundStart();                                    // asks loomd for it
+void soundClosing(GtkWidget *control, bool last);     // the closing page is in front, or not any more
+bool soundToggle(GtkWidget *control);                 // play / pause; false when there is none
+
 } // namespace loom::gtk::yor

@@ -30,7 +30,7 @@ add_executable(loom-gtk
     widgets.h widgets.cpp
     menus.h menus.cpp
     albumimages.cpp
-    edit.cpp edit_multi.cpp editparts.h editparts.cpp wizards.h identify.cpp exportshare.cpp sharecard.cpp socialshare.h socialshare.cpp yearonrecord.h yearonrecord_story.h yearonrecord.cpp yearonrecord_pages.cpp yearonrecord_card.cpp albumizer.cpp pickers2.cpp
+    edit.cpp edit_multi.cpp editparts.h editparts.cpp wizards.h identify.cpp exportshare.cpp sharecard.cpp socialshare.h socialshare.cpp yearonrecord.h yearonrecord_story.h yearonrecord.cpp yearonrecord_pages.cpp yearonrecord_card.cpp yearonrecord_sound.cpp albumizer.cpp pickers2.cpp
     selection.h selection.cpp selectionbars.cpp
     deleteflow.cpp
     lyrics.h lyrics.cpp

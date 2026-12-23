@@ -50,6 +50,15 @@ constexpr const char *kCss = R"css(
 .yor-story button.yor-pill:focus-visible, .yor-story button.yor-row:focus-visible { outline: 2px solid var(--yor-accent); outline-offset: 2px; }
 .yor-story button.yor-row { background-image: none; background-color: color-mix(in srgb, var(--yor-bg) 60%, var(--yor-soft)); color: var(--yor-ink); border: none; box-shadow: none; border-radius: 12px; padding: 8px 16px; min-height: 40px; }
 .yor-story button.yor-row:hover { background-color: var(--yor-soft); }
+.yor-story .yor-sound { background-color: var(--yor-soft); color: var(--yor-ink); border-radius: 9999px; padding: 0 3px; }
+.yor-story .yor-sound button { background: none; border: none; box-shadow: none; outline: none; color: var(--yor-ink); border-radius: 9999px; padding: 0; margin: 3px 0; min-width: 32px; min-height: 30px; }
+.yor-story .yor-sound button:hover { background-color: color-mix(in srgb, var(--yor-soft) 80%, var(--yor-accent)); }
+.yor-story .yor-sound button:focus-visible { outline: 2px solid var(--yor-accent); outline-offset: -2px; }
+.yor-story .yor-sound scale { margin: 0; padding: 6px 4px 6px 14px; min-height: 0; }
+.yor-story .yor-sound scale > trough { background: color-mix(in srgb, var(--yor-soft) 70%, var(--yor-accent)); border: none; box-shadow: none; min-height: 4px; border-radius: 9999px; outline: none; }
+.yor-story .yor-sound scale > trough > highlight { background: var(--yor-accent); border: none; box-shadow: none; border-radius: 9999px; min-height: 4px; margin: 0; }
+.yor-story .yor-sound scale > trough > slider { background: var(--yor-accent); border: none; box-shadow: none; min-width: 14px; min-height: 14px; margin: -5px; border-radius: 9999px; }
+.yor-story .yor-sound scale:focus-visible > trough > slider { box-shadow: 0 0 0 3px alpha(var(--yor-accent), 0.35); }
 .yor-card-frame { border-radius: 14px; box-shadow: 0 1px 6px alpha(black, 0.22); }
 )css";
 
@@ -63,7 +72,7 @@ struct Page {
 };
 
 struct Story {
-    GtkWidget *root = nullptr, *body = nullptr, *carousel = nullptr, *segments = nullptr, *bottom = nullptr, *back = nullptr, *next = nullptr, *count = nullptr, *status = nullptr;
+    GtkWidget *root = nullptr, *body = nullptr, *carousel = nullptr, *segments = nullptr, *bottom = nullptr, *back = nullptr, *next = nullptr, *count = nullptr, *status = nullptr, *sound = nullptr;
     GtkCssProvider *css = nullptr;
     JsonNode *pages = nullptr;           // our own copy: the prop is replaced under us
     std::vector<JsonObject *> shown;     // the kinds Loom knows, in the Core's order
@@ -73,7 +82,7 @@ struct Story {
     bool all = false;                    // "View all N cards"
     guint resize = 0;
     Rgb accent{0.21, 0.52, 0.89};
-    bool dark = false;
+    bool dark = false, soundAsked = false;
 
     ~Story()
     {
@@ -322,6 +331,7 @@ void Story::moved(int i)
     setPill(next, i == 0 ? "See your year" : i == n - 1 ? "Done" : "Continue", nullptr);
     for (int k = 0; k < n; ++k)   // Tab stays on the page in front
         gtk_widget_set_can_focus(page[size_t(k)]->slot, k == i);
+    soundClosing(sound, i == n - 1);
     const std::string says = i < int(shown.size()) ? jstr(shown[size_t(i)], "eyebrow") + ". " + jstr(shown[size_t(i)], "fact") : "Thanks for listening. Now share the love.";
     gtk_accessible_announce(GTK_ACCESSIBLE(root), says.c_str(), GTK_ACCESSIBLE_ANNOUNCEMENT_PRIORITY_MEDIUM);
 }
@@ -459,6 +469,10 @@ void Story::update()
     if (st == "ok" && jlen(jarr(prop, "pages"))) {
         state = st;
         setPages(prop);
+        if (!soundAsked && app().shot.out.empty()) {   // a screenshot run stays silent (hook yor-sound asks the mock)
+            soundAsked = true;
+            soundStart();
+        }
         return;
     }
     const std::string now = st.empty() ? "loading" : st, all_ = now + jstr(prop, "title") + jstr(prop, "text");
@@ -509,6 +523,10 @@ bool Story::key(guint val, GdkModifierType mods)
         case GDK_KEY_End: show(count_() - 1); return true;
         case GDK_KEY_Down: case GDK_KEY_KP_Down: scrollPage(1, false); return true;
         case GDK_KEY_Up: case GDK_KEY_KP_Up: scrollPage(-1, false); return true;
+        case GDK_KEY_space: {   // a button takes it itself; from a slider it is nobody's
+            GtkWidget *f = gtk_window_get_focus(GTK_WINDOW(app().win));
+            return (f && (GTK_IS_RANGE(f) || GTK_IS_EDITABLE(f))) || soundToggle(sound);
+        }
         case GDK_KEY_Page_Down: scrollPage(1, true); return true;
         case GDK_KEY_Page_Up: scrollPage(-1, true); return true;
         default: break;
@@ -546,6 +564,8 @@ GtkWidget *newStory()
     GtkWidget *close = pillButton("Close", nullptr, "yor-close", false, [] { closeYearOnRecord(); });
     gtk_widget_set_margin_start(close, sp::s);
     adw_header_bar_pack_start(ADW_HEADER_BAR(header), close);
+    s->sound = soundControl();
+    adw_header_bar_pack_end(ADW_HEADER_BAR(header), s->sound);
     gtk_box_append(GTK_BOX(root), header);
 
     s->segments = GTK_WIDGET(g_object_new(GTK_TYPE_DRAWING_AREA, "accessible-role", GTK_ACCESSIBLE_ROLE_PRESENTATION, nullptr));
@@ -628,7 +648,8 @@ GtkWidget *newStory()
     });
 
     S().watch(root, "yearOnRecord", [s] { s->update(); }, false);
-    S().onEvent(root, "connection", [](JsonObject *) {
+    S().onEvent(root, "connection", [s](JsonObject *) {
+        s->soundAsked = false;   // a new loomd knows of neither
         if (S().connected())
             S().call("yearOnRecordOpen");
     });
@@ -718,6 +739,7 @@ void installYearOnRecord()
     S().watchMany(nullptr, {"features", "libraryStatus"}, [a] { g_simple_action_set_enabled(a, available()); });   // disabled hides the menu entry
     auto &h = pageShotHooks();
     h["yor"] = []() -> GtkWidget * { openYearOnRecord(); return nullptr; };
+    h["yor-sound"] = []() -> GtkWidget * { soundStart(); return nullptr; };
     h["yor-last"] = []() -> GtkWidget * { if (g_story) g_story->show(g_story->count_() - 1, false); return nullptr; };
     h["yor-bottom"] = []() -> GtkWidget * { if (g_story) for (int i = 0; i < 20; ++i) g_story->scrollPage(1, true); return nullptr; };
     for (const char *kind : {"opening", "timeWellSpent", "topArtist", "soundedLike", "yourComposer", "creditedPerformer", "genres", "shelf", "startToFinish", "biggestMonth",

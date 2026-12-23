@@ -1,6 +1,7 @@
 // Year On Record, Roon's yearly recap, as Loom's own story over the whole window (docs/ipc-protocol.md "Year On Record").
 //   yearonrecord.cpp        the story: opening and closing, progress, keys, states, the closing list of cards
 //   yearonrecord_pages.cpp  one builder per page kind
+//   yearonrecord_sound.cpp  the control of the music behind it
 //   yearonrecord_card.cpp   the colours a page takes from its cover, the drawn calendars and bars, the share card and its dialog
 #pragma once
 
