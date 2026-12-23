@@ -21,6 +21,11 @@ case "${1:-}" in
         ;;
 esac
 
+# Loom ARC: the frontend starts arcd by itself, and loomd stays out of it.
+for a in "$@"; do
+    [ "$a" = "--arc" ] && exec "$FRONTEND" "$@"
+done
+
 SOCK="${LOOM_DAEMON_SOCKET:-/tmp/codes.noa.Loomd-$(id -u)}"
 export LOOM_DAEMON_SOCKET="$SOCK"
 

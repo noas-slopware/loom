@@ -50,4 +50,7 @@ target_precompile_headers(loom-tui PRIVATE
 include(GNUInstallDirs)
 install(TARGETS loom-tui RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES loom-tui.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
-install(FILES ${PROJECT_SOURCE_DIR}/codes.noa.LoomTui.desktop ${PROJECT_SOURCE_DIR}/codes.noa.LoomTui.Arc.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES ${PROJECT_SOURCE_DIR}/codes.noa.LoomTui.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+if(LOOM_BUILD_ARC)
+    install(FILES ${PROJECT_SOURCE_DIR}/codes.noa.LoomTui.Arc.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+endif()

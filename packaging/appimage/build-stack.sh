@@ -9,6 +9,9 @@
 # into the AppImage, so the AppImage keeps every feature and still asks for nothing newer than trixie's glibc.
 # The versions are the ones loom-gtk is developed and tested against.
 #
+# FFmpeg for arcd (Loom ARC) comes from here too, with its own decoders only: Debian's would bring some 80 video codec
+# libraries. (The Kirigami AppImage has Debian's anyway, through Qt Multimedia.)
+#
 # Usage (as root, after debian-deps.sh with FRONTEND=gtk): ./packaging/appimage/build-stack.sh
 # SRC_DIR (default /var/cache/loom-stack-src) keeps the downloads; CI caches STACK_PREFIX keyed on this file.
 set -euo pipefail
@@ -75,6 +78,22 @@ for entry in "${SOURCES[@]}"; do
     rm -rf "$work"
     touch "$stamp"
 done
+# FFmpeg: signed by ffmpeg.org's release key (FCF986EA15E6E293A5644F10B4322F04D67658D8), checked when the sum was taken.
+ffmpeg=ffmpeg-8.1.4
+if [ ! -e "$STACK_PREFIX/.built-$ffmpeg" ]; then
+    tarball="$SRC_DIR/$ffmpeg.tar.xz"
+    [ -s "$tarball" ] || curl -fSL "https://ffmpeg.org/releases/$ffmpeg.tar.xz" -o "$tarball"
+    echo "8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac  $tarball" | sha256sum -c -
+    work="$(mktemp -d)"
+    tar -xJf "$tarball" -C "$work"
+    (cd "$work/$ffmpeg" && ./configure --prefix="$STACK_PREFIX" --libdir="$STACK_PREFIX/lib" --enable-shared --disable-static \
+        --disable-programs --disable-doc --disable-debug --disable-avdevice --disable-avfilter --disable-swscale \
+        --disable-encoders --disable-muxers --disable-autodetect --enable-zlib --enable-version3 --enable-openssl
+     make -j"$JOBS" && make install)
+    rm -rf "$work"
+    touch "$STACK_PREFIX/.built-$ffmpeg"
+fi
+
 # GTK's and libadwaita's settings schemas, compiled where the AppImage picks them up (XDG_DATA_DIRS).
 "$STACK_PREFIX/bin/glib-compile-schemas" "$STACK_PREFIX/share/glib-2.0/schemas"
 echo "loom stack ready in $STACK_PREFIX"

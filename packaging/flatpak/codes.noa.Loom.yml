@@ -13,6 +13,13 @@ finish-args:
   - --device=dri
   - --filesystem=xdg-run/pipewire-0
   - --own-name=org.mpris.MediaPlayer2.loom
+  - --own-name=org.mpris.MediaPlayer2.Arc
+  # Loom ARC's exclusive ALSA output: --socket=pulseaudio brings /dev/snd too, and by these names the desktop's audio
+  # server is asked for the card and told when it's free again.
+  - --own-name=org.freedesktop.ReserveDevice1.*
+  # Loom ARC's quality choice and downloads: is this mobile data, is the battery charging. Properties only.
+  - --system-talk-name=org.freedesktop.NetworkManager
+  - --system-talk-name=org.freedesktop.UPower
   # loomd steps its MPRIS player aside while the DMS Roon plugin publishes its own; the bus proxy hides names the
   # app may not talk to, so without this loomd never sees the plugin's player.
   - --talk-name=org.mpris.MediaPlayer2.roon
@@ -61,6 +68,45 @@ modules:
         url: https://downloads.sourceforge.net/project/giflib/giflib-5.x/giflib-5.2.2.tar.gz
         sha256: be7ffbd057cadebe2aa144542fd90c6838c6a083b5e8a9048b8ee3b66b29d5fb
 
+  # arcd (Loom ARC): messages to the Core are sealed with libsodium; soxr and bs2b are MUSE's sample rate conversion and
+  # crossfeed. FFmpeg, curl, PipeWire and alsa-lib are the runtime's.
+  - name: libsodium
+    config-opts:
+      - --disable-static
+    sources:
+      - type: archive
+        url: https://download.libsodium.org/libsodium/releases/libsodium-1.0.22.tar.gz
+        sha256: adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349
+
+  - name: soxr
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+      - -DCMAKE_INSTALL_LIBDIR=lib
+      - -DBUILD_TESTS=OFF
+      - -DBUILD_EXAMPLES=OFF
+      - -DWITH_OPENMP=OFF
+    sources:
+      - type: archive
+        url: https://downloads.sourceforge.net/project/soxr/soxr-0.1.3-Source.tar.xz
+        sha256: b111c15fdc8c029989330ff559184198c161100a59312f5dc19ddeb9b5a15889
+
+  # By hand: its configure script is from 2009 and doesn't know aarch64. The library is this one file.
+  - name: libbs2b
+    buildsystem: simple
+    build-commands:
+      - gcc $CFLAGS -fPIC -shared -Wl,-soname,libbs2b.so.0 src/bs2b.c -o libbs2b.so.0
+      - install -Dm755 libbs2b.so.0 /app/lib/libbs2b.so.0
+      - ln -sf libbs2b.so.0 /app/lib/libbs2b.so
+      - install -Dm644 -t /app/include/bs2b src/bs2b.h src/bs2bversion.h
+      - mkdir -p /app/lib/pkgconfig
+      - printf 'Name%s bs2b\nDescription%s Bauer stereophonic-to-binaural DSP\nVersion%s 3.1.0\nLibs%s -L/app/lib -lbs2b\nCflags%s -I/app/include\n' ':' ':' ':' ':' ':' > /app/lib/pkgconfig/libbs2b.pc
+    sources:
+      - type: archive
+        url: https://downloads.sourceforge.net/project/bs2b/libbs2b/3.1.0/libbs2b-3.1.0.tar.gz
+        sha256: 6aaafd81aae3898ee40148dd1349aab348db9bfae9767d0e66e0b07ddd4b2528
+
   - name: raat-endpoint
     buildsystem: simple
     build-commands:
@@ -77,6 +123,7 @@ modules:
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
       - -DLOOM_BUILD_DAEMON=ON
+      - -DLOOM_BUILD_ARC=ON
       - -DLOOM_BUILD_GTK_FRONTEND=ON
       - -DLOOM_BUILD_CLI_FRONTEND=ON
       - -DLOOM_BUILD_DMS_FRONTEND=OFF
@@ -91,6 +138,10 @@ modules:
       - install -Dm644 packaging/flatpak/codes.noa.Loom.metainfo.xml /app/share/metainfo/codes.noa.Loom.metainfo.xml
       - sed -e 's|^Exec=.*|Exec=loom-flatpak loom-gtk|' -e 's|^StartupWMClass=.*|StartupWMClass=codes.noa.Loom|' codes.noa.LoomGtk.desktop > /app/share/applications/codes.noa.Loom.desktop
       - rm -f /app/share/applications/codes.noa.LoomGtk.desktop
+      - sed -e 's|^Exec=loom-gtk|Exec=loom-flatpak loom-gtk|' -e '/^TryExec=/d' -e 's|^Icon=.*|Icon=codes.noa.Loom|' -e 's|^StartupWMClass=.*|StartupWMClass=codes.noa.Loom.Arc|' codes.noa.LoomGtk.Arc.desktop > /app/share/applications/codes.noa.Loom.Arc.desktop
+      - sed -e 's|^Icon=.*|Icon=codes.noa.Loom|' packaging/arcd.desktop > /app/share/applications/codes.noa.Loom.SignIn.desktop
+      - rm -f /app/share/applications/arcd.desktop /app/share/applications/codes.noa.LoomGtk.Arc.desktop
+      - rm -rf /app/lib/systemd
     sources:
       - type: dir
         path: ../..

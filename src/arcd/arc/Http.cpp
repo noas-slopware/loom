@@ -190,6 +190,10 @@ uint64_t Client::start(Request req, StreamHandlers handlers, bool collect)
         curl_easy_setopt(e, CURLOPT_FORBID_REUSE, 1L);
     if (r.acceptGzip)
         curl_easy_setopt(e, CURLOPT_ACCEPT_ENCODING, "gzip");
+    // libcurl itself doesn't read this one (the curl program does): the AppImage's libcurl has Debian's path built in.
+    static const char *caFile = std::getenv("SSL_CERT_FILE");
+    if (caFile && *caFile)
+        curl_easy_setopt(e, CURLOPT_CAINFO, caFile);
     if (r.tls == Tls::Pin) {
         t->pinStorage = r.pin;
         curl_easy_setopt(e, CURLOPT_SSL_VERIFYPEER, 0L);

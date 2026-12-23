@@ -1434,7 +1434,7 @@ def test_focus_genre():
         assert (c.props["radio"].get("description") or {}).get("type") == "genreRadio", c.props["radio"]
 
 
-# ---- round 3 survey (docs/arc-ux-linux.md) --------------------------------------------------------------
+# ---- round 3 survey --------------------------------------------------------------
 
 def all_rows(c, mid):
     return c.rows(mid) if mid in c.models else []

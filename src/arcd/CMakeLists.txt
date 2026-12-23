@@ -45,4 +45,5 @@ target_link_libraries(arcd PRIVATE arc_core)
 set_target_properties(applealac arc_core arcd PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF POSITION_INDEPENDENT_CODE ON)
 
 install(TARGETS arcd RUNTIME DESTINATION bin)
-install(FILES ${PROJECT_SOURCE_DIR}/packaging/arcd.desktop DESTINATION share/applications)
+install(FILES ${PROJECT_SOURCE_DIR}/packaging/arcd.desktop DESTINATION share/applications)   # roonarc: links, the sign-in
+install(FILES ${PROJECT_SOURCE_DIR}/packaging/systemd/arcd.service DESTINATION lib/systemd/user)

@@ -1,6 +1,6 @@
 # arcd IPC protocol v1
 
-`arcd` is the Roon ARC client daemon. Frontends (Kirigami, Android bridge, CLI) talk to it over a Unix socket with
+`arcd` is the Roon ARC client daemon. Loom's Linux frontends talk to it over a Unix socket with
 newline-delimited JSON. The wire design is Loom IPC v1 (hello, snapshot, props, models, call, setProp,
 fetchRows), so the same client code patterns apply.
 
@@ -15,13 +15,13 @@ fetchRows), so the same client code patterns apply.
 Client:
 
 ```json
-{"v": 1, "cmd": "hello", "client": "arc-kirigami", "role": "ui", "subscribe": "full"}
+{"v": 1, "cmd": "hello", "client": "my-frontend", "role": "ui", "subscribe": "full"}
 ```
 
 Daemon:
 
 ```json
-{"v": 1, "event": "hello", "version": "0.1.0", "protocol": 1, "apiLevel": 1}
+{"v": 1, "event": "hello", "version": "1.0.0", "protocol": 1, "apiLevel": 1, "backend": "arc", "features": ["arcAccount", "arcOffline", "arcStreaming", "arcMuse", "arcOutputs"]}
 ```
 
 then, for `subscribe: "full"`, a `snapshot`. Any other `subscribe` value gets no events (one-shot clients such as

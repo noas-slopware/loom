@@ -1208,7 +1208,8 @@ int main(int argc, char **argv)
             g_setenv("LOOM_GTK_SANDBOX", "1", TRUE);
 
     const char *flatpakId = g_getenv("FLATPAK_ID");
-    const char *appId = (flatpakId && *flatpakId) ? flatpakId : arcMode ? "codes.noa.LoomGtk.Arc" : "codes.noa.LoomGtk";
+    const std::string inFlatpak = flatpakId && *flatpakId ? std::string(flatpakId) + (arcMode ? ".Arc" : "") : std::string();
+    const char *appId = !inFlatpak.empty() ? inFlatpak.c_str() : arcMode ? "codes.noa.LoomGtk.Arc" : "codes.noa.LoomGtk";
     a->gapp = adw_application_new(a->shot.out.empty() ? appId : nullptr,
                                   a->shot.out.empty() ? G_APPLICATION_DEFAULT_FLAGS : G_APPLICATION_NON_UNIQUE);
     g_signal_connect(a->gapp, "activate", cb(+[](GtkApplication *, gpointer ud) {

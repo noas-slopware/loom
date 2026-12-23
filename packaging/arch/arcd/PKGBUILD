@@ -1,0 +1,57 @@
+# Maintainer: Noa Himesaka
+pkgbase=arcd
+pkgname=('arcd' 'loom-arc')
+pkgver=1.0.0beta5
+pkgrel=1
+arch=('x86_64' 'aarch64')
+url='https://github.com/noas-slopware/loom'
+license=('GPL-3.0-or-later')
+makedepends=('cmake' 'ninja' 'git' 'pkgconf' 'nlohmann-json' 'systemd-libs' 'libsodium' 'curl' 'ffmpeg' 'libpipewire'
+             'alsa-lib' 'libsoxr' 'libbs2b' 'openssl' 'zlib')
+source=('loom::git+https://github.com/noas-slopware/loom.git#branch=senpai')
+sha256sums=('SKIP')
+
+pkgver() {
+    cd loom
+    git describe --long --tags --abbrev=7 | sed 's/^v//;s/-beta\./beta/;s/-alpha\./alpha/;s/-rc\./rc/;s/-0-g[0-9a-f]*$//;s/\([^-]*-g\)/r\1/;s/-/./g'
+}
+
+build() {
+    cmake -B build -S loom -G Ninja \
+        -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DLOOM_BUILD_DAEMON=OFF \
+        -DLOOM_BUILD_ARC=ON \
+        -DLOOM_BUILD_DMS_FRONTEND=OFF \
+        -DLOOM_BUILD_KIRIGAMI_FRONTEND=OFF \
+        -DLOOM_BUILD_GTK_FRONTEND=OFF \
+        -DLOOM_BUILD_CLI_FRONTEND=OFF \
+        -DLOOM_BUILD_TUI_FRONTEND=OFF \
+        -DLOOM_BUILD_TOOLS=OFF \
+        -DLOOM_BUILD_TESTS=OFF
+    cmake --build build
+}
+
+package_arcd() {
+    pkgdesc='Loom ARC backend daemon (arcd): your Roon library on this device, at home or away'
+    depends=('systemd-libs' 'libsodium' 'curl' 'ffmpeg' 'libpipewire' 'alsa-lib' 'libsoxr' 'libbs2b' 'openssl' 'zlib'
+             'xdg-utils' 'gcc-libs' 'glibc')
+    optdepends=('loom-arc: "Loom ARC" in the launcher, for the Loom frontend you have'
+                'loom-cli: command line (loom --arc)')
+    DESTDIR="$pkgdir" cmake --install build
+    install -Dm644 loom/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 loom/third_party/alac/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE.alac"
+}
+
+# The launcher entries: one per frontend, each shown only while its frontend is installed (TryExec).
+package_loom-arc() {
+    pkgdesc='Loom ARC, the Loom frontends in ARC mode (launcher entries)'
+    arch=('any')
+    depends=('arcd')
+    optdepends=('loom-dms: frontend for Dux Modular Shell'
+                'loom-qt: frontend for KDE Plasma and Plasma Mobile'
+                'loom-gtk: frontend for GNOME'
+                'loom-tui: terminal frontend')
+    install -Dm644 -t "$pkgdir/usr/share/applications" loom/codes.noa.*.Arc.desktop
+    install -Dm644 loom/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

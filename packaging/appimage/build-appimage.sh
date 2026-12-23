@@ -50,6 +50,7 @@ CMAKE_ARGS=(
     -DCMAKE_INSTALL_PREFIX=/usr
     -DCMAKE_INSTALL_LIBDIR=lib
     -DLOOM_BUILD_DAEMON=ON
+    -DLOOM_BUILD_ARC=ON
     -DLOOM_BUILD_CLI_FRONTEND=ON
     -DLOOM_BUILD_TUI_FRONTEND=OFF
     -DLOOM_BUILD_TOOLS=OFF
@@ -165,7 +166,7 @@ fi
 
 bundle_deps() {
     local exclude_re='^(ld-linux|linux-vdso|libc\.so|libm\.so|libdl\.so|librt\.so|libpthread\.so|libresolv\.so|libutil\.so|libgcc_s\.so|libstdc\+\+\.so|libGL|libEGL|libGLES|libGLX|libGLdispatch|libOpenGL|libdrm|libgbm|libvulkan|libwayland-|libX11|libXext|libXrender|libXfixes|libXdamage|libXrandr|libXi|libXcursor|libXinerama|libxcb|libxkbcommon|libasound\.so|libpipewire-|libspa-|libsystemd\.so|libdbus-1\.so|libfontconfig\.so|libfreetype\.so|libharfbuzz\.so|libfribidi\.so|libexpat\.so|libz\.so)'
-    local queue=("$APPDIR/usr/bin/loomd" "$APPDIR/usr/bin/$BIN_NAME" "$APPDIR/usr/bin/loom" "$APPDIR/usr/lib/libraat-endpoint.so")
+    local queue=("$APPDIR/usr/bin/loomd" "$APPDIR/usr/bin/arcd" "$APPDIR/usr/bin/$BIN_NAME" "$APPDIR/usr/bin/loom" "$APPDIR/usr/lib/libraat-endpoint.so")
     for plugdir in "$APPDIR/usr/lib/qt6" "$APPDIR/usr/lib/gio/modules"; do
         [ -d "$plugdir" ] || continue
         while IFS= read -r so; do
@@ -216,6 +217,10 @@ if [ "$APP_ID" != "codes.noa.LoomKirigami" ]; then
     rm -f "$APPDIR/usr/share/applications/codes.noa.LoomKirigami.desktop"
 fi
 
+# An AppImage has one launcher entry. Loom ARC is the same file with --arc.
+rm -f "$APPDIR"/usr/share/applications/*.Arc.desktop "$APPDIR/usr/share/applications/arcd.desktop"
+rm -rf "$APPDIR/usr/lib/systemd"
+
 # Bundle AppRun launcher (starts bundled loomd if not already running)
 cat > "$APPDIR/AppRun" <<EOF
 #!/bin/sh
@@ -250,6 +255,27 @@ if [ -z "\${SSL_CERT_FILE:-}" ]; then
         fi
     done
 fi
+
+# Loom ARC (--arc): the frontend starts the bundled arcd by itself, and loomd stays out of it. The browser ends the
+# sign-in at a roonarc: link, which needs a handler on the host: this file, unless a package brought one already.
+if [ "\${1:-}" = "--arc-callback" ]; then
+    exec "\$HERE/usr/bin/arcd" --callback "\${2:-}"
+fi
+for a in "\$@"; do
+    [ "\$a" = "--arc" ] || continue
+    export ARC_DAEMON_BINARY="\$HERE/usr/bin/arcd"
+    if [ -n "\${APPIMAGE:-}" ] && command -v xdg-mime >/dev/null 2>&1; then
+        case "\$(xdg-mime query default x-scheme-handler/roonarc 2>/dev/null)" in
+        ""|loom-arc-appimage.desktop)
+            apps="\${XDG_DATA_HOME:-\$HOME/.local/share}/applications"
+            mkdir -p "\$apps"
+            printf '[Desktop Entry]\nType=Application\nName=Loom ARC sign-in\nExec="%s" --arc-callback %%u\nNoDisplay=true\nMimeType=x-scheme-handler/roonarc;\n' "\$APPIMAGE" > "\$apps/loom-arc-appimage.desktop"
+            xdg-mime default loom-arc-appimage.desktop x-scheme-handler/roonarc || true
+            ;;
+        esac
+    fi
+    exec "\$HERE/usr/bin/$BIN_NAME" "\$@"
+done
 
 SOCK="\${LOOM_DAEMON_SOCKET:-/tmp/codes.noa.Loomd-\$(id -u)}"
 export LOOM_DAEMON_SOCKET="\$SOCK"

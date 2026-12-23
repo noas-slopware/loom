@@ -2,6 +2,7 @@
 Type=Application
 Name=Loom ARC
 Comment=Your Roon library anywhere, over ROON ARC
+TryExec=loom-tui
 Exec=loom-tui --arc
 Icon=codes.noa.Loom
 Terminal=true

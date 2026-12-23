@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Loom ARC sign-in
+Comment=Takes the browser's answer when you sign in to Roon
+Exec=arcd --callback %u
+Icon=codes.noa.Loom
+Terminal=false
+NoDisplay=true
+MimeType=x-scheme-handler/roonarc;
