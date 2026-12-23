@@ -9,7 +9,7 @@ import "ArcFmt.js" as Fmt
 // One MUSE block of ARC's (navArgs.block: eq, hpeq, crossfeed, leveling, balance, src, dsd, headroom): what it does, its switch
 // and its controls. Every change applies to what plays at once.
 FormCard.FormCardPage {
-    id: page
+    id: detail   // not "page": FormComboBoxDelegate has a property of that name, which wins inside the Components below
     property var navArgs: ({})
     function reload() {}
     function shotPick() { picker.open(); }
@@ -56,21 +56,21 @@ FormCard.FormCardPage {
 
     FormCard.FormCard {
         Layout.topMargin: Kirigami.Units.largeSpacing
-        visible: page.switchable
+        visible: detail.switchable
         FormCard.FormSwitchDelegate {
-            text: page.title
-            checked: !!page.s.is_enabled
-            onToggled: { page.set({ is_enabled: checked }); checked = Qt.binding(() => !!page.s.is_enabled); }
+            text: detail.title
+            checked: !!detail.s.is_enabled
+            onToggled: { detail.set({ is_enabled: checked }); checked = Qt.binding(() => !!detail.s.is_enabled); }
         }
     }
     FormCard.FormSectionText {
         visible: text !== ""
-        text: Fmt.BLOCK_HELP[page.block] || ""
+        text: Fmt.BLOCK_HELP[detail.block] || ""
     }
 
     Loader {
         Layout.fillWidth: true
-        sourceComponent: ({ eq: eqComp, hpeq: hpeqComp, crossfeed: crossfeedComp, leveling: levelingComp, balance: balanceComp, src: srcComp, dsd: dsdComp, headroom: headroomComp })[page.block]
+        sourceComponent: ({ eq: eqComp, hpeq: hpeqComp, crossfeed: crossfeedComp, leveling: levelingComp, balance: balanceComp, src: srcComp, dsd: dsdComp, headroom: headroomComp })[detail.block]
     }
 
     // ---------------------------------------------------------------- Equalizer
@@ -81,11 +81,11 @@ FormCard.FormCardPage {
             spacing: 0
             property int sel: 0
             property var preview: null       // while a dot is dragged
-            readonly property var bands: page.s.bands || []
+            readonly property var bands: detail.s.bands || []
             readonly property var band: bands[sel] || ({})
             readonly property bool pass: ["low_pass", "high_pass"].indexOf(band.type) >= 0
             readonly property bool gains: ["low_pass", "high_pass", "band_pass", "band_stop"].indexOf(band.type) < 0
-            function setBand(i, values) { page.set({ bands: bands.map((x, k) => k === i ? Object.assign({}, x, values) : x) }); }
+            function setBand(i, values) { detail.set({ bands: bands.map((x, k) => k === i ? Object.assign({}, x, values) : x) }); }
 
             FormCard.FormCard {
                 Layout.topMargin: Kirigami.Units.largeSpacing
@@ -94,17 +94,17 @@ FormCard.FormCardPage {
                     focusPolicy: Qt.NoFocus
                     contentItem: EqGraph {
                         bands: Fmt.graphBands(eq.preview || eq.bands)
-                        preGain: Number(page.s.gain_db) || 0
+                        preGain: Number(detail.s.gain_db) || 0
                         range: 24
                         selected: eq.sel
-                        opacity: page.s.is_enabled ? 1 : 0.6
+                        opacity: detail.s.is_enabled ? 1 : 0.6
                         onBandSelected: index => eq.sel = index
                         onBandDragged: (index, frequency, gain) => {
                             eq.preview = eq.bands.map((x, k) => k === index ? Object.assign({}, x, eq.gains ? { frequency: Math.round(frequency), gain_db: gain } : { frequency: Math.round(frequency) }) : x);
                         }
                         onBandReleased: {
                             if (eq.preview)
-                                page.set({ bands: eq.preview });
+                                detail.set({ bands: eq.preview });
                             eq.preview = null;
                         }
                     }
@@ -168,15 +168,15 @@ FormCard.FormCardPage {
                 ArcSlider {
                     label: "Preamp"
                     from: -24; to: 24; stepSize: 0.5
-                    value: Number(page.s.gain_db) || 0
+                    value: Number(detail.s.gain_db) || 0
                     format: v => Fmt.db(v)
-                    onCommitted: v => page.set({ gain_db: v })
+                    onCommitted: v => detail.set({ gain_db: v })
                 }
                 FormCard.FormDelegateSeparator {}
                 FormCard.FormButtonDelegate {
                     text: "Reset"
                     icon.name: "edit-undo"
-                    onClicked: page.set({ gain_db: 0, bands: Fmt.flatBands() })
+                    onClicked: detail.set({ gain_db: 0, bands: Fmt.flatBands() })
                 }
             }
             FormCard.FormHeader { title: "Saved EQs" }
@@ -243,7 +243,7 @@ FormCard.FormCardPage {
         ColumnLayout {
             id: hp
             spacing: 0
-            readonly property var line: page.s.equalizer || null
+            readonly property var line: detail.s.equalizer || null
             readonly property var params: line ? ((line.data || {}).parameters || line.parameters || {}) : ({})
             property bool updated: false
             onLineChanged: check()
@@ -258,13 +258,13 @@ FormCard.FormCardPage {
                         enabled: false       // OPRA's curve isn't edited here
                         bands: Fmt.graphBands(hp.params.bands)
                         preGain: Number(hp.params.gain_db) || 0
-                        opacity: page.s.is_enabled ? 1 : 0.6
+                        opacity: detail.s.is_enabled ? 1 : 0.6
                     }
                 }
                 FormCard.FormDelegateSeparator { visible: !!hp.line }
                 FormCard.FormButtonDelegate {
                     icon.name: "audio-headphones"
-                    text: hp.line ? (((page.s.vendor || {}).data || {}).name || "") + " " + (((page.s.product || {}).data || {}).name || "") : "Select your headphones"
+                    text: hp.line ? (((detail.s.vendor || {}).data || {}).name || "") + " " + (((detail.s.product || {}).data || {}).name || "") : "Select your headphones"
                     description: hp.updated ? "There's a newer version of this preset. Choose it again to update."
                                : hp.line ? "Preset by " + ((hp.line.data || {}).author || "") + "." : "Search by manufacturer or model."
                     onClicked: picker.open()
@@ -287,23 +287,23 @@ FormCard.FormCardPage {
         FormCard.FormCard {
             Steps {
                 choices: [["Low", 700, 4.5], ["Medium", 700, 6.0], ["High", 700, 9.0]].map(x => ({ text: x[0],
-                    on: Math.round(page.s.frequency) === x[1] && Number(page.s.feed_level_db) === x[2], apply: () => page.set({ frequency: x[1], feed_level_db: x[2] }) }))
+                    on: Math.round(detail.s.frequency) === x[1] && Number(detail.s.feed_level_db) === x[2], apply: () => detail.set({ frequency: x[1], feed_level_db: x[2] }) }))
             }
             FormCard.FormDelegateSeparator {}
             ArcSlider {
                 label: "Frequency"
                 from: 300; to: 2000; stepSize: 1
-                value: Number(page.s.frequency) || 700
+                value: Number(detail.s.frequency) || 700
                 format: v => Math.round(v) + " Hz"
-                onCommitted: v => page.set({ frequency: Math.round(v) })
+                onCommitted: v => detail.set({ frequency: Math.round(v) })
             }
             FormCard.FormDelegateSeparator {}
             ArcSlider {
                 label: "Feed level"
                 from: 1; to: 15; stepSize: 0.5
-                value: Number(page.s.feed_level_db) || 6
+                value: Number(detail.s.feed_level_db) || 6
                 format: v => Fmt.db(v)
-                onCommitted: v => page.set({ feed_level_db: v })
+                onCommitted: v => detail.set({ feed_level_db: v })
             }
         }
     }
@@ -313,23 +313,23 @@ FormCard.FormCardPage {
         id: levelingComp
         FormCard.FormCard {
             Steps {
-                choices: Fmt.LEVELING.filter(x => x.value !== "off").map(x => ({ text: x.text, on: (page.s.mode || "auto") === x.value, apply: () => page.set({ mode: x.value }) }))
+                choices: Fmt.LEVELING.filter(x => x.value !== "off").map(x => ({ text: x.text, on: (detail.s.mode || "auto") === x.value, apply: () => detail.set({ mode: x.value }) }))
             }
             FormCard.FormDelegateSeparator {}
             ArcSlider {
                 label: "Target volume level"
                 from: -25; to: -14; stepSize: 1
-                value: Number(page.s.target_level_db) || -14
+                value: Number(detail.s.target_level_db) || -14
                 format: v => v + " LUFS"
-                onCommitted: v => page.set({ target_level_db: v })
+                onCommitted: v => detail.set({ target_level_db: v })
             }
             FormCard.FormDelegateSeparator {}
             ArcSlider {
                 label: "Volume adjustment when loudness is unknown"
                 from: -15; to: -1; stepSize: 1
-                value: Number(page.s.default_gain_db) || -5
+                value: Number(detail.s.default_gain_db) || -5
                 format: v => Fmt.db(v, 0)
-                onCommitted: v => page.set({ default_gain_db: v })
+                onCommitted: v => detail.set({ default_gain_db: v })
             }
         }
     }
@@ -339,13 +339,13 @@ FormCard.FormCardPage {
         id: balanceComp
         FormCard.FormCard {
             id: bal
-            readonly property var g: page.s.channel_gain_db || [0, 0]
+            readonly property var g: detail.s.channel_gain_db || [0, 0]
             ArcSlider {
                 label: "Left"
                 from: -15; to: 0; stepSize: 0.1
                 value: Number(bal.g[0]) || 0
                 format: v => Fmt.db(v)
-                onCommitted: v => page.set({ channel_gain_db: [v, Number(bal.g[1]) || 0] })
+                onCommitted: v => detail.set({ channel_gain_db: [v, Number(bal.g[1]) || 0] })
             }
             FormCard.FormDelegateSeparator {}
             ArcSlider {
@@ -353,14 +353,14 @@ FormCard.FormCardPage {
                 from: -15; to: 0; stepSize: 0.1
                 value: Number(bal.g[1]) || 0
                 format: v => Fmt.db(v)
-                onCommitted: v => page.set({ channel_gain_db: [Number(bal.g[0]) || 0, v] })
+                onCommitted: v => detail.set({ channel_gain_db: [Number(bal.g[0]) || 0, v] })
             }
             FormCard.FormDelegateSeparator {}
             FormCard.FormSwitchDelegate {
                 text: "Mono"
                 description: "Both ears get both channels."
-                checked: !!page.s.mono_mode
-                onToggled: { page.set({ mono_mode: checked }); checked = Qt.binding(() => !!page.s.mono_mode); }
+                checked: !!detail.s.mono_mode
+                onToggled: { detail.set({ mono_mode: checked }); checked = Qt.binding(() => !!detail.s.mono_mode); }
             }
         }
     }
@@ -372,23 +372,23 @@ FormCard.FormCardPage {
             Choice {
                 text: "Sample rate conversion"
                 choices: Fmt.SRC_MODES
-                value: page.s.mode || "for_compatibility_only"
-                onChosen: v => page.set({ mode: v })
+                value: detail.s.mode || "for_compatibility_only"
+                onChosen: v => detail.set({ mode: v })
             }
-            FormCard.FormDelegateSeparator { visible: page.s.mode === "fixed_rate" }
+            FormCard.FormDelegateSeparator { visible: detail.s.mode === "fixed_rate" }
             Choice {
-                visible: page.s.mode === "fixed_rate"
+                visible: detail.s.mode === "fixed_rate"
                 text: "Sample rate"
                 choices: [44100, 48000, 88200, 96000, 176400, 192000].map(r => ({ value: String(r), text: (r / 1000) + " kHz" }))
-                value: String(page.s.sample_rate || 44100)
-                onChosen: v => page.set({ sample_rate: parseInt(v, 10) })
+                value: String(detail.s.sample_rate || 44100)
+                onChosen: v => detail.set({ sample_rate: parseInt(v, 10) })
             }
             FormCard.FormDelegateSeparator {}
             Choice {
                 text: "Filter"
                 choices: Fmt.SRC_FILTERS
-                value: page.s.filter || "minimum_phase_precise"
-                onChosen: v => page.set({ filter: v })
+                value: detail.s.filter || "minimum_phase_precise"
+                onChosen: v => detail.set({ filter: v })
             }
         }
     }
@@ -400,23 +400,23 @@ FormCard.FormCardPage {
             Choice {
                 text: "DSD to PCM filter"
                 choices: Fmt.DSD_FILTERS
-                value: page.s.dsd_to_pcm_filter || "lowpass_30KHz"
-                onChosen: v => page.set({ dsd_to_pcm_filter: v })
+                value: detail.s.dsd_to_pcm_filter || "lowpass_30KHz"
+                onChosen: v => detail.set({ dsd_to_pcm_filter: v })
             }
             FormCard.FormDelegateSeparator {}
             ArcSlider {
                 label: "DSD to PCM gain"
                 from: 0; to: 6; stepSize: 0.5
-                value: Number(page.s.dsd_to_pcm_gain_db === undefined ? 6 : page.s.dsd_to_pcm_gain_db)
+                value: Number(detail.s.dsd_to_pcm_gain_db === undefined ? 6 : detail.s.dsd_to_pcm_gain_db)
                 format: v => Fmt.db(v)
-                onCommitted: v => page.set({ dsd_to_pcm_gain_db: v })
+                onCommitted: v => detail.set({ dsd_to_pcm_gain_db: v })
             }
             FormCard.FormDelegateSeparator {}
             Choice {
                 text: "Sigma-delta modulator"
                 choices: Fmt.MODULATORS
-                value: page.s.modulator || "5th_order_clans"
-                onChosen: v => page.set({ modulator: v })
+                value: detail.s.modulator || "5th_order_clans"
+                onChosen: v => detail.set({ modulator: v })
             }
         }
     }
@@ -428,17 +428,17 @@ FormCard.FormCardPage {
             Choice {
                 text: "Headroom management"
                 choices: Fmt.HEADROOM
-                value: page.s.mode || "auto"
-                onChosen: v => page.set({ mode: v })
+                value: detail.s.mode || "auto"
+                onChosen: v => detail.set({ mode: v })
             }
-            FormCard.FormDelegateSeparator { visible: page.s.mode === "manual" }
+            FormCard.FormDelegateSeparator { visible: detail.s.mode === "manual" }
             ArcSlider {
-                visible: page.s.mode === "manual"
+                visible: detail.s.mode === "manual"
                 label: "Headroom adjustment"
                 from: -30; to: 0; stepSize: 0.5
-                value: Number(page.s.manual_gain_db) || -3
+                value: Number(detail.s.manual_gain_db) || -3
                 format: v => Fmt.db(v)
-                onCommitted: v => page.set({ manual_gain_db: v })
+                onCommitted: v => detail.set({ manual_gain_db: v })
             }
         }
     }

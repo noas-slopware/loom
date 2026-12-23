@@ -83,7 +83,10 @@ data class NowPlaying(
     val buffering: Boolean = false,
     val shuffle: Boolean = false,
     val repeat: RepeatMode = RepeatMode.Off,
+    /** The worst tier of the whole signal path ("Lossless", "Lossy"). */
     val qualityLabel: String? = null,
+    /** What the Core did to the track before it got here ([codes.noa.arc.proto.sourcePath]). */
+    val sourcePath: List<codes.noa.arc.proto.PathStep> = emptyList(),
     /** What the decoder gets, ARC's signal path "Source" ("FLAC 96 kHz 24bit 2ch"). */
     val sourceFormat: String? = null,
     val error: String? = null,
@@ -262,7 +265,7 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
         val f = dl?.fileFor(id) ?: dl?.fileFor(t.id)
         if (f != null) {
             val info = dl!!.playbackInfoFor(id) ?: dl.playbackInfoFor(t.id) ?: codes.noa.arc.proto.PlaybackInfo()
-            val r = ResolvedMedia(id, Uri.fromFile(f).toString(), null, info, q)
+            val r = ResolvedMedia(id, Uri.fromFile(f).toString(), null, info, q, dl.track(id) ?: dl.track(t.id))
             return@withContext files.createMediaSource(metadata(t, r).buildUpon().setUri(Uri.fromFile(f)).build())
         }
         if (settings().offlineMode) throw PlaybackException("This track isn't downloaded. Go online to play it.")
@@ -409,7 +412,7 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
         player.stop(); player.clearMediaItems()
         // Repeat one is the player's own mode: a restored one is applied with the first load.
         player.repeatMode = if (_state.value.repeat == RepeatMode.One) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-        _state.value = _state.value.copy(queue = tracks, index = start, error = null, buffering = true, positionMs = positionMs)
+        _state.value = _state.value.copy(queue = tracks, index = start, error = null, buffering = true, positionMs = positionMs, sourcePath = emptyList())
         setDormant(false)
         persistQueue()
         ensureService()
@@ -570,6 +573,7 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
             r.info.trackGainDb?.let { putDouble("gainDb", it) }; r.info.trackPeakDb?.let { putDouble("peakDb", it) }
             r.info.albumGainDb?.let { putDouble("albumGainDb", it) }; r.info.albumPeakDb?.let { putDouble("albumPeakDb", it) }
             putBoolean("albumRun", albumRun)
+            putString("sourcePath", codes.noa.arc.proto.ArcJson.encodeToString(pathSerializer, codes.noa.arc.proto.sourcePath(r.info, r.quality, r.file)))
         }
         return MediaItem.Builder().setMediaId(t.id)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(t.title).setArtist(t.artists.joinToString(", ")).setAlbumTitle(t.albumTitle)
@@ -584,6 +588,8 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
     fun source(t: TrackItem, r: ResolvedMedia): MediaSource = mediaSourceFor(progressive, dataSource, metadata(t, r), r)
 
     companion object {
+        private val pathSerializer = kotlinx.serialization.builtins.ListSerializer(codes.noa.arc.proto.PathStep.serializer())
+
         /** Media sources over [segments], which outlive an expired URL and a lost connection. */
         fun streaming(segments: SegmentDataSource.Factory, retry: SegmentDataSource.RetryPolicy): ProgressiveMediaSource.Factory =
             ProgressiveMediaSource.Factory(segments, codes.noa.arc.player.dsd.ArcExtractors).setLoadErrorHandlingPolicy(retry)
@@ -654,7 +660,8 @@ class PlayerHub(private val ctx: Context, private val repo: ArcRepository, priva
                 expected != null && s.queue[expected].id == id -> expected
                 else -> s.queue.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: s.index
             }
-            _state.value = s.copy(index = idx)
+            val path = mediaItem.mediaMetadata.extras?.getString("sourcePath")?.let { codes.noa.arc.proto.ArcJson.decodeFromString(pathSerializer, it) }.orEmpty()
+            _state.value = s.copy(index = idx, sourcePath = path)
             // Keep only the current item and its successor in the player.
             if (player.currentMediaItemIndex > 0) player.removeMediaItems(0, player.currentMediaItemIndex)
             ensureNext()

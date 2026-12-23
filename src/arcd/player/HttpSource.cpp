@@ -30,7 +30,14 @@ int maxRetries()
 
 // A starved reader waits this long on a silent connection. A network that went away without a word never ends its
 // connections, and the Core answers a segment only once it is encoded.
-constexpr auto kSilence = std::chrono::seconds(20);
+std::chrono::seconds silenceLimit()
+{
+    static const std::chrono::seconds s = [] {
+        const char *e = std::getenv("ARC_STREAM_SILENCE");   // tests
+        return std::chrono::seconds(e && *e ? std::atoi(e) : 20);
+    }();
+    return s;
+}
 
 } // namespace
 
@@ -330,7 +337,7 @@ long HttpSource::read(uint8_t *dst, size_t n)
         if (m_eof)
             return 0;
         const uint64_t attempt = m_attempt;
-        if (m_cv.wait_for(lock, kSilence) == std::cv_status::timeout && m_urls && attempt == m_attempt && !m_restarting
+        if (m_cv.wait_for(lock, silenceLimit()) == std::cv_status::timeout && m_urls && attempt == m_attempt && !m_restarting
             && !m_cancelled && !m_failed && !m_eof && m_pos >= m_bufStart + int64_t(m_buf.size()))
             attemptFailed("the connection went silent", 0);
     }

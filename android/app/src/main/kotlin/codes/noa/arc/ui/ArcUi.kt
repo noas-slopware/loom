@@ -625,11 +625,8 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
                 value = if (!lyricsOn || cur == null) null else { value = LyricsState.Loading
                     runCatching { graph.repo.lyrics(cur.id) }.fold({ it?.let { d -> LyricsState.Loaded(d) } ?: LyricsState.None }, { LyricsState.Failed }) }
             }
-            // The pill names the worst tier on the path (section 22): MUSE's stages when they run.
-            val tiers = museUi.active?.stages?.map { it.quality }.orEmpty()
-            val pill = when { tiers.isEmpty() -> np.qualityLabel; "low" in tiers -> "Low Quality"; "high" in tiers -> "High Quality"; "enhanced" in tiers -> "Enhanced"; else -> "Lossless" }
             Box(Modifier.fillMaxSize()) {
-                NowPlayingScreen(np.copy(qualityLabel = pill), actions, usbState, graph.usb::setVolume, museUi.active, lyr,
+                NowPlayingScreen(np.copy(qualityLabel = pathLabel(np, museUi.active)), actions, usbState, graph.usb::setVolume, museUi.active, lyr,
                     onLyrics = { lyricsOn = it }, onMuse = { push(Route.Root(Tab.Dsp)) },
                     dismiss = codes.noa.arc.ui.screens.NpDismiss(onDrag = { npProgress = it }, onEnd = { close -> npProgress = null; if (close) npOpen = false else npSettle++ }), direct = directState,
                     radio = settings.autoRadio || np.radioActive)
@@ -745,11 +742,15 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
             dismissButton = { androidx.compose.material3.TextButton(onClick = { notWifi = null; graph.downloads.download(kind, id, meta.first, meta.second, meta.third) }) { Text("Download on Wi-Fi") } },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { notWifi = null; graph.downloads.download(kind, id, meta.first, meta.second, meta.third, anyNetwork = true) }) { Text("Download anyway") } })
     }
-    if (outputOpen) ModalBottomSheet(onDismissRequest = { outputOpen = false }) { codes.noa.arc.ui.screens.SignalPathContent(np, usbState, graph.usb::setVolume, museUi.active, directState) }
+    if (outputOpen) ModalBottomSheet(onDismissRequest = { outputOpen = false }) { codes.noa.arc.ui.screens.SignalPathContent(np.copy(qualityLabel = pathLabel(np, museUi.active)), usbState, graph.usb::setVolume, museUi.active, directState) }
     if (queueOpen) ModalBottomSheet(onDismissRequest = { queueOpen = false }) { QueueSheetContent(np, actions, radio = settings.autoRadio || np.radioActive) }
     }
     }
 }
+
+/** The quality pill names the worst tier on the path (section 22): what the Core sent, and MUSE's stages when they run. */
+private fun pathLabel(np: codes.noa.arc.player.NowPlaying, muse: codes.noa.arc.player.muse.MusePlan?): String? =
+    codes.noa.arc.proto.Tier.worst(np.sourcePath.map { it.quality } + muse?.stages?.map { it.quality }.orEmpty())?.label
 
 /** Offline Home: ARC's notice with "Disable offline mode to reconnect", then the downloads. */
 @Composable

@@ -141,7 +141,7 @@ fun NowPlayingScreen(np: NowPlaying, actions: Actions, usb: UsbDacState = UsbDac
                 IconButton(onClick = actions.closeNowPlaying) { Icon(Icons.Rounded.KeyboardArrowDown, "Collapse") }
                 Spacer(Modifier.weight(1f))
                 // ARC: the quality pill opens the signal path while playing; paused, it does nothing.
-                AssistChip(onClick = { if (np.isPlaying) path = true }, label = { Text(np.qualityLabel ?: "High Quality") },
+                AssistChip(onClick = { if (np.isPlaying) path = true }, label = { Text(np.qualityLabel ?: "Signal path") },
                     leadingIcon = { Icon(Icons.Rounded.GraphicEq, null, Modifier.size(AssistChipDefaults.IconSize), tint = MaterialTheme.colorScheme.primary) })
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onMuse) { Icon(Icons.Rounded.Tune, "MUSE") }

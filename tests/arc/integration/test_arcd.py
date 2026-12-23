@@ -243,6 +243,19 @@ def test_stream_broken_off():
             assert open(e.arcd.pcm, "rb").read() == reference_pcm(fixture("sine-12s.flac")), kind
 
 
+def test_stream_goes_silent():
+    """Another network takes over: nothing closes the old connection, it only stops answering. The rest comes over a new
+    one, sample-exact."""
+    for kind in ("flac", "tidal"):
+        with Env(ARCD, extra_env={"ARC_STREAM_SILENCE": "2"}) as e:
+            e.login()
+            mock_hook(e, "stall-after/90000")
+            e.c.call("play", {"trackIds": [TRACKS[kind]]})
+            wait_stopped_after_playing(e.c, 30)
+            assert "STALLED" in e.mock.requests()
+            assert open(e.arcd.pcm, "rb").read() == reference_pcm(fixture("sine-12s.flac")), kind
+
+
 def test_play_recovers_after_error():
     """No network when the stream is needed: arcd stops where it was, keeps the queue, and play goes on from there."""
     with Env(ARCD, speed=4, extra_env={"ARC_STREAM_RETRIES": "1"}) as e:

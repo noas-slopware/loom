@@ -46,7 +46,7 @@ class State:
         self.cli_rx_pk, self.cli_rx_sk = kp()       # Core -> client (client's receiveKey)
         self.play_pk, self.play_sk = kp()
         self.keypair_id = str(uuid.uuid4()); self.play_kp_id = str(uuid.uuid4())
-        self.cdn_token = "t"; self.offline = ""; self.drop_after = None; self.audio = {}   # the /_test/ hooks below
+        self.cdn_token = "t"; self.offline = ""; self.drop_after = None; self.stall_after = None; self.audio = {}   # the /_test/ hooks below
         self.services = base64.b64encode(os.urandom(64)).decode(); self.sync_seq = 1
         # openServerKeypair takes two constants; the real app's are (pk, sk) of different pairs. Here A = srv_pk, B = cli_sk:
         # box_open(c, n, pk=A, sk=B) succeeds for box(m, n, pk=cli_pk, sk=srv_sk).
@@ -202,6 +202,8 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.send(200, b"{}", "application/json")
         # The next media answer breaks off after this many bytes, like a connection a server closed during a pause.
         if p.startswith("/_test/drop-after/"): S.drop_after = int(p.rsplit("/", 1)[1]); return self.send(200, b"{}", "application/json")
+        # The next media answer goes silent after this many bytes and stays open, like a connection whose network went away.
+        if p.startswith("/_test/stall-after/"): S.stall_after = int(p.rsplit("/", 1)[1]); return self.send(200, b"{}", "application/json")
         # /_test/audio/<track id>/<path>: that track's file is this one.
         if p.startswith("/_test/audio/"): S.audio[p.split("/")[3]] = "/" + p.split("/", 4)[4]; return self.send(200, b"{}", "application/json")
         # The network is gone (media, playback info and playback URIs fail; or only the media) and comes back.
@@ -371,6 +373,16 @@ class H(http.server.BaseHTTPRequestHandler):
             for k, v in dict(extra, **{"Content-Type": ctype, "Content-Length": str(len(data))}).items(): self.send_header(k, v)
             self.end_headers(); self.wfile.write(data[:n]); self.wfile.flush(); self.close_connection = True
             S.log.write(f"DROPPED {start}+{n}\n"); S.log.flush(); return
+        if S.stall_after is not None and len(data) > S.stall_after:
+            n, S.stall_after = S.stall_after, None
+            self.send_response(code)
+            for k, v in dict(extra, **{"Content-Type": ctype, "Content-Length": str(len(data))}).items(): self.send_header(k, v)
+            self.end_headers(); self.wfile.write(data[:n]); self.wfile.flush(); self.close_connection = True
+            S.log.write(f"STALLED {start}+{n}\n"); S.log.flush()
+            self.connection.settimeout(60)
+            try: self.rfile.read(1)   # until the client hangs up
+            except OSError: pass
+            return
         self.send(code, b"" if self.command == "HEAD" else data, ctype, extra)
 
     # ---- downloads (--ui; doc 16, 17) ----

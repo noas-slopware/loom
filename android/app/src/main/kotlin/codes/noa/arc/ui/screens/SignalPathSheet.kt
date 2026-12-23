@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -42,9 +43,13 @@ data class PathStage(val title: String, val detail: String, val icon: ImageVecto
 /** Source, MUSE's real stages (19.7, what the sink runs) and the output (docs/arc-usb.md "Signal path"). */
 fun signalPath(np: NowPlaying, usb: UsbDacState, muse: codes.noa.arc.player.muse.MusePlan? = null, direct: codes.noa.arc.player.direct.DirectState = codes.noa.arc.player.direct.DirectState()): List<PathStage> {
     val out = mutableListOf<PathStage>()
-    np.sourceFormat?.let { out += PathStage("Source", it, Icons.Rounded.MusicNote, true) }
+    // The Core's own account of the track; without one (a live station), what the decoder gets.
+    if (np.sourcePath.isEmpty()) np.sourceFormat?.let { out += PathStage("Source", it, Icons.Rounded.MusicNote, true) }
+    np.sourcePath.forEach { st ->
+        val icon = when (st.type) { "source" -> Icons.Rounded.MusicNote; "downloaded" -> Icons.Rounded.DownloadDone; else -> Icons.Rounded.GraphicEq }
+        out += PathStage(st.title, st.detail, icon, st.quality == "lossless")
+    }
     val stages = muse?.stages.orEmpty()
-    if (stages.isNotEmpty()) out += PathStage("Streaming to ARC", "MUSE Precision Audio Control", Icons.Rounded.GraphicEq, true)
     stages.forEach { st -> out += PathStage(st.title, st.detail, Icons.Rounded.GraphicEq, st.quality == "lossless") }
     val dac = usb.active
     val s = usb.stream

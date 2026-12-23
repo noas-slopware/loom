@@ -19,6 +19,8 @@ data class ResolvedMedia(
     val hls: HlsPlaylist?,
     val info: PlaybackInfo,
     val quality: Quality,
+    /** The downloaded file it plays from. */
+    val file: codes.noa.arc.proto.TrackFile? = null,
 ) {
     /** What the player opens: the file, or every segment. */
     val uris: List<String> get() = hls?.segments?.map { it.uri } ?: listOfNotNull(directUri)

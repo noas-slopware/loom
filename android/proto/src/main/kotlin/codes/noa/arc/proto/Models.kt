@@ -167,6 +167,7 @@ import kotlinx.serialization.json.JsonElement
 @Serializable data class SignalStep(
     val type: String? = null, val format: String? = null, val content_source: String? = null, val quality: String? = null,
     val sample_rate: Int? = null, val bits_per_sample: Int? = null, val channels: Int? = null, val bitrate: Int? = null,
+    val title: String? = null, val description: String? = null,
 )
 @Serializable data class PlaybackInfo(
     val playbackTrackId: String? = null, val noiseStartMs: Long? = null, val noiseEndMs: Long? = null,
