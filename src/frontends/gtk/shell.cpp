@@ -11,6 +11,7 @@
 #include "selection.h"
 #include "style.h"
 #include "wizards.h"
+#include "yearonrecord.h"
 #include "widgets.h"
 
 #include <adwaita.h>
@@ -181,6 +182,15 @@ GtkWidget *primaryMenuButton()
         g_menu_append_submenu(s1, "Bookmarks", G_MENU_MODEL(g_shell.bookmarksMenu));
         g_menu_append_section(menu, nullptr, G_MENU_MODEL(s1));
         g_object_unref(s1);
+    }
+    if (!S().arcMode()) {   // shown while the Core offers it
+        GMenu *year = g_menu_new();
+        GMenuItem *it = g_menu_item_new("Your Year On Record", "app.year-on-record");
+        g_menu_item_set_attribute(it, "hidden-when", "s", "action-disabled");
+        g_menu_append_item(year, it);
+        g_menu_append_section(menu, nullptr, G_MENU_MODEL(year));
+        g_object_unref(it);
+        g_object_unref(year);
     }
     GMenu *s2 = g_menu_new();
     g_menu_append(s2, "Enter full screen", "app.fullscreen");
@@ -637,6 +647,8 @@ void addHeaderActions(GtkWidget *header, const NavArgs &args, bool root)
     gtk_box_append(GTK_BOX(sidebarCopies), alerts);
     gtk_box_append(GTK_BOX(sidebarCopies), profile);
     adw_header_bar_pack_end(ADW_HEADER_BAR(header), sidebarCopies);
+    if (!S().arcMode())
+        adw_header_bar_pack_end(ADW_HEADER_BAR(header), yearOnRecordButton());   // beside the notifications
     {
         auto sync = [sidebarCopies] {
             const bool sidebarBar = adw_overlay_split_view_get_show_sidebar(app().split) && !adw_overlay_split_view_get_collapsed(app().split);
@@ -754,7 +766,7 @@ void buildShell(App &a)
     a.sheet = ADW_BOTTOM_SHEET(adw_bottom_sheet_new());
     adw_bottom_sheet_set_full_width(a.sheet, TRUE);
     adw_bottom_sheet_set_show_drag_handle(a.sheet, FALSE);
-    adw_toast_overlay_set_child(a.toasts, a.store.arcMode() ? arc::signInScreen(GTK_WIDGET(a.sheet)) : GTK_WIDGET(a.sheet));
+    adw_toast_overlay_set_child(a.toasts, a.store.arcMode() ? arc::signInScreen(GTK_WIDGET(a.sheet)) : yearOnRecordHost(GTK_WIDGET(a.sheet)));
     a.split = ADW_OVERLAY_SPLIT_VIEW(adw_overlay_split_view_new());
     adw_overlay_split_view_set_min_sidebar_width(a.split, 220);
     adw_overlay_split_view_set_max_sidebar_width(a.split, 280);
@@ -919,6 +931,8 @@ void buildShell(App &a)
     // app actions
     addAction("fullscreen", [] { toggleFullscreen(); });
     addAction("settings", [] { app().go("settings"); });
+    if (!S().arcMode())
+        installYearOnRecord();
     addAction("shortcuts", [] { showShortcuts(); });
     addAction("about", [] { showAbout(); });
     addAction("about-roon", [] { openSettings("core"); });   // Roon's host menu "About": Settings on the Roon Server's page

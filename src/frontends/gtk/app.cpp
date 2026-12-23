@@ -4,6 +4,7 @@
 #include "pages/settings.h"
 #include "player.h"
 #include "sandbox.h"
+#include "yearonrecord.h"
 
 #include "base/HostEnvironment.h"
 
@@ -137,6 +138,7 @@ void App::navigate(const NavArgs &args)
     const PageDef *def = findPage(args.page);
     if (!def || !nav)
         return;
+    closeYearOnRecord();
     if (!navigatingForward)
         forwardStack.clear();
     if (sheet && adw_bottom_sheet_get_open(sheet))
