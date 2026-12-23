@@ -257,7 +257,10 @@ Item {
     function openShare(kind, oid) {
         Roon.loadShareLink(kind, oid);
         shareLoader.active = true;
-        shareLoader.item.open();
+        const p = kind === "artist" ? Roon.artist : Roon.album;
+        shareLoader.item.openFor(String(p.oid || "") !== String(oid) ? {}
+            : kind === "artist" ? { title: p.name || "", subtitle: "", image: p.image || "", round: true }
+                                : { title: p.title || "", subtitle: p.artist || "", image: p.image || "" });
     }
     function openGenreEditor(genreName) { plDialogs.openGenreEditor(genreName); }
 
@@ -438,10 +441,10 @@ Item {
             host.closeMenu();
             return;
         case "shareLink":
-            // Roon's link variant: dialog_share_link (Copy link, Email).
+            // Roon's link variant: dialog_share_link (Copy link, Email; Mastodon, Bluesky).
             host.send(entry.call);
             shareLoader.active = true;
-            shareLoader.item.open();
+            shareLoader.item.openFor(t.menu ? t.menu.header : {});
             return;
         case "share": {
             // Roon's dialog variant (no link sharing on this Core): the image card of that album / track / artist.

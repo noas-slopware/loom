@@ -27,6 +27,7 @@ qt_add_qml_module(loom-kirigami
         ColorSchemes.h
         ClientPrefs.h
         UrlGuard.h
+        ShareImage.h
     QML_FILES
         qml/Main.qml
         qml/PillTabs.qml
@@ -424,6 +425,7 @@ qt_target_qml_sources(loom-kirigami QML_FILES
     qml/share/ShareRatingPopup.qml
     qml/share/ShareLyricsDialog.qml
     qml/share/ShareItemPicker.qml
+    qml/share/ShareSites.qml
 )
 # Slice C (lead): item menus, selection bar, delete, pickers, share and export.
 qt_target_qml_sources(loom-kirigami QML_FILES
@@ -449,6 +451,12 @@ qt_add_resources(loom-kirigami "kirigami_theme_icons"
     PREFIX "/icons/hicolor/scalable/devices"
     BASE ${PROJECT_SOURCE_DIR}/assets/icons
     FILES ${PROJECT_SOURCE_DIR}/assets/icons/loom-speaker-symbolic.svg
+)
+# The two sites a card or a link can be shared on.
+qt_add_resources(loom-kirigami "kirigami_site_icons"
+    PREFIX "/icons/hicolor/scalable/actions"
+    BASE ${PROJECT_SOURCE_DIR}/assets/icons
+    FILES ${PROJECT_SOURCE_DIR}/assets/icons/loom-mastodon-symbolic.svg ${PROJECT_SOURCE_DIR}/assets/icons/loom-bluesky-symbolic.svg
 )
 
 target_compile_definitions(loom-kirigami PRIVATE LOOM_VERSION="${PROJECT_VERSION}")
