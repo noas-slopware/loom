@@ -342,7 +342,7 @@ GtkWidget *playlistHeaderExtras(const std::string &oid)
         // Roon's curated playlists: description, "more info", genre chips
         if (jbool(x, "editorial")) {
             if (!jstr(x, "description").empty()) {
-                GtkWidget *d = linkLabel(markdownToPango(jstr(x, "description")));
+                GtkWidget *d = linkLabel(markdownToPango(jstr(x, "description")), {"prose"});
                 gtk_label_set_wrap(GTK_LABEL(d), TRUE);
                 gtk_box_append(GTK_BOX(box), d);
             }

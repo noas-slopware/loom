@@ -754,7 +754,8 @@ std::string hexColor(const GdkRGBA &c)
 
 // GtkLabel colours links from their CSS nodes only when the label's own style changes, so links
 // added or restyled later keep a stale colour. Links are coloured in the markup instead: like the
-// text until hovered, then the accent colour and underlined (Roon's credits).
+// text until hovered, then the accent colour and underlined (Roon's credits). In running text ("prose": reviews,
+// biographies, descriptions) they have the accent colour all the time, as in Roon: nothing else tells them apart.
 void applyLinkMarkup(GtkWidget *l)
 {
     const char *raw = static_cast<const char *>(g_object_get_data(G_OBJECT(l), "raw-markup"));
@@ -765,15 +766,10 @@ void applyLinkMarkup(GtkWidget *l)
     gtk_widget_get_color(l, &fg);
     GdkRGBA *accent = adw_style_manager_get_accent_color_rgba(adw_style_manager_get_default());
     const bool dark = adw_style_manager_get_dark(adw_style_manager_get_default());
-    GdkRGBA acc = *accent;
+    GdkRGBA acc;
+    adw_rgba_to_standalone(accent, dark, &acc);   // Adwaita's --accent-color: readable as text on this background
     gdk_rgba_free(accent);
-    if (dark) {
-        // Adwaita's --accent-color on dark backgrounds: the accent lightened.
-        acc.red = float(acc.red + (1 - acc.red) * 0.25);
-        acc.green = float(acc.green + (1 - acc.green) * 0.25);
-        acc.blue = float(acc.blue + (1 - acc.blue) * 0.25);
-    }
-    const std::string normal = "<span foreground=\"" + hexColor(fg) + "\" underline=\"none\">";
+    const std::string normal = "<span foreground=\"" + hexColor(gtk_widget_has_css_class(l, "prose") ? acc : fg) + "\" underline=\"none\">";
     const std::string hover = "<span foreground=\"" + hexColor(acc) + "\" underline=\"single\">";
     const std::string in = raw;
     std::string out;
@@ -2105,13 +2101,12 @@ std::string inlineMd(const std::string &raw)
     size_t last = 0;
     for (auto it = std::sregex_iterator(s.begin(), s.end(), link); it != std::sregex_iterator(); ++it) {
         const auto &m = *it;
-        out += s.substr(last, size_t(m.position()) - last);
+        out += esc(s.substr(last, size_t(m.position()) - last));
         tokens.push_back("<a href=\"" + esc(mapHref(m[2].str())) + "\">" + esc(m[1].str()) + "</a>");
         out += "\x01" + std::to_string(tokens.size() - 1) + "\x02";
         last = size_t(m.position() + m.length());
     }
-    out += s.substr(last);
-    out = esc(out);
+    out += esc(s.substr(last));   // only the text: GLib escapes control characters too, the tokens' \x01 and \x02 included
     static const std::regex bold1(R"(\*\*([^*]+)\*\*)"), bold2(R"(__([^_]+)__)"), ital(R"((^|[^\w*])\*([^*\n]+)\*)"), code("`([^`]+)`");
     out = std::regex_replace(out, bold1, "<b>$1</b>");
     out = std::regex_replace(out, bold2, "<b>$1</b>");
@@ -2281,7 +2276,7 @@ GtkWidget *editorialCard(JsonArray *texts, const std::vector<std::pair<std::stri
     if (!e->srcs.empty()) {
         GtkWidget *col = vbox(sp::s);
         gtk_widget_set_hexpand(col, TRUE);
-        e->body = linkLabel("", {"editorial-body"});
+        e->body = linkLabel("", {"editorial-body", "prose"});
         gtk_label_set_max_width_chars(GTK_LABEL(e->body), 1);
         gtk_label_set_selectable(GTK_LABEL(e->body), FALSE);
         gtk_box_append(GTK_BOX(col), e->body);

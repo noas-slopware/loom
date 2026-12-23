@@ -840,7 +840,7 @@ GtkWidget *textPage(const char *overline, std::initializer_list<const char *> pr
     t->mentions = vbox(0);
     t->chips = adw_toggle_group_new();
     gtk_widget_set_halign(t->chips, GTK_ALIGN_START);
-    t->body = linkLabel("", {"np-text"});
+    t->body = linkLabel("", {"np-text", "prose"});
     gtk_label_set_max_width_chars(GTK_LABEL(t->body), 1);
     t->source = label("", {"dim-label", "caption"});
     if (std::string(overline) == "Artist bio")
