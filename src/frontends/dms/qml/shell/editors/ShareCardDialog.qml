@@ -43,7 +43,7 @@ DDialog {
     }
     function generate() {
         const a = { quote: comment.trim(), author: author.trim() };
-        if (shareArtist) a.artistName = ctx.artist || ctx.name || "";
+        if (shareArtist) a.artistName = ctx.artist || (kind === "artist" ? ctx.name || ctx.title : ctx.by) || "";
         if (kind !== "artist" && shareAlbum) a.albumTitle = ctx.albumTitle || ctx.title || "";
         if (kind === "track" && shareTrack) a.trackTitle = ctx.title || "";
         if (shareDate && ctx.date) a.date = ctx.date;

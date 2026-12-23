@@ -2070,7 +2070,7 @@ ApplicationWindow {
         onToast: text => snackbar.show(text)
         onConfirmDelete: (kind, oid, name) => nameDialog.confirmDelete(kind, oid, name)
         onShareRequested: (kind, oid, title, hint) => shareDlg.openFor(kind, oid, title, hint)
-        onShareCardRequested: (kind, oid, title, by) => shareCardDlg.begin(kind, oid, kind === "artist" ? Roon.artist : kind === "album" && String(Roon.album.oid) === oid ? Roon.album : ({ title: title, by: by }))
+        onShareCardRequested: (kind, oid, title, by) => shareCardDlg.begin(kind, oid, kind === "artist" && String(Roon.artist.oid) === oid ? Roon.artist : kind === "album" && String(Roon.album.oid) === oid ? Roon.album : ({ title: title, by: by }))
         onExportRequested: (kind, oid, title) => exportDlg.openForItem(kind, oid, title)
         onQueuePicker: what => queuePickerDlg.begin(what)
         onEditRequested: (kind, oid) => win.openEditor(kind, oid)
