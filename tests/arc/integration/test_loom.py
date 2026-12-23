@@ -324,6 +324,8 @@ def test_browsers():
             m = wait_model(c, model, lambda m: m["total"] > 0 and not m["loading"])
             rows = fetch(c, model, 0, min(30, m["total"]))
             assert all(r["key"] and (r.get("title") or r.get("name")) for r in rows), (model, rows[0])
+        # A composition is in the list once per composer, and both of its rows come.
+        fetch(c, "library:works", 50, 100)
         assert {o["key"] for o in c.props["sortOptionsAll"]["tracks"]} == {"album_artist", "album", "title", "plays"}
         assert c.props["composerCounts"]["all"] == c.models["library:composers"]["total"] or c.props["composerCounts"]["classical"] > 0
         pages = lambda: e.mock.requests().count("POST /mobile/1/api/pages/albumbrowser HTTP")

@@ -40,7 +40,7 @@ private:
     Fetch m_fetch;
     Map m_map;
     std::vector<std::string> m_ids;
-    std::unordered_map<std::string, int> m_at;
+    std::unordered_map<std::string, std::vector<int>> m_at;   // an id can be in the list twice: a composition is, once per composer
     std::unordered_map<std::string, Json> m_rows;
     std::set<std::string> m_asked;
     uint64_t m_generation = 0;   // an answer from before forgetRows() is dropped

@@ -38,7 +38,7 @@ void IdModel::request(std::vector<std::string> ids)
                 continue;   // asked again when the rows are wanted again
             m_rows[id] = m_map(id, jget(objects, id));
             if (const auto at = m_at.find(id); at != m_at.end())
-                changed.push_back(at->second);
+                changed.insert(changed.end(), at->second.begin(), at->second.end());
         }
         std::sort(changed.begin(), changed.end());
         for (size_t i = 0; i < changed.size();) {
@@ -56,7 +56,7 @@ void IdModel::setIds(std::vector<std::string> ids)
     m_ids = std::move(ids);
     m_at.clear();
     for (size_t i = 0; i < m_ids.size(); ++i)
-        m_at[m_ids[i]] = int(i);
+        m_at[m_ids[i]].push_back(int(i));
     m_loading = false;
     modelReset.emit();
     countChanged.emit();
@@ -79,8 +79,9 @@ void IdModel::forgetRows()
 
 void IdModel::updateRows(const std::function<void(Json &)> &change)
 {
-    for (int i = 0; i < count(); ++i) {
-        const auto it = m_rows.find(m_ids[size_t(i)]);
+    std::vector<int> changed;
+    for (const auto &[id, at] : m_at) {
+        const auto it = m_rows.find(id);
         if (it == m_rows.end())
             continue;
         Json row = it->second;
@@ -88,8 +89,11 @@ void IdModel::updateRows(const std::function<void(Json &)> &change)
         if (row == it->second)
             continue;
         it->second = std::move(row);
-        dataChanged.emit(i, i);
+        changed.insert(changed.end(), at.begin(), at.end());
     }
+    std::sort(changed.begin(), changed.end());
+    for (const int i : changed)
+        dataChanged.emit(i, i);
 }
 
 } // namespace arc::loomapi
