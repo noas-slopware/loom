@@ -85,6 +85,7 @@ add_library(loom_daemon2 STATIC
     live/LiveBrowse2.cpp
     live/HomeTexts2.h
     live/YearOnRecord2.h live/YearOnRecord2.cpp live/LiveYearOnRecord2.cpp
+    live/Soundtrack2.h live/Soundtrack2.cpp
     live/LiveNpEssentials2.h live/LiveNpEssentials2.cpp
     live/RowExtras2.h live/RowExtras2.cpp live/Xlsx2.h live/Xlsx2.cpp
 )
@@ -98,10 +99,12 @@ pkg_check_modules(LOOM_TAGLIB REQUIRED IMPORTED_TARGET taglib)
 pkg_check_modules(LOOM_IMAGES REQUIRED IMPORTED_TARGET libjpeg libpng libtiff-4 libwebp)
 # HTTPS (live/HttpFetch2.cpp: covers on web URLs, Roon's internet discovery): OpenSSL with the system CA store.
 pkg_check_modules(LOOM_OPENSSL REQUIRED IMPORTED_TARGET openssl)
+# The music behind Year On Record (live/Soundtrack2.cpp).
+pkg_check_modules(LOOM_PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
 find_library(LOOM_GIF_LIBRARY gif REQUIRED)
 find_path(LOOM_GIF_INCLUDE gif_lib.h REQUIRED)
 target_include_directories(loom_daemon2 PRIVATE ${LOOM_GIF_INCLUDE})
-target_link_libraries(loom_daemon2 PUBLIC loom_daemon_server loom_roon2 PkgConfig::LOOM_TAGLIB PkgConfig::LOOM_IMAGES PkgConfig::LOOM_OPENSSL ${LOOM_GIF_LIBRARY})
+target_link_libraries(loom_daemon2 PUBLIC loom_daemon_server loom_roon2 PkgConfig::LOOM_TAGLIB PkgConfig::LOOM_IMAGES PkgConfig::LOOM_OPENSSL PkgConfig::LOOM_PIPEWIRE ${LOOM_GIF_LIBRARY})
 if(LOOM_HAS_RAAT_ENDPOINT)
     target_compile_definitions(loom_daemon2 PRIVATE LOOM_HAS_RAAT_ENDPOINT=1)
     target_include_directories(loom_daemon2 PRIVATE "${RAAT_ENDPOINT_INCLUDE_DIR}")

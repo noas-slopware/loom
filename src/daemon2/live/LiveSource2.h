@@ -14,6 +14,7 @@
 
 #include "PagedQuery2.h"
 #include "PlayActions2.h"
+#include "Soundtrack2.h"
 
 #include "daemon2/Controller.h"
 #include "daemon2/DaemonState.h"
@@ -359,10 +360,18 @@ private:
     void yearOnRecordTracks(std::function<void(std::vector<uint64_t> oids, std::vector<uint64_t> ids, const std::string &error)> cb);
     void yearOnRecordAlbum(std::function<void(const RoonObject *album, const std::string &error)> cb);
     void setYearOnRecordField(const char *field, Json value);
+    void yearOnRecordSoundtrack(const Json &args);
+    void publishYearOnRecordSound();
+    std::vector<uint64_t> zonesPlayingHere() const;   // through this device's system output, as Roon's client looks at it
     Timer m_yorRetry;            // armed only while the page is open and the Core said when to ask again
     bool m_yorOpen = false;
     uint64_t m_yorSeq = 0;       // answers for an earlier open or another profile are dropped
     Json m_yorRecap;             // the document itself, for the ids the actions send
+    std::unique_ptr<Soundtrack> m_yorSound;
+    std::optional<SoundtrackVolume> m_yorVolume;   // read when it is first needed
+    Timer m_yorVolumeSave;
+    ScopedConnection m_yorFlushConn;   // only while the music is there: a zone starting on this device
+    bool m_yorZoneHere = false;
 
     void publishAlerts();
     void watchAlertEvents();

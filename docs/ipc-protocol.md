@@ -500,7 +500,7 @@ Roon's yearly recap. The Core (2.76 build 1736 or later) computes it per profile
 
 Prop `libraryStatus.yearOnRecord` (bool): the Core offers it (`Library.SupportsYearInSound` and a non-empty `Library.YearInSoundUrl`, the test Roon's gift button uses). Frontends show the entry only then.
 
-Calls: `yearOnRecordOpen` (loads it with `Library::GetYearInSoundRecap(Profile)`; while the answer is `pending`, loomd asks again after the Core's `RetryAfterSeconds` until it is closed), `yearOnRecordClose` (stops asking, empties the prop), `yearOnRecordSavePlaylist`, `yearOnRecordPlay`, `yearOnRecordListenLater`.
+Calls: `yearOnRecordOpen` (loads it with `Library::GetYearInSoundRecap(Profile)`; while the answer is `pending`, loomd asks again after the Core's `RetryAfterSeconds` until it is closed), `yearOnRecordClose` (stops asking, empties the prop), `yearOnRecordSavePlaylist`, `yearOnRecordPlay`, `yearOnRecordListenLater`, `yearOnRecordSoundtrack`. If the UI that opened it, or the client that started its music, disconnects, loomd closes it.
 
 Prop `yearOnRecord`:
 
@@ -514,6 +514,12 @@ Prop `yearOnRecord`:
 | `playlist` | `{state: "" / "busy" / "saved" / "failed", text, name}` of Save as a playlist |
 | `play` | `{state, text}` of playing the top tracks |
 | `listenLater` | `{state: "" / "busy" / "added" / "failed", text}` of the "Start <year> with" album |
+
+Its music: Roon plays one of the year's most played tracks quietly behind the recap, on the device that shows it. The Core picks the track and hands it out as PCM (`Library::OpenYearInSoundSoundtrack`, `ReadTrackAudio`, `CloseTrackAudio`; needs `Library.SupportsTrackAudio`); loomd plays it through PipeWire on the default output, looped with a short crossfade, fading in and out. It goes to no zone, and the Core learns how much was heard, as from Roon's own client. A zone that plays through this device's system output is paused when the music starts, and the music pauses when such a zone starts.
+
+`yearOnRecordSoundtrack` takes one or more of: `{action: "start"}` (once, when the recap is on screen with `status` `ok`), `{action: "pause"}`, `{action: "resume"}`, `{volume}` (0 to 1), `{muted}`, `{sharing}` (`true` on the page that shares: silent there, back on `false` unless it was paused by hand).
+
+Prop `yearOnRecordSound`: `{state: "playing" / "paused", volume, muted}`, or `{}` when there is no music: not started, no track, no sound output, or closed. `volume` is 0 while muted; loomd remembers the level.
 
 `none` covers both no listening at all and too little of it (under 15 hours, or neither an artist with an hour nor three albums that count).
 

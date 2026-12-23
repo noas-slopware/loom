@@ -79,6 +79,7 @@ private:
         std::string buf;
         std::string lastMini;   // the last `state` line it got
         bool raw = false;       // wants the extension's own data too
+        bool yearOnRecord = false;   // Year On Record closes when it goes
     };
 
     void onNewConnection(std::unique_ptr<loom::base::UnixConnection> sock);

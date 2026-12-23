@@ -21,6 +21,8 @@
 #include <format>
 #include <set>
 
+#include <unistd.h>
+
 namespace loom::daemon2 {
 
 using namespace loom::intern2;
@@ -47,14 +49,14 @@ Json failedPage()
 }
 } // namespace
 
-bool LiveSource2::handleYearOnRecordCommand(const std::string &command, const Json &)
+bool LiveSource2::handleYearOnRecordCommand(const std::string &command, const Json &args)
 {
     if (command == "yearOnRecordClose") {
         closeYearOnRecord();
         return true;
     }
     if (command != "yearOnRecordOpen" && command != "yearOnRecordSavePlaylist" && command != "yearOnRecordPlay"
-        && command != "yearOnRecordListenLater")
+        && command != "yearOnRecordListenLater" && command != "yearOnRecordSoundtrack")
         return false;
     if (!m_session || m_session->state() != Session::State::Ready)
         return true;
@@ -67,6 +69,10 @@ bool LiveSource2::handleYearOnRecordCommand(const std::string &command, const Js
     }
     if (!m_yorOpen || !m_yorRecap.is_object())
         return true;
+    if (command == "yearOnRecordSoundtrack") {
+        yearOnRecordSoundtrack(args);
+        return true;
+    }
     const uint64_t seq = m_yorSeq;
     const auto alive = m_life.guard();
     auto busy = [this](const char *field) { return jstr(jget(m_roon.yearOnRecord(), field), "state") == "busy"; };
@@ -152,10 +158,139 @@ void LiveSource2::closeYearOnRecord()
 {
     ++m_yorSeq;
     m_yorRetry.stop();
+    m_yorSound.reset();
+    m_yorFlushConn.disconnect();
     if (!std::exchange(m_yorOpen, false))
         return;
+    if (m_yorVolumeSave.isActive()) {
+        m_yorVolumeSave.stop();
+        m_yorVolume->save(m_state.settingsFile());
+    }
+    m_roon.setYearOnRecordSound(Json::object());
     m_yorRecap = Json();
     m_roon.setYearOnRecord(Json::object());
+}
+
+// ---- the music (Soundtrack2) ----
+
+std::vector<uint64_t> LiveSource2::zonesPlayingHere() const
+{
+    std::vector<uint64_t> out;
+    if (!m_session || m_session->state() != Session::State::Ready)
+        return out;
+    const ObjectGraph &g = m_session->graph();
+    const RoonObject *tr = g.first("Transport");
+    char host[256] = {};
+    ::gethostname(host, sizeof host - 1);
+    const std::string here = loom::base::toLowerAscii(std::string(host));
+    for (const RoonObject *srv : g.resolveItems(g.object(tr ? tr->ref("RaatServers") : 0))) {
+        if (here.empty() || loom::base::toLowerAscii(srv->str("MachineName")) != here)
+            continue;
+        for (const RoonObject *d : g.resolveItems(g.object(srv->ref("Devices")))) {
+            const RoonObject *ep = d->field("IsSystemOutput").toBool() ? g.object(d->ref("Endpoint")) : nullptr;
+            const RoonObject *z = ep ? g.object(ep->ref("Zone")) : nullptr;
+            if (z && z->field("State").isValid() && z->field("State").toInt() == 0 && std::ranges::find(out, z->oid) == out.end())
+                out.push_back(z->oid);
+        }
+    }
+    return out;
+}
+
+void LiveSource2::publishYearOnRecordSound()
+{
+    const std::string state = m_yorSound ? m_yorSound->state() : std::string();
+    m_roon.setYearOnRecordSound(state.empty() ? Json::object()
+                                              : Json{{"state", state}, {"volume", m_yorVolume->slider}, {"muted", m_yorVolume->slider <= 0}});
+}
+
+void LiveSource2::yearOnRecordSoundtrack(const Json &args)
+{
+    const std::string action = jstr(args, "action");
+    if (action == "start" && !m_yorSound) {
+        const uint64_t library = m_session->serviceOid("Library");
+        const RoonObject *lib = m_session->graph().object(library);
+        if (!lib || !lib->field("SupportsTrackAudio").toBool())
+            return;
+        if (!m_yorVolume)
+            m_yorVolume.emplace().load(m_state.settingsFile());
+        const auto alive = m_life.guard();
+        auto ready = [this, alive] { return alive && m_session && m_session->state() == Session::State::Ready; };
+        auto statusOf = [](const CallResult &r) { return r.success ? std::string() : r.status.empty() ? std::string("failed") : r.status; };
+        Soundtrack::Source source;
+        source.open = [this, ready, library, statusOf](int64_t from, std::function<void(const std::string &, const SoundClip &)> cb) {
+            if (!ready())
+                return cb("no session", {});
+            m_session->call(library, "Library", "OpenYearInSoundSoundtrack", {"Profile", "long", "ResultCallback<TrackAudio>"},
+                            Args().ref(profileObjectOid()).int64(uint64_t(from)).data(), [this, ready, statusOf, cb](const CallResult &r) {
+                SoundClip c;
+                if (!r.success || !ready())
+                    return cb(r.success ? "no session" : statusOf(r), c);
+                const ValueMap m = m_session->graph().decodeReturnValue(r.payload).toMap();
+                auto ms = [&m](const char *k) { const Value v = mapValue(m, k); return v.isValid() ? std::optional<int>(v.toInt()) : std::nullopt; };
+                c.handle = mapValue(m, "Handle").toString();
+                c.rate = mapValue(m, "SampleRate").toInt();
+                c.channels = mapValue(m, "Channels").toInt();
+                c.frames = mapValue(m, "Frames").toLongLong();
+                c.noiseStartMs = ms("NoiseStartMs");
+                c.noiseEndMs = ms("NoiseEndMs");
+                cb(c.handle.empty() ? "no handle" : "", c);
+            }, 30000);
+        };
+        source.read = [this, ready, library, statusOf](const std::string &handle, int frames, int64_t heard,
+                                                       std::function<void(const std::string &, const Bytes &)> cb) {
+            if (!ready())
+                return cb("no session", {});
+            m_session->call(library, "Library", "ReadTrackAudio", {"string", "int", "long", "ResultCallback<byte[]>"},
+                            Args().str(handle).integer(frames).int64(uint64_t(heard)).data(), [statusOf, cb](const CallResult &r) {
+                if (!r.success)
+                    return cb(statusOf(r), {});
+                BinaryReader br(r.payload);   // the byte array itself
+                cb("", br.byteArray().value_or(Bytes()));
+            }, 30000);
+        };
+        source.close = [this, ready, library](const std::string &handle, int64_t heard) {
+            if (ready())
+                m_session->callNoReply(library, "Library", "CloseTrackAudio", {"string", "long"},
+                                       Args().str(handle).int64(uint64_t(heard)).data());
+        };
+        m_yorSound = std::make_unique<Soundtrack>(std::move(source), [](int rate, int channels, int readFrames) {
+            return SoundOutput::pipeWire(rate, channels, readFrames);
+        }, m_yorVolume->slider);
+        m_yorSound->onChanged = [this] { publishYearOnRecordSound(); };
+        m_yorSound->onTakesOutput = [this] {
+            for (uint64_t zone : zonesPlayingHere())
+                m_session->callNoReply(zone, "Zone", "Pause", {}, {});
+        };
+        m_yorZoneHere = !zonesPlayingHere().empty();
+        m_yorFlushConn = m_session->graph().flushed.scoped([this] {
+            const bool here = !zonesPlayingHere().empty();
+            if (here && !std::exchange(m_yorZoneHere, here) && m_yorSound)
+                m_yorSound->roonStartedHere();
+            m_yorZoneHere = here;
+        });
+        m_yorSound->start();
+        return;
+    }
+    if (!m_yorSound)
+        return;
+    if (action == "pause")
+        m_yorSound->pause();
+    else if (action == "resume")
+        m_yorSound->resume();
+    if (jget(args, "sharing").is_boolean())
+        m_yorSound->setSharing(jget(args, "sharing").get<bool>());
+    const Json volume = jget(args, "volume"), muted = jget(args, "muted");
+    if (volume.is_number())
+        m_yorVolume->set(volume.get<double>());
+    else if (muted.is_boolean())
+        m_yorVolume->setMuted(muted.get<bool>());
+    else
+        return;
+    m_yorSound->setVolume(m_yorVolume->slider);
+    publishYearOnRecordSound();
+    m_yorVolumeSave.setSingleShot(true);
+    m_yorVolumeSave.setCallback([this] { m_yorVolume->save(m_state.settingsFile()); });
+    m_yorVolumeSave.start(500);
 }
 
 void LiveSource2::setYearOnRecordField(const char *field, Json value)

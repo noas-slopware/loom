@@ -231,12 +231,16 @@ void DaemonServer2::onClientDisconnected(uint64_t id)
         return;
     // The socket is inside its own callback: let it finish before it goes.
     std::unique_ptr<UnixConnection> sock = std::move(it->second.sock);
+    const bool yearOnRecord = it->second.yearOnRecord;
     m_clients.erase(it);
     if (sock) {
         sock->onData = nullptr;
         sock->onDisconnected = nullptr;
         m_loop.deleteLater(std::move(sock));
     }
+    // Its music must not play on without a window.
+    if (yearOnRecord && std::ranges::none_of(m_clients, [](const auto &c) { return c.second.yearOnRecord; }))
+        m_state.command("yearOnRecordClose", Json::object());
     // No frontend left: drop transient sheets/menus so the next session opens clean on Home.
     if (m_clients.empty()) {
         m_state.props.set("trackSheet", Json::object());
@@ -318,6 +322,10 @@ void DaemonServer2::handleMessage(uint64_t id, const Json &req)
     if (cmd == "call") {
         const std::string method = qjString(req, "method", {});
         const Json args = qjObject(member(req, "args"));
+        if ((method == "yearOnRecordOpen" && c.role == "ui") || (method == "yearOnRecordSoundtrack" && jstr(member(args, "action")) == "start"))
+            c.yearOnRecord = true;   // a script may open it, read it and go; a window or the music may not outlive its client
+        else if (method == "yearOnRecordClose")
+            c.yearOnRecord = false;
         if (m_ext.call) {
             const ServerExtension::Reply reply = replyTo(id, member(req, "id"), method);
             if (m_ext.call(method, args, reply))
