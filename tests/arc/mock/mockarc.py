@@ -52,6 +52,7 @@ class State:
         self.play_pk, self.play_sk = kp()
         self.keypair_id = str(uuid.uuid4()); self.play_kp_id = str(uuid.uuid4())
         self.cdn_token = "t"; self.offline = ""; self.drop_after = None; self.stall_after = None; self.audio = {}   # the /_test/ hooks below
+        self.sync_answers = threading.Event(); self.sync_answers.set()
         self.services = base64.b64encode(os.urandom(64)).decode(); self.sync_seq = 1
         # openServerKeypair takes two constants; the real app's are (pk, sk) of different pairs. Here A = srv_pk, B = cli_sk:
         # box_open(c, n, pk=A, sk=B) succeeds for box(m, n, pk=cli_pk, sk=srv_sk).
@@ -169,6 +170,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 if isinstance(creq, dict) and ("mutations" in creq or "application" in creq):
                     S.log.write("CLOUDSYNC " + json.dumps(creq, ensure_ascii=False)[:300] + "\n")
                     S.log.write("CLOUDSYNCFULL " + json.dumps(creq, ensure_ascii=False) + "\n")   # the whole request (tests)
+                    S.log.flush(); S.sync_answers.wait(30)
                     try: return self.send(200, json.dumps(U.cloud_sync(creq, "u-1", PROFILE), ensure_ascii=False).encode(), "application/json")
                     except ValueError as e: return self.send(400, str(e).encode(), "text/plain")
             if p == "/2/arc/sync": return self.send(200, b"{}", "application/json")
@@ -211,6 +213,9 @@ class H(http.server.BaseHTTPRequestHandler):
         if p.startswith("/_test/stall-after/"): S.stall_after = int(p.rsplit("/", 1)[1]); return self.send(200, b"{}", "application/json")
         # /_test/audio/<track id>/<path>: that track's file is this one.
         if p.startswith("/_test/audio/"): S.audio[p.split("/")[3]] = "/" + p.split("/", 4)[4]; return self.send(200, b"{}", "application/json")
+        # The cloud preset sync's answers wait between these two.
+        if p == "/_test/hold-sync": S.sync_answers.clear(); return self.send(200, b"{}", "application/json")
+        if p == "/_test/release-sync": S.sync_answers.set(); return self.send(200, b"{}", "application/json")
         # The network is gone (media, playback info and playback URIs fail; or only the media) and comes back.
         if p in ("/_test/offline", "/_test/media-offline", "/_test/online"): S.offline = {"offline": "all", "media-offline": "media"}.get(p.split("/")[-1], ""); return self.send(200, b"{}", "application/json")
         if not p.startswith("/mobile/1/api/"): return self.send(404)

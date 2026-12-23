@@ -1324,6 +1324,7 @@ def test_muse_presets():
         assert c.props["muse"]["eqPresets"][0]["name"] == "Warm"
         c.call("selectDspPreset", {"dspPresetId": studio["dspPresetId"]})
         c.wait_prop(lambda p: p["muse"]["presetId"] == studio["dspPresetId"] and p["muse"]["settings"]["crossfeed"]["is_enabled"] is True)
+        e.mock.hook("hold-sync")
         r = c.call("newDspPreset", {"name": "Desk", "icon": "headphones"})
         c.call("updateDspPreset", {"dspPresetId": r["dspPresetId"], "name": "Desk DAC", "icon": "usbDAC"})
         c.call("setDspSettings", {"settings": {"crossfeed": {"is_enabled": True, "feed_level_db": 4.5}}})
@@ -1343,12 +1344,19 @@ def test_muse_presets():
         c.wait_prop(lambda p: [x["dspPresetId"] for x in p["muse"]["presets"]] == list(reversed(ids)))
         c.call("saveEqPreset", {"name": "Bright"})
         c.wait_prop(lambda p: any(x["name"] == "Bright" for x in p["muse"]["eqPresets"]))
+        # Changes made while a sync waits for its answer wait their own 5 s: the answer does not send them.
+        before = c.props["muse"]["cloud"]["pending"]
+        e.mock.hook("release-sync")
+        c.wait_prop(lambda p: 0 < p["muse"]["cloud"]["pending"] < before)
+        c.drain(1)
+        assert len(log_lines(e, "CLOUDSYNC ")) == 2, log_lines(e, "CLOUDSYNC ")
         # Offline: queued, sent once back online.
         c.call("setOfflineMode", {"on": True})
         c.call("deleteDspPreset", {"dspPresetId": r["dspPresetId"]})
         n = len(log_lines(e, "CLOUDSYNC "))
         c.drain(6.5)
-        assert len(log_lines(e, "CLOUDSYNC ")) == n and c.props["muse"]["cloud"]["pending"] > 0
+        assert len(log_lines(e, "CLOUDSYNC ")) == n, log_lines(e, "CLOUDSYNC ")
+        assert c.props["muse"]["cloud"]["pending"] > 0, c.props["muse"]["cloud"]
         c.call("setOfflineMode", {"on": False})
         e.mock.wait_log(lambda log: '"dspPreset.remove"' in log, 30)
         c.wait_prop(lambda p: p["muse"]["cloud"]["pending"] == 0, 30)

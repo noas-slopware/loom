@@ -427,7 +427,8 @@ void Muse::cloudSync()
         publish();
         if (m_syncAgain || (ok && !state()["pending"].empty())) {
             m_syncAgain = false;
-            if (!state()["pending"].empty())
+            // A change made meanwhile started its own 5 s: those stand.
+            if (!state()["pending"].empty() && !m_cloudTimer.isActive())
                 m_cloudTimer.start(ok ? 0 : 5000);
         }
     });
