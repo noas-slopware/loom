@@ -1179,6 +1179,7 @@ void Controller::setEditorialList(const Json &list)
     }
     IniSettings(m_state.settingsFile()).setBytes("names/editorial", dumpJsonQtCompact(a));
     prefsChanged();
+    command("editorialChanged", Json::object());
 }
 
 std::map<std::string, std::string> Controller::editorialSourceNames() const

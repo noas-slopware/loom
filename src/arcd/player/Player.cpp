@@ -115,6 +115,7 @@ Player::Player(Config &config, Store &store, Session &session, Library &library,
     m_radio.limitToLibrary = jbool(st, "radioLimitToLibrary");
     m_radio.filterExplicit = jbool(st, "radioFilterExplicitContent");
 
+    m_library.outdated.connect(m_life, [this] { refreshQueueMeta(); });
     m_decoder = std::make_unique<Decoder>(m_queue, m_loop);
     m_decoder->onInfo = [this](uint64_t serial, const Json &info) {
         auto it = m_playing.find(serial);
@@ -2207,6 +2208,38 @@ void Player::fillQueueMeta()
             }
         });
     }
+}
+
+// The queue's titles and names in the languages picked now.
+void Player::refreshQueueMeta()
+{
+    std::set<std::string> ids;
+    for (const auto &it : m_items)
+        if (!it.trackId.empty() && !isStation(it.meta))
+            ids.insert(it.trackId);
+    std::vector<std::string> part;
+    const auto ask = [this, &part] {
+        m_library.fetchTracks(std::exchange(part, {}), [this, g = m_life.guard()](bool ok, const Json &tracks) {
+            if (!g || !ok || !tracks.is_array())
+                return;
+            std::map<std::string, const Json *> byId;
+            for (const auto &t : tracks)
+                if (t.is_object())
+                    byId[jstr(t, "trackId")] = &t;
+            for (auto &it : m_items)
+                if (const auto at = byId.find(it.trackId); !it.trackId.empty() && at != byId.end())
+                    it.meta.update(*at->second);   // what only the queue knows of it stays
+            publishQueue();
+            publish();
+        });
+    };
+    for (const std::string &id : ids) {
+        part.push_back(id);
+        if (part.size() == 100)
+            ask();
+    }
+    if (!part.empty())
+        ask();
 }
 
 // ---- Roon Radio ----------------------------------------------------------------------------------

@@ -47,8 +47,12 @@ Json genreRow(const Json &g)
 }
 } // namespace
 
-Search::Search(LoomApi &api, Markers &markers) : m_api(api), m_markers(markers)
+Search::Search(LoomApi &api, Library &library, Markers &markers) : m_api(api), m_markers(markers)
 {
+    library.outdated.connect(m_life, [this] {
+        if (!m_terms.empty())
+            search(std::string(m_terms), [](bool, const Json &) {});
+    });
     api.on("search", [this](const Json &a, Reply reply) { search(trimmed(jstr(a, "terms")), std::move(reply)); });
     api.on("searchSuggest", [this](const Json &a, Reply reply) { suggest(trimmed(jstr(a, "terms")), std::move(reply)); });
     api.on("searchSuggestClear", [this](const Json &, Reply reply) { suggest({}, std::move(reply)); });

@@ -531,6 +531,10 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         loadHome();
         return;
     }
+    if (command == "editorialChanged") {
+        loadHome();   // New Releases for You asks for its texts by source; the other pages read the list when they open
+        return;
+    }
     if (command == "zoneSetting") {
         // Zone methods (client Roon.Broker.Api.Zone): SetName(string), SetCrossFade(int),
         // SetVolumeLeveling(VolumeLeveling), SetSleepTimer(bool?, int?, ResultCallback).

@@ -50,6 +50,8 @@ private:
     Markers &m_markers;
     std::string m_type;
     size_t m_step, m_limit;
+    std::string m_list;   // the last load
+    Json m_args;
     Json m_view = Json::object(), m_groups = Json::array(), m_info = Json::object();
     std::map<std::string, Json> m_objects;
     uint64_t m_seq = 0;

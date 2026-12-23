@@ -263,7 +263,7 @@ int main(int argc, char **argv)
     loomapi::Radio loomRadio(loomApi, loomLists);
     loomapi::Home loomHome(loomApi, library, loomMarkers, loomBrowsers);
     loomapi::Shelves loomShelves(loomApi, library, loomMarkers);
-    loomapi::Search loomSearch(loomApi, loomMarkers);
+    loomapi::Search loomSearch(loomApi, library, loomMarkers);
     loomapi::Play loomPlay(loomApi, loomFolders);
     loomapi::Items loomItems(loomApi, library, loomBrowsers);
     loomapi::Menus loomMenus(loomApi, loomItems, loomMarkers);

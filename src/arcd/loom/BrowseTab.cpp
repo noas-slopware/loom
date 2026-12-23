@@ -20,6 +20,11 @@ std::string span(const std::string &from, const std::string &to) { return !from.
 BrowseTab::BrowseTab(LoomApi &api, Library &library, Markers &markers, std::string type, size_t step)
     : m_api(api), m_library(library), m_markers(markers), m_type(std::move(type)), m_step(step ? step : std::numeric_limits<size_t>::max()), m_limit(m_step)
 {
+    library.outdated.connect(m_life, [this] {
+        m_objects.clear();
+        if (!m_list.empty())
+            load(m_list, Json(m_args));
+    });
 }
 
 std::string BrowseTab::idOf(const Json &item)
@@ -33,6 +38,7 @@ std::string BrowseTab::idOf(const Json &item)
 void BrowseTab::clear()
 {
     ++m_seq;
+    m_list.clear();
     m_view = m_info = Json::object();
     m_groups = Json::array();
     m_objects.clear();
@@ -59,6 +65,8 @@ bool BrowseTab::setView(const Json &view)
 
 void BrowseTab::load(const std::string &list, const Json &more)
 {
+    m_list = list;
+    m_args = more;
     Json args = {{"list", list}, {"objects", false}};
     args.update(more);
     const uint64_t seq = ++m_seq;

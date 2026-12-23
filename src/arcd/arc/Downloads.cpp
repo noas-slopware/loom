@@ -119,6 +119,7 @@ Downloads::Downloads(Config &config, Store &store, Session &session, Library &li
 {
     m_models.rows("downloads", {"id", "objectType", "objectId", "mode", "status", "quality", "requestedAt", "completedAt",
                                 "sizeBytes", "tracksTotal", "tracksDone", "progress", "title", "subtitle", "imageUri", "image", "format", "error"});
+    m_library.outdated.connect(m_life, [this] { offerObjects(); });
     m_smartTimer.setSingleShot(true);
     m_smartTimer.setCallback([this] { smartRequest(false); });
     m_retryTimer.setSingleShot(true);
@@ -223,18 +224,23 @@ void Downloads::load()
     for (auto &[id, t] : m_index["tracks"].items())
         if (jstr(t, "status") == "inProgress")
             t["status"] = "pending";
-    // What was stored with the downloads is known offline (objects for the browsers and pages, tracks for queues).
+    offerObjects();
+    std::error_code ec;
+    if (!m_root.empty())
+        for (const auto &e : std::filesystem::directory_iterator(m_root + "/media", ec))
+            if (e.path().extension() == ".part")
+                ::unlink(e.path().c_str());
+}
+
+// What was stored with the downloads is known offline (objects for the browsers and pages, tracks for queues).
+void Downloads::offerObjects()
+{
     for (const auto &[k, item] : m_index["items"].items())
         if (const Json &o = jget(item, "object"); o.is_object())
             m_library.rememberObject(jstr(item, "objectId"), o);
     for (const auto &[id, t] : m_index["tracks"].items())
         if (const Json &lite = jget(t, "track"); lite.is_object())
             m_library.rememberObject(id, lite);
-    std::error_code ec;
-    if (!m_root.empty())
-        for (const auto &e : std::filesystem::directory_iterator(m_root + "/media", ec))
-            if (e.path().extension() == ".part")
-                ::unlink(e.path().c_str());
 }
 
 void Downloads::saveIndex()

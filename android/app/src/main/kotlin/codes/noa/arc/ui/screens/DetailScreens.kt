@@ -169,10 +169,11 @@ fun ArtistScreen(data: ArtistData?, playingId: String?, actions: Actions, listen
         val tabs = listOf("OVERVIEW", "INFO", "DISCOGRAPHY") + if (hasComps) listOf("COMPOSITIONS") else emptyList()
         // ARC plays an artist as a session that stays with them (playArtist), not as the few tracks of Popular.
         val playNow = { actions.startRadio(RadioType.PlayArtist, data.artist.id) }
+        val browse = codes.noa.arc.ui.LocalBrowse.current
         // DISCOGRAPHY and COMPOSITIONS load when their tab is open, again when the ordering changes.
-        val groups by androidx.compose.runtime.produceState<List<Pair<String, List<codes.noa.arc.ui.model.AlbumCard>>>?>(null, data.artist.id, discoSort, tab == 2) {
+        val groups by androidx.compose.runtime.produceState<List<Pair<String, List<codes.noa.arc.ui.model.AlbumCard>>>?>(null, data.artist.id, discoSort, tab == 2, browse) {
             value = if (tab == 2) runCatching { loadDiscography(discoSort) }.getOrDefault(emptyList()) else null }
-        val compRows by androidx.compose.runtime.produceState<List<codes.noa.arc.ui.model.BrowserRow>?>(null, data.artist.id, compSort, tab == 3) {
+        val compRows by androidx.compose.runtime.produceState<List<codes.noa.arc.ui.model.BrowserRow>?>(null, data.artist.id, compSort, tab == 3, browse) {
             value = if (tab == 3) runCatching { loadCompositions(compSort) }.getOrDefault(emptyList()) else null }
         DetailLayout(state = list,
             hero = { wide -> ArtistHero(data, canFav, fav, wide, playNow) { actions.favorite("artist", data.artist.id, it) } },

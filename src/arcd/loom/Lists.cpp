@@ -85,6 +85,10 @@ Lists::Lists(LoomApi &api, Library &library, Markers &markers) : m_api(api), m_m
         renderTag(true);
     });
     api.followModel("listenLater", [this] { publishListenLater(); });
+    library.outdated.connect(m_life, [this] {
+        renderTag(true);
+        publishListenLater();
+    });
     api.follow({"profileId"}, [this] {
         publishPlaylists();
         publishTags();

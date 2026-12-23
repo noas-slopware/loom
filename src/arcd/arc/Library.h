@@ -6,6 +6,8 @@
 #include "Session.h"
 #include "Store.h"
 
+#include "base/Signal.h"
+
 #include "ipc/Models.h"
 #include "ipc/PropStore.h"
 #include "ipc/Server.h"
@@ -31,6 +33,10 @@ class Library {
 public:
     Library(Session &session, Store &store, ipc::PropStore &props, ipc::ModelStore &models, ipc::Server &server);
     void registerCalls(ipc::Server &server);
+
+    // The browse settings changed (languages, text sources, sort names ...): what was read before is outdated. Whoever keeps
+    // the Core's objects reads them again; the open pages are asked for again right after. Offline, once the Core is back.
+    loom::base::Signal<> outdated;
 
     // The browseSettings object every Core request carries (the 8 keys ARC sends), from the stored preferences.
     Json browseSettings() const;
@@ -88,6 +94,8 @@ private:
     void cancelRunning(const std::string &key);
     void setBrowseSettings(const Json &args, ipc::Reply reply);
     void publishBrowseSettings();
+    void refresh();
+    bool m_refreshLater = false;   // changed while offline
 
     Session &m_session;
     Store &m_store;

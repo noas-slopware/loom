@@ -41,6 +41,7 @@ private:
     Playback &m_playback;
     bool m_on = false;
     std::string m_track, m_bioKey, m_reading;   // m_reading: the artist whose page is on its way
+    uint64_t m_round = 0;                       // an artist read before a change of the browse settings is dropped
     Part m_album, m_work;
     std::map<std::string, Json> m_people;       // by artist id; without a `bio` Roon has none
     loom::base::Lifetime m_life;

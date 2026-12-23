@@ -68,6 +68,7 @@ private:
     struct Active;
     std::string root() const;
     void load();
+    void offerObjects();
     void saveIndex();
     void publish();
     void schedulePump();

@@ -5,13 +5,15 @@
 #include "LoomApi.h"
 #include "Markers.h"
 
+#include "arc/Library.h"
+
 #include <string>
 
 namespace arc::loomapi {
 
 class Search {
 public:
-    Search(LoomApi &api, Markers &markers);
+    Search(LoomApi &api, Library &library, Markers &markers);
 
 private:
     void search(const std::string &terms, Reply reply);

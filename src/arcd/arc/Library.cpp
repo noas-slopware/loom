@@ -117,8 +117,11 @@ Library::Library(Session &session, Store &store, ipc::PropStore &props, ipc::Mod
 {
     // Pages still waiting for the Core when it turns out to be gone answer "offline" (docs/arc-protocol.md 18).
     m_session.offlineChanged.connect(m_life, [this] {
-        if (!m_session.offline())
+        if (!m_session.offline()) {
+            if (m_refreshLater)
+                refresh();
             return;
+        }
         std::vector<std::string> waiting;
         for (auto &[k, r] : m_running)
             if (r.wentOffline) {
@@ -213,10 +216,31 @@ void Library::setBrowseSettings(const Json &args, ipc::Reply reply)
         }
         pref[k] = v;
     }
+    const Json before = browseSettings();
     m_store["browseSettings"] = pref;
     m_store.save();
     publishBrowseSettings();
     reply(true, m_props.get("browseSettings"));
+    if (browseSettings() != before)
+        refresh();
+}
+
+void Library::refresh()
+{
+    m_refreshLater = m_session.offline();
+    if (m_refreshLater)
+        return;
+    m_objects.clear();
+    outdated.emit();
+    for (const auto &[kind, seq] : std::map(m_latestSeq)) {
+        if (kind == "search" || kind == "instantsearch")
+            continue;   // answers to a question: whoever asked it asks again
+        Json args = jget(m_props.get("page:" + kind), "request");
+        if (!args.is_object())
+            continue;
+        args.erase("localTime");
+        openPage(kind, args, [](bool, const Json &) {});
+    }
 }
 
 void Library::registerCalls(ipc::Server &server)

@@ -67,6 +67,30 @@ def with_links(album):
             text = text.replace(name, "[[%s|%s]]" % (aid, name), 1)
     return text
 
+def localized(v, browse):
+    """An answer as the Core gives it for these browse settings: artist names in the first language, the biography of each
+    text source asked for. English is what the fixtures have, so nothing changes for the default settings."""
+    lang = (browse.get("localizationLanguages") or ["en"])[0]
+    if isinstance(v, list) and v and isinstance(v[0], dict) and "type" in v[0]:
+        bio = [f for f in v if f["type"] == "page.artist.biographyv2.tivo:en"]
+        for src in browse.get("localizationContentSources") or []:
+            if bio and not src.endswith(":en"):
+                v = v + [{"type": "page.artist.biographyv2." + src, "id": None,
+                          "value": dict(bio[0]["value"], text="From " + src, language=src.split(":")[1], sourceTitle=src)}]
+    if lang == "en":
+        return v
+    def names(x):
+        if isinstance(x, list):
+            return [names(y) for y in x]
+        if not isinstance(x, dict):
+            return x
+        out = {k: names(y) for k, y in x.items()}
+        if isinstance(out.get("name"), str) and "artistId" in out:
+            out["name"] += " [" + lang + "]"
+        return out
+    return names(v)
+
+
 class UI:
     def __init__(self, track_ids):
         self.home = [_localize(f) for f in json.load(open(os.path.join(FIX, "page-home.json")))]

@@ -18,10 +18,12 @@ Account::Account(LoomApi &api) : m_api(api)
         const bool ok = api.setArcProp("profileId", jget(a, "id"));
         reply(ok, ok ? Json::object() : Json("no such profile"));
     });
-    api.on("languagesChanged", [this](const Json &, Reply reply) {
-        sendLanguages();
-        reply(true, Json::object());
-    });
+    for (const char *name : {"languagesChanged", "editorialChanged"})
+        api.on(name, [this](const Json &, Reply reply) {
+            sendLanguages();
+            reply(true, Json::object());
+        });
+    sendLanguages();   // what Settings shows is what the Core gets, also when it was picked in an earlier version
     // Preferences the pages read when they are built.
     api.on("prefsChanged", [](const Json &, Reply reply) { reply(true, Json::object()); });
 }

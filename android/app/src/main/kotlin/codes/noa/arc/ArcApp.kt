@@ -34,6 +34,8 @@ class AppGraph(ctx: Context) {
     // Seeded with the stored settings before anything reads them, so offline mode holds from the first call (18.1).
     private val currentSettings by lazy { settings.flow.stateIn(scope, SharingStarted.Eagerly, kotlinx.coroutines.runBlocking { settings.flow.first() }) }
     fun currentSettingsValue(): UserSettings = currentSettings.value
+    /** What the repository sends, too: a screen that reloads for a new setting asks the Core with that setting. */
+    val settingsNow: kotlinx.coroutines.flow.StateFlow<UserSettings> get() = currentSettings
     val repo: ArcRepository by lazy {
         ArcRepository(secure, { if (BuildConfig.DEBUG) secure.netOverride else null }, { currentSettings.value.browse() }, { currentSettings.value.earlyAccessApk },
             app.filesDir, { currentSettings.value.offlineMode }).also { r -> r.onSyncReset = { downloads.store.resendCompletions() } }

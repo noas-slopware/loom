@@ -914,6 +914,59 @@ def test_live_radio():
         assert c.props["radioStation"]["error"] == {"title": "Station no longer exists"}
 
 
+def test_languages():
+    """Artist languages and editorial sources, picked in Settings: what is on screen changes with them, without a restart."""
+    with Env(ARCD, mock_args=("--ui",), speed=1) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"])
+        wait_model(c, "artists", lambda m: m["count"] > 3)
+        # An artist with a biography, open; an album of theirs playing.
+        for row in fetch(c, "artists", 0, 20):
+            c.call("openArtist", {"key": row["key"]})
+            c.wait_prop(lambda p: p["artist"].get("key") == row["key"] and p["artist"].get("status") == "Loaded", 20)
+            if c.props["artist"]["bioSources"]:
+                break
+        name = c.props["artist"]["name"]
+        album = next(r for r in fetch(c, "albums", 0, 40) if r["key"].startswith("47:"))
+        c.call("nowPlayingDetails", {"on": True})
+        c.call("playAlbum", {"key": album["key"], "how": "now"})
+        c.wait_prop(lambda p: p["nowPlayingInfo"].get("albumKey") == album["key"] and p.get("nowPlayingArtist", {}).get("bioSources"), 30)
+        assert "[ja]" not in json.dumps([c.props["artist"], c.props["nowPlayingArtist"]])
+
+        asked = lambda: e.mock.requests().count("POST /mobile/1/api/pages/home HTTP")
+        homes = asked()
+        langs = [dict(l, enabled=l["tag"] in ("ja", "en")) for l in c.props["nameLanguages"]]
+        langs.sort(key=lambda l: l["tag"] != "ja")
+        assert langs[0]["tag"] == "ja", langs
+        c.call("setSetting", {"key": "nameLanguages", "value": langs})
+        c.wait_prop(lambda p: p["artist"].get("name") == name + " [ja]" and p["artist"].get("status") == "Loaded", 20)
+        c.wait_prop(lambda p: p["nowPlayingArtist"].get("name", "").endswith(" [ja]"), 20)
+        c.wait_prop(lambda p: "[ja]" in json.dumps(p["nowPlayingInfo"]), 20)   # the queue's own names
+        # The library's lists come one after the other, so this one resets a moment later.
+        import time
+        until = time.monotonic() + 15
+        while not all(r["name"].endswith(" [ja]") for r in fetch(c, "artists", 0, 5)):
+            assert time.monotonic() < until, fetch(c, "artists", 0, 5)[0]
+            c._read(until - time.monotonic())
+        assert asked() == homes + 1
+
+        # The text sources alone.
+        have = [dict(s, enabled=s["source"].lower() in ("wikipedia:ja", "rovi-artists:en")) for s in c.props["editorialList"]]
+        if not any(s["source"].lower() == "wikipedia:ja" for s in have):
+            have.append({"name": "Wikipedia (Japanese)", "source": "Wikipedia:ja", "enabled": True})
+        have.sort(key=lambda s: s["source"].lower() != "wikipedia:ja")
+        c.call("setSetting", {"key": "editorialList", "value": have})
+        first = lambda a: (a.get("bioSources") or [{}])[0].get("text")
+        c.wait_prop(lambda p: first(p["artist"]) == "From wikipedia:ja", 20)
+        c.wait_prop(lambda p: first(p["nowPlayingArtist"]) == "From wikipedia:ja", 20)
+        # The same choice again asks for nothing.
+        homes = asked()
+        c.call("setSetting", {"key": "editorialList", "value": have})
+        c.call("clearTrackSheet")
+        assert asked() == homes
+
+
 def test_home():
     """Home: every part of the Core's page under loomd's names, recents from /sync, and the stats with another period."""
     with Env(ARCD, mock_args=("--ui",), speed=1) as e:

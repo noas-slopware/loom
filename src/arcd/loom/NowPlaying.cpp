@@ -43,6 +43,14 @@ NowPlaying::NowPlaying(LoomApi &api, Library &library, const AlbumPage &albums, 
         publishBio();
         reply(true, Json::object());
     });
+    library.outdated.connect(m_life, [this] {
+        m_album.id.clear();
+        m_work.id.clear();
+        m_people.clear();
+        m_reading.clear();
+        ++m_round;
+        update();
+    });
     api.follow({"nowPlaying"}, [this] { update(); });
 }
 
@@ -254,8 +262,8 @@ void NowPlaying::publishBio()
     if (next.empty() || !m_reading.empty() || !m_on)
         return;
     m_reading = next;
-    m_library.readPage("artist", {{"artistId", next}}, [this, next, g = m_life.guard()](bool ok, const Json &page) {
-        if (!g)
+    m_library.readPage("artist", {{"artistId", next}}, [this, next, round = m_round, g = m_life.guard()](bool ok, const Json &page) {
+        if (!g || round != m_round)
             return;
         m_reading.clear();
         if (!ok)

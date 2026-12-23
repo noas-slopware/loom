@@ -356,9 +356,10 @@ class H(http.server.BaseHTTPRequestHandler):
         if UI and r == "/tracks" and U.tidal_objects(req.get("trackIds", [])):
             extra = U.tidal_objects(req.get("trackIds", []))
             return self.sealed_json({"tracks": [U.tracks[t] if t in U.tracks else extra[t][1] for t in req.get("trackIds", []) if t in U.tracks or t in extra]})
-        if UI and r.startswith("/pages/"): return self.stream(U.page(r[len("/pages/"):], req))
-        if UI and r == "/metadata": return self.stream(U.objects_for(req.get("objectIds", [])) + [{"type": "object.unknown", "id": i, "value": None} for i in req.get("objectIds", []) if not U.obj(i)[0]])
-        if UI and r == "/tracks": return self.sealed_json({"tracks": [U.tracks[t] for t in req.get("trackIds", []) if t in U.tracks]})
+        browse = req.get("browseSettings") or {}
+        if UI and r.startswith("/pages/"): return self.stream(UI.localized(U.page(r[len("/pages/"):], req), browse))
+        if UI and r == "/metadata": return self.stream(UI.localized(U.objects_for(req.get("objectIds", [])) + [{"type": "object.unknown", "id": i, "value": None} for i in req.get("objectIds", []) if not U.obj(i)[0]], browse))
+        if UI and r == "/tracks": return self.sealed_json({"tracks": UI.localized([U.tracks[t] for t in req.get("trackIds", []) if t in U.tracks], browse)})
         if r.endswith("/tracks"): S.track_answers.wait(30)
         if UI and U.tracks_for(r) is not None: return self.sealed_json({"tracks": U.tracks_for(r)})
         if UI and re.fullmatch(r"/tracks/[^/]+/(lyrics|lrc)", r):

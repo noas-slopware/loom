@@ -171,7 +171,7 @@ the last one that was in ARC mode, with `--arc`.
 | `searchSuggest` `searchSuggestClear` | translated | `/pages/instantsearch`, no query suggestions |
 | `addRecentSearch` `removeRecentSearch` `clearRecentSearches` `loadRecentSearches` | translated | recents of type `search`: a text, album, artist, track, composition or playlist. The list holds ten |
 | `nowPlayingDetails` `nowPlayingFile` `nowPlayingBioIndex` | translated | album, composition and artist pages of the playing track, read while a frontend shows them. No file path, dates or file tags |
-| `languagesChanged` `prefsChanged` | same | |
+| `languagesChanged` `editorialChanged` `prefsChanged` | same | the first two set ARC's `browseSettings`; open pages, lists, Now Playing and the queue are read again |
 | `discoverLoad` `discoverClear` | absent | `discover` |
 | `artistExtrasLoad` `essentialsDeckLoad` `essentialsDeckClear` `essentialsHiddenCount` `essentialsHide` `essentialsListenLater` `essentialsShowAll` | absent | `essentials` |
 | `listeningDetails` `listeningDetailsClear` | absent | `listeningDetails` |

@@ -132,6 +132,7 @@ private:
     void playFolder(const Json &args, ipc::Reply reply);
     void ensureMeta(const Item &item);
     void fillQueueMeta();
+    void refreshQueueMeta();
     void saveQueue();
     void saveQueueSoon();
     void restoreQueue();

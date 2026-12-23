@@ -167,6 +167,8 @@ class PageCache : LinkedHashMap<Any, Any?>(16, 0.75f, true) {
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any, Any?>?) = size > 24
 }
 val LocalPageCache = androidx.compose.runtime.staticCompositionLocalOf<PageCache?> { null }
+/** The browse settings the Core's answers depend on (languages, editorial sources, sort names): a page on screen loads again when they change. */
+val LocalBrowse = androidx.compose.runtime.compositionLocalOf<codes.noa.arc.proto.BrowseSettings?> { null }
 
 /** The bottom sheet on top of everything: a track menu, the pickers, lyrics, credits. */
 sealed interface Sheet {
@@ -281,7 +283,7 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
     val position = remember { { live.value.positionMs } }
     val usbState by graph.usb.state.collectAsStateWithLifecycle()
     val directState by graph.direct.state.collectAsStateWithLifecycle()
-    val settings by graph.settings.flow.collectAsStateWithLifecycle(initialValue = graph.currentSettingsValue())
+    val settings by graph.settingsNow.collectAsStateWithLifecycle()
     val lib by graph.repo.library.collectAsStateWithLifecycle()
     // Recent Activity follows the synced recents (ARC's RecentActivityCubit listens to them): a play shows up on Home as
     // soon as /sync brings it, without reloading the page. The last one stays up while the next is read.
@@ -291,7 +293,7 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
     // After the first frame: the media session is bound for the restored queue, and the start is reported as drawn.
     val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
     LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; graph.player.attachSession(); activity?.reportFullyDrawn() }
-    LaunchedEffect(lib.recents, graph.repo.profile, settings.offlineMode) { runCatching { graph.repo.recentActivity() }.getOrNull()?.let { recent = it } }
+    LaunchedEffect(lib.recents, graph.repo.profile, settings.offlineMode, settings.browse()) { runCatching { graph.repo.recentActivity() }.getOrNull()?.let { recent = it } }
     val museUi by graph.muse.ui.collectAsStateWithLifecycle()
     val dlUi by graph.downloads.ui.collectAsStateWithLifecycle()
     val smartUi by graph.downloads.smart.collectAsStateWithLifecycle()
@@ -327,6 +329,9 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
     suspend fun <T> fetch(block: suspend () -> T): T { fetching++; try { return block() } finally { fetching-- } }
     var queueOpen by remember { mutableStateOf(false) }
     val search = remember { SearchState(scope, graph.repo::instantSearch, graph.repo::search, graph.repo::searchLanding) }
+    // Results on screen follow the languages too.
+    var searchedWith by remember { mutableStateOf(settings.browse()) }
+    LaunchedEffect(settings.browse()) { if (searchedWith != settings.browse()) { searchedWith = settings.browse(); if (search.query.isNotBlank()) search.retry() } }
     var outputOpen by remember { mutableStateOf(false) }
     var recentSearches by remember { mutableStateOf<List<RecentSearch>>(emptyList()) }
     var dismissed by remember { mutableStateOf<Set<Pair<String, String?>>>(emptySet()) }
@@ -536,7 +541,7 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
     val tab = stack.filterIsInstance<Route.Root>().lastOrNull()?.tab ?: Tab.Home
     val npTransition = androidx.compose.animation.core.rememberTransition(npSeek, label = "nowplaying")
     androidx.compose.animation.SharedTransitionLayout {
-    CompositionLocalProvider(LocalMarks provides marks, codes.noa.arc.ui.components.LocalPosition provides position, codes.noa.arc.ui.components.LocalSharedScope provides this, LocalPageCache provides pageCache) {
+    CompositionLocalProvider(LocalMarks provides marks, codes.noa.arc.ui.components.LocalPosition provides position, codes.noa.arc.ui.components.LocalSharedScope provides this, LocalPageCache provides pageCache, LocalBrowse provides settings.browse()) {
     Box(Modifier.fillMaxSize()) {
     ArcShell(tab, { t -> npOpen = false; stack.clear(); stack += Route.Root(t) }, np, actions, offline = settings.offlineMode, npTransition = npTransition,
         onOutput = { outputOpen = true }) { wide ->
@@ -574,7 +579,7 @@ fun ArcApp(graph: AppGraph, onboarding: OnboardingActions) {
                     var comp by remember(r.id) { mutableStateOf<codes.noa.arc.ui.model.CompositionData?>(null) }
                     var failed by remember(r.id) { mutableStateOf<String?>(null) }
                     var attempt by remember(r.id) { mutableStateOf(0) }
-                    LaunchedEffect(r.id, compOpts, attempt) { runCatching { graph.repo.composition(r.id, compOpts) }
+                    LaunchedEffect(r.id, compOpts, attempt, settings.browse()) { runCatching { graph.repo.composition(r.id, compOpts) }
                         .onSuccess { comp = it; failed = if (it == null) "Not found" else null }.onFailure { failed = it.message ?: "Something went wrong" } }
                     val f = failed
                     if (comp == null && f != null) ErrorBox(f) { attempt++ } else CompositionScreen(comp, actions, onOptions = { compOpts = it })
@@ -797,11 +802,12 @@ private fun codes.noa.arc.ui.model.HomeData.withoutDismissed(d: Set<Pair<String,
 })
 
 /**
- * Loads [key]'s data, shows the loading state meanwhile and a retry box on failure. A page read before shows at once
+ * Loads [page]'s data, shows the loading state meanwhile and a retry box on failure. A page read before shows at once
  * from the page cache while it is read again (back, predictive back); new content fades in instead of popping.
  */
 @Composable
-private fun <T> Loaded(key: Any, load: suspend () -> T?, seed: T? = null, content: @Composable (T?) -> Unit) {
+private fun <T> Loaded(page: Any, load: suspend () -> T?, seed: T? = null, content: @Composable (T?) -> Unit) {
+    val key = page to LocalBrowse.current
     val cache = LocalPageCache.current
     var attempt by remember(key) { mutableStateOf(0) }
     // [seed]: the page as last read from disk (Home at start), shown until the fresh one arrives.

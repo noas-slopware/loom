@@ -15,7 +15,13 @@ namespace arc::loomapi {
 
 class Objects {
 public:
-    explicit Objects(Library &library) : m_library(library) {}
+    explicit Objects(Library &library) : m_library(library)
+    {
+        library.outdated.connect(m_life, [this] {
+            m_known.clear();
+            ++m_round;
+        });
+    }
 
     // Reads the objects of ids that aren't known yet, then runs `then`. False: some are on their way.
     bool have(const std::vector<std::string> &ids, std::function<void()> then)
@@ -27,8 +33,8 @@ public:
                 missing.push_back(id);
         if (missing.empty())
             return true;
-        m_library.fetchObjects(missing, [this, guard = m_life.guard(), missing, then](bool ok, const loom::base::Json &objects) {
-            if (!guard || !ok)
+        m_library.fetchObjects(missing, [this, guard = m_life.guard(), round = m_round, missing, then](bool ok, const loom::base::Json &objects) {
+            if (!guard || !ok || round != m_round)
                 return;
             for (const std::string &id : missing)
                 m_known[id] = loom::base::jget(objects, id);
@@ -48,6 +54,7 @@ public:
 private:
     Library &m_library;
     std::map<std::string, loom::base::Json> m_known;
+    uint64_t m_round = 0;   // an answer from before a change of the browse settings is dropped
     loom::base::Lifetime m_life;
 };
 
