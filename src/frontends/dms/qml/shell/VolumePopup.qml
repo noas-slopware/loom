@@ -113,10 +113,10 @@ Popup {
                         onTriggered: a => Roon.muse("standby", { output: a })
                     }
                 }
-                DIconButton { icon: Roon.zoneSettings.sleepOn ? "bedtime" : "bedtime_off"; tooltip: "Sleep timer"; onClicked: root.sleepTimer() }
-                DIconButton { icon: "swap_horiz"; tooltip: "Transfer zone"; visible: !root.audioInput; enabled: (Roon.zones || []).length > 1; onClicked: root.transferZone() }
-                DIconButton { icon: "speaker_group"; tooltip: "Switch zone"; onClicked: root.openZones() }
-                DIconButton { icon: "settings"; tooltip: "Zone settings"; onClicked: root.zoneSettings() }
+                DIconButton { visible: Roon.features.zones; icon: Roon.zoneSettings.sleepOn ? "bedtime" : "bedtime_off"; tooltip: "Sleep timer"; onClicked: root.sleepTimer() }
+                DIconButton { icon: "swap_horiz"; tooltip: "Transfer zone"; visible: !root.audioInput && Roon.features.zones; enabled: (Roon.zones || []).length > 1; onClicked: root.transferZone() }
+                DIconButton { icon: Roon.arcMode ? "speaker" : "speaker_group"; tooltip: Roon.arcMode ? "Outputs" : "Switch zone"; onClicked: root.openZones() }
+                DIconButton { visible: Roon.features.zones; icon: "settings"; tooltip: "Zone settings"; onClicked: root.zoneSettings() }
             }
         }
         Repeater {
@@ -256,6 +256,7 @@ Popup {
             width: parent.width
             spacing: Ui.spacingS
             DButton {
+                visible: Roon.features.audioDevices
                 width: (parent.width - parent.spacing) / 2
                 variant: root.anyDisplayActive ? "filled" : "tonal"
                 iconName: "tv"
@@ -265,8 +266,8 @@ Popup {
                 onClicked: root.openDisplays()
             }
             DButton {
-                width: (parent.width - parent.spacing) / 2
-                variant: !!Roon.zoneDsp.config && !Roon.zoneDsp.config.isBypass ? "filled" : "tonal"
+                width: Roon.features.audioDevices ? (parent.width - parent.spacing) / 2 : parent.width
+                variant: (Roon.arcMode ? ArcApi.museOn : !!Roon.zoneDsp.config && !Roon.zoneDsp.config.isBypass) ? "filled" : "tonal"
                 iconName: "tune"
                 text: "MUSE"
                 tooltip: "MUSE	Ctrl+/"

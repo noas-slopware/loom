@@ -15,7 +15,7 @@ Column {
         ["Ctrl+D", "DeSelect all"], ["F11", "Enter fullscreen mode"], ["Ctrl+T", "Stop music"],
         ["/ (slash)", "Filter (on music browsers)"], ["Ctrl+G", "Toggle focus (on music browsers)"],
         ["Ctrl+\\", "Show or hide the sidebar"], ["F1", "Keyboard shortcuts"]
-    ]
+    ].filter(r => r[0] === "Ctrl+Y" ? Roon.features.history : r[0] === "Ctrl+B" ? Roon.features.bookmarks : r[0] === "Ctrl+I" ? Roon.features.metadataEdit : true)
     StyledText { width: parent.width; topPadding: Ui.spacingL; bottomPadding: Ui.spacingS; text: "Keyboard shortcuts"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium; color: Theme.primary }
     Repeater {
         model: root.rows

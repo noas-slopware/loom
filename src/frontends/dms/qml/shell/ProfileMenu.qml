@@ -105,7 +105,8 @@ Popup {
         }
         // Roon's "Manage profiles" link (popups.broo:753): Settings, Profiles.
         MenuRow {
-            height: 48
+            visible: Roon.features.profileEdit
+            height: visible ? 48 : 0
             first: profiles.count === 0
             last: false
             onClicked: { root.close(); root.manageProfiles(); }

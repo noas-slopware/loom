@@ -39,7 +39,8 @@ Rectangle {
     signal openAudioSettings
 
     function openVolume() { volumePopup.open(); }
-    function openZones() { zonePicker.open(); }
+    // Loom ARC plays on this machine: its outputs are what there is to choose.
+    function openZones() { if (Roon.arcMode) outputPicker.open(); else zonePicker.open(); }
     function openZoneDialog(m) { zoneDialog.mode = m; zoneDialog.open(); }
     // Screenshot hooks (group B): the zone dialogs and the bar's popups.
     function hookB(which) {
@@ -54,7 +55,7 @@ Rectangle {
     function groupHook(which) { if (which === "why") groupDlg.showWhy(); else groupDlg.showInfo(); }
     function openDisplays() { displaysDialog.open(); }
     function displaysShot(what) { if (what === "menu") displaysDialog.shotMenu(); else displaysDialog.shotRename(); }
-    function openDsp() { dspDialog.open(); }
+    function openDsp() { if (Roon.arcMode) Window.window.navigate("muse", {}); else dspDialog.open(); }
     // Screenshot hook: open MUSE on the first filter of this kind.
     function selectDspKind(k) { const it = (Roon.zoneDsp.items || []).find(i => i.kind === k); if (it) dspDialog.pick(it.oid); }
     function dspShot(kind, openAll, y) { dspDialog.peqOpenAll = openAll; selectDspKind(kind); Qt.callLater(() => dspDialog.scrollEditor(y)); }
@@ -107,7 +108,7 @@ Rectangle {
             // Title opens its album; each artist opens their page (Roon's links).
             LinkText {
                 width: Math.min(implicitWidth, parent.width)
-                text: root.np.title || (Roon.publicLink === "pairing" ? "Enable Loom in Roon" : Roon.publicLink === "connected" ? "Nothing playing" : "Connecting...")
+                text: root.np.title || (Roon.publicLink === "pairing" ? "Enable Loom in Roon" : Roon.publicLink === "connected" || ArcApi.offline.active ? "Nothing playing" : "Connecting...")
                 font.pixelSize: Ui.fontSizeLarge
                 font.weight: Ui.fontWeightMedium
                 linkEnabled: !!Roon.nowPlayingInfo.albumKey
@@ -311,7 +312,7 @@ Rectangle {
             maximumWidth: root.zoneLabel ? root.zoneRoom : -1
             tooltip: root.zoneLabel && width >= implicitWidth ? "" : text
             anchors.verticalCenter: parent.verticalCenter
-            onClicked: zonePicker.open()
+            onClicked: root.openZones()
             ContextTap { onRequested: (x, y) => root.openZoneMenu(x, y) }
         }
         DButton {
@@ -407,6 +408,16 @@ Rectangle {
             y = -height - Ui.spacingS;
         }
     }
+    ArcOutputPicker {
+        id: outputPicker
+        margins: sheet ? 0 : Ui.spacingS
+        onAboutToShow: {
+            const p = zoneButton.mapToItem(root, zoneButton.width, 0);
+            x = p.x - width;
+            bottomY = -Ui.spacingS;
+            y = bottomY - height;
+        }
+    }
     VolumePopup {
         id: volumePopup
         margins: sheet ? 0 : Ui.spacingS   // the phone sheet is full width
@@ -415,13 +426,13 @@ Rectangle {
             x = p.x - width;
             y = -height - Ui.spacingS;
         }
-        onOpenZones: { close(); zonePicker.open(); }
+        onOpenZones: { close(); root.openZones(); }
         onTransferZone: { close(); zonePicker.openIn("transfer"); }
         onZoneSettings: { close(); zoneDialog.mode = "settings"; zoneDialog.open(); }
         onSleepTimer: { close(); zoneDialog.mode = "sleep"; zoneDialog.open(); }
         onSetLimits: { close(); zoneDialog.openNag(); }
         onOpenDisplays: { close(); displaysDialog.open(); }
-        onOpenDsp: { close(); dspDialog.open(); }
+        onOpenDsp: { close(); root.openDsp(); }
     }
     SignalPathPopup { id: signalPopup }
 
@@ -435,7 +446,7 @@ Rectangle {
     }
     DMenu {
         id: zoneMenu
-        items: [
+        items: Roon.arcMode ? [{ text: "Outputs", icon: "speaker", action: "outputs" }, { text: "MUSE", icon: "graphic_eq", action: "muse" }] : [
             { text: "Transfer zone", icon: "swap_horiz", action: "transfer", enabled: (Roon.zones || []).length > 1 && root.mode.indexOf("AudioInput") !== 0 },
             { text: "Zone settings", icon: "settings", action: "settings" },
             { text: "Device setup", icon: "tune", action: "device", enabled: (Roon.zoneSetup.endpoints || []).length > 0 },
@@ -445,7 +456,8 @@ Rectangle {
             if (a === "transfer") zonePicker.openIn("transfer");
             else if (a === "settings") root.openZoneDialog("settings");
             else if (a === "device") zoneDialog.deviceSetup();
-            else if (a === "muse") dspDialog.open();
+            else if (a === "outputs") root.openZones();
+            else if (a === "muse") root.openDsp();
         }
     }
 
@@ -460,7 +472,7 @@ Rectangle {
             anchors.centerIn: parent
             spacing: Ui.spacingL
             StyledText { text: "No audio devices found"; font.pixelSize: Ui.fontSizeLarge; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
-            DButton { variant: "tonal"; iconName: "speaker"; text: "Audio"; anchors.verticalCenter: parent.verticalCenter; onClicked: zonePicker.open() }
+            DButton { variant: "tonal"; iconName: "speaker"; text: "Audio"; anchors.verticalCenter: parent.verticalCenter; onClicked: root.openZones() }
         }
     }
 

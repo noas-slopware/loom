@@ -225,7 +225,7 @@ Item {
                         }
                     }
                     DButton {
-                        visible: root.applied.length > 0
+                        visible: root.applied.length > 0 && Roon.features.smartPlaylists
                         variant: "text"
                         text: "Create Smart Playlist"
                         iconName: "playlist_add"
@@ -329,7 +329,7 @@ Item {
             required property var model
             readonly property bool compilation: !!model.compilation
             readonly property string format: model.format || ""
-            readonly property int rating: model.rating !== undefined ? model.rating : -1
+            readonly property int rating: typeof model.rating === "number" ? model.rating : -1
             readonly property bool isPick: !!model.isPick
             width: grid.cellWidth
             height: grid.cellHeight
@@ -362,7 +362,7 @@ Item {
         id: miniFocus
         parent: Overlay.overlay
         page: "albums"
-        canSmart: true
+        canSmart: Roon.features.smartPlaylists
         columns: Roon.focusPage === "albums" ? Roon.focusColumns : []
         applied: root.applied
         modes: root.view.modes || ({})

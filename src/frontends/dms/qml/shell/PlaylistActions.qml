@@ -175,7 +175,7 @@ Item {
         id: editDialog
         onOpened: { editName.input.forceActiveFocus(); editName.input.selectAll(); }
         readonly property bool nameChanged: editName.text.trim() !== "" && editName.text.trim() !== (root.subject.title || "")
-        readonly property bool ownerChanged: root.editOwner !== (root.subject.owner || "")
+        readonly property bool ownerChanged: Roon.features.playlistTools && root.editOwner !== (root.subject.owner || "")
         readonly property bool folderChanged: root.editFolder !== (root.subject.folderId || "")
         readonly property bool changed: nameChanged || ownerChanged || folderChanged
         function save() {
@@ -199,6 +199,7 @@ Item {
                 NameField { id: editName; onAccepted: editDialog.save() }
             }
             Column {
+                visible: Roon.features.playlistTools
                 width: parent.width
                 spacing: Ui.spacingXS
                 StyledText { text: "Owner"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }

@@ -165,7 +165,7 @@ Column {
                 }
             }
             DButton {
-                visible: root.hasSmart && root.applied.length > 0
+                visible: root.hasSmart && Roon.features.smartPlaylists && root.applied.length > 0
                 variant: "text"
                 text: "Create Smart Playlist"
                 iconName: "playlist_add"
@@ -286,7 +286,7 @@ Column {
         parent: Overlay.overlay
         page: root.page
         sortable: root.tools !== null
-        canSmart: root.hasSmart
+        canSmart: root.hasSmart && Roon.features.smartPlaylists
         columns: Roon.focusPage === root.page ? Roon.focusColumns : []
         applied: root.applied
         modes: root.view.modes || ({})

@@ -55,7 +55,8 @@ Column {
                     delegate: CoverArt {
                         required property int index
                         width: 56; height: 56; radius: 0
-                        imageKey: { const r = root.mosaic.get(index); return r ? r.image || "" : ""; }
+                        imageKey: { root.mosaic.count; const r = root.mosaic.get(index);   // count: the rows can arrive after the page
+                             return r ? r.image || "" : ""; }
                     }
                 }
             }

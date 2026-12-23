@@ -248,6 +248,44 @@ qt_add_qml_module(loom-dms
         qml/pages/LibraryEmpty.qml
 )
 
+# Settings rows, for every page that has some.
+qt_target_qml_sources(loom-dms QML_FILES
+    qml/widgets/SettingRow.qml
+    qml/widgets/ToggleRow.qml
+    qml/widgets/ChoiceRow.qml
+    qml/widgets/SettingsSection.qml
+    qml/widgets/SettingsNote.qml
+)
+
+# What only Loom ARC (loom-dms --arc) has: sign-in, outputs, downloads, its own MUSE, account and playback settings. The logic
+# and the words are shared with the Kirigami frontend.
+set_source_files_properties(../shared/EqMath.js PROPERTIES QT_RESOURCE_ALIAS qml/shell/muse/EqMath.js)
+set_source_files_properties(../shared/arc/ArcFmt.js PROPERTIES QT_RESOURCE_ALIAS qml/arc/ArcFmt.js)
+set_source_files_properties(../shared/arc/ArcClient.qml PROPERTIES QT_RESOURCE_ALIAS qml/arc/ArcClient.qml)
+set_source_files_properties(qml/arc/ArcApi.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+qt_target_qml_sources(loom-dms QML_FILES
+    ../shared/EqMath.js
+    ../shared/arc/ArcFmt.js
+    ../shared/arc/ArcClient.qml
+    qml/arc/ArcApi.qml
+    qml/arc/ArcPage.qml
+    qml/arc/ArcSliderRow.qml
+    qml/arc/ArcEqGraph.qml
+    qml/arc/ArcOverlays.qml
+    qml/arc/ArcSignIn.qml
+    qml/arc/ArcOutputPicker.qml
+    qml/arc/ArcContinueCard.qml
+    qml/arc/ArcDownloadButton.qml
+    qml/arc/ArcAccountSection.qml
+    qml/arc/ArcPlaybackSection.qml
+    qml/arc/DownloadsPage.qml
+    qml/arc/SmartDownloadsPage.qml
+    qml/arc/ArcMusePage.qml
+    qml/arc/ArcMuseDetailPage.qml
+    qml/arc/ArcMusePresetsPage.qml
+    qml/arc/ArcOpraPicker.qml
+)
+
 find_package(Qt6 REQUIRED COMPONENTS ShaderTools)
 qt_add_shaders(loom-dms "shaders"
     PREFIX "/loom"
@@ -276,3 +314,6 @@ target_compile_options(loom-dms PRIVATE -Wall -Wextra)
 install(TARGETS loom-dms RUNTIME DESTINATION bin)
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/assets/fonts DESTINATION share/loom)
 install(FILES ${PROJECT_SOURCE_DIR}/codes.noa.Loom.desktop DESTINATION share/applications)
+if(LOOM_BUILD_ARC)
+    install(FILES ${PROJECT_SOURCE_DIR}/codes.noa.Loom.Arc.desktop DESTINATION share/applications)
+endif()

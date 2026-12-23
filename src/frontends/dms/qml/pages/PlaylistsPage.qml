@@ -423,7 +423,7 @@ Flickable {
             { text: "New playlist", icon: "playlist_add", action: "playlist" },
             { text: "New Smart Playlist", icon: "auto_awesome_motion", action: "smart" },
             { text: "New folder", icon: "create_new_folder", action: "folder" }
-        ]
+        ].filter(i => i.action !== "smart" || Roon.features.smartPlaylists)
         onTriggered: action => {
             if (action === "playlist") root.newPlaylist();
             else if (action === "smart") root.newSmartPlaylist();

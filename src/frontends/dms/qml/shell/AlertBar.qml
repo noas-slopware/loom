@@ -10,6 +10,10 @@ Rectangle {
     signal openSettings(string tab)
     signal reloadPage
     signal viewExports
+    signal openDownloads
+    // Loom ARC without its server: shown again each time it goes offline.
+    readonly property var offline: ArcApi.offline
+    onOfflineChanged: if (!offline.active && dismissed.arc_offline) { const d = Object.assign({}, dismissed); delete d.arc_offline; dismissed = d; }
     Settings { id: store; category: "alertbar"; property bool hideBackupWarning: false }
     property var dismissed: ({})
     readonly property var ex: Roon.exportRun || ({})
@@ -23,6 +27,9 @@ Rectangle {
     readonly property bool neverBackedUp: (bk.schedules || []).length === 0 && !((bk.immediate || {}).lastSuccessMs > 0) && bk.restoreSupported !== undefined
     readonly property bool pageFailed: Object.keys(Roon.modelStatus || {}).some(k => !!(Roon.modelStatus[k] || {}).network)
     readonly property var items: [].concat(
+        root.offline.active && ArcApi.session.state === "loggedIn" ? [{ id: "arc_offline", icon: "cloud_off", title: root.offline.forced ? "Offline mode is on" : "You're offline",
+            text: root.offline.forced ? "Only your downloads play." : "Only your downloads play until your Roon Server can be reached again.",
+            buttons: (root.offline.forced ? [["Go online", "online"]] : []).concat([["Downloads", "downloads"]]) }] : [],
         (Roon.alerts.items || []).some(a => a.id === "no_internet") ? [{ id: "no_internet", icon: "wifi_off", error: true, title: "No internet access", text: "For the best experience your Roon Server needs access to the Internet. Please check your connection." }] : [],
         Roon.updates.status === "available" ? [{ id: "update_available", icon: "system_update", title: "Update available", text: "A software update is available for one or more of your devices.", buttons: [["Update all", "update"], ["View details", "about"]] }] : [],
         root.neverBackedUp && !store.hideBackupWarning ? [{ id: "no_backups", icon: "backup", title: "You haven't backed up your Roon Server yet!", text: "Regular backups keep your playlists, tags, edits, and play history safe.", buttons: [["Get started", "backups"]] }] : [],
@@ -37,6 +44,8 @@ Rectangle {
         else if (a === "backups") root.openSettings("backups");
         else if (a === "reload") root.reloadPage();
         else if (a === "exports") root.viewExports();
+        else if (a === "online") ArcApi.call("setOfflineMode", { on: false });
+        else if (a === "downloads") root.openDownloads();
     }
     function dismiss() {
         if (!it) return;

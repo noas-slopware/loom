@@ -48,7 +48,10 @@ Item {
         // there and drops its pixels, and the next item showing the same picture with mipmaps (the profile menu's
         // avatar) has to copy it out of the atlas without pixels and cannot build its mipmaps ("QSGPlainTexture: Mipmap
         // settings changed without having image data available").
-        source: root.width > 0 && root.height > 0 ? Ui.imageSource(Roon.artUrl(root.imageKey, root.requestSize, root.aspect)) : ""
+        source: {
+            Roon.artBase;   // artUrl() builds on it: a cover shown before the daemon answered, or across its restart, asks again
+            return root.width > 0 && root.height > 0 ? Ui.imageSource(Roon.artUrl(root.imageKey, root.requestSize, root.aspect)) : "";
+        }
         sourceSize: Qt.size(root.requestSize, root.requestSize)
         fillMode: Image.PreserveAspectCrop
         smooth: true

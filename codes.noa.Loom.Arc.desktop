@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=Loom ARC
+Comment=Your Roon library anywhere, over ROON ARC
+Exec=loom-dms --arc
+Icon=codes.noa.Loom
+Terminal=false
+Categories=AudioVideo;Audio;Music;Player;
+StartupWMClass=codes.noa.Loom.Arc
+Actions=ToggleFullscreen;Quit;
+
+[Desktop Action ToggleFullscreen]
+Name=Toggle fullscreen mode
+Exec=loom-dms --arc --toggle-fullscreen
+
+[Desktop Action Quit]
+Name=Quit Loom ARC
+Exec=loom-dms --arc --quit

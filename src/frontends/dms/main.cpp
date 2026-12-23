@@ -9,6 +9,7 @@
 #include <sys/resource.h>
 #include <ctime>
 #include "CacheLocation.h"
+#include "base/Backend.h"
 #include "base/TestIsolation.h"
 #include "DmsLyrics.h"
 #include "DmsTheme.h"
@@ -105,22 +106,23 @@ void loadFonts()
     qWarning("loom: bundled fonts not found; icons will be missing");
 }
 
-QString findDaemonBinary()
+QString findDaemonBinary(backend::Kind kind)
 {
+    const QString name = QString::fromLatin1(backend::daemonName(kind));
     const QString appDir = QCoreApplication::applicationDirPath();
     const QStringList candidates = {
-        appDir + QStringLiteral("/loomd"),
-        appDir + QStringLiteral("/../../daemon/loomd"),
-        QDir::homePath() + QStringLiteral("/.local/bin/loomd"),
-        QStringLiteral("/usr/local/bin/loomd"),
-        QStringLiteral("/usr/bin/loomd"),
+        appDir + QStringLiteral("/") + name,
+        appDir + QStringLiteral("/../../%1/%2").arg(kind == backend::Kind::Arcd ? QStringLiteral("arcd") : QStringLiteral("daemon"), name),
+        QDir::homePath() + QStringLiteral("/.local/bin/") + name,
+        QStringLiteral("/usr/local/bin/") + name,
+        QStringLiteral("/usr/bin/") + name,
     };
     for (const QString &c : candidates) {
         const QFileInfo fi(c);
         if (fi.exists() && fi.isExecutable())
             return fi.canonicalFilePath();
     }
-    return QStringLiteral("loomd");
+    return name;
 }
 
 // DMS-only lyrics bridge: queries DMS's local lyrics engine when a track changes,
@@ -222,17 +224,21 @@ private:
 int main(int argc, char **argv)
 {
     loom::isolateTestRun(argc, argv);   // base/TestIsolation.h: test runs never touch the user's config, cache or data
+    // Loom ARC: the same app on arcd instead of loomd, with settings of its own (docs/arc-ipc.md, "Starting and stopping").
+    const bool arcMode = backend::arcRequested(argc, argv);
+    const backend::Kind kind = arcMode ? backend::Kind::Arcd : backend::Kind::Loomd;
     // Qt.labs.platform's tray menu is a QMenu under KDE's platform theme, and a QMenu needs a QApplication.
     QApplication app(argc, argv);
-    QGuiApplication::setApplicationName(QStringLiteral("Loom"));
+    QGuiApplication::setApplicationName(QString::fromLatin1(backend::applicationName(kind)));
     QGuiApplication::setOrganizationDomain(QStringLiteral("noa.codes"));
-    QGuiApplication::setApplicationDisplayName(QStringLiteral("Loom"));
-    QGuiApplication::setDesktopFileName(QStringLiteral("codes.noa.Loom"));
+    QGuiApplication::setApplicationDisplayName(QString::fromLatin1(backend::displayName(kind)));
+    QGuiApplication::setDesktopFileName(arcMode ? QStringLiteral("codes.noa.Loom.Arc") : QStringLiteral("codes.noa.Loom"));
     QGuiApplication::setApplicationVersion(QStringLiteral(LOOM_VERSION));
     app.setWindowIcon(QIcon(QStringLiteral(":/loom/icons/codes.noa.Loom.svg")));
 
     QCommandLineParser p;
     p.addHelpOption();
+    p.addOption({QStringLiteral("arc"), QStringLiteral("Loom ARC: use arcd (your Core over ROON ARC, away from home too) instead of loomd.")});
     p.addOption({QStringLiteral("mock"), QStringLiteral("Show mock data instead of connecting to loomd (LOOM_MOCK=<json>).")});
     p.addOption({QStringLiteral("screenshot"), QStringLiteral("Render <page> to <png> and quit."), QStringLiteral("page:png")});
     p.addOption({QStringLiteral("zone"), QStringLiteral("Control this Roon zone."), QStringLiteral("zone_id")});
@@ -281,23 +287,23 @@ int main(int argc, char **argv)
     }
 
     const QString daemonSock = p.isSet(QStringLiteral("socket")) ? ipc::socketPath(p.value(QStringLiteral("socket")))
-                                                                 : ipc::daemonSocketName();
+                                                                 : ipc::daemonSocketName(kind);
 
     // Compatibility: `loom --daemon` launches the headless `loomd` backend and returns immediately.
     if (p.isSet(QStringLiteral("daemon"))) {
         QStringList args;
         if (p.isSet(QStringLiteral("socket")))
             args << QStringLiteral("--socket") << daemonSock;
-        if (p.isSet(QStringLiteral("dry-run")))
+        if (p.isSet(QStringLiteral("dry-run")) && !arcMode)
             args << QStringLiteral("--dry-run");
-        return QProcess::startDetached(findDaemonBinary(), args) ? 0 : 1;
+        return QProcess::startDetached(findDaemonBinary(kind), args) ? 0 : 1;
     }
 
     const bool quitMode = p.isSet(QStringLiteral("quit"));
     const bool singleInstance = p.isSet(QStringLiteral("instance-name"))
         || (!p.isSet(QStringLiteral("screenshot")) && !p.isSet(QStringLiteral("mock")));
     const QString uiSocketName = p.isSet(QStringLiteral("instance-name")) ? p.value(QStringLiteral("instance-name"))
-                                                                          : ipc::frontendSocketName();
+                                                                          : ipc::frontendSocketName(kind);
 
     QJsonObject launchRequest{{QStringLiteral("raise"), !quitMode}, {QStringLiteral("zone"), p.value(QStringLiteral("zone"))}};
     if (quitMode)
@@ -370,6 +376,7 @@ int main(int argc, char **argv)
 
     RoonController controller(nullptr);
     RoonController *roon = &controller;
+    controller.setArcMode(arcMode);
     std::unique_ptr<RemoteSource> remote;
     std::unique_ptr<DmsLyricsCoordinator> dmsLyrics;
 
@@ -378,9 +385,14 @@ int main(int argc, char **argv)
         roon->loadMock();
     } else {
         remote = std::make_unique<RemoteSource>(roon, QStringLiteral("loom-dms"));
+        remote->setArcMode(arcMode);
         remote->setSocketName(daemonSock);
-        if (p.isSet(QStringLiteral("dry-run")))
-            remote->setSpawnArgs({QStringLiteral("--dry-run")});
+        if (p.isSet(QStringLiteral("dry-run"))) {
+            if (arcMode)
+                remote->setAutoSpawn(false);   // arcd has no dry run
+            else
+                remote->setSpawnArgs({QStringLiteral("--dry-run")});
+        }
         dmsLyrics = std::make_unique<DmsLyricsCoordinator>(roon, remote.get());
         remote->start();
     }

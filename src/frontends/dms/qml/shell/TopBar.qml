@@ -183,7 +183,7 @@ Item {
         DIconButton {
             id: bookmarkButton
             anchors.verticalCenter: parent.verticalCenter
-            visible: !root.bottomBarShown
+            visible: !root.bottomBarShown && Roon.features.bookmarks
             icon: "bookmark"
             tooltip: "Bookmarks\tCtrl+B"
             onClicked: bookmarkMenu.opened ? bookmarkMenu.close() : bookmarkMenu.open()

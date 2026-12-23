@@ -346,6 +346,7 @@ Flickable {
                             tooltip: root.album.listenLater ? "Remove from listen later" : "Add to listen later"
                             onClicked: Roon.albumAction(root.album.listenLater ? "removeListenLater" : "listenLater")
                         }
+                        ArcDownloadButton { type: "album"; itemId: String(root.album.oid || root.album.key || ""); downloadable: !!root.album.downloadable }
                         DIconButton {
                             id: tagsButton
                             icon: "sell"

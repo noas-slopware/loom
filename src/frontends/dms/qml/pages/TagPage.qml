@@ -190,7 +190,7 @@ Item {
                                 onClicked: root.itemMenu("tag", root.info.oid || root.info.id || "", tagMore, { title: root.info.name || "", play: false })
                             }
                             DIconButton {
-                                visible: !root.info.smart
+                                visible: !root.info.smart && Roon.features.playlistTools
                                 anchors.verticalCenter: parent.verticalCenter
                                 icon: root.info.shared ? "person" : "group"
                                 variant: "tonal"

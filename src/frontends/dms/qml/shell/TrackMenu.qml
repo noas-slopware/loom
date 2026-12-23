@@ -210,6 +210,8 @@ Popup {
         case "dismiss": return "close";
         case "ban": case "unban": return "block";
         case "queuePlaylist": return "playlist_add";
+        case "arcDownload": return "download";
+        case "arcRemoveDownload": return "delete";
         case "queueTag": return "sell";
         case "queueExport": return "file_download";
         case "radioDebugId": return "content_copy";
@@ -348,6 +350,12 @@ Popup {
         if (id === "goWork" && en.open) { root.openWork(String(en.open.key)); return; }
         if ((id === "goArtist" || id === "goComposer" || id === "goPerformer") && en.open) {
             root.openArtist(en.open.key ? String(en.open.key) : "", en.open.oid ? String(en.open.oid) : "");
+            return;
+        }
+        // Loom ARC: "Download" and "Remove download" (qml/arc/ArcApi.qml asks what has to be asked).
+        if ((id === "arcDownload" || id === "arcRemoveDownload") && en.call) {
+            const a = en.call.args || {};
+            if (id === "arcDownload") ArcApi.download(a.objectType, a.objectId); else ArcApi.removeDownload(a.objectType, a.objectId);
             return;
         }
         if (id === "viewTracks") { root.viewArtistTracks(title); return; }

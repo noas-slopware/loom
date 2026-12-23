@@ -113,6 +113,9 @@ Flickable {
         width: root.width - root.margin * 2
         spacing: Ui.spacingXXL
 
+        // --- Loom ARC: go on with what played elsewhere
+        ArcContinueCard { width: parent.width }
+
         // --- Greeting + library tiles ----------------------------------------------------
         Column {
             width: parent.width
@@ -216,6 +219,7 @@ Flickable {
         // --- Discover tile (Roon's blue tile) ------------------------------------------------
         Rectangle {
             id: discoverTile
+            visible: Roon.features.discover
             width: parent.width
             height: discoverCol.height + Ui.spacingXL * 2
             radius: Theme.radius("xl")

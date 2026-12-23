@@ -146,6 +146,10 @@ Item {
 
     // ---- Pages this file adds (Main.pageComponent asks here first) ----------------------------------
     function pageFor(page) {
+        if (Roon.arcMode) {
+            const c = ({ downloads: arcDownloadsPage, smartdownloads: arcSmartDownloadsPage, muse: arcMusePage, musedetail: arcMuseDetailPage, musepresets: arcMusePresetsPage })[page];
+            if (c) return c;
+        }
         switch (page) {
         case "bookmarkloading": return bookmarkLoadingPage;
         case "dailypicks": return dailyPicksPage;
@@ -158,6 +162,14 @@ Item {
         }
         return null;
     }
+    // Loom ARC's own pages (qml/arc).
+    Component { id: arcDownloadsPage; DownloadsPage {} }
+    Component { id: arcSmartDownloadsPage; SmartDownloadsPage {} }
+    Component { id: arcMusePage; ArcMusePage {} }
+    Component { id: arcMuseDetailPage; ArcMuseDetailPage { block: root.win.current.args.block || "eq" } }
+    Component { id: arcMusePresetsPage; ArcMusePresetsPage {} }
+    // Its sign-in and its questions lie over the window.
+    Loader { id: arcOverlays; active: Roon.arcMode; sourceComponent: ArcOverlays {} }
     // nugs: artists of a year (SV-43), a song's and a venue's shows (SV-45, SV-46).
     Component {
         id: nugsPage
@@ -311,7 +323,7 @@ Item {
     // Ctrl+I: the editor for what the page shows (album is Main's own).
     Shortcut {
         sequence: "Ctrl+I"
-        enabled: ["artist", "genre", "playlist"].indexOf(root.win.current.page) >= 0
+        enabled: (Roon.features.metadataEdit ? ["artist", "genre", "playlist"] : ["playlist"]).indexOf(root.win.current.page) >= 0
         onActivated: {
             const p = root.win.current.page;
             if (p === "artist" && Roon.artist.oid) root.win.openEditor(Roon.artist.isComposer ? "composer" : "artist", String(Roon.artist.oid));
@@ -341,6 +353,7 @@ Item {
     // Roon's sidebar keys (home.broo:4725-4736) while the navigation drawer is open: 1..9, 0, - in
     // its order, Esc closes it.
     readonly property var sidebarPages: ["home", "discover", "genres", "liveradio", "albums", "artists", "tracks", "compositions", "composers", "tags", "history"]
+        .filter(p => Roon.features[p] !== false)   // Discover and History only where the daemon has them
     Repeater {
         model: root.sidebarPages
         delegate: Item {
@@ -462,6 +475,7 @@ Item {
     // ---- Drag and drop import (SH-84, SH-85, SH-86) ----------------------------------------------
     DropArea {
         anchors.fill: parent
+        enabled: Roon.features.files
         keys: ["text/uri-list"]
         onDropped: drop => { if (drop.hasUrls) { importDlg.begin(drop.urls); drop.accept(); } }
     }
@@ -565,7 +579,7 @@ Item {
     // At start without a chosen Core and several to pick from: Roon's chooser comes first.
     Timer {
         interval: 3000
-        running: !Ui.sandboxed && !Roon.coreId && (Roon.cores || []).length > 1
+        running: !Ui.sandboxed && !Roon.arcMode && !Roon.coreId && (Roon.cores || []).length > 1
         onTriggered: if (!Roon.coreId) chooser.open()
     }
 
@@ -690,6 +704,7 @@ Item {
         anchors.bottom: parent ? parent.bottom : undefined
         anchors.margins: Ui.spacingM
         onOpenSettings: tab => root.win.navigate("settings", { tab: tab })
+        onOpenDownloads: root.win.navigate("downloads", {})
         onReloadPage: root.reloadPage()
         onViewExports: if (root.alertsDialog) root.alertsDialog.open()
     }
@@ -707,6 +722,14 @@ Item {
 
     // ---- Screenshot hooks: "a-<what>" (Main.showPage) -------------------------------------------
     function hook(what) {
+        if (what.startsWith("arc-")) {   // Loom ARC: a-arc-page-<page>, a-arc-muse-<block>, a-arc-settings-<tab>, a-arc-<sign-in step>
+            const w = what.substring(4), rest = w.substring(w.indexOf("-") + 1);
+            if (w.startsWith("page-")) root.win.navigate(rest, {});
+            else if (w.startsWith("muse-")) root.win.navigate("musedetail", { block: rest });
+            else if (w.startsWith("settings-")) root.win.navigate("settings", { tab: rest });
+            else arcOverlays.item.shot(w);
+            return;
+        }
         switch (what) {
         case "notifications": root.topBar.openNotifications(); break;
         case "bookmark-add": root.bookmarksDialog.mode = "add"; root.bookmarksDialog.suggestedName = root.win.bookmarkName(); root.bookmarksDialog.open(); break;

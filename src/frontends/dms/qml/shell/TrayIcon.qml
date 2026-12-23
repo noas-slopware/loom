@@ -14,7 +14,7 @@ Item {
         sourceComponent: Platform.SystemTrayIcon {
             visible: available
             icon.source: "qrc:/loom/icons/codes.noa.Loom.svg"
-            tooltip: "Loom"
+            tooltip: Roon.arcMode ? "Loom ARC" : "Loom"
             onActivated: reason => { if (reason === Platform.SystemTrayIcon.Trigger) root.showWindow(); }
             menu: Platform.Menu {
                 // The tray draws this menu. KDE's platform theme would otherwise show its window at startup.

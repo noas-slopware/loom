@@ -77,7 +77,7 @@ LibraryListPage {
                 onMenuTriggered: a => Roon.playPlaylist(a)
             }
             DButton {
-                visible: !!root.info.editable && !root.info.smart
+                visible: !!root.info.editable && !root.info.smart && Roon.features.playlistTools
                 variant: "tonal"
                 buttonHeight: Ui.buttonHeightS
                 iconName: "auto_fix_high"
@@ -130,6 +130,7 @@ LibraryListPage {
                     }
                 }
             }
+            ArcDownloadButton { type: "playlist"; itemId: String(root.info.oid || ""); downloadable: !!root.info.downloadable }
             DIconButton {
                 id: plMore
                 icon: "more_horiz"

@@ -46,7 +46,7 @@ Item {
     property int galleryIndex: -1
     property bool galleryHeld: false
     readonly property string galleryUrl: galleryIndex >= 0 && galleryIndex < gallery.length ? gallery[galleryIndex].url : ""
-    function loadGallery() { galleryIndex = -1; galleryHeld = false; if (npAlbum.oid) Roon.muse("albumImages", { oid: npAlbum.oid }); }
+    function loadGallery() { galleryIndex = -1; galleryHeld = false; if (npAlbum.oid && Roon.features.metadataEdit) Roon.muse("albumImages", { oid: npAlbum.oid }); }
     onNpAlbumChanged: if (npAlbum.oid && String(Roon.albumImages.oid || "") !== String(npAlbum.oid)) loadGallery()
     Timer {
         interval: Math.max(3000, Number(Roon.prefs.nowPlayingRotateArtSpeed) || 22000)

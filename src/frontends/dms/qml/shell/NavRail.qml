@@ -102,7 +102,7 @@ Item {
                 anchors.left: menuButton.right
                 anchors.leftMargin: Ui.spacingXS
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Loom"
+                text: Roon.arcMode ? "Loom ARC" : "Loom"
                 font.family: Theme.displayFontFamily
                 font.pixelSize: 28
                 renderType: Text.QtRendering
@@ -178,7 +178,8 @@ Item {
             RailItem { expanded: root.expanded; icon: "radio"; text: "Live Radio"; active: root.currentPage === "liveradio"; onClicked: root.navigateTo("liveradio") }
             RailItem { expanded: root.expanded; icon: "schedule"; text: "Listen Later"; active: root.currentPage === "listenlater"; onClicked: root.navigateTo("listenlater") }
             RailItem { expanded: root.expanded; icon: "sell"; text: "Tags"; active: root.currentPage === "tags" || root.currentPage === "tag"; onClicked: root.navigateTo("tags") }
-            RailItem { expanded: root.expanded; icon: "history"; text: "History"; active: root.currentPage === "history"; onClicked: root.navigateTo("history") }
+            RailItem { visible: Roon.features.history; expanded: root.expanded; icon: "history"; text: "History"; active: root.currentPage === "history"; onClicked: root.navigateTo("history") }
+            RailItem { visible: Roon.features.arcOffline; expanded: root.expanded; icon: "download"; text: "Downloads"; active: root.currentPage === "downloads" || root.currentPage === "smartdownloads"; onClicked: root.navigateTo("downloads") }
 
             Divider {}
             SectionLabel { text: "My Library" }
@@ -305,7 +306,7 @@ Item {
                 onClicked: root.openAlerts()
             }
             DIconButton { visible: !!Roon.coreMessages.hasMessages; icon: "notifications"; tooltip: "Notifications"; buttonSize: 36; iconSize: Ui.iconSizeMedium; onClicked: root.openNotifications() }
-            DIconButton { id: bbBookmarks; icon: "bookmark"; tooltip: "Bookmarks"; buttonSize: 36; iconSize: Ui.iconSizeMedium; onClicked: root.showMenu("bookmarks", bbBookmarks) }
+            DIconButton { id: bbBookmarks; visible: Roon.features.bookmarks; icon: "bookmark"; tooltip: "Bookmarks"; buttonSize: 36; iconSize: Ui.iconSizeMedium; onClicked: root.showMenu("bookmarks", bbBookmarks) }
             DIconButton { icon: "settings"; tooltip: "Settings"; buttonSize: 36; iconSize: Ui.iconSizeMedium; onClicked: root.openSettings() }
             // The profile's picture (Roon's sidebar avatar), in the same box as the buttons beside it.
             DIconButton {
@@ -337,8 +338,8 @@ Item {
     DMenu {
         id: plAddMenu
         // Roon's rail "+": New Playlist, New Smart Playlist.
-        items: [{ text: "New Playlist", icon: "playlist_add", action: "playlist" },
-                { text: "New Smart Playlist", icon: "auto_awesome_motion", action: "smart" }]
+        items: [{ text: "New Playlist", icon: "playlist_add", action: "playlist" }]
+            .concat(Roon.features.smartPlaylists ? [{ text: "New Smart Playlist", icon: "auto_awesome_motion", action: "smart" }] : [])
         onTriggered: action => { if (action === "playlist") root.newPlaylist(); else if (action === "smart") root.newSmartPlaylist(); }
     }
     DMenu {

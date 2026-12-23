@@ -17,6 +17,7 @@ DDialog {
         { title: "Browsing", rows: [
             ["/", "Filter the page"], ["Ctrl+G", "Focus"], ["Ctrl+I", "Editor"], ["Ctrl+A / Ctrl+D", "Select all or none, while selecting"] ] }
     ]
+    function wired(r) { return r[0] === "Ctrl+Y" ? Roon.features.history : r[0] === "Ctrl+B" ? Roon.features.bookmarks : r[0] === "Ctrl+I" ? Roon.features.metadataEdit : true; }
     Repeater {
         model: root.groups
         delegate: Column {
@@ -26,7 +27,7 @@ DDialog {
             spacing: Ui.spacingXS
             StyledText { text: grp.modelData.title; color: Theme.primary; font.weight: Ui.fontWeightMedium; topPadding: Ui.spacingS }
             Repeater {
-                model: grp.modelData.rows
+                model: grp.modelData.rows.filter(root.wired)
                 delegate: Row {
                     required property var modelData
                     width: parent.width

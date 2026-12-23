@@ -14,7 +14,8 @@ ApplicationWindow {
     minimumWidth: 720
     minimumHeight: 560
     visible: true
-    title: Roon.nowPlaying.title ? Roon.nowPlaying.title + " · Loom" : "Loom"
+    readonly property string appName: Roon.arcMode ? "Loom ARC" : "Loom"
+    title: Roon.nowPlaying.title ? Roon.nowPlaying.title + " · " + appName : appName
     color: Theme.surfaceContainer
 
     readonly property real inset: Ui.spacingM   // DMS windowInset
@@ -1387,7 +1388,7 @@ ApplicationWindow {
             onManageBookmarks: { bookmarksDialog.mode = "manage"; bookmarksDialog.open(); }
             onOpenBookmark: i => shellA.openBookmark(i)
             shareTarget: win.current.page === "album" && Roon.album.oid ? { kind: "album", oid: String(Roon.album.oid), title: Roon.album.title || "" }
-                       : win.current.page === "artist" && Roon.artist.oid ? { kind: "artist", oid: String(Roon.artist.oid), title: Roon.artist.name || "" } : null
+                       : win.current.page === "artist" && Roon.artist.oid && Roon.features.shareCards ? { kind: "artist", oid: String(Roon.artist.oid), title: Roon.artist.name || "" } : null
             onShare: shareDlg.openFor(shareTarget.kind, shareTarget.oid, shareTarget.title)
             onOpenSettingsTab: tab => win.navigate("settings", { tab: tab })
             compact: win.compact
@@ -1431,7 +1432,7 @@ ApplicationWindow {
         // The connection strip (shell/ConnectionBanner.qml: Roon's searching / waiting texts and links).
         ConnectionBanner {
             id: coreFallbackBanner
-            show: pane.showCoreFallback && !Roon.mock
+            show: pane.showCoreFallback && !Roon.mock && !Roon.arcMode   // Loom ARC: the alert strip says it is offline
             wasConnected: pane.wasConnected
             anchors.top: topBar.bottom
             anchors.left: parent.left
@@ -1962,10 +1963,10 @@ ApplicationWindow {
         enabled: !win.activeFocusItem || win.activeFocusItem === win.contentItem
         onActivated: { zonePicker.close(); win.toggleRail(); }
     }
-    Shortcut { sequence: "Ctrl+Y"; onActivated: win.navigate("history", {}) }
+    Shortcut { sequence: "Ctrl+Y"; enabled: Roon.features.history; onActivated: win.navigate("history", {}) }
     // Roon's Ctrl-I: the editor for what the page shows (the open album).
-    Shortcut { sequence: "Ctrl+I"; enabled: win.current.page === "album" && !!Roon.album.oid; onActivated: win.openEditor("album", Roon.album.oid) }
-    Shortcut { sequence: "Ctrl+B"; onActivated: { bookmarksDialog.mode = "add"; bookmarksDialog.suggestedName = win.bookmarkName(); bookmarksDialog.open(); } }
+    Shortcut { sequence: "Ctrl+I"; enabled: win.current.page === "album" && !!Roon.album.oid && Roon.features.metadataEdit; onActivated: win.openEditor("album", Roon.album.oid) }
+    Shortcut { sequence: "Ctrl+B"; enabled: Roon.features.bookmarks; onActivated: { bookmarksDialog.mode = "add"; bookmarksDialog.suggestedName = win.bookmarkName(); bookmarksDialog.open(); } }
     CreateTagDialog { id: createTagDialog; parent: Overlay.overlay }
     BookmarksDialog {
         id: bookmarksDialog
