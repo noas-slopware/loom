@@ -7,7 +7,7 @@ Grid {
     required property YearStyle st
     property var albums: []
     property real maxSide: st.px(st.wide ? 170 : 150)
-    property real minSide: st.px(96)
+    property real minSide: st.px(st.wide ? 88 : 96)
     property int size: st.small
     property bool fan: false
     property bool center: false

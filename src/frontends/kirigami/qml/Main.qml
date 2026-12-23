@@ -1099,7 +1099,7 @@ Kirigami.ApplicationWindow {
     }
     // Year On Record (Roon's gift button in the top bar): there while the Core offers the year's recap. Beside the bell, so in the
     // sidebar's bottom bar on a wide window; a phone has it in the top bar and in the sidebar.
-    readonly property bool yearWanted: Roon.features.yearOnRecord === true && !!Roon.libraryStatus && Roon.libraryStatus.yearOnRecord === true
+    readonly property bool yearWanted: !Roon.arcMode && Roon.features.yearOnRecord === true && !!Roon.libraryStatus && Roon.libraryStatus.yearOnRecord === true
     function openYear() { yearLoader.active = true; yearLoader.item.start(); }
     Loader {
         id: yearLoader

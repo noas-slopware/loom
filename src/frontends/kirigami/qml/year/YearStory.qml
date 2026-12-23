@@ -151,6 +151,7 @@ Controls.Popup {
             Item { visible: !story.showing; Layout.fillWidth: true }
             YearMusic { id: music; look: story.look; z: 1; onDone: page.forceActiveFocus() }
             Controls.ToolButton {
+                Layout.preferredHeight: Math.max(implicitHeight, music.implicitHeight)   // the same head with and without music
                 icon.name: "window-close"
                 text: "Close"
                 display: Controls.AbstractButton.IconOnly
