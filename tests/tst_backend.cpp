@@ -3,6 +3,7 @@
 #include "RemoteSource.h"
 #include "RoonController.h"
 
+#include "base/ApiLevel.h"
 #include "base/Backend.h"
 
 #include <QJsonArray>
@@ -38,7 +39,7 @@ struct FakeDaemon {
     void send(const QJsonObject &o) { peer->write(QJsonDocument(o).toJson(QJsonDocument::Compact) + '\n'); }
     void hello(const QJsonObject &extra = {})
     {
-        QJsonObject o{{"event", "hello"}, {"version", "1"}, {"protocol", 1}, {"apiLevel", 2}};
+        QJsonObject o{{"event", "hello"}, {"version", "1"}, {"protocol", 1}, {"apiLevel", loom::kApiLevel}};
         for (auto it = extra.begin(); it != extra.end(); ++it)
             o.insert(it.key(), it.value());
         send(o);

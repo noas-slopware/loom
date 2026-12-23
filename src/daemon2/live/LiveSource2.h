@@ -351,6 +351,19 @@ private:
 
     // ---- LiveMore.cpp ----
     bool handleMoreCommand(const std::string &command, const Json &args);
+    // ---- LiveYearOnRecord2.cpp (docs "Year On Record") ----
+    bool handleYearOnRecordCommand(const std::string &command, const Json &args);
+    void loadYearOnRecord();
+    void closeYearOnRecord();
+    void readYearOnRecordDone();
+    void yearOnRecordTracks(std::function<void(std::vector<uint64_t> oids, std::vector<uint64_t> ids, const std::string &error)> cb);
+    void yearOnRecordAlbum(std::function<void(const RoonObject *album, const std::string &error)> cb);
+    void setYearOnRecordField(const char *field, Json value);
+    Timer m_yorRetry;            // armed only while the page is open and the Core said when to ask again
+    bool m_yorOpen = false;
+    uint64_t m_yorSeq = 0;       // answers for an earlier open or another profile are dropped
+    Json m_yorRecap;             // the document itself, for the ids the actions send
+
     void publishAlerts();
     void watchAlertEvents();
     void loadDiscover(int birthYear = 0, int maxCount = 0);

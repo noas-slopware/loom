@@ -36,6 +36,12 @@ set_target_properties(tst_import2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF
 add_test(NAME tst_import2 COMMAND tst_import2)
 
 # Parity round 3, agent I: export naming and cover, DSF / DSDIFF / Wave64 against libroonmedia, internet discovery (offline).
+add_executable(tst_yearonrecord tst_yearonrecord.cpp Harness.h)
+target_link_libraries(tst_yearonrecord PRIVATE loom_daemon2)
+target_compile_definitions(tst_yearonrecord PRIVATE LOOM_QTFREE_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+set_target_properties(tst_yearonrecord PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME tst_yearonrecord COMMAND tst_yearonrecord)
+
 add_executable(tst_media2 tst_media2.cpp Harness.h)
 target_link_libraries(tst_media2 PRIVATE loom_daemon2)
 target_compile_definitions(tst_media2 PRIVATE LOOM_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")

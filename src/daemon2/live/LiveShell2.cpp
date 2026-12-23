@@ -346,6 +346,10 @@ void LiveSource2::publishLibraryStatus()
     refreshLibraryFlags(g, m_session->serviceOid("Library"));
     out["supportsGlobalBans"] = g_librarySupportsGlobalBans;
     out["supportsListenLater"] = g_librarySupportsListenLater;
+    // The test of Roon's gift button (Library.SupportsYearInSound and an https YearInSoundUrl); Cores before build 1736
+    // have neither field.
+    const RoonObject *yorLib = g.object(m_session->serviceOid("Library"));
+    out["yearOnRecord"] = yorLib && yorLib->field("SupportsYearInSound").toBool() && yorLib->str("YearInSoundUrl").starts_with("https://");
     // artistbrowser_title "N of M artists": M is library.main_performer_count_including_hidden with Show hidden on, else
     // main_performer_count (Library.MainPerformerCount / MainPerformerCountIncludingHidden); the hidden counts likewise.
     if (const RoonObject *lib = g.object(m_session->serviceOid("Library"))) {

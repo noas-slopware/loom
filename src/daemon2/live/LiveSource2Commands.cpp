@@ -89,7 +89,8 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
     if (handleFocusCommand(command, args))
         return;
     // Backend batches 7, 11, 13 (LiveCatalog2.cpp, LiveShell2.cpp, LiveShare2.cpp).
-    if (handleCatalogCommand(command, args) || handleShellCommand(command, args) || handleShareCommand(command, args))
+    if (handleCatalogCommand(command, args) || handleShellCommand(command, args) || handleShareCommand(command, args)
+        || handleYearOnRecordCommand(command, args))
         return;
     // Parity round 2, agent H (LiveLink2.cpp, LiveImport2.cpp, LiveExport2.cpp).
     if (handleLinkCommand(command, args) || handleImportCommand(command, args) || handleExportCommand(command, args)

@@ -657,6 +657,7 @@ void LiveSource2::endZoneSetup(bool commit)
 void LiveSource2::resetGapState()
 {
     // These oids went with the session: never release or call them on the next one.
+    closeYearOnRecord();
     m_editHeld.clear();
     m_npEssentials.reset();   // Now Playing's bio performers and the Essentials deck (LiveNpEssentials2.cpp)
     m_editLayers = Json::object();

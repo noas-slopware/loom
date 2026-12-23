@@ -199,6 +199,7 @@ public:
     LOOM_PROP_MAP(homeStatsMore, setHomeStatsMore, "homeStatsMore")
     LOOM_PROP_MAP(exportInfo, setExportInfo, "exportInfo")
     LOOM_PROP_MAP(shareLink, setShareLink, "shareLink")
+    LOOM_PROP_MAP(yearOnRecord, setYearOnRecord, "yearOnRecord")   // loomd2 only, not seeded (docs "Year On Record")
     LOOM_PROP_MAP(albumImages, setAlbumImages, "albumImages")   // loomd2 only, not seeded (docs "Item menus")
     LOOM_PROP_MAP(queueParts, setQueueParts, "queueParts")      // loomd2 only, not seeded (docs "Item menus", Queue row)
     LOOM_PROP_MAP(selectionBar, setSelectionBar, "selectionBar")   // loomd2 only, not seeded (docs "Selection bar")

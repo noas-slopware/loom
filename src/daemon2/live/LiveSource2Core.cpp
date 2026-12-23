@@ -1039,7 +1039,8 @@ void LiveSource2::probeCore(const roon2::CoreInfo &c)
 void LiveSource2::publishCores()
 {
     auto row = [this](const roon2::CoreInfo &c) {
-        Json r = Json::object({{"id", c.uniqueId}, {"name", c.name}, {"version", c.version}, {"host", c.host},
+        const bool ours = m_haveCore && c.uniqueId == m_core.uniqueId;   // its last discovery reply can be from before an update
+        Json r = Json::object({{"id", c.uniqueId}, {"name", c.name}, {"version", ours ? m_core.version : c.version}, {"host", c.host},
                                {"ipAddress", c.host}, {"osVersion", loom::base::jstr(c.props, "os_version")}});
         std::string status;
         if (m_haveCore && c.uniqueId == m_core.uniqueId) {

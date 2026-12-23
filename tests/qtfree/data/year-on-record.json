@@ -1,0 +1,2561 @@
+{
+ "recapVersion": 2,
+ "minRenderer": 1,
+ "year": 2026,
+ "dataThrough": "2026-12-20",
+ "shelf": {
+  "total": 98,
+  "undated": 2,
+  "startedIn2026": false,
+  "arrived2026": 16,
+  "atStartOf2026": 82,
+  "bulkEvents": [
+   {
+    "from": "2024-03-01",
+    "to": "2024-03-03",
+    "count": 52
+   }
+  ],
+  "arrivedTogether2026": 0,
+  "arrivedOneByOne2026": 16,
+  "months2026": [
+   {
+    "month": "2026-01",
+    "together": 0,
+    "oneByOne": 1
+   },
+   {
+    "month": "2026-02",
+    "together": 0,
+    "oneByOne": 1
+   },
+   {
+    "month": "2026-03",
+    "together": 0,
+    "oneByOne": 1
+   },
+   {
+    "month": "2026-04",
+    "together": 0,
+    "oneByOne": 1
+   },
+   {
+    "month": "2026-05",
+    "together": 0,
+    "oneByOne": 1
+   },
+   {
+    "month": "2026-06",
+    "together": 0,
+    "oneByOne": 1
+   },
+   {
+    "month": "2026-07",
+    "together": 0,
+    "oneByOne": 1
+   },
+   {
+    "month": "2026-08",
+    "together": 0,
+    "oneByOne": 1
+   },
+   {
+    "month": "2026-09",
+    "together": 0,
+    "oneByOne": 2
+   },
+   {
+    "month": "2026-10",
+    "together": 0,
+    "oneByOne": 3
+   },
+   {
+    "month": "2026-11",
+    "together": 0,
+    "oneByOne": 2
+   },
+   {
+    "month": "2026-12",
+    "together": 0,
+    "oneByOne": 1
+   }
+  ],
+  "earlierYears": [
+   {
+    "year": 2024,
+    "count": 52
+   },
+   {
+    "year": 2025,
+    "count": 28
+   }
+  ],
+  "largestMonth2026": "2026-10",
+  "arrivalsToShow": [
+   {
+    "roonAlbumId": "195:0:5021",
+    "title": "Brelle: Nocturnes for Small Orchestra",
+    "performedBy": "Lumen Reach Ensemble",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5021/cover/512.jpg",
+    "added": "2026-10-05",
+    "seconds": 50451
+   },
+   {
+    "roonAlbumId": "195:0:5003",
+    "title": "Soft Machinery",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5003/cover/512.jpg",
+    "added": "2026-01-17",
+    "seconds": 36924
+   },
+   {
+    "roonAlbumId": "195:0:5005",
+    "title": "Night Bus Almanac",
+    "performedBy": "Marrowlight",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5005/cover/512.jpg",
+    "added": "2026-12-01",
+    "seconds": 24826
+   },
+   {
+    "roonAlbumId": "195:0:5017",
+    "title": "Clockwork Tide",
+    "performedBy": "Velvet Orrery",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5017/cover/512.jpg",
+    "added": "2026-07-09",
+    "seconds": 23663
+   },
+   {
+    "roonAlbumId": "195:0:5008",
+    "title": "Winter Wheat Letters",
+    "performedBy": "Saltgrass Choir",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5008/cover/512.jpg",
+    "added": "2026-03-06",
+    "seconds": 21658
+   }
+  ],
+  "wall": [
+   {
+    "roonAlbumId": "195:0:5003",
+    "title": "Soft Machinery",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5003/cover/512.jpg",
+    "added": "2026-01-17",
+    "lead": true
+   },
+   {
+    "roonAlbumId": "195:0:5006",
+    "title": "Spare Keys",
+    "performedBy": "Marrowlight",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5006/cover/512.jpg",
+    "added": "2026-02-11",
+    "lead": false
+   },
+   {
+    "roonAlbumId": "195:0:5008",
+    "title": "Winter Wheat Letters",
+    "performedBy": "Saltgrass Choir",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5008/cover/512.jpg",
+    "added": "2026-03-06",
+    "lead": false
+   },
+   {
+    "roonAlbumId": "195:0:5012",
+    "title": "Tape Migration",
+    "performedBy": "Cassette Herons",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5012/cover/512.jpg",
+    "added": "2026-04-27",
+    "lead": false
+   },
+   {
+    "roonAlbumId": "195:0:5015",
+    "title": "Rooms Without Clocks",
+    "performedBy": "Quiet Meridian",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5015/cover/512.jpg",
+    "added": "2026-05-21",
+    "lead": false
+   },
+   {
+    "roonAlbumId": "195:0:5103",
+    "title": "Ninety Quiet Rooms",
+    "performedBy": "Quiet Meridian",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5103/cover/512.jpg",
+    "added": "2026-06-02",
+    "lead": false
+   },
+   {
+    "roonAlbumId": "195:0:5017",
+    "title": "Clockwork Tide",
+    "performedBy": "Velvet Orrery",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5017/cover/512.jpg",
+    "added": "2026-07-09",
+    "lead": false
+   },
+   {
+    "roonAlbumId": "195:0:5019",
+    "title": "Copper Rain",
+    "performedBy": "Copper Finch Quartet",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5019/cover/512.jpg",
+    "added": "2026-08-25",
+    "lead": false
+   },
+   {
+    "roonAlbumId": "195:0:5009",
+    "title": "Kettle and Compass",
+    "performedBy": "Saltgrass Choir",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5009/cover/512.jpg",
+    "added": "2026-09-03",
+    "lead": false
+   },
+   {
+    "roonAlbumId": "195:0:5102",
+    "title": "Sounding Lines",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5102/cover/512.jpg",
+    "added": "2026-09-14",
+    "lead": true
+   },
+   {
+    "roonAlbumId": "195:0:5013",
+    "title": "Low Battery Hymns",
+    "performedBy": "Cassette Herons",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5013/cover/512.jpg",
+    "added": "2026-10-02",
+    "lead": false
+   },
+   {
+    "roonAlbumId": "195:0:5021",
+    "title": "Brelle: Nocturnes for Small Orchestra",
+    "performedBy": "Lumen Reach Ensemble",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5021/cover/512.jpg",
+    "added": "2026-10-05",
+    "lead": false
+   },
+   {
+    "roonAlbumId": "195:0:5011",
+    "title": "Blue Lantern Sessions",
+    "performedBy": "Ninefold Harbor",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5011/cover/512.jpg",
+    "added": "2026-10-19",
+    "lead": false
+   },
+   {
+    "roonAlbumId": "195:0:5101",
+    "title": "Harbor Lights Rehearsal",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5101/cover/512.jpg",
+    "added": "2026-11-08",
+    "lead": true
+   },
+   {
+    "roonAlbumId": "195:0:5023",
+    "title": "Aldmere: Meadow Studies",
+    "performedBy": "Dovetail String Trio",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5023/cover/512.jpg",
+    "added": "2026-11-23",
+    "lead": false
+   },
+   {
+    "roonAlbumId": "195:0:5005",
+    "title": "Night Bus Almanac",
+    "performedBy": "Marrowlight",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5005/cover/512.jpg",
+    "added": "2026-12-01",
+    "lead": false
+   }
+  ],
+  "wallOverflow": 0,
+  "importDay": {
+   "day": "2024-03-02",
+   "count": 52
+  },
+  "importCovers": [
+   {
+    "roonAlbumId": "195:0:5001",
+    "title": "Lantern Weather",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5001/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:5007",
+    "title": "The Ferry Ledger",
+    "performedBy": "Saltgrass Choir",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5007/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6027",
+    "title": "Distant Aviary One",
+    "performedBy": "The Tin Arboretum",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6027/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6028",
+    "title": "Folded Tideline Two",
+    "performedBy": "Halfmoon Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6028/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6029",
+    "title": "Silver Atlas Three",
+    "performedBy": "The Vellum Kites",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6029/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6030",
+    "title": "Errant Orchard One",
+    "performedBy": "Mossgate",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6030/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6031",
+    "title": "Hushed Semaphore Two",
+    "performedBy": "Seventh Lamp",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6031/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6032",
+    "title": "Pale Causeway Three",
+    "performedBy": "Amberline Post",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6032/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6033",
+    "title": "Iron Ledger One",
+    "performedBy": "Juniper Relay",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6033/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6034",
+    "title": "Summer Aviary Two",
+    "performedBy": "Oxbow Parade",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6034/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6035",
+    "title": "Distant Tideline Three",
+    "performedBy": "The Tin Arboretum",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6035/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6036",
+    "title": "Folded Atlas One",
+    "performedBy": "Halfmoon Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6036/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6037",
+    "title": "Silver Orchard Two",
+    "performedBy": "The Vellum Kites",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6037/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6038",
+    "title": "Errant Semaphore Three",
+    "performedBy": "Mossgate",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6038/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6040",
+    "title": "Pale Ledger Two",
+    "performedBy": "Amberline Post",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6040/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6041",
+    "title": "Iron Aviary Three",
+    "performedBy": "Juniper Relay",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6041/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6042",
+    "title": "Summer Tideline One",
+    "performedBy": "Oxbow Parade",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6042/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6043",
+    "title": "Distant Atlas Two",
+    "performedBy": "The Tin Arboretum",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6043/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6044",
+    "title": "Folded Orchard Three",
+    "performedBy": "Halfmoon Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6044/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6045",
+    "title": "Silver Semaphore One",
+    "performedBy": "The Vellum Kites",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6045/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6046",
+    "title": "Errant Almanac Two",
+    "performedBy": "Mossgate",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6046/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6047",
+    "title": "Hushed Causeway Three",
+    "performedBy": "Seventh Lamp",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6047/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6048",
+    "title": "Pale Aviary One",
+    "performedBy": "Amberline Post",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6048/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6049",
+    "title": "Iron Tideline Two",
+    "performedBy": "Juniper Relay",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6049/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6050",
+    "title": "Summer Atlas Three",
+    "performedBy": "Oxbow Parade",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6050/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6051",
+    "title": "Distant Orchard One",
+    "performedBy": "The Tin Arboretum",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6051/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6053",
+    "title": "Silver Almanac Three",
+    "performedBy": "The Vellum Kites",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6053/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6054",
+    "title": "Errant Causeway One",
+    "performedBy": "Mossgate",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6054/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6055",
+    "title": "Hushed Ledger Two",
+    "performedBy": "Seventh Lamp",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6055/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6056",
+    "title": "Pale Tideline Three",
+    "performedBy": "Amberline Post",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6056/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6057",
+    "title": "Iron Atlas One",
+    "performedBy": "Juniper Relay",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6057/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6058",
+    "title": "Summer Orchard Two",
+    "performedBy": "Oxbow Parade",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6058/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6059",
+    "title": "Distant Semaphore Three",
+    "performedBy": "The Tin Arboretum",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6059/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6060",
+    "title": "Folded Almanac One",
+    "performedBy": "Halfmoon Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6060/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6061",
+    "title": "Silver Causeway Two",
+    "performedBy": "The Vellum Kites",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6061/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6062",
+    "title": "Errant Ledger Three",
+    "performedBy": "Mossgate",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6062/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6063",
+    "title": "Hushed Aviary One",
+    "performedBy": "Seventh Lamp",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6063/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6064",
+    "title": "Pale Atlas Two",
+    "performedBy": "Amberline Post",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6064/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6066",
+    "title": "Summer Semaphore One",
+    "performedBy": "Oxbow Parade",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6066/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:6067",
+    "title": "Distant Almanac Two",
+    "performedBy": "The Tin Arboretum",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:6067/cover/512.jpg"
+   }
+  ],
+  "leadArtist": {
+   "name": "Glasswing Depot",
+   "count": 3
+  },
+  "pace": {
+   "perUnit": 1,
+   "unit": "month"
+  }
+ },
+ "topFiveAlbums": {
+  "albums": [
+   {
+    "key": "195:0:5001",
+    "roonAlbumId": "195:0:5001",
+    "title": "Lantern Weather",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5001/cover/512.jpg",
+    "seconds": 117452,
+    "tracksPlayed": 10,
+    "daysPlayed": 48,
+    "monthsPlayed": 11,
+    "topMonthShare": 0.439218,
+    "trackCount": 10,
+    "albumType": "Album",
+    "addedIn2026": false,
+    "fullListens": 41
+   },
+   {
+    "key": "195:0:5020",
+    "roonAlbumId": "195:0:5020",
+    "title": "Brelle: Tidal Suites",
+    "performedBy": "Lumen Reach Ensemble",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5020/cover/512.jpg",
+    "seconds": 52928,
+    "tracksPlayed": 8,
+    "daysPlayed": 30,
+    "monthsPlayed": 10,
+    "topMonthShare": 0.34819,
+    "trackCount": 8,
+    "albumType": "Album",
+    "addedIn2026": false,
+    "fullListens": 21
+   },
+   {
+    "key": "195:0:5021",
+    "roonAlbumId": "195:0:5021",
+    "title": "Brelle: Nocturnes for Small Orchestra",
+    "performedBy": "Lumen Reach Ensemble",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5021/cover/512.jpg",
+    "seconds": 49454,
+    "tracksPlayed": 9,
+    "daysPlayed": 23,
+    "monthsPlayed": 9,
+    "topMonthShare": 0.282646,
+    "trackCount": 9,
+    "albumType": "Album",
+    "addedIn2026": true,
+    "fullListens": 17
+   },
+   {
+    "key": "195:0:5004",
+    "roonAlbumId": "195:0:5004",
+    "title": "Orchard Static",
+    "performedBy": "Marrowlight",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5004/cover/512.jpg",
+    "seconds": 58859,
+    "tracksPlayed": 11,
+    "daysPlayed": 24,
+    "monthsPlayed": 10,
+    "topMonthShare": 0.28062,
+    "trackCount": 11,
+    "albumType": "Album",
+    "addedIn2026": false,
+    "fullListens": 17
+   },
+   {
+    "key": "195:0:5002",
+    "roonAlbumId": "195:0:5002",
+    "title": "Paper Tides at Low Noon",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5002/cover/512.jpg",
+    "seconds": 41850,
+    "tracksPlayed": 9,
+    "daysPlayed": 20,
+    "monthsPlayed": 9,
+    "topMonthShare": 0.264444,
+    "trackCount": 9,
+    "albumType": "Album",
+    "addedIn2026": false,
+    "fullListens": 15
+   }
+  ]
+ },
+ "biggestMonth": {
+  "month": "2026-10",
+  "seconds": 161278,
+  "days": 31,
+  "partial": false,
+  "ratio": 3.106553,
+  "dates": [
+   "2026-10-01",
+   "2026-10-02",
+   "2026-10-03",
+   "2026-10-04",
+   "2026-10-05",
+   "2026-10-06",
+   "2026-10-07",
+   "2026-10-08",
+   "2026-10-09",
+   "2026-10-10",
+   "2026-10-11",
+   "2026-10-12",
+   "2026-10-13",
+   "2026-10-14",
+   "2026-10-15",
+   "2026-10-16",
+   "2026-10-17",
+   "2026-10-18",
+   "2026-10-19",
+   "2026-10-20",
+   "2026-10-21",
+   "2026-10-22",
+   "2026-10-23",
+   "2026-10-24",
+   "2026-10-25",
+   "2026-10-26",
+   "2026-10-27",
+   "2026-10-28",
+   "2026-10-29",
+   "2026-10-30",
+   "2026-10-31"
+  ],
+  "arrivedThisMonth": false,
+  "albums": [
+   {
+    "key": "195:0:5001",
+    "roonAlbumId": "195:0:5001",
+    "title": "Lantern Weather",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5001/cover/512.jpg",
+    "seconds": 51587,
+    "addedIn2026": false,
+    "fullListens": 19
+   },
+   {
+    "key": "195:0:5020",
+    "roonAlbumId": "195:0:5020",
+    "title": "Brelle: Tidal Suites",
+    "performedBy": "Lumen Reach Ensemble",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5020/cover/512.jpg",
+    "seconds": 18429,
+    "addedIn2026": false,
+    "fullListens": 7
+   },
+   {
+    "key": "195:0:5004",
+    "roonAlbumId": "195:0:5004",
+    "title": "Orchard Static",
+    "performedBy": "Marrowlight",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5004/cover/512.jpg",
+    "seconds": 16517,
+    "addedIn2026": false,
+    "fullListens": 5
+   }
+  ]
+ },
+ "topArtist": {
+  "performerId": "191:0:7001",
+  "name": "Glasswing Depot",
+  "imageUrl": "https://imagecache.roonlabs.net/im/1/artists/191:0:7001/avatar/1by1_512.jpg",
+  "seconds": 194704,
+  "share": 0.312534,
+  "everyN": 3,
+  "tracks": 27,
+  "albums": 3,
+  "days": 81,
+  "discography": 5,
+  "discographyPlayed": 3,
+  "discographyAlbums": [
+   {
+    "roonAlbumId": "195:0:5001",
+    "title": "Lantern Weather",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5001/cover/512.jpg",
+    "seconds": 117452,
+    "played": true,
+    "daysPlayed": 48
+   },
+   {
+    "roonAlbumId": "195:0:5002",
+    "title": "Paper Tides at Low Noon",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5002/cover/512.jpg",
+    "seconds": 41850,
+    "played": true,
+    "daysPlayed": 20
+   },
+   {
+    "roonAlbumId": "195:0:5003",
+    "title": "Soft Machinery",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5003/cover/512.jpg",
+    "seconds": 35402,
+    "played": true,
+    "daysPlayed": 17
+   },
+   {
+    "roonAlbumId": "195:0:5101",
+    "title": null,
+    "performedBy": null,
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5101/cover/512.jpg",
+    "played": false,
+    "seconds": 0,
+    "daysPlayed": 0
+   },
+   {
+    "roonAlbumId": "195:0:5102",
+    "title": null,
+    "performedBy": null,
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5102/cover/512.jpg",
+    "played": false,
+    "seconds": 0,
+    "daysPlayed": 0
+   }
+  ],
+  "libraryAlbums": 5,
+  "albumsPlayed": 3,
+  "alsoCreditedOn": 0,
+  "topAlbums": [
+   {
+    "roonAlbumId": "195:0:5001",
+    "title": "Lantern Weather",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5001/cover/512.jpg",
+    "seconds": 117452
+   },
+   {
+    "roonAlbumId": "195:0:5002",
+    "title": "Paper Tides at Low Noon",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5002/cover/512.jpg",
+    "seconds": 41850
+   },
+   {
+    "roonAlbumId": "195:0:5003",
+    "title": "Soft Machinery",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5003/cover/512.jpg",
+    "seconds": 35402
+   }
+  ],
+  "topArtists": [
+   {
+    "performerId": "191:0:7001",
+    "name": "Glasswing Depot",
+    "seconds": 194704
+   },
+   {
+    "performerId": "191:0:7010",
+    "name": "Lumen Reach Ensemble",
+    "seconds": 102382
+   },
+   {
+    "performerId": "191:0:7002",
+    "name": "Marrowlight",
+    "seconds": 88927
+   },
+   {
+    "performerId": "191:0:7003",
+    "name": "Saltgrass Choir",
+    "seconds": 67231
+   },
+   {
+    "performerId": "191:0:7007",
+    "name": "Velvet Orrery",
+    "seconds": 49183
+   },
+   {
+    "performerId": "191:0:7011",
+    "name": "Dovetail String Trio",
+    "seconds": 41432
+   },
+   {
+    "performerId": "191:0:7004",
+    "name": "Ninefold Harbor",
+    "seconds": 29455
+   },
+   {
+    "performerId": "191:0:7005",
+    "name": "Cassette Herons",
+    "seconds": 23156
+   },
+   {
+    "performerId": "191:0:7008",
+    "name": "Copper Finch Quartet",
+    "seconds": 15802
+   },
+   {
+    "performerId": "191:0:7006",
+    "name": "Quiet Meridian",
+    "seconds": 10713
+   }
+  ],
+  "imageKey": "qxkzvbma"
+ },
+ "creditedPerformer": {
+  "performerId": "191:0:9101",
+  "name": "Tovi Quellmarsh",
+  "category": "performer",
+  "role": "bass",
+  "seconds": 135592,
+  "albums": 4,
+  "leaders": 2,
+  "cappedAlbums": 4,
+  "score": 45.573978,
+  "imageUrl": "https://imagecache.roonlabs.net/im/1/artists/191:0:9101/avatar/1by1_512.jpg",
+  "imageKey": "hwmtrepd",
+  "roles": [
+   {
+    "role": "bass",
+    "albums": 4
+   },
+   {
+    "role": "piano",
+    "albums": 1
+   }
+  ],
+  "rolesOverlap": 1,
+  "leaderNames": [
+   "Marrowlight",
+   "Saltgrass Choir"
+  ],
+  "arrivals2026": 2,
+  "topArtistRank": null,
+  "albumsToShow": [
+   {
+    "roonAlbumId": "195:0:5004",
+    "title": "Orchard Static",
+    "performedBy": "Marrowlight",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5004/cover/512.jpg",
+    "seconds": 58859
+   },
+   {
+    "roonAlbumId": "195:0:5007",
+    "title": "The Ferry Ledger",
+    "performedBy": "Saltgrass Choir",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5007/cover/512.jpg",
+    "seconds": 30931
+   },
+   {
+    "roonAlbumId": "195:0:5005",
+    "title": "Night Bus Almanac",
+    "performedBy": "Marrowlight",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5005/cover/512.jpg",
+    "seconds": 24738
+   },
+   {
+    "roonAlbumId": "195:0:5008",
+    "title": "Winter Wheat Letters",
+    "performedBy": "Saltgrass Choir",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5008/cover/512.jpg",
+    "seconds": 21064
+   }
+  ],
+  "groups": [
+   {
+    "role": "bass",
+    "albums": [
+     {
+      "roonAlbumId": "195:0:5004",
+      "title": "Orchard Static",
+      "performedBy": "Marrowlight",
+      "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5004/cover/512.jpg",
+      "leader": "Marrowlight",
+      "seconds": 58859
+     },
+     {
+      "roonAlbumId": "195:0:5005",
+      "title": "Night Bus Almanac",
+      "performedBy": "Marrowlight",
+      "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5005/cover/512.jpg",
+      "leader": "Marrowlight",
+      "seconds": 24738
+     },
+     {
+      "roonAlbumId": "195:0:5008",
+      "title": "Winter Wheat Letters",
+      "performedBy": "Saltgrass Choir",
+      "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5008/cover/512.jpg",
+      "leader": "Saltgrass Choir",
+      "seconds": 21064
+     }
+    ]
+   },
+   {
+    "role": "piano",
+    "albums": [
+     {
+      "roonAlbumId": "195:0:5007",
+      "title": "The Ferry Ledger",
+      "performedBy": "Saltgrass Choir",
+      "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5007/cover/512.jpg",
+      "leader": "Saltgrass Choir",
+      "seconds": 30931
+     }
+    ]
+   }
+  ]
+ },
+ "soundedLike": {
+  "form": "window",
+  "year": null,
+  "start": 1993,
+  "end": 1998,
+  "medianYear": null,
+  "eraLabel": "Early to Late Nineties",
+  "albumsInGroup": 12,
+  "albumsDated": 23,
+  "share": 0.521739,
+  "shareBefore2020": 0.826087,
+  "secondsShare": 0.628251,
+  "covers": [
+   {
+    "roonAlbumId": "195:0:5001",
+    "title": "Lantern Weather",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5001/cover/512.jpg",
+    "year": 1996,
+    "seconds": 117452
+   },
+   {
+    "roonAlbumId": "195:0:5004",
+    "title": "Orchard Static",
+    "performedBy": "Marrowlight",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5004/cover/512.jpg",
+    "year": 1994,
+    "seconds": 58859
+   },
+   {
+    "roonAlbumId": "195:0:5002",
+    "title": "Paper Tides at Low Noon",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5002/cover/512.jpg",
+    "year": 1995,
+    "seconds": 41850
+   },
+   {
+    "roonAlbumId": "195:0:5007",
+    "title": "The Ferry Ledger",
+    "performedBy": "Saltgrass Choir",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5007/cover/512.jpg",
+    "year": 1995,
+    "seconds": 30931
+   },
+   {
+    "roonAlbumId": "195:0:5022",
+    "title": "Brelle: String Trios",
+    "performedBy": "Dovetail String Trio",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5022/cover/512.jpg",
+    "year": 1997,
+    "seconds": 28726
+   },
+   {
+    "roonAlbumId": "195:0:5016",
+    "title": "Small Planets",
+    "performedBy": "Velvet Orrery",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5016/cover/512.jpg",
+    "year": 1995,
+    "seconds": 26609
+   }
+  ],
+  "eraForm": "era",
+  "eraKind": "third",
+  "eraKey": "mid-1990s",
+  "eraStart": 1994,
+  "eraEnd": 1996,
+  "albumsInEra": 8,
+  "leads": true,
+  "monthsPlayed": 11,
+  "support": "allYear",
+  "oldestDecade": 1960,
+  "figure": [
+   {
+    "roonAlbumId": "195:0:5007",
+    "title": "The Ferry Ledger",
+    "performedBy": "Saltgrass Choir",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5007/cover/512.jpg",
+    "year": 1995,
+    "seconds": 30931
+   },
+   {
+    "roonAlbumId": "195:0:5016",
+    "title": "Small Planets",
+    "performedBy": "Velvet Orrery",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5016/cover/512.jpg",
+    "year": 1995,
+    "seconds": 26609
+   },
+   {
+    "roonAlbumId": "195:0:5012",
+    "title": "Tape Migration",
+    "performedBy": "Cassette Herons",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5012/cover/512.jpg",
+    "year": 1996,
+    "seconds": 17694
+   },
+   {
+    "roonAlbumId": "195:0:5011",
+    "title": "Blue Lantern Sessions",
+    "performedBy": "Ninefold Harbor",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5011/cover/512.jpg",
+    "year": 1994,
+    "seconds": 13720
+   }
+  ]
+ },
+ "startToFinish": {
+  "albumsWhole": 23,
+  "wholeDays": 199,
+  "share": 0.813347,
+  "finishedMost": {
+   "key": "195:0:5001",
+   "roonAlbumId": "195:0:5001",
+   "title": "Lantern Weather",
+   "performedBy": "Glasswing Depot",
+   "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5001/cover/512.jpg",
+   "wholeDays": 36,
+   "seconds": 117452
+  },
+  "albums": [
+   {
+    "key": "195:0:5001",
+    "roonAlbumId": "195:0:5001",
+    "title": "Lantern Weather",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5001/cover/512.jpg",
+    "wholeDays": 36,
+    "seconds": 117452
+   },
+   {
+    "key": "195:0:5020",
+    "roonAlbumId": "195:0:5020",
+    "title": "Brelle: Tidal Suites",
+    "performedBy": "Lumen Reach Ensemble",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5020/cover/512.jpg",
+    "wholeDays": 18,
+    "seconds": 52928
+   },
+   {
+    "key": "195:0:5004",
+    "roonAlbumId": "195:0:5004",
+    "title": "Orchard Static",
+    "performedBy": "Marrowlight",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5004/cover/512.jpg",
+    "wholeDays": 16,
+    "seconds": 58859
+   },
+   {
+    "key": "195:0:5021",
+    "roonAlbumId": "195:0:5021",
+    "title": "Brelle: Nocturnes for Small Orchestra",
+    "performedBy": "Lumen Reach Ensemble",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5021/cover/512.jpg",
+    "wholeDays": 16,
+    "seconds": 49454
+   },
+   {
+    "key": "195:0:5002",
+    "roonAlbumId": "195:0:5002",
+    "title": "Paper Tides at Low Noon",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5002/cover/512.jpg",
+    "wholeDays": 14,
+    "seconds": 41850
+   },
+   {
+    "key": "195:0:5003",
+    "roonAlbumId": "195:0:5003",
+    "title": "Soft Machinery",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5003/cover/512.jpg",
+    "wholeDays": 11,
+    "seconds": 35402
+   },
+   {
+    "key": "195:0:5016",
+    "roonAlbumId": "195:0:5016",
+    "title": "Small Planets",
+    "performedBy": "Velvet Orrery",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5016/cover/512.jpg",
+    "wholeDays": 10,
+    "seconds": 26609
+   },
+   {
+    "key": "195:0:5007",
+    "roonAlbumId": "195:0:5007",
+    "title": "The Ferry Ledger",
+    "performedBy": "Saltgrass Choir",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5007/cover/512.jpg",
+    "wholeDays": 9,
+    "seconds": 30931
+   },
+   {
+    "key": "195:0:5017",
+    "roonAlbumId": "195:0:5017",
+    "title": "Clockwork Tide",
+    "performedBy": "Velvet Orrery",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5017/cover/512.jpg",
+    "wholeDays": 8,
+    "seconds": 22574
+   },
+   {
+    "key": "195:0:5008",
+    "roonAlbumId": "195:0:5008",
+    "title": "Winter Wheat Letters",
+    "performedBy": "Saltgrass Choir",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5008/cover/512.jpg",
+    "wholeDays": 8,
+    "seconds": 21064
+   },
+   {
+    "key": "195:0:5010",
+    "roonAlbumId": "195:0:5010",
+    "title": "Harbor Arithmetic",
+    "performedBy": "Ninefold Harbor",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5010/cover/512.jpg",
+    "wholeDays": 8,
+    "seconds": 15735
+   },
+   {
+    "key": "195:0:5022",
+    "roonAlbumId": "195:0:5022",
+    "title": "Brelle: String Trios",
+    "performedBy": "Dovetail String Trio",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5022/cover/512.jpg",
+    "wholeDays": 6,
+    "seconds": 28726
+   },
+   {
+    "key": "195:0:5005",
+    "roonAlbumId": "195:0:5005",
+    "title": "Night Bus Almanac",
+    "performedBy": "Marrowlight",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5005/cover/512.jpg",
+    "wholeDays": 6,
+    "seconds": 24738
+   },
+   {
+    "key": "195:0:5012",
+    "roonAlbumId": "195:0:5012",
+    "title": "Tape Migration",
+    "performedBy": "Cassette Herons",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5012/cover/512.jpg",
+    "wholeDays": 6,
+    "seconds": 17694
+   },
+   {
+    "key": "195:0:5009",
+    "roonAlbumId": "195:0:5009",
+    "title": "Kettle and Compass",
+    "performedBy": "Saltgrass Choir",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5009/cover/512.jpg",
+    "wholeDays": 5,
+    "seconds": 15236
+   },
+   {
+    "key": "195:0:5011",
+    "roonAlbumId": "195:0:5011",
+    "title": "Blue Lantern Sessions",
+    "performedBy": "Ninefold Harbor",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5011/cover/512.jpg",
+    "wholeDays": 5,
+    "seconds": 13720
+   },
+   {
+    "key": "195:0:5023",
+    "roonAlbumId": "195:0:5023",
+    "title": "Aldmere: Meadow Studies",
+    "performedBy": "Dovetail String Trio",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5023/cover/512.jpg",
+    "wholeDays": 4,
+    "seconds": 12706
+   },
+   {
+    "key": "195:0:5019",
+    "roonAlbumId": "195:0:5019",
+    "title": "Copper Rain",
+    "performedBy": "Copper Finch Quartet",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5019/cover/512.jpg",
+    "wholeDays": 3,
+    "seconds": 9673
+   },
+   {
+    "key": "195:0:5018",
+    "roonAlbumId": "195:0:5018",
+    "title": "Afternoon Sevens",
+    "performedBy": "Copper Finch Quartet",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5018/cover/512.jpg",
+    "wholeDays": 2,
+    "seconds": 6129
+   },
+   {
+    "key": "195:0:5014",
+    "roonAlbumId": "195:0:5014",
+    "title": "Longitude of Sleep",
+    "performedBy": "Quiet Meridian",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5014/cover/512.jpg",
+    "wholeDays": 2,
+    "seconds": 5903
+   },
+   {
+    "key": "195:0:5013",
+    "roonAlbumId": "195:0:5013",
+    "title": "Low Battery Hymns",
+    "performedBy": "Cassette Herons",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5013/cover/512.jpg",
+    "wholeDays": 2,
+    "seconds": 5462
+   },
+   {
+    "key": "195:0:5006",
+    "roonAlbumId": "195:0:5006",
+    "title": "Spare Keys",
+    "performedBy": "Marrowlight",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5006/cover/512.jpg",
+    "wholeDays": 2,
+    "seconds": 5330
+   },
+   {
+    "key": "195:0:5015",
+    "roonAlbumId": "195:0:5015",
+    "title": "Rooms Without Clocks",
+    "performedBy": "Quiet Meridian",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5015/cover/512.jpg",
+    "wholeDays": 2,
+    "seconds": 4810
+   }
+  ],
+  "topTie": false
+ },
+ "timeWellSpent": {
+  "minutes": 10876,
+  "seconds": 652556,
+  "listeningDays": 240,
+  "months": [
+   {
+    "month": "2026-01",
+    "seconds": 51011,
+    "days": 21,
+    "status": "active"
+   },
+   {
+    "month": "2026-02",
+    "seconds": 67826,
+    "days": 23,
+    "status": "active"
+   },
+   {
+    "month": "2026-03",
+    "seconds": 57212,
+    "days": 20,
+    "status": "active"
+   },
+   {
+    "month": "2026-04",
+    "seconds": 0,
+    "days": 0,
+    "status": "quiet"
+   },
+   {
+    "month": "2026-05",
+    "seconds": 53162,
+    "days": 25,
+    "status": "active"
+   },
+   {
+    "month": "2026-06",
+    "seconds": 42507,
+    "days": 23,
+    "status": "active"
+   },
+   {
+    "month": "2026-07",
+    "seconds": 44598,
+    "days": 22,
+    "status": "active"
+   },
+   {
+    "month": "2026-08",
+    "seconds": 54462,
+    "days": 22,
+    "status": "active"
+   },
+   {
+    "month": "2026-09",
+    "seconds": 49790,
+    "days": 23,
+    "status": "active"
+   },
+   {
+    "month": "2026-10",
+    "seconds": 166115,
+    "days": 31,
+    "status": "active"
+   },
+   {
+    "month": "2026-11",
+    "seconds": 34535,
+    "days": 18,
+    "status": "active"
+   },
+   {
+    "month": "2026-12",
+    "seconds": 31338,
+    "days": 12,
+    "status": "partial"
+   }
+  ],
+  "throughDate": "2026-12-20",
+  "complete": false,
+  "daysWithMusic": [
+   "2026-01-03",
+   "2026-01-04",
+   "2026-01-06",
+   "2026-01-09",
+   "2026-01-10",
+   "2026-01-11",
+   "2026-01-12",
+   "2026-01-13",
+   "2026-01-16",
+   "2026-01-17",
+   "2026-01-18",
+   "2026-01-19",
+   "2026-01-20",
+   "2026-01-21",
+   "2026-01-23",
+   "2026-01-24",
+   "2026-01-25",
+   "2026-01-26",
+   "2026-01-28",
+   "2026-01-29",
+   "2026-01-30",
+   "2026-02-01",
+   "2026-02-02",
+   "2026-02-03",
+   "2026-02-04",
+   "2026-02-05",
+   "2026-02-06",
+   "2026-02-08",
+   "2026-02-09",
+   "2026-02-10",
+   "2026-02-11",
+   "2026-02-12",
+   "2026-02-13",
+   "2026-02-14",
+   "2026-02-15",
+   "2026-02-16",
+   "2026-02-17",
+   "2026-02-18",
+   "2026-02-20",
+   "2026-02-21",
+   "2026-02-22",
+   "2026-02-24",
+   "2026-02-27",
+   "2026-02-28",
+   "2026-03-02",
+   "2026-03-03",
+   "2026-03-04",
+   "2026-03-06",
+   "2026-03-07",
+   "2026-03-09",
+   "2026-03-12",
+   "2026-03-13",
+   "2026-03-14",
+   "2026-03-15",
+   "2026-03-17",
+   "2026-03-19",
+   "2026-03-20",
+   "2026-03-21",
+   "2026-03-22",
+   "2026-03-25",
+   "2026-03-27",
+   "2026-03-28",
+   "2026-03-29",
+   "2026-03-31",
+   "2026-05-02",
+   "2026-05-04",
+   "2026-05-05",
+   "2026-05-06",
+   "2026-05-08",
+   "2026-05-09",
+   "2026-05-11",
+   "2026-05-12",
+   "2026-05-13",
+   "2026-05-14",
+   "2026-05-15",
+   "2026-05-16",
+   "2026-05-17",
+   "2026-05-18",
+   "2026-05-19",
+   "2026-05-20",
+   "2026-05-21",
+   "2026-05-23",
+   "2026-05-24",
+   "2026-05-25",
+   "2026-05-27",
+   "2026-05-28",
+   "2026-05-29",
+   "2026-05-30",
+   "2026-05-31",
+   "2026-06-01",
+   "2026-06-02",
+   "2026-06-03",
+   "2026-06-05",
+   "2026-06-06",
+   "2026-06-07",
+   "2026-06-08",
+   "2026-06-09",
+   "2026-06-12",
+   "2026-06-13",
+   "2026-06-14",
+   "2026-06-15",
+   "2026-06-16",
+   "2026-06-19",
+   "2026-06-20",
+   "2026-06-21",
+   "2026-06-22",
+   "2026-06-23",
+   "2026-06-24",
+   "2026-06-26",
+   "2026-06-27",
+   "2026-06-28",
+   "2026-06-29",
+   "2026-07-01",
+   "2026-07-02",
+   "2026-07-03",
+   "2026-07-04",
+   "2026-07-06",
+   "2026-07-07",
+   "2026-07-08",
+   "2026-07-11",
+   "2026-07-12",
+   "2026-07-13",
+   "2026-07-16",
+   "2026-07-17",
+   "2026-07-18",
+   "2026-07-19",
+   "2026-07-21",
+   "2026-07-24",
+   "2026-07-25",
+   "2026-07-26",
+   "2026-07-27",
+   "2026-07-28",
+   "2026-07-29",
+   "2026-07-31",
+   "2026-08-01",
+   "2026-08-02",
+   "2026-08-03",
+   "2026-08-04",
+   "2026-08-05",
+   "2026-08-08",
+   "2026-08-09",
+   "2026-08-10",
+   "2026-08-12",
+   "2026-08-13",
+   "2026-08-15",
+   "2026-08-17",
+   "2026-08-18",
+   "2026-08-19",
+   "2026-08-21",
+   "2026-08-24",
+   "2026-08-25",
+   "2026-08-26",
+   "2026-08-27",
+   "2026-08-28",
+   "2026-08-30",
+   "2026-08-31",
+   "2026-09-01",
+   "2026-09-02",
+   "2026-09-03",
+   "2026-09-05",
+   "2026-09-06",
+   "2026-09-08",
+   "2026-09-09",
+   "2026-09-11",
+   "2026-09-12",
+   "2026-09-13",
+   "2026-09-14",
+   "2026-09-15",
+   "2026-09-17",
+   "2026-09-18",
+   "2026-09-19",
+   "2026-09-20",
+   "2026-09-21",
+   "2026-09-22",
+   "2026-09-25",
+   "2026-09-26",
+   "2026-09-27",
+   "2026-09-28",
+   "2026-09-29",
+   "2026-10-01",
+   "2026-10-02",
+   "2026-10-03",
+   "2026-10-04",
+   "2026-10-05",
+   "2026-10-06",
+   "2026-10-07",
+   "2026-10-08",
+   "2026-10-09",
+   "2026-10-10",
+   "2026-10-11",
+   "2026-10-12",
+   "2026-10-13",
+   "2026-10-14",
+   "2026-10-15",
+   "2026-10-16",
+   "2026-10-17",
+   "2026-10-18",
+   "2026-10-19",
+   "2026-10-20",
+   "2026-10-21",
+   "2026-10-22",
+   "2026-10-23",
+   "2026-10-24",
+   "2026-10-25",
+   "2026-10-26",
+   "2026-10-27",
+   "2026-10-28",
+   "2026-10-29",
+   "2026-10-30",
+   "2026-10-31",
+   "2026-11-01",
+   "2026-11-02",
+   "2026-11-03",
+   "2026-11-04",
+   "2026-11-06",
+   "2026-11-08",
+   "2026-11-11",
+   "2026-11-13",
+   "2026-11-14",
+   "2026-11-16",
+   "2026-11-17",
+   "2026-11-18",
+   "2026-11-20",
+   "2026-11-22",
+   "2026-11-25",
+   "2026-11-26",
+   "2026-11-27",
+   "2026-11-28",
+   "2026-12-01",
+   "2026-12-02",
+   "2026-12-04",
+   "2026-12-05",
+   "2026-12-07",
+   "2026-12-08",
+   "2026-12-09",
+   "2026-12-14",
+   "2026-12-15",
+   "2026-12-18",
+   "2026-12-19",
+   "2026-12-20"
+  ],
+  "firstDay": "2026-01-03",
+  "partSeconds": [
+   278110,
+   130939,
+   160946,
+   82561
+  ],
+  "longestRun": 35,
+  "note": {
+   "kind": "run",
+   "days": 35,
+   "firstWeek": false
+  }
+ },
+ "soundOfYourYear": {
+  "shares": {
+   "lossy": [
+    2,
+    0
+   ],
+   "cd": [
+    31,
+    5
+   ],
+   "hires": [
+    46,
+    16
+   ],
+   "unknown": 0
+  },
+  "parts": {
+   "one": "local",
+   "two": [
+    "qobuz",
+    "tidal"
+   ],
+   "twoMore": false
+  },
+  "split": true,
+  "losslessShare": 0.983062,
+  "knownShare": 0.996377,
+  "hiresShare": 0.622204,
+  "highest": {
+   "label": "24-bit / 96 kHz"
+  },
+  "topHiresAlbum": {
+   "key": "195:0:5001",
+   "roonAlbumId": "195:0:5001",
+   "title": "Lantern Weather",
+   "performedBy": "Glasswing Depot",
+   "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5001/cover/512.jpg",
+   "seconds": 117452,
+   "formatLabel": "24-bit / 96 kHz"
+  },
+  "sources": [
+   {
+    "source": "local",
+    "share": 78
+   },
+   {
+    "source": "qobuz",
+    "share": 16
+   },
+   {
+    "source": "tidal",
+    "share": 5
+   },
+   {
+    "source": "other",
+    "share": 1
+   }
+  ]
+ },
+ "genres2026": {
+  "kind": "lead",
+  "totalGenres": 8,
+  "genres": [
+   {
+    "genre": "Dream Pop",
+    "family": "Pop/Rock",
+    "share": 35,
+    "seconds": 226164,
+    "days": 114,
+    "artist": {
+     "performerId": "191:0:7007",
+     "name": "Velvet Orrery",
+     "imageUrl": "https://imagecache.roonlabs.net/im/1/artists/191:0:7007/image/512.jpg"
+    },
+    "album": {
+     "roonAlbumId": "195:0:5016",
+     "title": "Small Planets",
+     "performedBy": "Velvet Orrery",
+     "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5016/cover/512.jpg"
+    }
+   },
+   {
+    "genre": "Orchestral",
+    "family": "Classical",
+    "share": 16,
+    "seconds": 104563,
+    "days": 51,
+    "artist": {
+     "performerId": "191:0:7010",
+     "name": "Lumen Reach Ensemble",
+     "imageUrl": "https://imagecache.roonlabs.net/im/1/artists/191:0:7010/image/512.jpg"
+    },
+    "album": {
+     "roonAlbumId": "195:0:5020",
+     "title": "Brelle: Tidal Suites",
+     "performedBy": "Lumen Reach Ensemble",
+     "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5020/cover/512.jpg"
+    }
+   },
+   {
+    "genre": "Indie Rock",
+    "family": "Pop/Rock",
+    "share": 14,
+    "seconds": 91216,
+    "days": 42,
+    "artist": {
+     "performerId": "191:0:7002",
+     "name": "Marrowlight",
+     "imageUrl": "https://imagecache.roonlabs.net/im/1/artists/191:0:7002/avatar/1by1_512.jpg"
+    },
+    "album": {
+     "roonAlbumId": "195:0:5004",
+     "title": "Orchard Static",
+     "performedBy": "Marrowlight",
+     "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5004/cover/512.jpg"
+    }
+   }
+  ],
+  "more": [
+   {
+    "genre": "Indie Folk",
+    "family": "Folk",
+    "share": 11
+   },
+   {
+    "genre": "Modern Jazz",
+    "family": "Jazz",
+    "share": 7
+   },
+   {
+    "genre": "Chamber Music",
+    "family": "Classical",
+    "share": 7
+   },
+   {
+    "genre": "Ambient",
+    "family": "Electronic",
+    "share": 5
+   },
+   {
+    "genre": "Downtempo",
+    "family": "Electronic",
+    "share": 5
+   }
+  ],
+  "othersShare": 0,
+  "room": [
+   "Orchestral",
+   "Indie Folk"
+  ],
+  "items": [
+   {
+    "genre": "Dream Pop",
+    "seconds": 256367,
+    "albums": 5,
+    "level": 1,
+    "size": "big"
+   },
+   {
+    "genre": "Orchestral",
+    "seconds": 104563,
+    "albums": 2,
+    "level": 1,
+    "size": "big"
+   },
+   {
+    "genre": "Indie Rock",
+    "seconds": 91216,
+    "albums": 3,
+    "level": 1,
+    "size": "big"
+   },
+   {
+    "genre": "Indie Folk",
+    "seconds": 68897,
+    "albums": 3,
+    "level": 1,
+    "size": "small"
+   },
+   {
+    "genre": "Ambient",
+    "seconds": 56256,
+    "albums": 4,
+    "level": 1,
+    "size": "small"
+   },
+   {
+    "genre": "Downtempo",
+    "seconds": 48084,
+    "albums": 3,
+    "level": 1,
+    "size": "small"
+   },
+   {
+    "genre": "Modern Jazz",
+    "seconds": 48012,
+    "albums": 4,
+    "level": 1,
+    "size": "small"
+   },
+   {
+    "genre": "Chamber Music",
+    "seconds": 43445,
+    "albums": 2,
+    "level": 1,
+    "size": "small"
+   }
+  ],
+  "headline": [
+   "Dream Pop"
+  ]
+ },
+ "yourComposer": {
+  "composerId": "191:0:9001",
+  "name": "Ottavin Brelle",
+  "shortName": null,
+  "imageUrl": null,
+  "albums": 3,
+  "seconds": 131108,
+  "days": 63,
+  "classicalShare": 0.230847,
+  "performerCount": 2,
+  "work": null,
+  "isTopArtist": false,
+  "performers": [
+   {
+    "performerIds": [
+     "191:0:7012",
+     "191:0:7010"
+    ],
+    "name": "Hesper Vaunt and Lumen Reach Ensemble",
+    "with": [],
+    "seconds": 102382,
+    "days": 49,
+    "albums": [
+     {
+      "roonAlbumId": "195:0:5020",
+      "title": "Brelle: Tidal Suites",
+      "performedBy": "Lumen Reach Ensemble",
+      "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5020/cover/512.jpg",
+      "seconds": 52928,
+      "work": null
+     },
+     {
+      "roonAlbumId": "195:0:5021",
+      "title": "Brelle: Nocturnes for Small Orchestra",
+      "performedBy": "Lumen Reach Ensemble",
+      "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5021/cover/512.jpg",
+      "seconds": 49454,
+      "work": null
+     }
+    ]
+   },
+   {
+    "performerIds": [
+     "191:0:7011"
+    ],
+    "name": "Dovetail String Trio",
+    "with": [],
+    "seconds": 28726,
+    "days": 16,
+    "albums": [
+     {
+      "roonAlbumId": "195:0:5022",
+      "title": "Brelle: String Trios",
+      "performedBy": "Dovetail String Trio",
+      "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5022/cover/512.jpg",
+      "seconds": 28726,
+      "work": null
+     }
+    ]
+   }
+  ],
+  "others": null,
+  "performerId": "191:0:7012",
+  "performerName": "Hesper Vaunt",
+  "performerKind": "conductor",
+  "albumsToShow": [
+   {
+    "roonAlbumId": "195:0:5020",
+    "title": "Brelle: Tidal Suites",
+    "performedBy": "Lumen Reach Ensemble",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5020/cover/512.jpg",
+    "seconds": 52928
+   },
+   {
+    "roonAlbumId": "195:0:5021",
+    "title": "Brelle: Nocturnes for Small Orchestra",
+    "performedBy": "Lumen Reach Ensemble",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5021/cover/512.jpg",
+    "seconds": 49454
+   },
+   {
+    "roonAlbumId": "195:0:5022",
+    "title": "Brelle: String Trios",
+    "performedBy": "Dovetail String Trio",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5022/cover/512.jpg",
+    "seconds": 28726
+   }
+  ]
+ },
+ "opening": {
+  "firstPlay": {
+   "date": "2026-01-03",
+   "roonAlbumId": "195:0:5002",
+   "title": "Paper Tides at Low Noon"
+  },
+  "collageForm": "full",
+  "collage": [
+   {
+    "key": "195:0:5003",
+    "roonAlbumId": "195:0:5003",
+    "title": "Soft Machinery",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5003/cover/512.jpg",
+    "seconds": 35402,
+    "size": "large"
+   },
+   {
+    "key": "195:0:5007",
+    "roonAlbumId": "195:0:5007",
+    "title": "The Ferry Ledger",
+    "performedBy": "Saltgrass Choir",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5007/cover/512.jpg",
+    "seconds": 30931,
+    "size": "medium"
+   },
+   {
+    "key": "195:0:5022",
+    "roonAlbumId": "195:0:5022",
+    "title": "Brelle: String Trios",
+    "performedBy": "Dovetail String Trio",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5022/cover/512.jpg",
+    "seconds": 28726,
+    "size": "medium"
+   },
+   {
+    "key": "195:0:5016",
+    "roonAlbumId": "195:0:5016",
+    "title": "Small Planets",
+    "performedBy": "Velvet Orrery",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5016/cover/512.jpg",
+    "seconds": 26609,
+    "size": "medium"
+   },
+   {
+    "key": "195:0:5005",
+    "roonAlbumId": "195:0:5005",
+    "title": "Night Bus Almanac",
+    "performedBy": "Marrowlight",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5005/cover/512.jpg",
+    "seconds": 24738,
+    "size": "medium"
+   },
+   {
+    "key": "195:0:5017",
+    "roonAlbumId": "195:0:5017",
+    "title": "Clockwork Tide",
+    "performedBy": "Velvet Orrery",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5017/cover/512.jpg",
+    "seconds": 22574,
+    "size": "medium"
+   },
+   {
+    "key": "195:0:5008",
+    "roonAlbumId": "195:0:5008",
+    "title": "Winter Wheat Letters",
+    "performedBy": "Saltgrass Choir",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5008/cover/512.jpg",
+    "seconds": 21064,
+    "size": "medium"
+   },
+   {
+    "key": "195:0:5012",
+    "roonAlbumId": "195:0:5012",
+    "title": "Tape Migration",
+    "performedBy": "Cassette Herons",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5012/cover/512.jpg",
+    "seconds": 17694,
+    "size": "small"
+   },
+   {
+    "key": "195:0:5010",
+    "roonAlbumId": "195:0:5010",
+    "title": "Harbor Arithmetic",
+    "performedBy": "Ninefold Harbor",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5010/cover/512.jpg",
+    "seconds": 15735,
+    "size": "small"
+   },
+   {
+    "key": "195:0:5009",
+    "roonAlbumId": "195:0:5009",
+    "title": "Kettle and Compass",
+    "performedBy": "Saltgrass Choir",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5009/cover/512.jpg",
+    "seconds": 15236,
+    "size": "small"
+   },
+   {
+    "key": "195:0:5011",
+    "roonAlbumId": "195:0:5011",
+    "title": "Blue Lantern Sessions",
+    "performedBy": "Ninefold Harbor",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5011/cover/512.jpg",
+    "seconds": 13720,
+    "size": "small"
+   },
+   {
+    "key": "195:0:5023",
+    "roonAlbumId": "195:0:5023",
+    "title": "Aldmere: Meadow Studies",
+    "performedBy": "Dovetail String Trio",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5023/cover/512.jpg",
+    "seconds": 12706,
+    "size": "small"
+   },
+   {
+    "key": "195:0:5019",
+    "roonAlbumId": "195:0:5019",
+    "title": "Copper Rain",
+    "performedBy": "Copper Finch Quartet",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5019/cover/512.jpg",
+    "seconds": 9673,
+    "size": "small"
+   },
+   {
+    "key": "195:0:5018",
+    "roonAlbumId": "195:0:5018",
+    "title": "Afternoon Sevens",
+    "performedBy": "Copper Finch Quartet",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5018/cover/512.jpg",
+    "seconds": 6129,
+    "size": "small"
+   },
+   {
+    "key": "195:0:5014",
+    "roonAlbumId": "195:0:5014",
+    "title": "Longitude of Sleep",
+    "performedBy": "Quiet Meridian",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5014/cover/512.jpg",
+    "seconds": 5903,
+    "size": "small"
+   },
+   {
+    "key": "195:0:5013",
+    "roonAlbumId": "195:0:5013",
+    "title": "Low Battery Hymns",
+    "performedBy": "Cassette Herons",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5013/cover/512.jpg",
+    "seconds": 5462,
+    "size": "small"
+   }
+  ],
+  "discoveries": true
+ },
+ "playlist": {
+  "lead": 0,
+  "leadAlbumTitle": null,
+  "tracks": [
+   {
+    "roonTrackId": "192:0:8001",
+    "title": "Paper Lantern 1",
+    "performedBy": "Glasswing Depot",
+    "albumTitle": "Lantern Weather",
+    "roonAlbumId": "195:0:5001",
+    "plays": 46,
+    "days": 42,
+    "playId": "10:0:1001",
+    "libraryTrackId": "10:0:1001",
+    "contentId": "192:0:8001",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5001/cover/512.jpg"
+   },
+   {
+    "roonTrackId": "192:0:8170",
+    "title": "Second Thread 4",
+    "performedBy": "Lumen Reach Ensemble",
+    "albumTitle": "Brelle: Tidal Suites",
+    "roonAlbumId": "195:0:5020",
+    "plays": 28,
+    "days": 26,
+    "playId": "10:0:1170",
+    "libraryTrackId": "10:0:1170",
+    "contentId": "192:0:8170",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8179",
+    "title": "Glass Ledger 5",
+    "performedBy": "Lumen Reach Ensemble",
+    "albumTitle": "Brelle: Nocturnes for Small Orchestra",
+    "roonAlbumId": "195:0:5021",
+    "plays": 21,
+    "days": 21,
+    "playId": "10:0:1179",
+    "libraryTrackId": "10:0:1179",
+    "contentId": "192:0:8179",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8028",
+    "title": "Quiet Harbor 1",
+    "performedBy": "Marrowlight",
+    "albumTitle": "Orchard Static",
+    "roonAlbumId": "195:0:5004",
+    "plays": 20,
+    "days": 20,
+    "playId": "10:0:1028",
+    "libraryTrackId": "10:0:1028",
+    "contentId": "192:0:8028",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8013",
+    "title": "Paper Ferry 3",
+    "performedBy": "Glasswing Depot",
+    "albumTitle": "Paper Tides at Low Noon",
+    "roonAlbumId": "195:0:5002",
+    "plays": 18,
+    "days": 18,
+    "playId": "10:0:1013",
+    "libraryTrackId": "10:0:1013",
+    "contentId": "192:0:8013",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8021",
+    "title": "Quiet Static 2",
+    "performedBy": "Glasswing Depot",
+    "albumTitle": "Soft Machinery",
+    "roonAlbumId": "195:0:5003",
+    "plays": 16,
+    "days": 16,
+    "playId": "10:0:1021",
+    "libraryTrackId": "10:0:1021",
+    "contentId": "202:0:8021",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8190",
+    "title": "Northern Thread 7",
+    "performedBy": "Dovetail String Trio",
+    "albumTitle": "Brelle: String Trios",
+    "roonAlbumId": "195:0:5022",
+    "plays": 14,
+    "days": 14,
+    "playId": "10:0:1190",
+    "libraryTrackId": "10:0:1190",
+    "contentId": "192:0:8190",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8059",
+    "title": "Violet Window 2",
+    "performedBy": "Saltgrass Choir",
+    "albumTitle": "The Ferry Ledger",
+    "roonAlbumId": "195:0:5007",
+    "plays": 13,
+    "days": 13,
+    "playId": "10:0:1059",
+    "libraryTrackId": "10:0:1059",
+    "contentId": "192:0:8059",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8134",
+    "title": "Hollow Window 2",
+    "performedBy": "Velvet Orrery",
+    "albumTitle": "Small Planets",
+    "roonAlbumId": "195:0:5016",
+    "plays": 12,
+    "days": 12,
+    "playId": "10:0:1134",
+    "libraryTrackId": "10:0:1134",
+    "contentId": "192:0:8134",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8040",
+    "title": "Second Orbit 2",
+    "performedBy": "Marrowlight",
+    "albumTitle": "Night Bus Almanac",
+    "roonAlbumId": "195:0:5005",
+    "plays": 10,
+    "days": 10,
+    "playId": "10:0:1040",
+    "libraryTrackId": "10:0:1040",
+    "contentId": "202:0:8040",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8072",
+    "title": "Glass Static 5",
+    "performedBy": "Saltgrass Choir",
+    "albumTitle": "Winter Wheat Letters",
+    "roonAlbumId": "195:0:5008",
+    "plays": 10,
+    "days": 10,
+    "playId": "10:0:1072",
+    "libraryTrackId": "10:0:1072",
+    "contentId": "202:0:8072",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8144",
+    "title": "Stray Harbor 2",
+    "performedBy": "Velvet Orrery",
+    "albumTitle": "Clockwork Tide",
+    "roonAlbumId": "195:0:5017",
+    "plays": 10,
+    "days": 10,
+    "playId": "10:0:1144",
+    "libraryTrackId": "10:0:1144",
+    "contentId": "202:0:8144",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8085",
+    "title": "Stray Meadow 1",
+    "performedBy": "Ninefold Harbor",
+    "albumTitle": "Harbor Arithmetic",
+    "roonAlbumId": "195:0:5010",
+    "plays": 9,
+    "days": 9,
+    "playId": "10:0:1085",
+    "libraryTrackId": "10:0:1085",
+    "contentId": "192:0:8085",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8077",
+    "title": "Quiet Ledger 1",
+    "performedBy": "Saltgrass Choir",
+    "albumTitle": "Kettle and Compass",
+    "roonAlbumId": "195:0:5009",
+    "plays": 7,
+    "days": 7,
+    "playId": "10:0:1077",
+    "libraryTrackId": "10:0:1077",
+    "contentId": "168:0:8077",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8097",
+    "title": "Second Meadow 6",
+    "performedBy": "Ninefold Harbor",
+    "albumTitle": "Blue Lantern Sessions",
+    "roonAlbumId": "195:0:5011",
+    "plays": 7,
+    "days": 7,
+    "playId": "10:0:1097",
+    "libraryTrackId": "10:0:1097",
+    "contentId": "192:0:8097",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8100",
+    "title": "Northern Signal 1",
+    "performedBy": "Cassette Herons",
+    "albumTitle": "Tape Migration",
+    "roonAlbumId": "195:0:5012",
+    "plays": 7,
+    "days": 7,
+    "playId": "10:0:1100",
+    "libraryTrackId": "10:0:1100",
+    "contentId": "192:0:8100",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8194",
+    "title": "Quiet Orbit 2",
+    "performedBy": "Dovetail String Trio",
+    "albumTitle": "Aldmere: Meadow Studies",
+    "roonAlbumId": "195:0:5023",
+    "plays": 7,
+    "days": 7,
+    "playId": "10:0:1194",
+    "libraryTrackId": "10:0:1194",
+    "contentId": "192:0:8194",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8120",
+    "title": "Paper Ledger 2",
+    "performedBy": "Quiet Meridian",
+    "albumTitle": "Longitude of Sleep",
+    "roonAlbumId": "195:0:5014",
+    "plays": 4,
+    "days": 4,
+    "playId": "10:0:1120",
+    "libraryTrackId": "10:0:1120",
+    "contentId": "192:0:8120",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8158",
+    "title": "Glass Ledger 7",
+    "performedBy": "Copper Finch Quartet",
+    "albumTitle": "Afternoon Sevens",
+    "roonAlbumId": "195:0:5018",
+    "plays": 4,
+    "days": 4,
+    "playId": "10:0:1158",
+    "libraryTrackId": "10:0:1158",
+    "contentId": "192:0:8158",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8159",
+    "title": "Second Ledger 1",
+    "performedBy": "Copper Finch Quartet",
+    "albumTitle": "Copper Rain",
+    "roonAlbumId": "195:0:5019",
+    "plays": 4,
+    "days": 4,
+    "playId": "10:0:1159",
+    "libraryTrackId": "10:0:1159",
+    "contentId": "168:0:8159",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8112",
+    "title": "Paper Orbit 3",
+    "performedBy": "Cassette Herons",
+    "albumTitle": "Low Battery Hymns",
+    "roonAlbumId": "195:0:5013",
+    "plays": 3,
+    "days": 3,
+    "playId": "10:0:1112",
+    "libraryTrackId": "10:0:1112",
+    "contentId": "168:0:8112",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8049",
+    "title": "Hollow Meadow 1",
+    "performedBy": "Marrowlight",
+    "albumTitle": "Spare Keys",
+    "roonAlbumId": "195:0:5006",
+    "plays": 2,
+    "days": 2,
+    "playId": "10:0:1049",
+    "libraryTrackId": "10:0:1049",
+    "contentId": "192:0:8049",
+    "coverUrl": null
+   },
+   {
+    "roonTrackId": "192:0:8125",
+    "title": "Hollow Ledger 1",
+    "performedBy": "Quiet Meridian",
+    "albumTitle": "Rooms Without Clocks",
+    "roonAlbumId": "195:0:5015",
+    "plays": 2,
+    "days": 2,
+    "playId": "10:0:1125",
+    "libraryTrackId": "10:0:1125",
+    "contentId": "192:0:8125",
+    "coverUrl": null
+   }
+  ]
+ },
+ "forNext": {
+  "lead": {
+   "roonAlbumId": "195:0:5101",
+   "title": "Harbor Lights Rehearsal",
+   "performedBy": "Glasswing Depot",
+   "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5101/cover/512.jpg",
+   "libraryAlbumId": "11:0:401",
+   "originalYear": 2026,
+   "added": "2026-11-08"
+  },
+  "link": "artist",
+  "linkName": "Glasswing Depot",
+  "role": null,
+  "more": [
+   {
+    "roonAlbumId": "195:0:5102",
+    "title": "Sounding Lines",
+    "performedBy": "Glasswing Depot",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5102/cover/512.jpg"
+   },
+   {
+    "roonAlbumId": "195:0:5103",
+    "title": "Ninety Quiet Rooms",
+    "performedBy": "Quiet Meridian",
+    "coverUrl": "https://imagecache.roonlabs.net/im/1/albums/195:0:5103/cover/512.jpg"
+   }
+  ]
+ },
+ "yearTracks": {
+  "months": [
+   {
+    "month": "2026-01",
+    "tracks": [
+     {
+      "roonTrackId": "192:0:8001",
+      "title": "Paper Lantern 1",
+      "performedBy": "Glasswing Depot",
+      "plays": 46,
+      "days": 42
+     },
+     {
+      "roonTrackId": "192:0:8008",
+      "title": "Hollow Static 8",
+      "performedBy": "Glasswing Depot",
+      "plays": 45,
+      "days": 41
+     },
+     {
+      "roonTrackId": "192:0:8170",
+      "title": "Second Thread 4",
+      "performedBy": "Lumen Reach Ensemble",
+      "plays": 28,
+      "days": 26
+     },
+     {
+      "roonTrackId": "192:0:8167",
+      "title": "Glass Ledger 1",
+      "performedBy": "Lumen Reach Ensemble",
+      "plays": 26,
+      "days": 25
+     },
+     {
+      "roonTrackId": "192:0:8028",
+      "title": "Quiet Harbor 1",
+      "performedBy": "Marrowlight",
+      "plays": 20,
+      "days": 20
+     }
+    ]
+   },
+   {
+    "month": "2026-02",
+    "tracks": [
+     {
+      "roonTrackId": "192:0:8179",
+      "title": "Glass Ledger 5",
+      "performedBy": "Lumen Reach Ensemble",
+      "plays": 21,
+      "days": 21
+     },
+     {
+      "roonTrackId": "192:0:8180",
+      "title": "Slow Meadow 6",
+      "performedBy": "Lumen Reach Ensemble",
+      "plays": 21,
+      "days": 21
+     },
+     {
+      "roonTrackId": "192:0:8032",
+      "title": "Stray Harbor 5",
+      "performedBy": "Marrowlight",
+      "plays": 17,
+      "days": 17
+     },
+     {
+      "roonTrackId": "192:0:8026",
+      "title": "Northern Signal 7",
+      "performedBy": "Glasswing Depot",
+      "plays": 15,
+      "days": 15
+     },
+     {
+      "roonTrackId": "192:0:8022",
+      "title": "Stray Orbit 3",
+      "performedBy": "Glasswing Depot",
+      "plays": 14,
+      "days": 14
+     }
+    ]
+   },
+   {
+    "month": "2026-03",
+    "tracks": [
+     {
+      "roonTrackId": "192:0:8159",
+      "title": "Second Ledger 1",
+      "performedBy": "Copper Finch Quartet",
+      "plays": 4,
+      "days": 4
+     },
+     {
+      "roonTrackId": "192:0:8160",
+      "title": "Violet Static 2",
+      "performedBy": "Copper Finch Quartet",
+      "plays": 4,
+      "days": 4
+     }
+    ]
+   },
+   {
+    "month": "2026-05",
+    "tracks": [
+     {
+      "roonTrackId": "192:0:8072",
+      "title": "Glass Static 5",
+      "performedBy": "Saltgrass Choir",
+      "plays": 10,
+      "days": 10
+     },
+     {
+      "roonTrackId": "192:0:8075",
+      "title": "Northern Window 8",
+      "performedBy": "Saltgrass Choir",
+      "plays": 10,
+      "days": 10
+     },
+     {
+      "roonTrackId": "192:0:8103",
+      "title": "Hollow Thread 4",
+      "performedBy": "Cassette Herons",
+      "plays": 5,
+      "days": 5
+     },
+     {
+      "roonTrackId": "192:0:8158",
+      "title": "Glass Ledger 7",
+      "performedBy": "Copper Finch Quartet",
+      "plays": 4,
+      "days": 4
+     },
+     {
+      "roonTrackId": "192:0:8152",
+      "title": "Stray Ledger 1",
+      "performedBy": "Copper Finch Quartet",
+      "plays": 3,
+      "days": 3
+     }
+    ]
+   },
+   {
+    "month": "2026-07",
+    "tracks": [
+     {
+      "roonTrackId": "192:0:8112",
+      "title": "Paper Orbit 3",
+      "performedBy": "Cassette Herons",
+      "plays": 3,
+      "days": 3
+     },
+     {
+      "roonTrackId": "192:0:8113",
+      "title": "Hollow Orbit 4",
+      "performedBy": "Cassette Herons",
+      "plays": 3,
+      "days": 3
+     }
+    ]
+   },
+   {
+    "month": "2026-09",
+    "tracks": [
+     {
+      "roonTrackId": "192:0:8125",
+      "title": "Hollow Ledger 1",
+      "performedBy": "Quiet Meridian",
+      "plays": 2,
+      "days": 2
+     },
+     {
+      "roonTrackId": "192:0:8126",
+      "title": "Stray Orbit 2",
+      "performedBy": "Quiet Meridian",
+      "plays": 2,
+      "days": 2
+     }
+    ]
+   }
+  ]
+ },
+ "computedAt": "2026-12-20T14:30:00.000Z",
+ "lineage": "core"
+}

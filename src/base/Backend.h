@@ -62,7 +62,7 @@ inline std::string wrongDaemonText(Kind k)
 inline constexpr const char *kLoomFeatures[] = {
     "zones", "audioDevices", "zoneDsp", "coreAdmin", "loomUpdates", "profileEdit", "metadataEdit", "files", "smartPlaylists", "playlistTools",
     "bookmarks", "history", "listeningDetails", "liveRadioEdit", "discover", "essentials", "waveform", "queueParts", "shareCards",
-    "coreMessages", "playUndo"};
+    "coreMessages", "playUndo", "yearOnRecord"};
 inline constexpr const char *kArcFeatures[] = {"arcAccount", "arcOffline", "arcStreaming", "arcMuse", "arcOutputs"};
 
 // Every known feature with whether it is there. listed == nullptr: the daemon sent no list, so it has all of loomd's features

@@ -494,6 +494,49 @@ Inferred, to check with a live Core: which row shows when (the script isn't read
 
 `loadHomeStatsMore(kind, period?)` (`call homeStatsMore {kind: "artists"|"albums"|"genres", period}`; no period = the Home card's) fills prop `homeStatsMore {kind, period, periods, loading, failed, max, rows}`: the modals "Your top artists" (Core cap 50), "Your top releases" (cap 50) and "Your top genres" (uncapped), each with its own period dropdown (`week`, `month`, `year`, `alltime`: "Last week", "Last month", "Last year", "All time") and `rows` ordered by play time with `minutes` (and `max` for the bars; artist and album rows are the usual rows, genre rows `{key, oid, title, image, minutes}`). It is its own `GetProfileStats` call, so the Home card's period doesn't move; `clearHomeStatsMore()` discards it. The Home `stats7.genres` rows now also carry `key`, `oid` and `image` (the genre photo tile).
 
+## Year On Record (loomd2)
+
+Roon's yearly recap. The Core (2.76 build 1736 or later) computes it per profile from Roon and ARC plays; Roon's own client shows it in a web page, Loom draws it from the same data. Not in ARC: `arcd` has no such call.
+
+Prop `libraryStatus.yearOnRecord` (bool): the Core offers it (`Library.SupportsYearInSound` and a non-empty `Library.YearInSoundUrl`, the test Roon's gift button uses). Frontends show the entry only then.
+
+Calls: `yearOnRecordOpen` (loads it with `Library::GetYearInSoundRecap(Profile)`; while the answer is `pending`, loomd asks again after the Core's `RetryAfterSeconds` until it is closed), `yearOnRecordClose` (stops asking, empties the prop), `yearOnRecordSavePlaylist`, `yearOnRecordPlay`, `yearOnRecordListenLater`.
+
+Prop `yearOnRecord`:
+
+| Field | Meaning |
+|---|---|
+| `status` | `loading`, `pending`, `ok`, `none`, `error`; the prop is `{}` while closed |
+| `title`, `text` | the message for `pending`, `none` and `error` |
+| `canRetry` | `error` only: offer "Try again" (`yearOnRecordOpen`) |
+| `year` | the recap's year (January still shows the past one) |
+| `pages` | the pages in order; a section the Core left out, or one that fails its test, has no page |
+| `playlist` | `{state: "" / "busy" / "saved" / "failed", text, name}` of Save as a playlist |
+| `play` | `{state, text}` of playing the top tracks |
+| `listenLater` | `{state: "" / "busy" / "added" / "failed", text}` of the "Start <year> with" album |
+
+`none` covers both no listening at all and too little of it (under 15 hours, or neither an artist with an hour nor three albums that count).
+
+Every page has `kind`, `eyebrow` (its small heading) and `fact` (its one-line summary for the closing list). Texts are finished English. A *rich text* is a list of `{t, s?}` runs; `s` is `num` (a figure to stand out), `title` (a record's title) or `em`; join the `t`s for plain text. An *album* is `{title, artist, image}`; `image` is a Loom image key, an `https://` or `data:` URL, or empty. Durations are finished texts ("48h 07m"), shares whole percents unless noted. Empty texts and lists are left out of the picture.
+
+| `kind` | Fields |
+|---|---|
+| `opening` | `headline`, `lines[]`, `began` (rich), `albums[]` (the collage, biggest first) |
+| `timeWellSpent` | `headline`, `minutes`, `minutesText`, `unit`, `comparison`, `streak`, `days` (texts), `calendar {from, through, played[]}` (ISO dates with music) |
+| `topArtist` | `name`, `image`, `time`, `share` (text), `discography` (rich), `also`, `albums[]` with `played`, `more`, `moreImages[]` |
+| `soundedLike` | `headline` (rich), `line`, `albums[]` |
+| `yourComposer` | `name`, `image`, `line` (rich), `hook` (rich), `performers[] {name, time, albums[]}` (albums with `work`), `others {name, detail, time}` or `{}` |
+| `creditedPerformer` | `name`, `image`, `line` (rich), `summary`, `groups[] {label (rich), albums[]}` |
+| `genres` | `headline`, `line` (rich), `top[] {name, share, artist, album, image, round}` (three), `rest[] {name, share}`, `othersShare` |
+| `shelf` | `headline` (rich), `line`, `tiles[]`: `{month}` or an album with `lead`; `more` |
+| `startToFinish` | `headline` (rich), `line`, `albums[]`, `more` |
+| `biggestMonth` | `month`, `headline`, `line` (rich), `calendar {year, month, played[]}` (days of the month), `through`, `albums[]` with `time`, `note` |
+| `soundOfYourYear` | `headline`, `line`, `note`, `bars[] {label, share, parts[] {label, share}}` (lossy, CD quality, hi-res), `sources[]` |
+| `topAlbums` | `headline`, `albums[]` with `time` and, on the first, `note` |
+| `topTracks` | `line`, `tracks[] {rank, title, artist, album, image, plays}`, `canSave` |
+| `forNext` | `headline`, `reason` (rich), `album`, `year`, `canAdd` |
+| `endCredits` | `headline`, `rows[] {role, name}`, `months[] {month, tracks[] {title, artist}}` |
+
 ## Share link and Essentials settings
 
 `loadShareLink(kind, oid)` (`call shareLink {kind: "album"|"track"|"artist", oid}`; no oid = the open page's) fills prop `shareLink {kind, oid, loading, url, failed}` via `Sharing::GetShareLink(Sooid, AlbumBase | TrackBase | PerformerBase)` (the "Share" menu entry that copies a link; the image share cards are in "Export and share", the Imgur upload stays the frontend's). `showEssentialsForAllArtists()` is Settings' "Show Essentials for all artists" (`ShowDiscoveryStripForAllPerformers`); `loadEssentialsHiddenCount()` (`call essentialsHiddenCount`) asks `GetHiddenDiscoveryStripCount` and puts it in `artistExtras.essentialsHiddenCount`. `artist.essentialsHidden` and `artistExtras.essentialsHidden` say whether Essentials is hidden for the open artist (`Performer.IsDiscoveryStripHidden`, the flag behind "Hide Essentials for this artist" / "Show Essentials for this artist"; send `essentialsHide {hidden}` to flip it).

@@ -57,6 +57,12 @@ void LiveSource2::publishUpdates()
         {"changeLog", m_updatesChangeLog},
     });
     m_roon.setUpdates(out);
+    // A reconnect goes straight to the known address, without a discovery reply: after a Core update this is what says the
+    // new version.
+    if (const std::string now = loom::base::jstr(out, "current"); m_haveCore && !now.empty() && now != m_core.version) {
+        m_core.version = now;
+        publishCores();
+    }
 }
 
 bool LiveSource2::handleUpdatesCommand(const std::string &command, const Json &)

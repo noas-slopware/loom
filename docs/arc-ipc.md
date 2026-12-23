@@ -73,6 +73,7 @@ and nothing in the second; with one, only what is listed.
 | `waveform` | the waveform in the seek bar (a plain bar instead) |
 | `queueParts` | "View parts..." |
 | `shareCards` | share cards (the share link stays) |
+| `yearOnRecord` | Year On Record |
 | `coreMessages` | Core messages and the alert bar |
 | `playUndo` | "Undo" on the play toast |
 
@@ -173,6 +174,7 @@ the last one that was in ARC mode, with `--arc`.
 | `nowPlayingDetails` `nowPlayingFile` `nowPlayingBioIndex` | translated | album, composition and artist pages of the playing track, read while a frontend shows them. No file path, dates or file tags |
 | `languagesChanged` `editorialChanged` `prefsChanged` | same | the first two set ARC's `browseSettings`; open pages, lists, Now Playing and the queue are read again |
 | `discoverLoad` `discoverClear` | absent | `discover` |
+| `yearOnRecordOpen` `yearOnRecordClose` `yearOnRecordSavePlaylist` `yearOnRecordPlay` `yearOnRecordListenLater` | absent | `yearOnRecord`; Roon doesn't offer it in ARC |
 | `artistExtrasLoad` `essentialsDeckLoad` `essentialsDeckClear` `essentialsHiddenCount` `essentialsHide` `essentialsListenLater` `essentialsShowAll` | absent | `essentials` |
 | `listeningDetails` `listeningDetailsClear` | absent | `listeningDetails` |
 | `historyDelete` `historyMove` | absent | `history` |
