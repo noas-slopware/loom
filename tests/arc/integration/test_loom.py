@@ -492,6 +492,8 @@ def test_album():
         fixture = json.load(open(os.path.join(ROOT, "tests/arc/fixtures/page-album.json")))
         frag = {f["type"]: f["value"] for f in fixture if not f["type"].startswith("object.")}
         key = frag["page.album.info"]["albumId"]
+        for name in ("albumFormat", "albumLoudness"):
+            c.call("setPref", {"key": name, "value": True})
         c.call("openAlbum", {"key": key})
         c.wait_prop(lambda p: p["album"].get("key") == key and p["album"].get("status") == "Loaded", 20)
         a = c.props["album"]

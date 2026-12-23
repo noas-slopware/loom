@@ -97,7 +97,8 @@ class Arcd:
                 + (f"opra={base['opra']}\n" if base.get("opra") else ""))
         open(os.path.join(self.cfg, "arc", "arcd.conf"), "w").write(conf)
         env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "DBUS_", "PIPEWIRE_", "ARC_", "WAYLAND", "DISPLAY"))}
-        env.update({"XDG_CONFIG_HOME": self.cfg, "XDG_STATE_HOME": self.statehome, "XDG_CACHE_HOME": self.cache,
+        # HOME too: the display settings start from an installed Roon's own files, so a test must not find this machine's
+        env.update({"HOME": workdir, "XDG_CONFIG_HOME": self.cfg, "XDG_STATE_HOME": self.statehome, "XDG_CACHE_HOME": self.cache,
                     "XDG_DATA_HOME": self.data, "XDG_RUNTIME_DIR": self.runtime,
                     # never the machine's system bus: no NetworkManager / UPower unless a test brings its own
                     "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=" + os.path.join(workdir, "run", "no-system-bus"), "ARC_DAEMON_SOCKET": self.socket, "ARC_LOOPBACK_ONLY": "1",
