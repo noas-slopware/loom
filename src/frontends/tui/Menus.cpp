@@ -2,9 +2,12 @@
 // entries open: tag and playlist pickers, file info / lyrics / credits sheets, share link, export, delete.
 #include "App.h"
 
+#include "base/ShareTargets.h"
 #include "base/Strings.h"
+#include "base/System.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace loom::tui {
 
@@ -582,8 +585,14 @@ void App::openTextSheet()
 
 void App::openShareLink(const std::string &kind, const std::string &oid)
 {
+    // What a post says before the link: the header of the menu this was chosen from.
+    const Json &tm = m_store.prop("trackMenu");
+    const Json head = jget(jget(tm, "menu"), "header");
+    std::string about = jstr(head, "title").empty() ? jstr(tm, "title") : jstr(head, "title");
+    if (kind != "artist" && !about.empty() && !jstr(head, "subtitle").empty())
+        about += " by " + jstr(head, "subtitle");
     m_ipc.call("shareLink", Json{{"kind", kind}, {"oid", oid}});
-    pushPanel("Share link", [this](std::vector<PRow> &rows) {
+    pushPanel("Share link", [this, about](std::vector<PRow> &rows) {
         const Json &sl = m_store.prop("shareLink");
         if (jbool(sl, "failed"))
             rows.push_back(pText("Roon couldn't make a link for this.", false)), rows.back().err = true;
@@ -595,6 +604,19 @@ void App::openShareLink(const std::string &kind, const std::string &oid)
                 copyText(url);
                 showMessage("Link copied.", 3000);
             }));
+            for (const auto &[service, name] : {std::pair{"mastodon", "Mastodon"}, std::pair{"bluesky", "Bluesky"}})
+                rows.push_back(pItem(std::string("Share on ") + name, "", [this, service, name, text = (about.empty() ? "" : about + "\n") + jstr(sl, "url")] {
+                    const std::string page = share::composeUrl(service, text);
+                    // Without a desktop here (SSH) there is no browser to open: the page's address is copied to open elsewhere.
+                    const bool desktop = std::getenv("WAYLAND_DISPLAY") || std::getenv("DISPLAY");
+                    if (desktop && !std::getenv("LOOM_NO_EXTERNAL")
+                        && base::spawnDetached("/bin/sh", {"-c", "exec xdg-open \"$1\" >/dev/null 2>&1", "sh", page})) {
+                        showMessage(std::string("Opened ") + name + " in your browser.", 3000);
+                    } else {
+                        copyText(page);
+                        showMessage(std::string("Copied the link that opens the post on ") + name + ".", 4000);
+                    }
+                }));
         }
     });
 }
