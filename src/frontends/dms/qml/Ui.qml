@@ -316,6 +316,21 @@ QtObject {
         const u = String(url || "");
         return mockRun && /^https?:/i.test(u) && !/^https?:\/\/(127\.0\.0\.1|localhost)[:\/]/i.test(u) ? "" : u;
     }
+    // Mastodon and Bluesky, on every share surface in this order. Their compose page opens with the text filled in
+    // (base/ShareTargets.h); neither takes a picture by link, so a card goes to the clipboard first: `copy` is a function that
+    // copies it and calls back with whether that worked. shared() runs once the page is open.
+    readonly property var shareSites: [{ id: "mastodon", name: "Mastodon" }, { id: "bluesky", name: "Bluesky" }]
+    function shareText(site, text) { openExternal(Roon.shareComposeUrl(site, text)); }
+    function shareCard(site, text, copy, shared) {
+        copy(ok => {
+            if (!ok) { Roon.message("Couldn’t copy the card, so nothing was opened."); return; }
+            shareText(site, text);
+            Roon.message("Card copied. Paste it into your post.");
+            if (shared) shared();
+        });
+    }
+    // "<title> by <artist>", or the title alone when nobody is named.
+    function titleBy(title, artist) { return title && artist ? title + " by " + artist : title || artist || ""; }
     function openExternal(url) {
         if (!url)
             return;

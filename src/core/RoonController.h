@@ -688,6 +688,10 @@ public:
     Q_PROPERTY(QVariantMap yearOnRecord READ yearOnRecord NOTIFY yearOnRecordChanged)
     QVariantMap yearOnRecord() const { return m_yearOnRecord; }
     void setYearOnRecord(const QVariantMap &m) { if (m != m_yearOnRecord) { m_yearOnRecord = m; emit yearOnRecordChanged(); } }
+    // Its music, played by loomd: {state: "" | "playing" | "paused", volume 0..1, muted}. Call: muse("yearOnRecordSoundtrack", {...}).
+    Q_PROPERTY(QVariantMap yearOnRecordSound READ yearOnRecordSound NOTIFY yearOnRecordSoundChanged)
+    QVariantMap yearOnRecordSound() const { return m_yearOnRecordSound; }
+    void setYearOnRecordSound(const QVariantMap &m) { if (m != m_yearOnRecordSound) { m_yearOnRecordSound = m; emit yearOnRecordSoundChanged(); } }
     // Import locations (Locations.ImportLocations): {items:[{oid, id, name, online, freeText, current}], current, notice?, empty?}. loomd2 only.
     Q_PROPERTY(QVariantMap importLocations READ importLocations NOTIFY importLocationsChanged)
     QVariantMap importLocations() const { return m_importLocations; }
@@ -1328,6 +1332,7 @@ signals:
     void coreMessagesChanged();
     void libraryStatusChanged();
     void yearOnRecordChanged();
+    void yearOnRecordSoundChanged();
     void importLocationsChanged();
     void shareLinkOpenChanged();
     void shareCardChanged();
@@ -1486,6 +1491,7 @@ private:
     QVariantMap m_coreMessages;
     QVariantMap m_libraryStatus;
     QVariantMap m_yearOnRecord;
+    QVariantMap m_yearOnRecordSound;
     QVariantMap m_importLocations;
     QVariantMap m_shareLinkOpen;
     QVariantMap m_shareCard;

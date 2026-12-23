@@ -1501,7 +1501,7 @@ QVariantMap RoonController::nowPlaying() const
 
 QUrl RoonController::artUrl(const QString &key, int size, const QString &aspect) const
 {
-    if (key.startsWith(QLatin1String("https://")) || key.startsWith(QLatin1String("http://")))
+    if (key.startsWith(QLatin1String("data:")) || key.startsWith(QLatin1String("https://")) || key.startsWith(QLatin1String("http://")))
         return QUrl(key);   // streaming service artwork, radio station logos
     if (key.startsWith(QLatin1String("api:")) && !m_artBase.isEmpty()) {
         // Public Extension API image keys.

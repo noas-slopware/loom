@@ -1483,6 +1483,49 @@ def test_search():
         assert c.props["searchView"]["albums"] == [] and c.props["searchView"]["playlists"] == []
 
 
+def test_open_from_a_bar():
+    """The DMS plugin's "Open": `open` with what the plugin knows; a frontend lands on that album, artist or search."""
+    with Env(ARCD, mock_args=("--ui",), speed=1) as e:
+        ui = Client(e.arcd.socket, loom=True, role="ui")
+        bar = Client(e.arcd.socket, loom=True, role="bridge")
+        e.login()
+        bar.wait_prop(lambda p: p["profileId"])
+        wait_model(bar, "artists", lambda m: m["count"] > 3)
+
+        def opened(**what):
+            """Sent as the plugin's bridge sends it; back comes what the frontend is told."""
+            bar.send({"cmd": "open", "raise": True, **what})
+            req = ui.wait_event(lambda ev: ev.get("event") == "open")["req"]
+            assert {k: v for k, v in req.items() if k not in ("cmd", "raise")} == what, req
+            return req
+
+        # The cover in the bar: the album that plays.
+        album = next(r for r in fetch(bar, "albums", 0, 40) if r["key"].startswith("47:"))
+        bar.call("playAlbum", {"key": album["key"], "how": "now"})
+        bar.wait_prop(lambda p: p["nowPlayingInfo"].get("albumKey"), 30)
+        req = opened(album=bar.props["nowPlayingInfo"]["albumKey"])
+        ui.call("openAlbum", {"key": req["album"]})
+        ui.wait_prop(lambda p: p["album"].get("tracks") and not p["album"].get("loading"))
+        assert ui.props["album"]["title"] == album["title"], (ui.props["album"]["title"], album["title"])
+
+        # The launcher: its search results, and the search itself.
+        word = "a"
+        bar.call("search", {"terms": word})
+        bar.wait_prop(lambda p: p["searchView"].get("terms") == word and p["searchView"]["state"] == "done")
+        view = bar.props["searchView"]
+        assert view["albums"] and view["artists"], {k: len(v) for k, v in view.items() if isinstance(v, list)}
+        for kind, name in (("albums", "title"), ("artists", "name")):
+            for row in view[kind][:3]:
+                one = kind[:-1]
+                req = opened(**{one: row["key"]})
+                ui.call("openAlbum" if one == "album" else "openArtist", {"key": req[one]})
+                ui.wait_prop(lambda p: p[one].get("key") == row["key"] and not p[one].get("loading") and p[one].get(name))
+                assert ui.props[one][name] == (row.get("title") or row.get("name")), (ui.props[one][name], row)
+        ui.call("search", {"terms": opened(search=word)["search"]})
+        ui.wait_prop(lambda p: p["searchView"].get("terms") == word and p["searchView"]["state"] == "done")
+        assert opened(page="nowplaying")["page"] == "nowplaying"
+
+
 if __name__ == "__main__":
     globals()["test_" + sys.argv[2]]()
     print("ok")

@@ -170,14 +170,14 @@ class Client:
 
     PREFIX = "arc:"
 
-    def __init__(self, path, loom=False, subscribe="full"):
+    def __init__(self, path, loom=False, subscribe="full", role="cli"):
         self.loom = loom
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.sock.connect(path)
         self.buf = b""
         self.props, self.models, self.events = {}, {}, []
         self.next_id = 0
-        self.send({"v": 1, "cmd": "hello", "client": "arc-tests", "role": "cli", "subscribe": subscribe, "raw": not loom})
+        self.send({"v": 1, "cmd": "hello", "client": "arc-tests", "role": role, "subscribe": subscribe, "raw": not loom})
         self.hello = self.wait_event(lambda e: e.get("event") == "hello", 10)
         if subscribe == "full":
             self.wait_event(lambda e: e.get("event") == "snapshot", 10)

@@ -218,6 +218,7 @@ ApplicationWindow {
     function popupClosed(p) { popupStack = popupStack.filter(x => x !== p); }
 
     function showPage(name) {
+        if (name.startsWith("yor-")) { yorStory.hook(name.slice(4)); return; }   // Year On Record (yor/YorStory.qml)
         if (name.startsWith("a-")) { shellA.hook(name.slice(2)); return; }   // group A hooks (shell/ShellA.qml)
         // DUXROON_SHOT_SORTS="albums=added,albums=added": pick sorts through the real handler first.
         for (const pick of (Qt.application.arguments.indexOf("--shot-sorts") >= 0 ? Qt.application.arguments[Qt.application.arguments.indexOf("--shot-sorts") + 1] : "").split(",").filter(x => x.indexOf("=") > 0))
@@ -1387,9 +1388,10 @@ ApplicationWindow {
             onAddBookmark: { bookmarksDialog.mode = "add"; bookmarksDialog.suggestedName = win.bookmarkName(); bookmarksDialog.open(); }
             onManageBookmarks: { bookmarksDialog.mode = "manage"; bookmarksDialog.open(); }
             onOpenBookmark: i => shellA.openBookmark(i)
-            shareTarget: win.current.page === "album" && Roon.album.oid ? { kind: "album", oid: String(Roon.album.oid), title: Roon.album.title || "" }
-                       : win.current.page === "artist" && Roon.artist.oid && Roon.features.shareCards ? { kind: "artist", oid: String(Roon.artist.oid), title: Roon.artist.name || "" } : null
-            onShare: shareDlg.openFor(shareTarget.kind, shareTarget.oid, shareTarget.title)
+            shareTarget: win.current.page === "album" && Roon.album.oid ? { kind: "album", oid: String(Roon.album.oid), title: Roon.album.title || "", subtitle: Roon.album.artist || "", image: Roon.album.image || "" }
+                       : win.current.page === "artist" && Roon.artist.oid && Roon.features.shareCards ? { kind: "artist", oid: String(Roon.artist.oid), title: Roon.artist.name || "", image: Roon.artist.image || "" } : null
+            onShare: shareDlg.openFor(shareTarget.kind, shareTarget.oid, shareTarget.title, shareTarget)
+            onOpenYearOnRecord: yorStory.begin()
             onOpenSettingsTab: tab => win.navigate("settings", { tab: tab })
             compact: win.compact
             bottomBarShown: !win.compact && win.railExpanded
@@ -2068,7 +2070,7 @@ ApplicationWindow {
         onToast: text => snackbar.show(text)
         onConfirmDelete: (kind, oid, name) => nameDialog.confirmDelete(kind, oid, name)
         onShareRequested: (kind, oid, title, hint) => shareDlg.openFor(kind, oid, title, hint)
-        onShareCardRequested: (kind, oid, title) => shareCardDlg.begin(kind, oid, kind === "artist" ? Roon.artist : kind === "album" && String(Roon.album.oid) === oid ? Roon.album : ({ title: title }))
+        onShareCardRequested: (kind, oid, title, by) => shareCardDlg.begin(kind, oid, kind === "artist" && String(Roon.artist.oid) === oid ? Roon.artist : kind === "album" && String(Roon.album.oid) === oid ? Roon.album : ({ title: title, by: by }))
         onExportRequested: (kind, oid, title) => exportDlg.openForItem(kind, oid, title)
         onQueuePicker: what => queuePickerDlg.begin(what)
         onEditRequested: (kind, oid) => win.openEditor(kind, oid)
@@ -2100,6 +2102,7 @@ ApplicationWindow {
         id: alertsDlg
         onOpenTarget: target => win.navigate("settings", { tab: target.indexOf("settings/") === 0 ? target.substring(9) : "" })
     }
+    YorStory { id: yorStory; win: win }
     ShareDialog { id: shareDlg; onToast: text => snackbar.show(text) }
     ExportDialog { id: exportDlg; onToast: text => snackbar.show(text) }
     // The queue's ⋮ asks which items first (Roon's queue picker), then goes on to the playlist picker, the tag picker or Export.
