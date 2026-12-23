@@ -15,6 +15,8 @@ Item {
     property string placeholderText: ""
     // The picture has loaded (DIconButton shows its icon until then).
     readonly property bool ready: img.status === Image.Ready
+    readonly property bool loading: img.status === Image.Loading
+    property bool fade: true
 
     Rectangle {
         id: placeholder
@@ -50,7 +52,8 @@ Item {
         // settings changed without having image data available").
         source: {
             Roon.artBase;   // artUrl() builds on it: a cover shown before the daemon answered, or across its restart, asks again
-            return root.width > 0 && root.height > 0 ? Ui.imageSource(Roon.artUrl(root.imageKey, root.requestSize, root.aspect)) : "";
+            if (!(root.width > 0 && root.height > 0)) return "";
+            return root.imageKey.startsWith("data:") ? root.imageKey : Ui.imageSource(Roon.artUrl(root.imageKey, root.requestSize, root.aspect));
         }
         sourceSize: Qt.size(root.requestSize, root.requestSize)
         fillMode: Image.PreserveAspectCrop
@@ -68,7 +71,7 @@ Item {
         maskThresholdMin: 0.5
         maskSpreadAtMin: 1.0
         opacity: img.status === Image.Ready ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Ui.longDuration } }
+        Behavior on opacity { enabled: root.fade; NumberAnimation { duration: Ui.longDuration } }
     }
     Item {
         id: mask

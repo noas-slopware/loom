@@ -49,6 +49,9 @@ Item {
     // Roon's share button on album and artist pages (topbar.share): {kind, oid, title} or null.
     property var shareTarget: null
     signal share
+    // Year On Record: the gift beside the bell, whatever the sidebar shows; phones find it in the ⋯ menu.
+    signal openYearOnRecord
+    readonly property bool yearOnRecord: !!Roon.features.yearOnRecord && !!(Roon.libraryStatus && Roon.libraryStatus.yearOnRecord)
     signal openSettingsTab(string tab)
     // Background work (topbar.broo:431-466): a spinner while anything runs, the red alert when something
     // needs attention, the blue "Completed" when finished work waits to be seen.
@@ -109,6 +112,13 @@ Item {
             tooltip: "Share"
             onClicked: root.share()
         }
+        DIconButton {
+            visible: root.yearOnRecord && !root.compact
+            anchors.verticalCenter: parent.verticalCenter
+            icon: "featured_seasonal_and_gifts"
+            tooltip: "Your Year On Record"
+            onClicked: root.openYearOnRecord()
+        }
         // Roon's notifications bell (topbar.notifications): Core messages, a dot while one is unread.
         Item {
             id: bell
@@ -166,14 +176,15 @@ Item {
                 id: moreMenu
                 x: moreButton.width - width
                 y: moreButton.height + Ui.spacingS
-                items: [
+                items: (root.yearOnRecord && root.compact ? [{ text: "Your Year On Record", icon: "featured_seasonal_and_gifts", action: "yearOnRecord" }] : []).concat([
                     // Roon's app menu entries (init.broo:338-348).
                     { text: "About", icon: "info", action: "about" },
                     { text: "Keyboard shortcuts", icon: "keyboard", action: "shortcuts" },
                     { text: root.fullScreen ? "Exit full screen" : "Enter full screen", icon: root.fullScreen ? "fullscreen_exit" : "fullscreen", action: "fullscreen" }
-                ]
+                ])
                 onTriggered: action => {
-                    if (action === "about") root.openSettingsTab("about");
+                    if (action === "yearOnRecord") root.openYearOnRecord();
+                    else if (action === "about") root.openSettingsTab("about");
                     else if (action === "shortcuts") root.showShortcuts();
                     else if (action === "fullscreen") root.toggleFullScreen();
                 }

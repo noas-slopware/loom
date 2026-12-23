@@ -29,6 +29,8 @@ DDialog {
     property var albums: []         // [{oid, title, image}]
     property var similar: []        // [{oid, name, image}]
     readonly property bool isShow: !!sc.isShow
+    // Whom the item is by: the page's own artist, or the name under the item's title in its menu (`by`).
+    readonly property string postText: kind === "artist" ? ctx.name || ctx.title || "" : Ui.titleBy(ctx.title || ctx.albumTitle || "", ctx.artist || ctx.by || "")
     heading: sc.title || (kind === "artist" ? "Share artist" : kind === "track" ? "Share track" : "Share album")
     dialogWidth: 600
     closePolicy: Popup.NoAutoClose
@@ -181,7 +183,18 @@ DDialog {
             DButton { variant: "tonal"; iconName: "download"; text: "Save image to desktop"; buttonHeight: Ui.buttonHeightXS; enabled: !!root.sc.imageUrl; onClicked: Tools.saveUrl(root.sc.imageUrl, root.sc.fileName || "RoonShareImage.png") }
         }
         StyledText { id: savedText; visible: text !== ""; leftPadding: Ui.spacingL; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-        StyledText { text: "2.  Open Facebook, Twitter, etc" }
+        Flow {
+            width: parent.width
+            spacing: Ui.spacingS
+            StyledText { text: "2."; height: Ui.buttonHeightXS }
+            ShareSites {
+                buttonHeight: Ui.buttonHeightXS
+                enabled: !!root.sc.imageUrl
+                onShare: site => Ui.shareCard(site, root.postText, done => Tools.copyImageUrl(root.sc.imageUrl, done),
+                                              () => { root.shared = true; Roon.muse("shareCardShared"); })
+            }
+            StyledText { text: "or any other site"; height: Ui.buttonHeightXS }
+        }
         StyledText { text: "3.  Share image" }
     }
     buttons: [

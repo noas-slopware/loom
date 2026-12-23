@@ -7,24 +7,27 @@ Rectangle {
     id: root
     property string text
     property string iconName
+    property string iconSource   // an SVG glyph of our own (SymbolicIcon) in the icon's place
+    property string accessibleName
     property bool iconTrailing: false
     property string variant: "filled"
     property real buttonHeight: Ui.buttonHeightS
     property bool roundLeft: true
     property bool roundRight: true
     // Disabled (M3): content onSurface at 38%, filled/tonal containers onSurface at 12%.
-    readonly property color contentColor: !enabled ? Theme.withAlpha(Theme.onSurface, 0.38)
-                                        : variant === "filled" ? Theme.onPrimary
-                                        : variant === "tonal" ? Theme.onSecondaryContainer : Theme.primary
+    // On a page with colours of its own (Year On Record): the container and what is on it.
+    property color fill: variant === "filled" ? Theme.primary : variant === "tonal" ? Theme.secondaryContainer : "transparent"
+    property color ink: variant === "filled" ? Theme.onPrimary : variant === "tonal" ? Theme.onSecondaryContainer : Theme.primary
+    readonly property color contentColor: !enabled ? Theme.withAlpha(Theme.onSurface, 0.38) : ink
     // Layout helpers for tight rows: a fixed label width (values that change, like a volume,
     // keep the button still), a cap with the label elided, or the icon alone.
     property real labelWidth: 0
     property real maximumWidth: -1
     property bool showLabel: true
     property string tooltip
-    readonly property bool iconOnly: iconName !== "" && (!showLabel || text === "")
+    readonly property bool iconOnly: (iconName !== "" || iconSource !== "") && (!showLabel || text === "")
     readonly property real padding: buttonHeight <= Ui.buttonHeightXS ? Ui.spacingM : buttonHeight <= Ui.buttonHeightS ? Ui.spacingL : Ui.spacingXL
-    readonly property real iconPart: iconName !== "" ? Ui.iconSizeMedium + row.spacing : 0
+    readonly property real iconPart: iconName !== "" || iconSource !== "" ? Ui.iconSizeMedium + row.spacing : 0
     signal clicked
 
     implicitHeight: buttonHeight
@@ -33,8 +36,7 @@ Rectangle {
                             : Math.max(58, iconPart + (labelWidth > 0 ? labelWidth : label.implicitWidth) + padding * 2)
     width: maximumWidth >= 0 ? Math.min(implicitWidth, maximumWidth) : implicitWidth
     radius: mouse.pressed ? Theme.buttonRadius(width, height, buttonHeight, true, false) : Theme.fullRadius(width, height)
-    color: !enabled && (variant === "filled" || variant === "tonal") ? Theme.withAlpha(Theme.onSurface, 0.12)
-         : variant === "filled" ? Theme.primary : variant === "tonal" ? Theme.secondaryContainer : "transparent"
+    color: !enabled && (variant === "filled" || variant === "tonal") ? Theme.withAlpha(Theme.onSurface, 0.12) : fill
     border.width: variant === "outlined" ? 1 : 0
     border.color: Theme.outlineVariant
     Behavior on radius {
@@ -42,7 +44,7 @@ Rectangle {
         NumberAnimation { duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveStandard }
     }
     Accessible.role: Accessible.Button
-    Accessible.name: text || tooltip
+    Accessible.name: accessibleName || text || tooltip
     // Keyboard: Tab reaches it, Enter and Space press it, a ring shows where it is.
     activeFocusOnTab: true
     Keys.onPressed: ev => { if (enabled && (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space)) { root.clicked(); ev.accepted = true; } }
@@ -59,6 +61,12 @@ Rectangle {
             filled: true
             color: root.contentColor
             anchors.verticalCenter: parent.verticalCenter
+        }
+        Loader {
+            active: root.iconSource !== ""
+            visible: active
+            anchors.verticalCenter: parent.verticalCenter
+            sourceComponent: SymbolicIcon { source: root.iconSource; size: Ui.iconSizeMedium; color: root.contentColor }
         }
         StyledText {
             id: label

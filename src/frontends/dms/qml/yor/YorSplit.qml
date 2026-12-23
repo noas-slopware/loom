@@ -1,0 +1,33 @@
+import QtQuick
+
+// A page in two parts: the words and the picture. Side by side where there is room, one under the other on a phone and a card.
+Item {
+    id: root
+    property var k
+    default property alias lead: leadCol.data
+    property alias art: artCol.data
+    property real ratio: 0.45
+    property real gap: k.s(k.pick(64, 24))
+    property real leadSpacing: k.s(k.pick(18, 12))
+    property real artSpacing: k.s(k.pick(24, 18))
+    readonly property real leadW: k.tall ? width : (width - gap) * ratio
+    readonly property real artW: k.tall ? width : width - gap - leadW
+    // How tall the picture may be.
+    readonly property real artH: k.tall ? Math.max(width * 0.62, k.roomH - leadCol.height - gap) : k.roomH
+    width: k.roomW
+    implicitHeight: k.tall ? leadCol.height + (artCol.height > 0 ? gap + artCol.height : 0) : Math.max(leadCol.height, artCol.height)
+    height: implicitHeight
+    Column {
+        id: leadCol
+        width: root.leadW
+        spacing: root.leadSpacing
+        y: root.k.tall ? 0 : (root.height - height) / 2
+    }
+    Column {
+        id: artCol
+        width: root.artW
+        spacing: root.artSpacing
+        x: root.k.tall ? 0 : root.leadW + root.gap
+        y: root.k.tall ? leadCol.height + root.gap : (root.height - height) / 2
+    }
+}
