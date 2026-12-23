@@ -26,6 +26,31 @@ It follows how the official Roon app works: library, artists, albums, works, gen
 the streaming services your Core is signed in to, search, queue, zones and grouping, volume, DSP,
 synced lyrics, Listen Later, favorites and Roon's settings.
 
+## Loom ARC
+
+Loom is a remote: your Core plays to its zones. **Loom ARC** is the other half, a client for Roon ARC. Your library plays
+on the device in your hands, at home or away, with downloads for when there's no network.
+
+| Part | Binary | Package | What |
+|---|---|---|---|
+| Backend | `arcd` | `arcd` | Headless daemon, no Qt. Signs in, syncs, streams, downloads, decodes and plays, over PipeWire or straight to ALSA. Speaks the same socket protocol as `loomd`. |
+| Linux app | any Loom frontend with `--arc` | `loom-arc` | "Loom ARC" in your launcher, for whichever frontend you have. `loom --arc` and `loom-tui --arc` work too. |
+| Android app | | `Loom-ARC-android.apk` on [Releases](https://github.com/noas-slopware/loom/releases) | Android 10 and newer, phones, tablets and foldables. |
+
+- **Bit-perfect output.** On Linux, exclusive mode gives Loom ARC the sound card alone, at the file's own rate, DSD
+  included, through PipeWire or ALSA. On Android it can play past the system mixer: to a USB DAC with its own driver, or
+  through the player's own bit-perfect path where Android offers one. The signal path shows what really happens. Nobody has
+  confirmed the Android side on a real DAP yet, only on simulated hardware. If you have one, tell us how it goes.
+- **MUSE** with presets per output, parametric EQ, headphone EQ from OPRA, crossfeed, volume leveling and sample rate
+  conversion.
+- **ALAC and FLAC** decode with Apple's and Xiph's own decoders on Android, because the ones built into Android have bugs.
+
+You need a Core that ARC can reach (Roon Settings → Roon ARC) and your Roon account. You sign in on Roon's own page in
+your browser; Loom ARC never sees your password. It needs a few values from the official ARC app, and gets them itself or
+from an APK you give it. None are in this repository.
+
+`loomd` and `arcd` don't need each other. Install either or both.
+
 ## Install (Arch Linux, x86_64 and aarch64)
 
 ### From the package repository
@@ -50,6 +75,7 @@ And install the backend plus your frontend:
 
 ```sh
 sudo pacman -Sy loomd loom-dms     # or loom-qt, loom-gtk, loom-cli, loom-tui
+sudo pacman -S loom-arc            # optional: Loom ARC, with arcd
 ```
 
 From then on Loom updates with the rest of your system (`sudo pacman -Syu`).
@@ -62,6 +88,7 @@ PKGBUILDs live in `packaging/arch/`. Build the backend first, then your frontend
 git clone https://github.com/noas-slopware/loom
 cd loom/packaging/arch/loomd && makepkg -si
 cd ../loom-dms && makepkg -si     # or ../loom-qt, ../loom-gtk, ../loom-cli, ../loom-tui
+cd ../arcd && makepkg -si         # optional: arcd and loom-arc
 ```
 
 The `loomd` package builds and ships `libraat-endpoint.so`, so the built-in audio output works out of
@@ -96,7 +123,8 @@ flatpak run codes.noa.Loom                            # or codes.noa.LoomKirigam
 ```
 
 Each Flatpak ships `loomd`, `libraat-endpoint.so`, its frontend and `loom` (CLI) together; launching it starts
-`loomd` inside the sandbox automatically.
+`loomd` inside the sandbox automatically. Loom ARC is in there too, with its own launcher entry (or `flatpak run
+codes.noa.Loom --arc`).
 
 To build from source instead (manifests live in `packaging/flatpak/`: `codes.noa.Loom.yml`, `codes.noa.LoomKirigami.yml`):
 
@@ -116,6 +144,9 @@ chmod +x Loom-gtk-x86_64.AppImage
 The AppImages are built on Debian 13, so they run on any 64-bit system with glibc 2.41 or newer: Debian 13, Raspberry
 Pi OS (64-bit), Ubuntu 25.04 and newer, and rolling distros like Arch. They use your system's OpenGL (libglvnd) and
 X11 / Wayland client libraries; everything else is inside. They don't update by themselves.
+
+`./Loom-gtk-x86_64.AppImage --arc` runs Loom ARC. The first time, it adds a small launcher file to
+`~/.local/share/applications` so that your browser can hand the sign-in back to it.
 
 To build one locally, do it on Debian 13 like CI does (`FRONTEND=gtk|kirigami`). GTK needs `build-stack.sh`, which
 builds the newer GTK and libadwaita it bundles into `/opt/loom-stack`. Kirigami needs `build-style.sh` instead, which
@@ -137,7 +168,7 @@ Just start your frontend. It starts `loomd` if it isn't running yet. To keep the
 a window (for MPRIS or the built-in audio output), use the user unit:
 
 ```sh
-systemctl --user enable --now loomd
+systemctl --user enable --now loomd     # or arcd, for Loom ARC
 ```
 
 Loom finds your Core on the local network. If it can't (Tailscale, another subnet), set the Core's
@@ -156,12 +187,14 @@ encodes it) and OpenSSL (HTTPS: web cover URLs and Roon's internet discovery of 
 (`qt6-base`, `qt6-declarative`; `qt6-shadertools` for DMS; KF6 Kirigami, Kirigami Addons, KConfig,
 KColorScheme and KIconThemes for Plasma); GNOME needs GTK4, libadwaita, json-glib and libsoup 3.
 
+`arcd` needs libsystemd, nlohmann-json, libsodium, libcurl, FFmpeg, PipeWire, alsa-lib, libsoxr, libbs2b, OpenSSL and zlib.
+
 ```sh
 cmake -B build -G Ninja -DRAAT_ENDPOINT_DIR=/path/to/raat-endpoint/src
 cmake --build build
 ```
 
-Everything builds by default; turn parts off with `-DLOOM_BUILD_DAEMON=OFF`,
+Everything builds by default; turn parts off with `-DLOOM_BUILD_DAEMON=OFF`, `-DLOOM_BUILD_ARC=OFF`,
 `-DLOOM_BUILD_DMS_FRONTEND=OFF`, `-DLOOM_BUILD_KIRIGAMI_FRONTEND=OFF`, `-DLOOM_BUILD_GTK_FRONTEND=OFF`,
 `-DLOOM_BUILD_CLI_FRONTEND=OFF`, `-DLOOM_BUILD_TUI_FRONTEND=OFF`, `-DLOOM_BUILD_TESTS=OFF`.
 `-DLOOM_BUILD_QT_DAEMON=ON` also builds the old Qt backend as `loomd-qt`, which the tests compare the
@@ -169,10 +202,23 @@ current one against. Without `libraat-endpoint.so` the backend still
 builds, just without the built-in audio output (`make lib PIPEWIRE=1 RAATFLECTOR=1` in
 raat-endpoint's `src/` builds it).
 
+The Android app is in `android/`. It needs JDK 21 and the Android SDK (platform 37.2, NDK 30.0.16248370, CMake 4.1.2):
+
+```sh
+cd android && ANDROID_HOME=~/Android/Sdk ./gradlew :app:assembleRelease
+```
+
+An APK you build is signed with your own debug key, so uninstall it before you switch to one from Releases, and the other
+way round. Android won't update across keys.
+
 Want to write your own frontend? The backend's socket protocol is in
-[`docs/ipc-protocol.md`](docs/ipc-protocol.md).
+[`docs/ipc-protocol.md`](docs/ipc-protocol.md), and what `arcd` does differently in [`docs/arc-ipc.md`](docs/arc-ipc.md).
 
 ## License
 
 GPL-3.0-or-later. The app icon is Lucide's Spool (ISC, `assets/icons/LICENSE.lucide`). Bundled fonts:
 Material Symbols (Apache 2.0) and DM Serif Display (OFL), licenses next to them in `assets/fonts/`.
+
+Loom ARC includes Apple's ALAC decoder (Apache 2.0, `third_party/alac/`). The Android app also includes libFLAC (BSD),
+libusb (LGPL 2.1) and libsoxr (LGPL 2.1), with sources and licenses in `android/app/src/main/cpp/`, and libsodium (ISC)
+through lazysodium (MPL 2.0). It lists them under Settings > Open source licenses.

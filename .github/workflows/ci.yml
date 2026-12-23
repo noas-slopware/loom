@@ -67,7 +67,7 @@ jobs:
             sudo pacman -U --noconfirm \$WORK/loomd/loomd-*.pkg.tar.zst
 
             # 2. Build all frontends
-            for pkg in loom-cli loom-tui loom-gtk loom-qt loom-dms; do
+            for pkg in arcd loom-cli loom-tui loom-gtk loom-qt loom-dms; do
               build_pkg \$pkg
             done
           "
@@ -201,10 +201,108 @@ jobs:
           name: loom-appimage-${{ matrix.frontend }}-${{ matrix.arch }}
           path: dist-appimage/*.AppImage
 
+  # Loom ARC's own tests, on both architectures: the decoders, the player and the sample-exact outputs, against a fake
+  # Core with a private PipeWire, buses and virtual cards. The Android app's build and tests are in the next job.
+  arc-tests:
+    name: Loom ARC tests (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+            image: archlinux:base-devel
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            image: lfdevs/archlinux-ports:base-devel
+    steps:
+      - name: Install dependencies
+        run: |
+          pacman -Syu --noconfirm --needed git cmake ninja pkgconf nlohmann-json systemd-libs libsodium curl ffmpeg \
+            libpipewire pipewire pipewire-audio wireplumber alsa-lib libsoxr libbs2b openssl zlib python dbus flac
+          useradd -m builder
+
+      - name: Checkout Loom
+        uses: actions/checkout@v4
+
+      - name: Build and test
+        run: |
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+          su builder -c '
+            set -e
+            cmake -B build-arc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLOOM_BUILD_DAEMON=OFF -DLOOM_BUILD_ARC=ON \
+              -DLOOM_BUILD_DMS_FRONTEND=OFF -DLOOM_BUILD_KIRIGAMI_FRONTEND=OFF -DLOOM_BUILD_GTK_FRONTEND=OFF \
+              -DLOOM_BUILD_CLI_FRONTEND=OFF -DLOOM_BUILD_TUI_FRONTEND=OFF -DLOOM_BUILD_TOOLS=OFF
+            cmake --build build-arc
+            ctest --test-dir build-arc -R "^arc_" -j4 --timeout 170 --output-on-failure
+            python3 tools/arc/check-ipc-map.py
+          '
+
+  # The Android app. One APK for arm64 and x86_64. Tags are signed with the release key (secrets LOOM_ANDROID_KEYSTORE_BASE64,
+  # a PKCS12 file, and LOOM_ANDROID_KEYSTORE_PASSWORD) and fail without it: Android only updates an app signed by the same
+  # key. Other builds get a throwaway debug key.
+  android:
+    name: Loom ARC for Android
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Loom
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install the Android SDK parts and test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg flac libsodium23
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-37.2" "build-tools;36.0.0" "build-tools;37.0.0" "ndk;30.0.16248370" "cmake;4.1.2" > /dev/null
+
+      - name: Test
+        working-directory: android
+        run: |
+          mkdir -p ../.tmp-android
+          ./gradlew --console=plain :proto:test :app:testDebugUnitTest --continue
+
+      - name: Build the APK
+        working-directory: android
+        env:
+          LOOM_ANDROID_KEYSTORE_BASE64: ${{ secrets.LOOM_ANDROID_KEYSTORE_BASE64 }}
+          LOOM_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.LOOM_ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          case "$GITHUB_REF" in refs/tags/v*)
+            test -n "$LOOM_ANDROID_KEYSTORE_BASE64" || { echo "secret LOOM_ANDROID_KEYSTORE_BASE64 is not set" >&2; exit 1; }
+            export LOOM_VERSION="$GITHUB_REF_NAME" ;;
+          esac
+          if [ -n "$LOOM_ANDROID_KEYSTORE_BASE64" ]; then
+            export LOOM_ANDROID_KEYSTORE="$RUNNER_TEMP/loom-arc.p12"
+            (umask 077; printf '%s' "$LOOM_ANDROID_KEYSTORE_BASE64" | base64 -d > "$LOOM_ANDROID_KEYSTORE")
+          fi
+          ./gradlew --console=plain :app:assembleRelease
+          mkdir -p ../dist-android
+          cp app/build/outputs/apk/release/app-release.apk ../dist-android/Loom-ARC-android.apk
+
+      - name: Delete the key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/loom-arc.p12"
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: loom-android
+          path: dist-android/*.apk
+
   release:
     name: Publish Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [arch-packages, flatpak, appimage]
+    needs: [arch-packages, flatpak, appimage, arc-tests, android]
     runs-on: ubuntu-24.04
     steps:
       - name: Download all artifacts

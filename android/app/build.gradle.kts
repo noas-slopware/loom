@@ -5,6 +5,17 @@ plugins {
     alias(libs.plugins.roborazzi)
 }
 
+/** The version comes from the release tag (LOOM_VERSION=1.0.0-beta.6 in CI). The code grows with it: betas are 1 to 98, the release 99. */
+val loomVersion: String = providers.environmentVariable("LOOM_VERSION").orNull?.removePrefix("v")?.ifEmpty { null } ?: "1.0.0-dev"
+val loomVersionCode: Int = Regex("""(\d+)\.(\d+)\.(\d+)(?:-(?:beta|rc)\.(\d+))?""").matchEntire(loomVersion)?.let { m ->
+    val (major, minor, patch, pre) = m.destructured
+    require(minor.toInt() < 100 && patch.toInt() < 100 && (pre.ifEmpty { "0" }).toInt() < 99) { "version $loomVersion does not fit a version code" }
+    major.toInt() * 1_000_000 + minor.toInt() * 10_000 + patch.toInt() * 100 + (if (pre.isEmpty()) 99 else pre.toInt())
+} ?: 1
+
+/** The release key: a PKCS12 file and its password from the environment, never in the repo. Without them, release builds get this machine's debug key. */
+val releaseKeystore: String? = providers.environmentVariable("LOOM_ANDROID_KEYSTORE").orNull?.ifEmpty { null }
+
 android {
     namespace = "codes.noa.arc"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
@@ -18,9 +29,18 @@ android {
         applicationId = "codes.noa.arc"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = loomVersionCode
+        versionName = loomVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    signingConfigs {
+        if (releaseKeystore != null) create("release") {
+            storeFile = file(releaseKeystore)
+            storeType = "PKCS12"
+            storePassword = providers.environmentVariable("LOOM_ANDROID_KEYSTORE_PASSWORD").get()
+            keyAlias = "loom-arc"
+            keyPassword = storePassword
+        }
     }
     buildTypes {
         release {
@@ -28,7 +48,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
         }
     }
     compileOptions {
