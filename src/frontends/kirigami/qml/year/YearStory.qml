@@ -51,7 +51,7 @@ Controls.Popup {
             index = Math.max(0, Math.min(count - 1, Number(what) - 1));
         }
     }
-    function shareCard(i) { cardDialog.openFor(pages[i], rec.year || 0); }
+    function shareCard(i) { if (pages[i]) cardDialog.openFor(pages[i], rec.year || 0); }
     function readPages() {
         const all = (rec.pages || []).filter(p => view.kinds[p.kind] !== undefined);
         const key = JSON.stringify(all);

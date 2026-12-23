@@ -44,7 +44,9 @@ SheetDialog {
 
         // The frame keeps its size when the format changes.
         Item {
-            Layout.preferredWidth: Math.ceil(dlg.shownHeight * 0.8)
+            id: frame
+            Layout.fillWidth: dlg.narrow
+            Layout.preferredWidth: dlg.narrow ? 1 : Math.ceil(dlg.shownHeight * 0.8)
             Layout.preferredHeight: dlg.shownHeight
             Layout.alignment: Qt.AlignHCenter
             Layout.row: dlg.narrow ? 1 : 0
@@ -58,7 +60,7 @@ SheetDialog {
                     page: dlg.page
                     year: dlg.year
                     feed: dlg.feed
-                    scale: dlg.shownHeight / height
+                    scale: Math.min(frame.height / height, frame.width / width)
                     transformOrigin: Item.TopLeft
                 }
                 Rectangle { anchors.fill: parent; anchors.margins: -1; color: "transparent"; border.color: Kirigami.Theme.textColor; border.width: 1; opacity: 0.25 }
