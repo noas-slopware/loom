@@ -143,7 +143,7 @@ Kirigami.ScrollablePage {
     }
     // Roon: a "Label" role builds the default album focus with the label and opens the album browser.
     function openLabel(name) {
-        Roon.setAlbumsView({ focus: [{ column: "label", id: name, text: name, exclude: false }], favorites: false, filter: "" });
+        Roon.setAlbumsView({ focus: [{ column: "labels", id: name, text: name, exclude: false }], favorites: false, filter: "" });
         Router.window.showPage("albums", "");
     }
     function copyTitle() {
@@ -368,6 +368,7 @@ Kirigami.ScrollablePage {
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                         onClicked: Roon.albumAction(page.a.listenLater ? "removeListenLater" : "listenLater")
                     }
+                    ArcDownloadButton { type: "album"; itemId: String(page.a.oid || page.a.key || ""); downloadable: !!page.a.downloadable }
                     Controls.ToolButton {
                         icon.name: "tag"
                         text: "Tags"

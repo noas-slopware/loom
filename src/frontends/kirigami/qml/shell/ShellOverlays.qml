@@ -336,6 +336,9 @@ Item {
 
     // ------------------------------------------------------------ connection and library screens (login.broo)
     ConnectionScreen { id: connection; window: shell.window }
+    // Loom ARC signs in and reaches its server another way (qml/arc).
+    Loader { id: arcOverlays; active: Roon.arcMode; sourceComponent: ArcOverlays { window: shell.window } }
+    function arcShot(which) { if (which === "cellular") arcOverlays.item.shotCellular(); else arcOverlays.item.shot(which); }
     function showConnectionShot(which) { connection.shot = which; }
 
     // ------------------------------------------------------------ drag and drop import (win_dragdrop, win_import_dups)
@@ -343,6 +346,7 @@ Item {
     function importShot(which) { importFlow.shot(which); }
     DropArea {
         anchors.fill: parent
+        enabled: Roon.features.files
         keys: ["text/uri-list"]
         onEntered: drag => drag.accept(Qt.CopyAction)
         onDropped: drop => {

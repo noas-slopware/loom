@@ -31,11 +31,17 @@ Kirigami.InlineMessage {
     // loomd older than this app (Roon.daemonOutdated from the hello reply, base/ApiLevel.h).
     function outdatedOf(m) { return m && m.outdated === true ? m : null; }
     readonly property var daemonOld: outdatedOf(Roon.daemonOutdated)
+    // Loom ARC without its server: shown again each time it goes offline.
+    readonly property var offline: ArcApi.offline
+    onOfflineChanged: if (!offline.active && dismissed.arc_offline) { const d = Object.assign({}, dismissed); delete d.arc_offline; dismissed = d; }
     readonly property var items: {
         const l = [];
         if (daemonOld)
-            l.push({ id: "daemon_outdated", type: Kirigami.MessageType.Warning, title: "Update loomd",
-                     text: daemonOld.text + " (loomd API level " + daemonOld.daemonLevel + ", this app needs " + daemonOld.appLevel + ")" });
+            l.push({ id: "daemon_outdated", type: Kirigami.MessageType.Warning, title: Roon.arcMode ? "Update arcd" : "Update loomd",
+                     text: daemonOld.text + " (" + (Roon.arcMode ? "arcd" : "loomd") + " API level " + daemonOld.daemonLevel + ", this app needs " + daemonOld.appLevel + ")" });
+        if (offline.active && ArcApi.session.state === "loggedIn")
+            l.push({ id: "arc_offline", type: Kirigami.MessageType.Information, title: offline.forced ? "Offline mode is on" : "You're offline",
+                     text: offline.forced ? "Only your downloads play." : "Only your downloads play until your Roon Server can be reached again." });
         if (netAlert)
             l.push({ id: "no_internet", type: Kirigami.MessageType.Error, title: netAlert.title || "No internet access",
                      text: netAlert.text || "For the best experience Roon needs access to the Internet. Please check your connection." });
@@ -71,6 +77,16 @@ Kirigami.InlineMessage {
         dismissed = d;
     }
     actions: [
+        Kirigami.Action {
+            text: "Go online"
+            visible: !!bar.cur && bar.cur.id === "arc_offline" && !!bar.offline.forced
+            onTriggered: ArcApi.call("setOfflineMode", { on: false })
+        },
+        Kirigami.Action {
+            text: "Downloads"
+            visible: !!bar.cur && bar.cur.id === "arc_offline"
+            onTriggered: bar.window.showPage("downloads")
+        },
         Kirigami.Action {
             text: "Update all"
             visible: !!bar.cur && bar.cur.id === "update_available"

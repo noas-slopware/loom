@@ -115,12 +115,13 @@ Controls.Popup {
                 text: root.zone.name || ""
                 elide: Text.ElideRight
             }
-            Tool { icon.name: "chronometer"; text: "Sleep timer"; checked: !!Roon.zoneSettings.sleepOn; onClicked: { root.close(); root.sleepTimer(); } }
-            Tool { icon.name: "video-display"; text: "Display zone"; checked: root.anyDisplayActive; onClicked: { root.close(); root.openDisplays(); } }
-            Tool { icon.name: "view-media-equalizer"; text: "MUSE (Ctrl+/)"; checked: !!(Roon.zoneDsp.config && !Roon.zoneDsp.config.isBypass); onClicked: { root.close(); root.openDsp(); } }
-            Tool { icon.name: "exchange-positions"; text: "Transfer zone"; visible: !root.audioInput; enabled: (Roon.zones || []).length > 1; onClicked: { root.close(); root.transferZone(); } }
+            Tool { visible: Roon.features.zones; icon.name: "chronometer"; text: "Sleep timer"; checked: !!Roon.zoneSettings.sleepOn; onClicked: { root.close(); root.sleepTimer(); } }
+            Tool { visible: Roon.features.audioDevices; icon.name: "video-display"; text: "Display zone"; checked: root.anyDisplayActive; onClicked: { root.close(); root.openDisplays(); } }
+            Tool { icon.name: "view-media-equalizer"; text: "MUSE (Ctrl+/)"; checked: Roon.arcMode ? ArcApi.museOn : !!(Roon.zoneDsp.config && !Roon.zoneDsp.config.isBypass); onClicked: { root.close(); root.openDsp(); } }
+            Tool { icon.name: "exchange-positions"; text: "Transfer zone"; visible: !root.audioInput && Roon.features.zones; enabled: (Roon.zones || []).length > 1; onClicked: { root.close(); root.transferZone(); } }
             Tool {
                 id: settingsTool
+                visible: Roon.features.zones
                 icon.name: "configure"
                 text: "Zone settings"
                 onClicked: { root.close(); root.zoneSettings(); }

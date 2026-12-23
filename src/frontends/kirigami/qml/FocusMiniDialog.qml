@@ -80,7 +80,7 @@ SheetDialog {
         }
 
         Controls.Button {
-            visible: root.editor
+            visible: root.editor && Roon.features.smartPlaylists
             Layout.alignment: Qt.AlignLeft
             Layout.margins: Kirigami.Units.smallSpacing
             icon.name: "media-playlist-append"

@@ -28,7 +28,6 @@ qt_add_qml_module(loom-kirigami
         ClientPrefs.h
         UrlGuard.h
     QML_FILES
-        qml/muse/EqMath.js
         qml/Main.qml
         qml/PillTabs.qml
         qml/PillButton.qml
@@ -254,6 +253,34 @@ qt_add_qml_module(loom-kirigami
         qml/muse/HeadphoneEqEditor.qml
 )
 
+# Shared with the DMS frontend: they keep the module paths the pages import them by.
+set_source_files_properties(../shared/EqMath.js PROPERTIES QT_RESOURCE_ALIAS qml/muse/EqMath.js)
+set_source_files_properties(../shared/arc/ArcFmt.js PROPERTIES QT_RESOURCE_ALIAS qml/arc/ArcFmt.js)
+set_source_files_properties(../shared/arc/ArcClient.qml PROPERTIES QT_RESOURCE_ALIAS qml/arc/ArcClient.qml)
+# What only Loom ARC (loom-kirigami --arc) has: sign-in, outputs, downloads, its own MUSE, account and playback settings.
+set_source_files_properties(qml/arc/ArcApi.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+qt_target_qml_sources(loom-kirigami QML_FILES
+    ../shared/EqMath.js
+    ../shared/arc/ArcFmt.js
+    ../shared/arc/ArcClient.qml
+    qml/arc/ArcApi.qml
+    qml/arc/ArcOverlays.qml
+    qml/arc/ArcSignIn.qml
+    qml/arc/ArcOutputPicker.qml
+    qml/arc/ArcContinueCard.qml
+    qml/arc/ArcDownloadButton.qml
+    qml/arc/ArcAccountSection.qml
+    qml/arc/ArcPlaybackSection.qml
+    qml/arc/DownloadsPage.qml
+    qml/arc/SmartDownloadsPage.qml
+    qml/arc/ArcMusePage.qml
+    qml/arc/ArcMuseDetailPage.qml
+    qml/arc/ArcMusePresetsPage.qml
+    qml/arc/ArcOpraPicker.qml
+    qml/arc/ArcNameDialog.qml
+    qml/arc/ArcSlider.qml
+)
+
 # Parity round 7, group A (shell; Home, Discover, Listen Later, History; library browsers; services, radio, search).
 # One block per slice so parallel edits never touch the same lines.
 qt_target_qml_sources(loom-kirigami QML_FILES
@@ -442,3 +469,7 @@ target_compile_options(loom-kirigami PRIVATE -Wall -Wextra)
 
 install(TARGETS loom-kirigami RUNTIME DESTINATION bin)
 install(FILES ${PROJECT_SOURCE_DIR}/codes.noa.LoomKirigami.desktop DESTINATION share/applications)
+# "Loom ARC", the same program with --arc. It needs arcd.
+if(LOOM_BUILD_ARC)
+    install(FILES ${PROJECT_SOURCE_DIR}/codes.noa.LoomKirigami.Arc.desktop DESTINATION share/applications)
+endif()

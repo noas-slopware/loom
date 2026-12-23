@@ -134,6 +134,7 @@ SheetDialog {
             Layout.rightMargin: Kirigami.Units.largeSpacing
             Layout.bottomMargin: Kirigami.Units.smallSpacing
             spacing: Kirigami.Units.smallSpacing
+            visible: Roon.features.metadataEdit   // the gallery comes with the album editor
             Controls.Switch {
                 checked: !!Roon.prefs.nowPlayingRotateArt
                 onToggled: Roon.setPref("nowPlayingRotateArt", checked)

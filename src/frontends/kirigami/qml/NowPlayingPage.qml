@@ -193,7 +193,7 @@ Kirigami.Page {
     readonly property string albumOid: alb.oid ? String(alb.oid) : ""
     property string galleryOid: ""
     onAlbumOidChanged: {
-        if (albumOid === "")
+        if (albumOid === "" || !Roon.features.metadataEdit)   // the gallery belongs to the album editor (docs/arc-ipc.md)
             return;
         galleryOid = albumOid;
         shownImage = -1;

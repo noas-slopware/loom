@@ -34,7 +34,7 @@ ColumnLayout {
         ["Ctrl+T", "Stop music"],
         ["/ (slash)", "Filter (on music browsers)"],
         ["Ctrl+G", "Toggle focus (on music browsers)"]
-    ]
+    ].filter(r => r[0] === "Ctrl+Y" ? Roon.features.history : r[0] === "Ctrl+B" ? Roon.features.bookmarks : true)
     FormCard.FormHeader { title: "Keyboard shortcuts" }
     FormCard.FormCard {
         Repeater {

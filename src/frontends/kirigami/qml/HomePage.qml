@@ -39,7 +39,7 @@ Kirigami.ScrollablePage {
     property string radioPick: ""
 
     // Roon's GMS_save / GMS_restore: the scroll position comes back with Back / Forward (reload()).
-    function reload() { Roon.loadHome(); restoreTimer.restart(); }
+    function reload() { Roon.loadHome(); continueCard.ask(); restoreTimer.restart(); }
     Timer {
         id: restoreTimer
         interval: 700
@@ -301,11 +301,13 @@ Kirigami.ScrollablePage {
             }
         }
 
+        ArcContinueCard { id: continueCard; Layout.fillWidth: true; Component.onCompleted: ask() }
+
         // ---------------------------------------------------------------- Discover tile (HM-03)
         Rectangle {
             id: discoverTile
             Layout.fillWidth: true
-            visible: !page.emptyLibrary
+            visible: !page.emptyLibrary && Roon.features.discover
             implicitHeight: discoverRow.implicitHeight + Kirigami.Units.largeSpacing * 3
             radius: Kirigami.Units.cornerRadius * 2
             color: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.highlightColor, discoverTap.pressed ? 0.34 : discoverHover.hovered ? 0.28 : 0.22)

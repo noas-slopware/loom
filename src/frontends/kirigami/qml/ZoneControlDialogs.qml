@@ -15,6 +15,7 @@ Item {
     function openZones(anchor, mode) {
         if (mode === "group") openGroup();
         else if (mode === "transfer") openTransfer();
+        else if (Roon.features.arcOutputs) arcOutputs.openIn("select", anchor || null);
         else zonePicker.openIn("select", anchor || null);
     }
     function openGroup() { groupDialog.openFor(Roon.currentZoneId); }
@@ -97,7 +98,7 @@ Item {
         target: Roon
         function onMessage(text) {
             if (String(text).indexOf("No Audio device selected!") === 0)
-                zonePicker.openIn("select", null);
+                host.openZones(null, "select");
         }
     }
 
@@ -121,6 +122,7 @@ Item {
     function shotNpBg(v) { npCustomize.open(); npCustomize.set(0, "bg", v === "Artist" ? "Artist" : "Album"); }
 
     ZonePicker { id: zonePicker; compact: host.compact; barsHeight: host.barsHeight; dialogs: host; parent: Controls.Overlay.overlay }
+    ArcOutputPicker { id: arcOutputs; compact: host.compact; barsHeight: host.barsHeight; parent: Controls.Overlay.overlay }
     ZoneGroupDialog { id: groupDialog; dialogs: host; parent: Controls.Overlay.overlay }
     ZoneTransferDialog { id: transferDialog; parent: Controls.Overlay.overlay }
     ZoneInfoDialog { id: zoneInfo; parent: Controls.Overlay.overlay }
@@ -140,7 +142,7 @@ Item {
             text: "Transfer zone"
             onTriggered: host.openTransfer()
         }
-        Controls.MenuItem { icon.name: "configure"; text: "Zone settings"; onTriggered: host.openZoneSettings() }
+        Controls.MenuItem { visible: Roon.features.zones; height: visible ? implicitHeight : 0; icon.name: "configure"; text: "Zone settings"; onTriggered: host.openZoneSettings() }
         Controls.MenuItem {
             visible: ((Roon.zoneSetup && Roon.zoneSetup.endpoints) || []).length > 0
             height: visible ? implicitHeight : 0

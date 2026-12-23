@@ -86,7 +86,7 @@ Controls.ToolBar {
                 spacing: 0
                 LinkText {
                     Layout.fillWidth: true
-                    text: bar.titleText || (Roon.publicLink === "pairing" ? "Enable Loom in Roon" : Roon.publicLink === "connected" ? "Nothing playing" : "Connecting to Roon…")
+                    text: bar.titleText || (Roon.publicLink === "pairing" ? "Enable Loom in Roon" : Roon.publicLink === "connected" || ArcApi.offline.active ? "Nothing playing" : "Connecting to Roon…")
                     href: !bar.live && bar.hasTrack && Roon.nowPlayingInfo.albumKey ? Router.href("album", Roon.nowPlayingInfo.albumKey) : ""
                     font.weight: Font.DemiBold
                     baseColor: bar.hasTrack ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor

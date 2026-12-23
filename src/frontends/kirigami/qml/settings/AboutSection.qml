@@ -14,16 +14,17 @@ ColumnLayout {
 
     // Screenshot and deep-link hook: every dialog of this tab by name.
     function openDialog(which) {
-        { updates.openDialog(which); bridges.openDialog(which); }
+        if (updates.item) updates.item.openDialog(which);
+        if (bridges.item) bridges.item.openDialog(which);
     }
 
-    UpdatesCard { id: updates; Layout.fillWidth: true }
-    RoonBridgeCards { id: bridges; Layout.fillWidth: true }
+    Loader { id: updates; active: Roon.features.coreAdmin; visible: active; Layout.fillWidth: true; sourceComponent: UpdatesCard {} }
+    Loader { id: bridges; active: Roon.features.audioDevices; visible: active; Layout.fillWidth: true; sourceComponent: RoonBridgeCards {} }
 
-    FormCard.FormHeader { title: "About Loom" }
+    FormCard.FormHeader { title: Roon.arcMode ? "About Loom ARC" : "About Loom" }
     FormCard.FormCard {
         FormCard.FormButtonDelegate {
-            text: "About Loom " + Qt.application.version
+            text: (Roon.arcMode ? "About Loom ARC " : "About Loom ") + Qt.application.version
             icon.name: "help-about"
             onClicked: if (Router.window) Router.window.showPage("about", "")
         }

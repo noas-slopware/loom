@@ -35,11 +35,21 @@ FormCard.FormCardPage {
         { id: "extensions", title: "Extensions", description: "Roon extensions on your network.", icon: "plugins" },
         { id: "about", title: "About", description: (Roon.updates && Roon.updates.status === "available") ? "Software updates are available" : "Loom " + Qt.application.version + " and credits.", icon: "help-about" },
         { id: "shortcuts", title: "Keyboard shortcuts", description: "Keys that work anywhere in Loom.", icon: "input-keyboard", hidden: Kirigami.Settings.isMobile }
-    ].filter(c => !c.hidden)
+    ].filter(c => !c.hidden && (!Roon.arcMode || ["general", "setup", "playactions", "about", "shortcuts"].indexOf(c.id) >= 0))
+    // Loom ARC: its own two first, then what of Loom's settings is about this app.
+    readonly property var arcCategories: [
+        { id: "account", title: "Account", description: "Your Roon Server, profile and offline mode.", icon: "im-user" },
+        { id: "playback", title: "Playback and downloads", description: "Streaming quality, volume leveling and storage.", icon: "folder-download" }
+    ]
+    readonly property var shownCategories: Roon.arcMode ? arcCategories.concat(categories.map(c => c.id === "general" ? Object.assign({}, c, { description: "Browsing, album display, sorting and Listen Later." })
+        : c.id === "setup" ? Object.assign({}, c, { description: "How this app looks." }) : c.id === "about" ? Object.assign({}, c, { description: "Loom ARC " + Qt.application.version + " and credits." }) : c)) : categories
     // Earlier names of the tabs (deep links, screenshot hooks) and where they live now.
     readonly property var aliases: ({ core: "general", server: "setup", albumpage: "general", listenlater: "general", folders: "storage" })
     // What each tab shows: one or more of the section components below, in order.
-    readonly property var tabParts: ({
+    readonly property var tabParts: Roon.arcMode ? ({
+        account: [arcAccountSection], playback: [arcPlaybackSection], general: [generalSection, albumpageSection, listenlaterSection],
+        setup: [appearanceSection], playactions: [playActionsSection], about: [aboutSection], shortcuts: [shortcutsSection]
+    }) : ({
         general: [coreSection, generalSection, albumpageSection, listenlaterSection],
         storage: [storageSection], services: [servicesSection], setup: [serverSection, appearanceSection], arc: [arcSection],
         profiles: [profilesSection], playactions: [playActionsSection], library: [librarySection], audio: [audioSection],
@@ -50,12 +60,12 @@ FormCard.FormCardPage {
     property var navArgs: ({})
     readonly property string tab: page.aliases[page.section] || page.section
     readonly property string sectionTitle: {
-        const c = page.categories.find(x => x.id === page.tab);
+        const c = page.shownCategories.find(x => x.id === page.tab);
         return c ? c.title : "Settings";
     }
     title: sectionTitle
     // Which section holds each dialog (screenshot and deep-link hooks open dialogs by name).
-    readonly property var dialogSection: ({ core: "core", profile: "profiles", profileedit: "profiles", extsettings: "extensions", playactions: "playactions", auth: "extensions", album: "general", hiddenhelp: "general", listenlater: "listenlater",
+    readonly property var dialogSection: ({ signout: "account", disconnect: "account", removeall: "playback", core: "core", profile: "profiles", profileedit: "profiles", extsettings: "extensions", playactions: "playactions", auth: "extensions", album: "general", hiddenhelp: "general", listenlater: "listenlater",
         languages: "general", editorial: "general", raatname: "audio", raatflector: "audio", zone: "audio",
         storage: "storage", storageedit: "storage", storagepicker: "storage", storageshare: "storage", storageremove: "storage",
         roonos: "setup", genremappings: "library", genremappingedit: "library", genremappinghelp: "library", importsettings: "library", unmergeartists: "library", unmergecompositions: "library", skipped: "library",
@@ -159,7 +169,7 @@ FormCard.FormCardPage {
             FormCard.FormCard {
                 Layout.topMargin: Kirigami.Units.largeSpacing
                 Repeater {
-                    model: page.categories
+                    model: page.shownCategories
                     delegate: ColumnLayout {
                         id: catWrap
                         required property var modelData
@@ -178,6 +188,8 @@ FormCard.FormCardPage {
             }
         }
     }
+    Component { id: arcAccountSection; ArcAccountSection {} }
+    Component { id: arcPlaybackSection; ArcPlaybackSection {} }
     Component { id: serverSection; ServerSection {} }
     Component { id: arcSection; ArcSection {} }
     Component { id: playActionsSection; PlayActionsSection {} }
@@ -408,6 +420,7 @@ FormCard.FormCardPage {
                 }
                 FormCard.FormDelegateSeparator {}
                 FormCard.FormSwitchDelegate {
+                    visible: Roon.features.essentials
                     text: "Show Essentials on artist pages"
                     description: "Shows a strip on artist pages, with quick access to the artist's Essentials."
                     checked: Roon.prefs.showEssentials !== false
@@ -415,11 +428,12 @@ FormCard.FormCardPage {
                 }
                 FormCard.FormButtonDelegate {
                     readonly property int hiddenCount: Number(Roon.artistExtras.essentialsHiddenCount) || 0
+                    visible: Roon.features.essentials
                     text: "Show Essentials for all artists"
                     description: hiddenCount > 0 ? (hiddenCount === 1 ? "1 artist has Essentials hidden." : hiddenCount + " artists have Essentials hidden.") : "No artist has Essentials hidden."
                     enabled: hiddenCount > 0
                     onClicked: { Roon.showEssentialsForAllArtists(); Roon.loadEssentialsHiddenCount(); }
-                    Component.onCompleted: Roon.loadEssentialsHiddenCount()
+                    Component.onCompleted: if (Roon.features.essentials) Roon.loadEssentialsHiddenCount()
                 }
                 FormCard.FormDelegateSeparator {}
                 FormCard.FormSwitchDelegate {
@@ -634,6 +648,7 @@ FormCard.FormCardPage {
                 }
                 FormCard.FormDelegateSeparator {}
                 FormCard.FormButtonDelegate {
+                    visible: Roon.features.coreAdmin
                     text: "Customize when items are marked as played"
                     description: page.listenLaterSummary()
                     icon.name: "clock"
@@ -644,9 +659,9 @@ FormCard.FormCardPage {
             // ------------------------------------------------------------------ Streaming content
             // These two live on the Core (Library object). Roon shows the section only when the Core says
             // streaming content preferences are supported; while disconnected it stays, disabled.
-            FormCard.FormHeader { title: "Streaming content"; visible: !Roon.corePrefs.loaded || !!Roon.corePrefs.supported }
+            FormCard.FormHeader { title: "Streaming content"; visible: Roon.features.coreAdmin && (!Roon.corePrefs.loaded || !!Roon.corePrefs.supported) }
             FormCard.FormCard {
-                visible: !Roon.corePrefs.loaded || !!Roon.corePrefs.supported
+                visible: Roon.features.coreAdmin && (!Roon.corePrefs.loaded || !!Roon.corePrefs.supported)
                 FormCard.FormSectionText {
                     text: "Choose what content your Roon Server prioritizes for radio, artist discographies, search results, and other recommendation features in Roon. "
                         + "When available, Roon will always feature the highest quality content from your library."

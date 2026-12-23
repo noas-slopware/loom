@@ -16,6 +16,7 @@ Kirigami.ScrollablePage {
         Kirigami.Action {
             icon.name: "list-add"
             text: "Add station"
+            visible: Roon.features.liveRadioEdit
             onTriggered: addOrBrowse.open()
         }
     ]

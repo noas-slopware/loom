@@ -114,7 +114,7 @@ Item {
         readonly property string newOwner: ownerOptions[ownerBox.currentIndex] ? ownerOptions[ownerBox.currentIndex].id : ""
         readonly property string newFolder: folderOptions[folderBox.currentIndex] ? folderOptions[folderBox.currentIndex].id : ""
         readonly property bool nameChanged: newName !== "" && newName !== (row.title || "")
-        readonly property bool ownerChanged: newOwner !== (row.owner || "")
+        readonly property bool ownerChanged: Roon.features.playlistTools && newOwner !== (row.owner || "")
         readonly property bool folderChanged: newFolder !== (row.folderId || "")
         readonly property bool changed: nameChanged || ownerChanged || folderChanged
 
@@ -195,6 +195,7 @@ Item {
             }
             Controls.ComboBox {
                 id: ownerBox
+                visible: Roon.features.playlistTools
                 Kirigami.FormData.label: "Owner:"
                 implicitWidth: Kirigami.Units.gridUnit * 14   // a fixed width: Breeze's ComboBox width loops with the FormLayout otherwise
                 Layout.fillWidth: true

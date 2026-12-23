@@ -645,6 +645,7 @@ Kirigami.ScrollablePage {
                             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                             onClicked: selState.active = true
                         }
+                        ArcDownloadButton { type: "playlist"; itemId: String(Roon.playlistInfo.oid || Roon.playlistInfo.id || ""); downloadable: !!Roon.playlistInfo.downloadable }
                         Controls.ToolButton {
                             icon.name: "overflow-menu"
                             text: "More"

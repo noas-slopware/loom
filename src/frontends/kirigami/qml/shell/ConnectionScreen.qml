@@ -29,7 +29,7 @@ Controls.Popup {
     readonly property string screen: {
         if (shot !== "")
             return shot.split(/[:-]/)[0];
-        if (Roon.mock)
+        if (Roon.mock || Roon.arcMode)
             return "";
         if (mm.active)
             return "mismatch";

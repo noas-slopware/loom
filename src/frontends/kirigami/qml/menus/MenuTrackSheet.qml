@@ -70,7 +70,7 @@ SheetDialog {
     // Roon: a click on a "Label" role builds the album focus with the label and opens the album browser.
     function openLabel(name) {
         root.close();
-        Roon.setAlbumsView({ focus: [{ column: "label", id: name, text: name, exclude: false }], favorites: false, filter: "" });
+        Roon.setAlbumsView({ focus: [{ column: "labels", id: name, text: name, exclude: false }], favorites: false, filter: "" });
         if (Router.window) Router.window.showPage("albums", "");
     }
     // The credits as the two columns of win_track_credits.

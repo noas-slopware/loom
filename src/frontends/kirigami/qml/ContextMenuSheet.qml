@@ -279,7 +279,8 @@ Item {
         edit: "document-edit", hideEssentials: "view-hidden", showEssentials: "view-visible",
         deleteTag: "edit-delete", reportJunk: "dialog-warning", move: "folder-symbolic", copy: "edit-copy", saveLocal: "document-save",
         saveMix: "document-save", deletePlaylist: "edit-delete", removeQueue: "list-remove", dismiss: "list-remove",
-        ban: "dialog-cancel", unban: "dialog-ok-apply", contributeEssentials: "internet-services"
+        ban: "dialog-cancel", unban: "dialog-ok-apply", contributeEssentials: "internet-services",
+        arcDownload: "folder-download", arcRemoveDownload: "edit-delete-remove"
     })
 
     // Roon's entries as drawn: { id, label, icon, call, link, ... }. `link` is Roon's `open` (navigation); the queue ⋮'s
@@ -462,6 +463,14 @@ Item {
         case "copy": plDialogs.openCopyPlaylist(oid); return;   // Roon: the folder browser as "Copy playlist" / "Copy here"
         case "deletePlaylist": host.confirmDeletePlaylist(oid, host.name()); return;
         case "deleteTag": host.confirmDeleteTag(oid, host.name()); return;
+        case "arcDownload":          // Loom ARC: asks first on a metered connection
+            ArcApi.download(entry.call.args.objectType, entry.call.args.objectId);
+            host.closeMenu();
+            return;
+        case "arcRemoveDownload":
+            ArcApi.removeDownload(entry.call.args.objectType, entry.call.args.objectId);
+            host.closeMenu();
+            return;
         case "hideEssentials":
         case "showEssentials":
         case "reportJunk":
@@ -742,7 +751,7 @@ Item {
             }
             // Whose tag it is: only for the tag the open tag page shows (that is where the Core tells).
             Controls.Button {
-                visible: String(Roon.tagInfo.oid || Roon.tagInfo.id || "") === renameTagDialog.oid && !Roon.tagInfo.smart
+                visible: String(Roon.tagInfo.oid || Roon.tagInfo.id || "") === renameTagDialog.oid && !Roon.tagInfo.smart && Roon.features.playlistTools
                 icon.name: Roon.tagInfo.shared ? "user" : "group"
                 text: Roon.tagInfo.shared ? "Assign to my profile" : "Make shared (all profiles)"
                 onClicked: {

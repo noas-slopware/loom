@@ -19,7 +19,8 @@ Kirigami.ApplicationWindow {
     height: 800
     minimumWidth: 360
     minimumHeight: 560
-    title: Roon.nowPlaying.title ? Roon.nowPlaying.title + " · Loom" : "Loom"
+    readonly property string appName: Roon.arcMode ? "Loom ARC" : "Loom"
+    title: Roon.nowPlaying.title ? Roon.nowPlaying.title + " · " + appName : appName
 
     readonly property bool compact: width < 600
     property string currentPage: "home"
@@ -445,7 +446,11 @@ Kirigami.ApplicationWindow {
             if (currentPage === "settings" && (current.args.section || "") === (args.section || ""))
                 return pageStack.currentItem;
             return pushNav(settingsComp, "settings", args, { section: args.section || "" });
-        case "muse": return pushNav(museComp, "muse", args);
+        case "muse": return pushNav(Roon.arcMode ? arcMuseComp : museComp, "muse", args);
+        case "musedetail": return Roon.arcMode ? pushNav(arcMuseDetailComp, "musedetail", { block: key || args.block || "eq" }) : null;
+        case "musepresets": return Roon.arcMode ? pushNav(arcMusePresetsComp, "musepresets", args) : null;
+        case "downloads": return Roon.arcMode ? pushNav(arcDownloadsComp, "downloads", args) : null;
+        case "smartdownloads": return Roon.arcMode ? pushNav(arcSmartDownloadsComp, "smartdownloads", args) : null;
         case "discover": return pushNav(discoverComp, "discover", args);
         case "homemore": return openHomeMore(key || args.kind || "recentPlayed", args.title || "Recent activity");
         case "about": return pushNav(aboutComp, "about", args);
@@ -620,6 +625,7 @@ Kirigami.ApplicationWindow {
             return true;
         }
         // "conn-<screen>" / "conn-library:<state>": a connection or library screen over the window.
+        if (name.startsWith("arc-")) { shell.arcShot(name.substring(4)); return true; }
         if (name.startsWith("conn-")) { shell.showConnectionShot(name.substring(5)); return true; }
         // "zd-<function>[~<argument>]": call one of ZoneControlDialogs' functions (zone, device and volume dialogs).
         if (name.startsWith("zd-")) { const zd = name.substring(3).split("~"); hookTimer.run(() => { if (typeof zoneDialogs[zd[0]] === "function") zoneDialogs[zd[0]](zd[1]); }); return true; }
@@ -890,11 +896,10 @@ Kirigami.ApplicationWindow {
     Shortcut { sequence: "Ctrl+T"; onActivated: Roon.stop() }
     Shortcut { sequence: "Ctrl+F"; onActivated: shell.openSearchPopup() }
     Shortcut { sequence: "Ctrl+E"; onActivated: root.toggleQueue() }
-    Shortcut { sequence: "Ctrl+Y"; onActivated: root.showPage("history") }
-    Shortcut { sequence: "Ctrl+B"; onActivated: root.addBookmark() }
+    Shortcut { sequence: "Ctrl+Y"; enabled: Roon.features.history; onActivated: root.showPage("history") }
+    Shortcut { sequence: "Ctrl+B"; enabled: Roon.features.bookmarks; onActivated: root.addBookmark() }
     Shortcut { sequence: "Ctrl+S"; onActivated: root.toggleNowPlaying() }
     Shortcut { sequence: "Ctrl+M"; onActivated: root.toggleMute() }
-    Shortcut { sequence: "Ctrl+/"; onActivated: root.showPage("muse") }
     Shortcut { sequence: "Ctrl+Up"; onActivated: root.nudgeVolume(1) }
     Shortcut { sequence: "Ctrl+Down"; onActivated: root.nudgeVolume(-1) }
     // Roon: ^LEFT, ^[ and the browser back key go back; ^RIGHT, ^] and browser forward go forward (popups close first).
@@ -923,7 +928,7 @@ Kirigami.ApplicationWindow {
     // Ctrl+I: Roon's editor for what the page shows (album, artist or composer, genre, playlist).
     Shortcut {
         sequence: "Ctrl+I"
-        enabled: ["album", "artist", "genre", "playlist"].indexOf(root.currentPage) >= 0
+        enabled: (Roon.features.metadataEdit ? ["album", "artist", "genre", "playlist"] : ["playlist"]).indexOf(root.currentPage) >= 0
         onActivated: root.editOpenPage()
     }
     // Refresh exists on streaming service pages only, like Roon.
@@ -1025,8 +1030,8 @@ Kirigami.ApplicationWindow {
         text: "Share"
         tooltip: "Share"
         displayHint: Kirigami.DisplayHint.IconOnly
-        visible: !!Roon.shareSupport && Roon.shareSupport.linkSharing === true
-                 && ((root.currentPage === "album" && !!Roon.album.oid) || (root.currentPage === "artist" && !!Roon.artist.oid))
+        visible: ((!!Roon.shareSupport && Roon.shareSupport.linkSharing === true) || !Roon.features.shareCards)
+                 && ((root.currentPage === "album" && !!Roon.album.oid) || (root.currentPage === "artist" && !!Roon.artist.oid && Roon.features.shareCards))
         onTriggered: ctxHost.openShare(root.currentPage, root.currentPage === "album" ? Roon.album.oid : Roon.artist.oid)
     }
     // The top bar's background work, notifications, bookmarks and profile copies exist only while the sidebar with its bottom bar
@@ -1128,7 +1133,7 @@ Kirigami.ApplicationWindow {
         icon.name: "bookmarks"
         text: "Bookmarks"
         tooltip: "Bookmarks (Ctrl+B)"
-        visible: root.compact
+        visible: root.compact && Roon.features.bookmarks
         onTriggered: bookmarksMenu.popup()
         displayComponent: Controls.ToolButton {
             id: bmButton
@@ -1176,7 +1181,7 @@ Kirigami.ApplicationWindow {
     // Roon's bookmarks: Add bookmark…, the saved ones, Manage bookmarks…
     SheetMenu {
         id: bookmarksMenu
-        Controls.MenuItem { text: "Add bookmark…"; icon.name: "bookmark-new"; onTriggered: root.addBookmark() }
+        Controls.MenuItem { visible: Roon.features.bookmarks; height: visible ? implicitHeight : 0; text: "Add bookmark…"; icon.name: "bookmark-new"; onTriggered: root.addBookmark() }
         Controls.MenuSeparator { visible: shell.bookmarkItems.length > 0 }
         Instantiator {
             model: shell.bookmarkItems
@@ -1190,7 +1195,7 @@ Kirigami.ApplicationWindow {
             onObjectRemoved: (index, object) => bookmarksMenu.removeItem(object)
         }
         Controls.MenuSeparator { visible: shell.bookmarkItems.length > 0 }
-        Controls.MenuItem { text: "Manage bookmarks…"; icon.name: "bookmarks-organize"; onTriggered: shell.openManageBookmarks() }
+        Controls.MenuItem { visible: Roon.features.bookmarks; height: visible ? implicitHeight : 0; text: "Manage bookmarks…"; icon.name: "bookmarks-organize"; onTriggered: shell.openManageBookmarks() }
     }
     // Roon's profile popup: every profile (the current one checked; click another to switch), Settings.
     SheetMenu {
@@ -1207,22 +1212,22 @@ Kirigami.ApplicationWindow {
             onObjectAdded: (index, object) => profileMenu.insertItem(index, object)
             onObjectRemoved: (index, object) => profileMenu.removeItem(object)
         }
-        Controls.MenuSeparator {}
+        Controls.MenuSeparator { visible: Roon.features.profileEdit; height: visible ? implicitHeight : 0 }
         // Roon's "Manage profiles" link: Settings, its Profiles page (Loom's "Roon Core" category holds the profiles).
-        Controls.MenuItem { text: "Manage profiles"; icon.name: "system-users"; onTriggered: root.go("settings", { section: "core" }) }
+        Controls.MenuItem { visible: Roon.features.profileEdit; height: visible ? implicitHeight : 0; text: "Manage profiles"; icon.name: "system-users"; onTriggered: root.go("settings", { section: "core" }) }
     }
     // The app menu (sidebar header, Roon's host menu init.broo:338-348): bookmarks, Settings, Keyboard shortcuts, "About"
     // (Settings, About), "Help" (Roon's help pages), About Loom.
     SheetMenu {
         id: appMenu
-        Controls.MenuItem { text: "Add bookmark…"; icon.name: "bookmark-new"; onTriggered: root.addBookmark() }
-        Controls.MenuItem { text: "Manage bookmarks…"; icon.name: "bookmarks-organize"; onTriggered: shell.openManageBookmarks() }
-        Controls.MenuSeparator {}
+        Controls.MenuItem { visible: Roon.features.bookmarks; height: visible ? implicitHeight : 0; text: "Add bookmark…"; icon.name: "bookmark-new"; onTriggered: root.addBookmark() }
+        Controls.MenuItem { visible: Roon.features.bookmarks; height: visible ? implicitHeight : 0; text: "Manage bookmarks…"; icon.name: "bookmarks-organize"; onTriggered: shell.openManageBookmarks() }
+        Controls.MenuSeparator { visible: Roon.features.bookmarks; height: visible ? implicitHeight : 0 }
         Controls.MenuItem { text: "Settings"; icon.name: "configure"; onTriggered: { if (root.compact) drawer.close(); root.showPage("settings"); } }
         Controls.MenuItem { text: "Keyboard shortcuts"; icon.name: "input-keyboard"; onTriggered: shortcutsDialog.open() }
         Controls.MenuSeparator {}
         Controls.MenuItem { text: "About"; icon.name: "help-about"; onTriggered: { if (root.compact) drawer.close(); root.go("settings", { section: "about" }); } }
-        Controls.MenuItem { text: "About Loom"; icon.source: "qrc:/loom/icons/codes.noa.Loom.svg"; onTriggered: { if (root.compact) drawer.close(); root.showPage("about"); } }
+        Controls.MenuItem { text: "About " + root.appName; icon.source: "qrc:/loom/icons/codes.noa.Loom.svg"; onTriggered: { if (root.compact) drawer.close(); root.showPage("about"); } }
     }
     // Roon's sidebar "More" menu (sidebar_context_menu, home.broo:4644-4670): "Enter full screen" / "Exit full screen"
     // (Community, Support and Roon Store are Roon identity: not offered). Closes the sidebar on a phone.
@@ -1275,7 +1280,7 @@ Kirigami.ApplicationWindow {
                         visible: !drawer.collapsed
                         Layout.fillWidth: true
                         level: 2
-                        text: "Loom"
+                        text: root.appName
                         // Roon's sidebar header (home.sidebar_scroll_top): scrolls the sidebar to the top; on Home it goes home.
                         MouseArea {
                             anchors.fill: parent
@@ -1345,7 +1350,7 @@ Kirigami.ApplicationWindow {
                     NavItem { pageId: "liveradio"; label: "Live Radio"; iconName: "radio" }
                     NavItem { pageId: "listenlater"; label: "Listen Later"; iconName: "chronometer" }
                     NavItem { pageId: "tags"; label: "Tags"; iconName: "tag"; activeAlso: ["tag"] }
-                    NavItem { pageId: "history"; label: "History"; iconName: "view-history" }
+                    NavItem { visible: Roon.features.history; pageId: "history"; label: "History"; iconName: "view-history" }
                     Section { text: "My Library" }
                     NavItem { pageId: "albums"; label: "Albums"; iconName: "media-optical-audio" }
                     NavItem { pageId: "artists"; label: "Artists"; iconName: "view-media-artist" }
@@ -1354,6 +1359,7 @@ Kirigami.ApplicationWindow {
                     NavItem { pageId: "compositions"; label: "Compositions"; iconName: "folder-music" }
                     NavItem { pageId: "myliveradio"; label: "My Live Radio"; iconName: "network-wireless" }
                     NavItem { pageId: "folders"; label: "Folders"; iconName: "folder"; activeAlso: ["folder"] }
+                    NavItem { visible: Roon.features.arcOffline; pageId: "downloads"; label: "Downloads"; iconName: "folder-download"; activeAlso: ["smartdownloads"] }
 
                     // Roon's "Playlists ›" header: the label opens My Playlists, + is the New menu,
                     // the sort button the rail list's own sort (Roon keeps it apart from the page's).
@@ -1386,7 +1392,7 @@ Kirigami.ApplicationWindow {
                             SheetMenu {
                                 id: plAddMenu
                                 Controls.MenuItem { text: "New Playlist"; icon.name: "list-add"; onTriggered: root.openCreatePlaylist() }
-                                Controls.MenuItem { text: "New Smart Playlist"; icon.name: "view-media-playlist"; onTriggered: root.openCreateSmartPlaylist() }
+                                Controls.MenuItem { visible: Roon.features.smartPlaylists; height: visible ? implicitHeight : 0; text: "New Smart Playlist"; icon.name: "view-media-playlist"; onTriggered: root.openCreateSmartPlaylist() }
                             }
                         }
                         Controls.ToolButton {
@@ -1468,6 +1474,7 @@ Kirigami.ApplicationWindow {
                 }
                 SideButton {
                     id: sideBookmarks
+                    visible: Roon.features.bookmarks
                     icon.name: "bookmarks"
                     text: "Bookmarks"
                     onClicked: bookmarksMenu.popup(sideBookmarks, 0, -bookmarksMenu.implicitHeight)
@@ -1510,7 +1517,7 @@ Kirigami.ApplicationWindow {
     // Roon's sidebar keys (home.broo:4725-4736): while the sidebar has the keyboard (a phone's open drawer, or focus in
     // the sidebar), 1 to 9, 0 and - open its entries in order and close a phone's drawer.
     readonly property var sidebarKeyPages: ["home", "genres"].concat((Roon.services || []).map(s => "service:" + s.id))
-        .concat(["liveradio", "listenlater", "tags", "history", "albums", "artists", "tracks", "composers", "compositions"])
+        .concat(["liveradio", "listenlater", "tags"], Roon.features.history ? ["history"] : [], ["albums", "artists", "tracks", "composers", "compositions"])
     readonly property bool sidebarKeys: (root.compact && drawer.drawerOpen) || (!!activeFocusItem && drawer.contentItem && isChildOf(activeFocusItem, drawer.contentItem))
     function isChildOf(item, ancestor) {
         for (let p = item; p; p = p.parent)
@@ -1837,6 +1844,11 @@ Kirigami.ApplicationWindow {
     Component { id: settingsComp; SettingsPage {} }
     Component { id: aboutComp; AboutLoomPage {} }
     Component { id: museComp; MusePage {} }
+    Component { id: arcMuseComp; ArcMusePage {} }
+    Component { id: arcMuseDetailComp; ArcMuseDetailPage {} }
+    Component { id: arcMusePresetsComp; ArcMusePresetsPage {} }
+    Component { id: arcDownloadsComp; DownloadsPage {} }
+    Component { id: arcSmartDownloadsComp; SmartDownloadsPage {} }
     Component { id: homeMoreComp; HomeMorePage {} }
     Component { id: discoverComp; DiscoverPage {} }
     Component { id: dailyPicksComp; DailyPicksPage {} }

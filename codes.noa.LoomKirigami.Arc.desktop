@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=Loom ARC
+Comment=Your Roon library anywhere, over ROON ARC
+Exec=loom-kirigami --arc
+Icon=codes.noa.Loom
+Terminal=false
+Categories=AudioVideo;Audio;Music;Player;Qt;KDE;
+StartupWMClass=codes.noa.LoomKirigami.Arc
+Actions=ToggleFullscreen;Quit;
+
+[Desktop Action ToggleFullscreen]
+Name=Toggle fullscreen mode
+Exec=loom-kirigami --arc --toggle-fullscreen
+
+[Desktop Action Quit]
+Name=Quit Loom ARC
+Exec=loom-kirigami --arc --quit

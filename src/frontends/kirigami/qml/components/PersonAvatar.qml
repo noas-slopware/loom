@@ -46,7 +46,10 @@ Item {
         id: img
         anchors.fill: parent
         visible: root.hasImage
-        source: root.imageKey !== "" ? Roon.artUrl(root.imageKey, root.requestSize, "1by1") : ""
+        source: {
+            Roon.artBase;   // as in CoverImage
+            return root.imageKey !== "" ? Roon.artUrl(root.imageKey, root.requestSize, "1by1") : "";
+        }
         sourceSize: Qt.size(root.requestSize, root.requestSize)
         fillMode: Image.PreserveAspectCrop
         asynchronous: true

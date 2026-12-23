@@ -267,13 +267,18 @@ int main(int argc, char **argv)
         QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
     QQuickStyle::setFallbackStyle(QStringLiteral("Basic"));
 
+    // Loom ARC: the same app on arcd instead of loomd, with settings of its own (docs/arc-ipc.md, "Starting and stopping").
+    const bool arcMode = loom::backend::arcRequested(argc, argv);
+    const loom::backend::Kind kind = arcMode ? loom::backend::Kind::Arcd : loom::backend::Kind::Loomd;
+    const QString appTitle = QString::fromLatin1(loom::backend::displayName(kind));
+
     // qqc2-desktop-style draws through QStyle, which needs a QApplication.
     QApplication app(argc, argv);
     // Names first: KColorSchemeManager reads the saved scheme from <applicationName>rc (Loomrc).
-    QGuiApplication::setApplicationName(QStringLiteral("Loom"));
+    QGuiApplication::setApplicationName(QString::fromLatin1(loom::backend::applicationName(kind)));
     QGuiApplication::setOrganizationDomain(QStringLiteral("noa.codes"));
-    QGuiApplication::setApplicationDisplayName(QStringLiteral("Loom"));
-    QGuiApplication::setDesktopFileName(QStringLiteral("codes.noa.LoomKirigami"));
+    QGuiApplication::setApplicationDisplayName(appTitle);
+    QGuiApplication::setDesktopFileName(arcMode ? QStringLiteral("codes.noa.LoomKirigami.Arc") : QStringLiteral("codes.noa.LoomKirigami"));
     QGuiApplication::setApplicationVersion(QStringLiteral(LOOM_VERSION));
     // Off Plasma: the user's configured widget style, else Breeze; and the KDE color scheme from kdeglobals.
 #ifdef LOOM_HAS_KSTYLEMANAGER
@@ -294,6 +299,7 @@ int main(int argc, char **argv)
     p.addVersionOption();
     p.addOption({QStringLiteral("mock"), QStringLiteral("Show mock data instead of connecting to loomd.")});
     p.addOption({QStringLiteral("socket"), QStringLiteral("Connect to a custom loomd socket name."), QStringLiteral("name")});
+    p.addOption({QStringLiteral("arc"), QStringLiteral("Loom ARC: use arcd (your Core over ROON ARC, away from home too) instead of loomd.")});
     p.addOption({QStringLiteral("dry-run"), QStringLiteral("Pass --dry-run when spawning loomd.")});
     p.addOption({QStringLiteral("screenshot"), QStringLiteral("Render <page>:<png> and quit."), QStringLiteral("page:png")});
     p.addOption({QStringLiteral("page"),
@@ -320,7 +326,7 @@ int main(int argc, char **argv)
     p.process(app);
 
     // One local channel per loomd socket name (and user), so a test run on its own socket never reaches another instance.
-    const QString channelName = QStringLiteral("loom-kirigami-%1-%2").arg(QString::number(getuid()),
+    const QString channelName = (arcMode ? QStringLiteral("loom-arc-kirigami-%1-%2") : QStringLiteral("loom-kirigami-%1-%2")).arg(QString::number(getuid()),
                                     p.isSet(QStringLiteral("socket")) ? p.value(QStringLiteral("socket")) : QStringLiteral("default"));
     if (p.isSet(QStringLiteral("quit")) || p.isSet(QStringLiteral("toggle-fullscreen"))) {
         QLocalSocket ch;
@@ -346,16 +352,22 @@ int main(int argc, char **argv)
     }
 
     RoonController controller(nullptr);
+    controller.setArcMode(arcMode);
     std::unique_ptr<RemoteSource> remote;
 
     if (p.isSet(QStringLiteral("mock"))) {
         controller.loadMock();
     } else {
         remote = std::make_unique<RemoteSource>(&controller, QStringLiteral("loom-kirigami"));
+        remote->setArcMode(arcMode);
         if (p.isSet(QStringLiteral("socket")))
             remote->setSocketName(p.value(QStringLiteral("socket")));
-        if (p.isSet(QStringLiteral("dry-run")))
-            remote->setSpawnArgs({QStringLiteral("--dry-run")});
+        if (p.isSet(QStringLiteral("dry-run"))) {
+            if (arcMode)
+                remote->setAutoSpawn(false);   // arcd has no dry run
+            else
+                remote->setSpawnArgs({QStringLiteral("--dry-run")});
+        }
         remote->start();
     }
 
@@ -389,18 +401,18 @@ int main(int argc, char **argv)
             win->raise();
             win->requestActivate();
         };
-        QObject::connect(trayMenu->addAction(QIcon::fromTheme(QStringLiteral("window")), QStringLiteral("S&how Loom")), &QAction::triggered, win, showWindow);
-        QObject::connect(trayMenu->addAction(QIcon::fromTheme(QStringLiteral("configure")), QStringLiteral("Roon Server &Settings")), &QAction::triggered, win,
-                         [win, showWindow] {
+        QObject::connect(trayMenu->addAction(QIcon::fromTheme(QStringLiteral("window")), QStringLiteral("S&how %1").arg(appTitle)), &QAction::triggered, win, showWindow);
+        QObject::connect(trayMenu->addAction(QIcon::fromTheme(QStringLiteral("configure")), arcMode ? QStringLiteral("&Settings") : QStringLiteral("Roon Server &Settings")),
+                         &QAction::triggered, win, [win, showWindow, arcMode] {
                              showWindow();
-                             const QVariantMap args{{QStringLiteral("section"), QStringLiteral("server")}};
+                             const QVariantMap args = arcMode ? QVariantMap() : QVariantMap{{QStringLiteral("section"), QStringLiteral("server")}};
                              QMetaObject::invokeMethod(win, "go", Q_ARG(QVariant, QStringLiteral("settings")), Q_ARG(QVariant, args));
                          });
         trayMenu->addSeparator();
         QObject::connect(trayMenu->addAction(QIcon::fromTheme(QStringLiteral("application-exit")), QStringLiteral("&Quit")), &QAction::triggered, &app,
                          &QCoreApplication::quit);
         tray = std::make_unique<QSystemTrayIcon>(app.windowIcon());
-        tray->setToolTip(QStringLiteral("Loom"));
+        tray->setToolTip(appTitle);
         tray->setContextMenu(trayMenu.get());
         QObject::connect(tray.get(), &QSystemTrayIcon::activated, win, [showWindow](QSystemTrayIcon::ActivationReason r) {
             if (r == QSystemTrayIcon::Trigger)

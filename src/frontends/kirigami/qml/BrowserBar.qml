@@ -43,7 +43,7 @@ ColumnLayout {
     readonly property bool isAlbums: page === "albums"
     readonly property bool canPlay: ["albums", "tracks", "artists", "composers", "works"].indexOf(page) >= 0
     readonly property bool canFocus: ["history", "genres"].indexOf(page) < 0
-    readonly property bool canSmart: page === "albums" || page === "tracks"
+    readonly property bool canSmart: Roon.features.smartPlaylists && (page === "albums" || page === "tracks")
     readonly property var bviews: Roon.browserViews || ({})
     readonly property var view: isAlbums ? (Roon.albumsView || ({})) : (bviews[page] || ({}))
     readonly property var applied: view.focus || []

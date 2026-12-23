@@ -27,7 +27,7 @@ Kirigami.PlaceholderMessage {
         : offline ? "It looks like one of your Storage locations could be offline. Go to Storage settings and make sure everything is connected."
         : emptyText !== "" ? emptyText : "You don't have any " + noun + " in your library"
     explanation: narrowed ? narrowedHint : ""
-    helpfulAction: narrowed ? null : actionText !== "" ? ownAction : offline ? storageAction : addAction
+    helpfulAction: narrowed ? null : actionText !== "" ? ownAction : !Roon.features.coreAdmin ? null : offline ? storageAction : addAction
 
     readonly property Kirigami.Action ownAction: Kirigami.Action { text: root.actionText; onTriggered: root.action() }
     readonly property Kirigami.Action storageAction: Kirigami.Action {

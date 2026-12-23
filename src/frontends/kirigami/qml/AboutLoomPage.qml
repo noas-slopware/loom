@@ -4,12 +4,12 @@ import LoomKirigami
 
 // About Loom (the app menu's "About Loom"), the KDE way: Kirigami Addons' FormCard.AboutPage.
 FormCard.AboutPage {
-    title: "About Loom"
+    title: Roon.arcMode ? "About Loom ARC" : "About Loom"
     aboutData: ({
-        displayName: "Loom",
+        displayName: Roon.arcMode ? "Loom ARC" : "Loom",
         productName: "loom",
         componentName: "loom",
-        shortDescription: "A native Roon remote for Linux.",
+        shortDescription: Roon.arcMode ? "Your Roon library on this device, at home or away." : "A native Roon remote for Linux.",
         homepage: "https://github.com/noas-slopware/loom",
         bugAddress: "https://github.com/noas-slopware/loom/issues",
         version: Qt.application.version,
@@ -25,6 +25,6 @@ FormCard.AboutPage {
         translators: [],
         licenses: [{ name: "GNU General Public License v3.0 or later", text: "", spdx: "GPL-3.0-or-later" }],
         copyrightStatement: "© 2026 Noa Himesaka",
-        desktopFileName: "codes.noa.LoomKirigami"
+        desktopFileName: Roon.arcMode ? "codes.noa.LoomKirigami.Arc" : "codes.noa.LoomKirigami"
     })
 }
