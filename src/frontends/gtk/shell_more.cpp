@@ -799,7 +799,7 @@ GtkWidget *shareButton(const NavArgs &args)
     const std::string kind = args.page;
     onClick(b, [kind] {
         JsonObject *o = S().propObj(kind == "album" ? "album" : "artist");
-        openShareDialog(kind, jstr(o, "oid"));
+        openShareEntry(kind, jstr(o, "oid"), true);
     });
     S().watchMany(b, {"shareSupport", "album", "artist"}, [b, kind] {
         JsonObject *o = S().propObj(kind == "album" ? "album" : "artist");

@@ -28,8 +28,10 @@ public:
     size_t cacheSize() const { return m_cache.size(); }
     bool hasBase() const { return !m_artBase.empty(); }
     std::string urlFor(const std::string &key, int size, const std::string &aspect) const;
-    // Calls done (on the main loop) with the texture unless guard was finalized first.
-    void load(const std::string &key, int size, const std::string &aspect, GObject *guard, Done done);
+    // Calls done (on the main loop) with the texture unless guard was finalized first. failed is called instead when there is no
+    // picture to be had (or no key).
+    using Failed = std::function<void()>;
+    void load(const std::string &key, int size, const std::string &aspect, GObject *guard, Done done, Failed failed = {});
     void loadInto(GtkPicture *picture, const std::string &key, int size = 300, const std::string &aspect = "1by1");
 
 private:
@@ -39,17 +41,24 @@ private:
         std::string aspect;
         GObject *guard;
         Done done;
+        Failed failed;
+    };
+    struct Waiter {
+        GObject *guard;
+        Done done;
+        Failed failed;
     };
 public:   // named by the decode job
     struct Fetch {
         ArtLoader *self;
         std::string url;
-        std::list<std::pair<GObject *, Done>> waiters;
+        std::list<Waiter> waiters;
         SoupMessage *msg = nullptr;   // the request in flight (its status says whether to retry)
         int tries = 0;
     };
 private:
     void launch(Fetch *f);
+    void decode(Fetch *f, GBytes *bytes, guint status);   // takes bytes
     void start(const Request &r);
     static void onFetchDone(GObject *src, GAsyncResult *res, gpointer userData);
     void finishFetch(Fetch *f, GdkTexture *tex, guint status);

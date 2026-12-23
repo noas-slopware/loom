@@ -12,6 +12,7 @@
 #include "app.h"
 #include "spacing.h"
 #include "sandbox.h"
+#include "socialshare.h"
 #include "store.h"
 #include "widgets.h"
 #include "wizards.h"
@@ -75,6 +76,7 @@ struct Card {
     AdwNavigationView *nav = nullptr;
     GtkWidget *titleWidget = nullptr, *next = nullptr, *comment = nullptr, *name = nullptr, *profileRow = nullptr;
     // data
+    ShareFacts about;   // for the text of a post
     std::string artistName, albumTitle, trackTitle, date, location, title;
     bool isShow = false, hasReview = false;
     double editorial = -1, mine = -1;
@@ -847,7 +849,24 @@ GtkWidget *buildPreview(Card *c)
     gtk_accessible_update_property(GTK_ACCESSIBLE(save), GTK_ACCESSIBLE_PROPERTY_LABEL, "Save image to desktop", -1);
     onClick(save, [c] { saveImage(c); });
     step("1.", "Save image to desktop", save);
-    step("2.", "Open Facebook, Twitter, etc", nullptr);
+    GtkWidget *sites = hbox(sp::s);
+    gtk_widget_set_valign(sites, GTK_ALIGN_CENTER);
+    setMargins(sites, sp::s, 0, sp::s, 0);
+    for (const SocialService &s : socialServices()) {
+        const std::string id = s.id;
+        gtk_box_append(GTK_BOX(sites), socialButton(s, "sharecard", [c, id] {
+            if (sharePicture(id, c->tex, c->about.line()))
+                c->shared = true;   // "leave without sharing?" is not asked any more
+        }));
+    }
+    {
+        GtkWidget *row = adw_action_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), "or any other site");
+        adw_action_row_add_prefix(ADW_ACTION_ROW(row), sites);
+        adw_action_row_add_prefix(ADW_ACTION_ROW(row), label("2.", {"dim-label", "numeric"}));
+        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), FALSE);
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
+    }
     step("3.", "Share image", nullptr);
     gtk_box_append(GTK_BOX(col), g);
     gtk_stack_add_named(GTK_STACK(c->stack), sw, "ready");
@@ -894,13 +913,14 @@ GtkWidget *headerFor(Card *c, bool first)
 
 } // namespace
 
-void openShareCard(const std::string &kind, const std::string &oid)
+void openShareCard(const std::string &kind, const std::string &oid, const J &hint)
 {
     if (oid.empty() || (kind != "album" && kind != "track" && kind != "artist"))
         return;
     auto *c = new Card();
     c->kind = kind;
     c->oid = oid;
+    c->about = shareFacts(kind, oid, hint);
     gather(c);
     c->title = kind == "artist" ? "Share artist" : kind == "track" ? "Share track" : c->isShow ? "Share show" : "Share album";
 
@@ -932,7 +952,7 @@ void openShareCard(const std::string &kind, const std::string &oid)
     adw_navigation_page_set_tag(p2, "preview");
     adw_navigation_view_add(c->nav, p2);
 
-    adw_dialog_set_child(d, GTK_WIDGET(c->nav));
+    adw_dialog_set_child(d, withDialogToasts(d, GTK_WIDGET(c->nav)));
     on(c->comment, "entry-activated", [c] {
         if (gtk_widget_get_sensitive(c->next))
             gtk_widget_activate(c->next);

@@ -20,5 +20,8 @@
     <file alias="loom-improve-symbolic.svg">icons/loom-improve-symbolic.svg</file>
     <file alias="loom-thumbs-up-symbolic.svg">icons/loom-thumbs-up-symbolic.svg</file>
     <file alias="loom-thumbs-down-symbolic.svg">icons/loom-thumbs-down-symbolic.svg</file>
+    <file alias="loom-gift-symbolic.svg">icons/loom-gift-symbolic.svg</file>
+    <file alias="loom-mastodon-symbolic.svg">../../../assets/icons/loom-mastodon-symbolic.svg</file>
+    <file alias="loom-bluesky-symbolic.svg">../../../assets/icons/loom-bluesky-symbolic.svg</file>
   </gresource>
 </gresources>

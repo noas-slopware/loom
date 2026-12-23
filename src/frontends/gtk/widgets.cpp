@@ -1752,6 +1752,13 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
         gtk_widget_set_name(more, "track-more");
         J hint = opts.menuHint;
         hint.set("title", jstr(t, "title"));
+        std::string by;
+        for (guint i = 0; i < jlen(jarr(t, "performedBy")); ++i)
+            by += (by.empty() ? "" : ", ") + jstr(jat(jarr(t, "performedBy"), i), "name");
+        if (by.empty())
+            by = jstr(t, "artist");
+        if (!by.empty())
+            hint.set("artist", by);   // for a share's text
         if (!opts.context.empty())
             hint.set("context", opts.context);
         if (!jstr(t, "image").empty())

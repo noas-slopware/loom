@@ -75,8 +75,14 @@ void ArtLoader::setArtBase(const std::string &base)
     }
 }
 
+namespace {
+bool isData(const std::string &key) { return key.rfind("data:", 0) == 0; }
+}
+
 std::string ArtLoader::urlFor(const std::string &key, int size, const std::string &aspect) const
 {
+    if (isData(key))   // the picture itself, in the key
+        return key;
     if (key.rfind("http://", 0) == 0 || key.rfind("https://", 0) == 0)
         return key;
     if (key.rfind("//", 0) == 0)
@@ -92,12 +98,15 @@ std::string ArtLoader::urlFor(const std::string &key, int size, const std::strin
                     : m_artBase + "/image/" + key + ".jpg";
 }
 
-void ArtLoader::load(const std::string &key, int size, const std::string &aspect, GObject *guard, Done done)
+void ArtLoader::load(const std::string &key, int size, const std::string &aspect, GObject *guard, Done done, Failed failed)
 {
-    if (key.empty())
+    if (key.empty()) {
+        if (failed)
+            failed();
         return;
-    Request r{key, size, aspect, guard, std::move(done)};
-    const bool remote = key.rfind("http", 0) == 0 || key.rfind("//", 0) == 0;
+    }
+    Request r{key, size, aspect, guard, std::move(done), std::move(failed)};
+    const bool remote = isData(key) || key.rfind("http", 0) == 0 || key.rfind("//", 0) == 0;
     if (!remote && m_artBase.empty()) {
         m_deferred.push_back(std::move(r));
         Request &d = m_deferred.back();
@@ -119,25 +128,33 @@ void ArtLoader::start(const Request &r)
         return;
     }
     if (auto it = m_inflight.find(url); it != m_inflight.end()) {
-        it->second->waiters.emplace_back(r.guard, r.done);
-        addGuard(&it->second->waiters.back().first);
+        it->second->waiters.push_back({r.guard, r.done, r.failed});
+        addGuard(&it->second->waiters.back().guard);
         return;
     }
     auto *f = new Fetch{this, url, {}};
-    f->waiters.emplace_back(r.guard, r.done);
+    f->waiters.push_back({r.guard, r.done, r.failed});
     m_inflight[url] = f;
-    addGuard(&f->waiters.back().first);
+    addGuard(&f->waiters.back().guard);
     launch(f);
 }
 
 void ArtLoader::launch(Fetch *f)
 {
+    if (isData(f->url)) {
+        GBytes *bytes = soup_uri_decode_data_uri(f->url.c_str(), nullptr);
+        if (bytes && g_bytes_get_size(bytes) > 0) {
+            decode(f, bytes, 404);   // a picture that doesn't decode won't on a second try either
+            return;
+        }
+        if (bytes)
+            g_bytes_unref(bytes);
+        finishFetch(f, nullptr, 404);
+        return;
+    }
     f->msg = soup_message_new("GET", f->url.c_str());
     if (!f->msg) {
-        m_inflight.erase(f->url);
-        for (auto &w : f->waiters)
-            dropGuard(&w.first);
-        delete f;
+        finishFetch(f, nullptr, 404);
         return;
     }
     soup_session_send_and_read_async(m_session, f->msg, G_PRIORITY_DEFAULT, nullptr, &ArtLoader::onFetchDone, f);
@@ -171,6 +188,27 @@ struct DecodeJob {
     guint status;
 };
 
+void ArtLoader::decode(Fetch *f, GBytes *bytes, guint status)
+{
+    auto *job = new DecodeJob{this, f, bytes, status};
+    GTask *task = g_task_new(nullptr, nullptr, +[](GObject *, GAsyncResult *r, gpointer ud) {
+        auto *j = static_cast<DecodeJob *>(ud);
+        GdkTexture *tex = GDK_TEXTURE(g_task_propagate_pointer(G_TASK(r), nullptr));
+        j->self->finishFetch(j->fetch, tex, j->status);
+        if (tex)
+            g_object_unref(tex);
+        g_bytes_unref(j->bytes);
+        delete j;
+    }, job);
+    g_task_set_task_data(task, job, nullptr);
+    g_task_run_in_thread(task, +[](GTask *t, gpointer, gpointer td, GCancellable *) {
+        auto *j = static_cast<DecodeJob *>(td);
+        GdkTexture *tex = gdk_texture_new_from_bytes(j->bytes, nullptr);
+        g_task_return_pointer(t, tex, nullptr);
+    });
+    g_object_unref(task);
+}
+
 void ArtLoader::onFetchDone(GObject *src, GAsyncResult *res, gpointer userData)
 {
     auto *f = static_cast<Fetch *>(userData);
@@ -182,23 +220,7 @@ void ArtLoader::onFetchDone(GObject *src, GAsyncResult *res, gpointer userData)
         g_error_free(err);
     g_clear_object(&f->msg);
     if (bytes && g_bytes_get_size(bytes) > 0 && status >= 200 && status < 300) {
-        auto *job = new DecodeJob{self, f, bytes, status};
-        GTask *task = g_task_new(nullptr, nullptr, +[](GObject *, GAsyncResult *r, gpointer ud) {
-            auto *j = static_cast<DecodeJob *>(ud);
-            GdkTexture *tex = GDK_TEXTURE(g_task_propagate_pointer(G_TASK(r), nullptr));
-            j->self->finishFetch(j->fetch, tex, j->status);
-            if (tex)
-                g_object_unref(tex);
-            g_bytes_unref(j->bytes);
-            delete j;
-        }, job);
-        g_task_set_task_data(task, job, nullptr);
-        g_task_run_in_thread(task, +[](GTask *t, gpointer, gpointer td, GCancellable *) {
-            auto *j = static_cast<DecodeJob *>(td);
-            GdkTexture *tex = gdk_texture_new_from_bytes(j->bytes, nullptr);
-            g_task_return_pointer(t, tex, nullptr);
-        });
-        g_object_unref(task);
+        self->decode(f, bytes, status);
         return;
     }
     if (bytes)
@@ -222,10 +244,14 @@ void ArtLoader::finishFetch(Fetch *f, GdkTexture *tex, guint status)
     if (tex)
         cache(f->url, tex);
     for (auto &w : f->waiters) {
-        GObject *g = w.first;
-        dropGuard(&w.first);
-        if (tex && w.second && g)
-            w.second(tex);
+        GObject *g = w.guard;
+        dropGuard(&w.guard);
+        if (!g)
+            continue;
+        if (tex && w.done)
+            w.done(tex);
+        else if (!tex && w.failed)
+            w.failed();
     }
     delete f;
 }
