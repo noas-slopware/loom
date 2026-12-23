@@ -16,7 +16,7 @@ optdepends=(
     'loom-tui: terminal frontend (loom-tui)'
 )
 provides=('libraat-endpoint.so')
-_raatcommit=f8d54bb30507a649eb362e898dabd85d6b75f333
+_raatcommit=131afb7ce64c864bc219889aac403a2e477f6b06
 source=('loom::git+https://github.com/noas-slopware/loom.git#branch=senpai'
         "raat-endpoint::git+https://github.com/noas-slopware/raat-endpoint.git#commit=${_raatcommit}")
 sha256sums=('SKIP' 'SKIP')

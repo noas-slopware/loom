@@ -117,7 +117,7 @@ modules:
     sources:
       - type: git
         url: https://github.com/noas-slopware/raat-endpoint.git
-        commit: f8d54bb30507a649eb362e898dabd85d6b75f333
+        commit: 131afb7ce64c864bc219889aac403a2e477f6b06
 
   - name: loom
     buildsystem: cmake-ninja

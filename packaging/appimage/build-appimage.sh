@@ -15,7 +15,7 @@ ARCH="${ARCH:-$(uname -m)}"
 OUTDIR="${OUTDIR:-$ROOT/dist}"
 WORKDIR="${WORKDIR:-$ROOT/build-appimage-$FRONTEND}"
 APPDIR="$WORKDIR/AppDir"
-RAAT_COMMIT="f8d54bb30507a649eb362e898dabd85d6b75f333"
+RAAT_COMMIT="131afb7ce64c864bc219889aac403a2e477f6b06"
 MAX_GLIBC="${MAX_GLIBC:-2.41}"
 MAX_GLIBCXX="${MAX_GLIBCXX:-3.4.33}"   # libstdc++ is the system's too (gcc 14 on trixie)
 # Libraries built newer than the build system's own (build-stack.sh: the GTK stack loom-gtk needs).
