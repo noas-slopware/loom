@@ -1,6 +1,6 @@
 # fish completion for loom (Loom's command-line Roon remote)
 
-set -l loom_cmds status play pause toggle next previous stop seek volume zone queue radio search library favorite lyrics muse signal-path history listen-later open watch core raw setting delete bookmark profile messages alerts edit playlist tag storage extension backup audio display album artist genre work mix now home discover autocomplete share export track folder shelf item merge view searches import help
+set -l loom_cmds status play pause toggle next previous stop seek volume zone queue radio search library favorite lyrics muse signal-path history listen-later open watch core raw setting delete bookmark profile messages alerts edit playlist tag storage extension backup audio display album artist genre work mix now home discover autocomplete share export track folder shelf item merge view searches import help account offline output streaming continue download
 
 function __loom_zones
     # --no-spawn: completing never starts loomd.
@@ -173,3 +173,20 @@ complete -c loom -l advanced -d 'zone device: show advanced settings'
 complete -c loom -l remove-image -d 'radio edit-station'
 complete -c loom -l dry-run -d 'radio new-station'
 complete -c loom -n "__fish_seen_subcommand_from delete" -a "album track"
+
+# Loom ARC (--arc): its own commands and verbs.
+complete -c loom -l arc -d 'Play on this machine over ROON ARC'
+complete -c loom -n "__fish_contains_opt arc; and not __fish_seen_subcommand_from $loom_cmds" -a account -d 'Show the Roon account, sign in and out.'
+complete -c loom -n "__fish_contains_opt arc; and not __fish_seen_subcommand_from $loom_cmds" -a offline -d 'Show offline mode, or switch it on or off.'
+complete -c loom -n "__fish_contains_opt arc; and not __fish_seen_subcommand_from $loom_cmds" -a output -d 'List this machine\'s outputs, choose one, make it bit-perfect.'
+complete -c loom -n "__fish_contains_opt arc; and not __fish_seen_subcommand_from $loom_cmds" -a streaming -d 'Show or change the streaming quality and volume leveling.'
+complete -c loom -n "__fish_contains_opt arc; and not __fish_seen_subcommand_from $loom_cmds" -a continue -d 'Go on with what another zone or device was playing.'
+complete -c loom -n "__fish_contains_opt arc; and not __fish_seen_subcommand_from $loom_cmds" -a download -d 'List, add and remove downloads, and Smart Downloads.'
+complete -c loom -n "__fish_contains_opt arc; and __fish_seen_subcommand_from account; and not __fish_seen_subcommand_from show login logout keys language" -a 'show login logout keys language'
+complete -c loom -n "__fish_contains_opt arc; and __fish_seen_subcommand_from core; and not __fish_seen_subcommand_from status reconnect disconnect discover sync list choose library" -a 'status reconnect disconnect discover sync list choose library'
+complete -c loom -n "__fish_contains_opt arc; and __fish_seen_subcommand_from offline; and not __fish_seen_subcommand_from show on off" -a 'show on off'
+complete -c loom -n "__fish_contains_opt arc; and __fish_seen_subcommand_from output; and not __fish_seen_subcommand_from list use bit-perfect" -a 'list use bit-perfect'
+complete -c loom -n "__fish_contains_opt arc; and __fish_seen_subcommand_from streaming; and not __fish_seen_subcommand_from show auto wifi metered leveling" -a 'show auto wifi metered leveling'
+complete -c loom -n "__fish_contains_opt arc; and __fish_seen_subcommand_from continue; and not __fish_seen_subcommand_from show play dismiss" -a 'show play dismiss'
+complete -c loom -n "__fish_contains_opt arc; and __fish_seen_subcommand_from download; and not __fish_seen_subcommand_from list add remove pause resume retry clear quality metered smart" -a 'list add remove pause resume retry clear quality metered smart'
+complete -c loom -n "__fish_contains_opt arc; and __fish_seen_subcommand_from muse; and not __fish_seen_subcommand_from show on off settings set eq eq-band eq-add eq-remove eq-presets eq-load eq-save eq-delete headphone-vendors headphone-search headphone-products headphone-eqs headphone-use headphone-clear presets preset preset-new preset-rename preset-move preset-delete device sync" -a 'show on off settings set eq eq-band eq-add eq-remove eq-presets eq-load eq-save eq-delete headphone-vendors headphone-search headphone-products headphone-eqs headphone-use headphone-clear presets preset preset-new preset-rename preset-move preset-delete device sync'

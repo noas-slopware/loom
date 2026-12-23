@@ -1,6 +1,7 @@
 // loom: the command-line client of loomd. Arguments are parsed (and --help answered) before
 // anything connects, so help never starts loomd.
 #include "App.h"
+#include "Arc.h"
 #include "Help.h"
 
 #include "base/Strings.h"
@@ -20,7 +21,7 @@ const std::set<std::string> kValueOpts = {"socket", "zone", "timeout", "color", 
                                           "album", "artist", "search", "wait-prop", "send", "page", "select",
                                           "focus", "match", "sort", "text", "favorites", "set", "add", "remove", "pref", "image", "dir"};
 const std::set<std::string> kFlagOpts = {"json", "no-spawn", "help", "version", "follow", "all", "names",
-                                         "now", "next", "queue", "shuffle", "radio", "yes", "advanced", "library", "remove-image", "dry-run"};
+                                         "now", "next", "queue", "shuffle", "radio", "yes", "advanced", "library", "remove-image", "dry-run", "arc"};
 
 bool looksNumeric(const std::string &s)
 {
@@ -86,6 +87,7 @@ int main(int argc, char **argv)
         }
     }
 
+    setArcMode(o.flag("arc"));
     if (o.flag("version")) {
         std::printf("loom %s\n", LOOM_VERSION);
         return Ok;
@@ -123,6 +125,10 @@ int main(int argc, char **argv)
     if (o.command == "signal" || o.command == "signalpath")
         o.command = "signal-path";
     const CommandHelp *cmd = findCommand(o.command);
+    if (!cmd && arcMode() && !arcMissing(o.command, o.arg(0)).empty()) {
+        std::fprintf(stderr, "loom: Roon ARC doesn't have '%s'. Without --arc, loom uses loomd, which does.\n", o.command.c_str());
+        return Failed;
+    }
     if (!cmd)
         return usage("unknown command '" + o.command + "'");
     if (o.flag("help")) {

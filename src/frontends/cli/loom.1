@@ -18,6 +18,9 @@ for scripts with
 .BR \-\-json .
 .SH OPTIONS
 .TP
+.B \-\-arc
+Loom ARC: play on this machine through arcd, see LOOM ARC below.
+.TP
 .B \-\-json
 Print JSON instead of text.
 .TP
@@ -1395,6 +1398,205 @@ Import duplicate files anyway (Import N duplicates).
 .TP
 .B import dismiss
 Drop the list of duplicate files (Cancel).
+.SH LOOM ARC
+.B loom \-\-arc
+plays your Roon library on this machine over ROON ARC, at home or away, through
+.BR arcd (1)
+instead of loomd. It has its own socket and settings, so it can run next to the normal Loom. The commands above that
+work on the queue, the library, searches, playlists, tags and pages work there too; what Roon ARC doesn't have (zones,
+metadata edits, Core administration) says so. These are its own:
+.TP
+.B account show
+Who is signed in, the Roon Server and the profile.
+.TP
+.B account login
+Sign in to your Roon account in a browser.
+.TP
+.B account logout
+Sign out: Loom ARC forgets the account on this device (needs \-\-yes).
+.TP
+.B account keys fetch|cancel|import FILE
+The Roon ARC app's keys: download them again, stop that, or use a file you have.
+.TP
+.B account language [LANGUAGE]
+The language of the texts your Roon Server sends.
+.TP
+.B core status
+The Roon Server and how the connection is.
+.TP
+.B core reconnect
+Try to reach the Roon Server now.
+.TP
+.B core disconnect
+Let go of this Roon Server to choose another (needs \-\-yes).
+.TP
+.B core discover
+Look for the Roon Servers of your account again.
+.TP
+.B core sync
+Get your library's changes now.
+.TP
+.B core list
+List the Roon Cores arcd can see.
+.TP
+.B core choose ID
+Connect to this Core (its id from `core list`).
+.TP
+.B core library
+Show the library state: loading, update, corrupt database, storage.
+.TP
+.B offline show
+Whether offline mode is on.
+.TP
+.B offline on
+Only downloads play, and nothing is sent to your Roon Server.
+.TP
+.B offline off
+Use the Roon Server again.
+.TP
+.B output list
+This machine's outputs: PipeWire's and the sound cards themselves.
+.TP
+.B output use NAME|ID|default
+Play on this output.
+.TP
+.B output bit\-perfect on|off [NAME|ID]
+Send tracks out unchanged on an output (default: the one in use).
+.TP
+.B streaming show
+The streaming quality and volume leveling.
+.TP
+.B streaming auto on|off
+Pick the best quality for the connection.
+.TP
+.B streaming wifi original|cd|lossyHigh|lossy
+The quality on Wi\-Fi and cable, when auto is off.
+.TP
+.B streaming metered original|cd|lossyHigh|lossy
+The quality on metered connections, when auto is off.
+.TP
+.B streaming leveling off|auto|track|album
+Volume leveling.
+.TP
+.B continue show
+What another zone or device was playing.
+.TP
+.B continue play
+Go on with it here.
+.TP
+.B continue dismiss
+Take the offer away.
+.TP
+.B download list [mine|smart|queue]
+Your downloads, Smart Downloads and the queue.
+.TP
+.B download add album|playlist ID
+Download an album or a playlist (ID from `search`, `library` or `playlist list`).
+.TP
+.B download remove album|playlist ID
+Take one off this device or off the queue.
+.TP
+.B download pause
+Pause the queue.
+.TP
+.B download resume
+Go on with the queue.
+.TP
+.B download retry
+Try the failed ones again.
+.TP
+.B download clear failed|queued|all
+Remove the failed ones, the queue or everything (queued and all need \-\-yes).
+.TP
+.B download quality [original|cd|lossyHigh|lossy]
+The quality of downloads; a new one downloads everything again (needs \-\-yes).
+.TP
+.B download metered on|off
+Download on metered connections too.
+.TP
+.B download smart [on|off|GIGABYTES]
+Smart Downloads: on, off (needs \-\-yes), or how much space they may use.
+.TP
+.B muse show
+The preset in use and what every part of MUSE does.
+.TP
+.B muse on PART
+Switch a part on: eq, hpeq, crossfeed, leveling or balance.
+.TP
+.B muse off PART
+Switch a part off.
+.TP
+.B muse settings [PART]
+Every setting with its value.
+.TP
+.B muse set PART SETTING VALUE
+Change one, e.g. `muse set crossfeed feed_level_db 4.5`.
+.TP
+.B muse eq
+The equalizer's bands.
+.TP
+.B muse eq\-band N [type=T] [freq=HZ] [gain=DB] [q=Q] [slope=DB] [on|off]
+Change a band.
+.TP
+.B muse eq\-add [type=T] [freq=HZ] [gain=DB] [q=Q] [slope=DB]
+Add a band.
+.TP
+.B muse eq\-remove N
+Remove a band.
+.TP
+.B muse eq\-presets
+The saved EQ presets.
+.TP
+.B muse eq\-load NAME
+Use an EQ preset.
+.TP
+.B muse eq\-save NAME
+Save the equalizer as an EQ preset.
+.TP
+.B muse eq\-delete NAME
+Delete an EQ preset (needs \-\-yes).
+.TP
+.B muse headphone\-vendors
+The makers in the Roon Open Headphone Database.
+.TP
+.B muse headphone\-search TEXT
+Search the database for your headphones.
+.TP
+.B muse headphone\-products VENDOR_ID
+The headphones of a maker.
+.TP
+.B muse headphone\-eqs PRODUCT_ID
+The curves for a pair of headphones.
+.TP
+.B muse headphone\-use EQ_ID
+Use a curve.
+.TP
+.B muse headphone\-clear
+Use none.
+.TP
+.B muse presets
+The saved presets.
+.TP
+.B muse preset NAME
+Use a preset on this output.
+.TP
+.B muse preset\-new NAME
+Save the current settings as a new preset.
+.TP
+.B muse preset\-rename NAME NEW_NAME
+Rename a preset.
+.TP
+.B muse preset\-move NAME N
+Move a preset to place N.
+.TP
+.B muse preset\-delete NAME
+Delete a preset (needs \-\-yes).
+.TP
+.B muse device [max\-rate HZ|dsd pcm|dsd dop]
+What the output can take: its highest sample rate and how DSD goes out.
+.TP
+.B muse sync
+Send and get presets now.
 .SH EXIT STATUS
 .TP
 .B 0
@@ -1421,8 +1623,16 @@ The loomd to start (default: ~/.local/bin/loomd, /usr/local/bin/loomd, /usr/bin/
 .TP
 .B NO_COLOR
 No colours.
+.TP
+.B ARC_DAEMON_SOCKET
+arcd's socket name or path, with \-\-arc.
+.TP
+.B ARC_DAEMON_BINARY
+The arcd to start, with \-\-arc.
 .SH EXAMPLES
 .nf
+loom \-\-arc account login
+loom \-\-arc download add album ID
 loom status
 loom volume \-5
 loom play album "Kessoku Band" \-\-shuffle
@@ -1433,4 +1643,5 @@ loom watch \-\-json | jq .event
 .fi
 .SH SEE ALSO
 .BR loom-tui (1),
-.BR loomd (1)
+.BR loomd (1),
+.BR arcd (1)

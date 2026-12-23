@@ -79,7 +79,7 @@ void App::homeExtras(std::vector<Json> &out)
         out.push_back(action(std::string("Period: ") + periodName(period), "Enter: change", "period", Json{{"period", period}}));
         const Json &lt = jget(h, "listening");
         if (lt.is_object() && jint(lt, "total"))
-            out.push_back(action("Recent listening: " + minutes(jint(lt, "total")), "Enter: the calendar and its details", "calendar"));
+            out.push_back(action("Recent listening: " + minutes(jint(lt, "total")), "Enter: the calendar" + std::string(feature("listeningDetails") ? " and its details" : ""), "calendar"));
         out.push_back(Json{{"_header", "Genres"}});
         for (const auto &g : jget(s7, "genresDonut"))
             out.push_back(action(s(g, "title"), minutes(jint(g, "minutes")), "genre", Json{{"name", jstr(g, "title")}}));
@@ -106,13 +106,20 @@ void App::homeExtras(std::vector<Json> &out)
         out.push_back(Json{{"_header", s(f, "label").empty() ? std::string("Featured") : s(f, "label")}});
         out.push_back(action(s(f, "title"), "Play tracks", "featured", Json{{"tracks", jget(f, "tracks")}}));
     }
-    out.push_back(Json{{"_header", "Discover"}});
-    out.push_back(action("Discover", "Featured artists, hot tracks, labels, styles, decades", "discover"));
+    if (feature("discover")) {
+        out.push_back(Json{{"_header", "Discover"}});
+        out.push_back(action("Discover", "Featured artists, hot tracks, labels, styles, decades", "discover"));
+    }
 }
 
 void App::homeAction(const std::string &act, const Json &row)
 {
-    if (act == "library") {
+    if (act == "continue") {
+        arcCall("continueFrom");
+        showMessage("Playing " + jstr(row, "title"), 3000);
+    } else if (act == "continueDismiss") {
+        arcCall("dismissContinueListening");
+    } else if (act == "library") {
         m_libTab = 0;
         go(View::Library);
     } else if (act == "listenlater") {
@@ -176,6 +183,8 @@ void App::openListeningDetails()
             }
             const int last = idx - 1;
             rows.push_back(pItem(s(w, "label").empty() ? "Week " + std::to_string(first / 7 + 1) : s(w, "label"), minutes(total), [this, first, last] {
+                if (!feature("listeningDetails"))
+                    return;
                 m_ipc.call("listeningDetails", Json{{"first", first}, {"last", last}});
                 pushPanel("Listening details", [this](std::vector<PRow> &rs) {
                     const Json &ld = m_store.prop("listeningDetails");
@@ -194,7 +203,7 @@ void App::openListeningDetails()
         }
         if (!idx)
             rows.push_back(pText("No listening yet.", true));
-    }, "Enter: the details of that week   Esc: back");
+    }, feature("listeningDetails") ? "Enter: the details of that week   Esc: back" : "Esc: back");
 }
 
 void App::openStatsMore(const std::string &kind)

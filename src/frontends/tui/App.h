@@ -12,6 +12,7 @@
 #include "client2/Store.h"
 #include "client2/Text.h"
 
+#include "base/ArcWords.h"
 #include "base/Loop.h"
 
 #include <functional>
@@ -28,6 +29,7 @@ using base::Json;
 
 struct Options {
     std::string socket;
+    bool arc = false;                      // --arc: Loom ARC, a client of arcd
     bool noSpawn = false;
     std::optional<ImageProtocol> images;   // --images / LOOM_TUI_IMAGES
     std::string theme = "auto";            // auto | light | dark
@@ -146,6 +148,7 @@ private:
     void openPlaylistFolders();
     void openFolders(const std::string &location, const std::string &path);
     void openGenreByName(const std::string &name);
+    void openPlaylistByOid(const std::string &oid, const std::string &title);
     void openTagByKey(const std::string &key, const std::string &title);
     // Playback.cpp, Zones.cpp
     std::string comingUp();
@@ -416,6 +419,50 @@ private:
     void browseOpenRow(const Json &row);
     void browsePlay(const std::string &how);
     std::string browsePage() const;
+
+    // --- Loom ARC (Arc.cpp, ArcMuse.cpp) ---
+    bool arcMode() const { return m_o.arc; }
+    // What the daemon can do (docs/arc-ipc.md): loomd's own pages and rows are left out without it.
+    bool feature(const char *name) const { return m_ipc.feature(name); }
+    const Json &arc(const char *name) const;
+    void arcCall(const char *method, const Json &args = Json::object(), const std::string &done = {});
+    std::string arcSetupStep() const;
+    void arcPropChanged(const std::string &name);
+    void openArcSetup();
+    void addArcLogin(std::vector<PRow> &rows);
+    void addArcCores(std::vector<PRow> &rows);
+    const Json &arcOutput() const;
+    void openOutputs();
+    Json arcDownloadOf(const std::string &type, const std::string &id);
+    std::string arcDownloadText(const Json &row) const;
+    void arcDownload(const std::string &type, const std::string &id, bool force = false);
+    void arcRemoveDownload(const std::string &type, const std::string &id);
+    void addArcDownloadRow(std::vector<PRow> &rows, const std::string &type, const std::string &id, bool downloadable);
+    void openDownloads();
+    void openSmartDownloads();
+    void arcWord(std::vector<PRow> &rows, const std::string &label, const arcwords::Words &list, const std::string &now, std::function<void(const std::string &)> set);
+    void addArcDownloadQuality(std::vector<PRow> &rows);
+    void openSettingsAccount();
+    void openSettingsPlayback();
+    void arcHomeRows(std::vector<Json> &out);
+    const Json &arcMuse(const char *block) const;
+    void setArcMuse(const std::string &block, const Json &values);
+    std::string arcMuseSummary(const arcwords::Block &b) const;
+    void arcNumber(std::vector<PRow> &rows, const std::string &label, double now, double lo, double hi, const std::string &unit, std::function<void(double)> set);
+    void arcRate(std::vector<PRow> &rows, const std::string &label, std::vector<int> rates, int now, std::function<void(int)> set);
+    void askNewArcPreset();
+    void openArcMuse();
+    void openArcPresetMenu(const Json &preset);
+    void openArcDevice();
+    void openArcMuseBlock(const arcwords::Block &b);
+    void addArcEq(std::vector<PRow> &rows);
+    void openArcBand(size_t i);
+    void removeArcBand(size_t i);
+    void addArcHeadphones(std::vector<PRow> &rows);
+    void openArcOpra(const std::string &title, const Json &args);
+    bool m_arcSetup = false, m_arcAskProfile = false;   // the sign-in page is open; a server was picked there, so ask who listens
+    std::string m_arcAsked;                             // the server and profile Continue Listening was asked for
+    int m_arcBandRow = 0;                               // the equalizer page's row of its first band
 
     // --- data helpers ---
     std::string art(const std::string &key, int size) const;

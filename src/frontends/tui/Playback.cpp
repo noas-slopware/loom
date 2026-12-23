@@ -98,7 +98,7 @@ void App::openVolumePanel()
         ids->clear();
         const Json &z = zone();
         const Json &outs = jget(z, "outputs");
-        rows.push_back(pHead(s(z, "name")));
+        rows.push_back(pHead(arcMode() ? s(arcOutput(), "name") : s(z, "name")));
         ids->push_back("");
         auto add = [&](PRow r, const std::string &oid) {
             rows.push_back(std::move(r));
@@ -160,6 +160,12 @@ void App::openVolumePanel()
             for (const auto &o : outs)
                 all = all && jbool(o, "muted");
             rows.push_back(pItem(all ? "UnMute all" : "Mute all", "", [this, all] { m_ipc.call("muteAll", Json{{"on", !all}}); }));
+        }
+        if (arcMode()) {
+            rows.push_back(pText(""));
+            rows.push_back(pItem("Outputs", "", [this] { openOutputs(); }));
+            rows.push_back(pItem("MUSE", "", [this] { go(View::Muse); }));
+            return;
         }
         rows.push_back(pHead("Zone"));
         rows.push_back(pItem("Sleep timer", jbool(m_store.prop("zoneSettings"), "sleepOn") ? "on" : "", [this] { openSleepTimer(); }));

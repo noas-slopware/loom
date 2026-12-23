@@ -60,6 +60,47 @@ _loom_verbs()
     esac
 }
 
+# Loom ARC (--arc): its own commands and verbs.
+_loom_arc_verbs()
+{
+    case "$1" in
+        play) echo "genre tag work mix recording folder view" ;;
+        volume) echo "mute-all unmute-all outputs step" ;;
+        zone) echo "pause-all outputs" ;;
+        queue) echo "loop shuffle" ;;
+        radio) echo "library-only explicit-filter thumb feedback categories station recent local popular library languages category category-stations stream-play stream-default dj dj-add dj-skip dj-reload load-error" ;;
+        signal-path) echo "stages" ;;
+        listen-later) echo "mark-unplayed clear-played remove played" ;;
+        account) echo "show login logout keys language" ;;
+        core) echo "status reconnect disconnect discover sync list choose library" ;;
+        offline) echo "show on off" ;;
+        output) echo "list use bit-perfect" ;;
+        streaming) echo "show auto wifi metered leveling" ;;
+        continue) echo "show play dismiss" ;;
+        download) echo "list add remove pause resume retry clear quality metered smart" ;;
+        muse) echo "show on off settings set eq eq-band eq-add eq-remove eq-presets eq-load eq-save eq-delete headphone-vendors headphone-search headphone-products headphone-eqs headphone-use headphone-clear presets preset preset-new preset-rename preset-move preset-delete device sync" ;;
+        profile) echo "list use" ;;
+        edit) echo "rating" ;;
+        playlist) echo "list folders create rename delete folder-create sort show tracks save-local move copy folder-rename folder-delete folder-move remove-items move-item duplicates" ;;
+        tag) echo "list create rename delete show" ;;
+        album) echo "show tracks documents action versions complete sections section review discs disc-versions" ;;
+        artist) echo "show top-tracks discography similar members recommended latest appears-on prime top-performers works view library-sort sections section bio" ;;
+        genre) echo "show list sections section" ;;
+        work) echo "show parts conductors view sections section text" ;;
+        mix) echo "show save" ;;
+        now) echo "info page" ;;
+        home) echo "greeting counts recent added picks new-releases mixes roon-playlists stations recent-artists genres recommended-artists top-genres top-albums period featured top-artists more" ;;
+        autocomplete) echo "query" ;;
+        share) echo "link" ;;
+        track) echo "credits file-info action" ;;
+        folder) echo "ls" ;;
+        shelf) echo "show pages tab genre-page nugs genres" ;;
+        item) echo "action menu playlist goto-folder tag untag lyrics" ;;
+        view) echo "show set focus unfocus clear columns more sorts sort" ;;
+        searches) echo "find recent forget clear" ;;
+    esac
+}
+
 _loom()
 {
     local cur prev cmd i
@@ -67,7 +108,10 @@ _loom()
     cur=${COMP_WORDS[COMP_CWORD]}
     prev=${COMP_WORDS[COMP_CWORD-1]}
     local commands="status play pause toggle next previous stop seek volume zone queue radio search library favorite lyrics muse signal-path history listen-later open watch core raw setting delete bookmark profile messages alerts edit playlist tag storage extension backup audio display album artist genre work mix now home discover autocomplete share export track folder shelf item merge view searches import help"
-    local globals="--json --zone --socket --no-spawn --timeout --color --help --version"
+    local arc=""
+    for ((i = 1; i < COMP_CWORD; i++)); do [[ ${COMP_WORDS[i]} == --arc ]] && arc=1; done
+    [[ -n $arc ]] && commands="status play pause toggle next previous stop seek volume zone queue radio search library favorite lyrics signal-path listen-later open watch setting delete raw help account core offline output streaming continue download muse profile edit playlist tag album artist genre work mix now home autocomplete share track folder shelf item view searches"
+    local globals="--arc --json --zone --socket --no-spawn --timeout --color --help --version"
 
     case "$prev" in
         --zone)
@@ -117,6 +161,11 @@ _loom()
 
     if [[ -z $cmd ]]; then
         COMPREPLY=($(compgen -W "$commands" -- "$cur"))
+        return
+    fi
+
+    if [[ -n $arc && ${#args[@]} -eq 0 && -n $(_loom_arc_verbs "$cmd") ]]; then
+        COMPREPLY=($(compgen -W "$(_loom_arc_verbs "$cmd")" -- "$cur"))
         return
     fi
 

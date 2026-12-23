@@ -136,7 +136,10 @@ void App::openAlbumInfo()
         }));
         if (!jbool(a, "inLibrary") && jstr(a, "source") != "local")
             rows.push_back(pItem("Add to Library", "", [this, oid] { m_ipc.call("itemAction", Json{{"kind", "album"}, {"oid", oid}, {"action", "addLibrary"}, {"args", Json::object()}}); }));
-        rows.push_back(pToggle("Pick", jbool(a, "isPick"), [this, oid, on = jbool(a, "isPick")] { m_ipc.call("albumPick", Json{{"oid", oid}, {"on", !on}}); }));
+        if (arcMode())
+            addArcDownloadRow(rows, "album", oid.empty() ? m_albumKey : oid, jbool(a, "downloadable"));
+        if (feature("metadataEdit"))
+            rows.push_back(pToggle("Pick", jbool(a, "isPick"), [this, oid, on = jbool(a, "isPick")] { m_ipc.call("albumPick", Json{{"oid", oid}, {"on", !on}}); }));
         const int mine = int(base::jint64Or(a, "profileRating", -1));
         rows.push_back(pItem("Rating", mine >= 0 ? stars(mine) : "not rated", [this, oid] {
             std::vector<MenuItem> items;
@@ -147,7 +150,8 @@ void App::openAlbumInfo()
         }));
         if (jint(a, "rating") > 0)
             rows.push_back(pField("Editorial rating", stars(int(jint(a, "rating"))), nullptr));
-        rows.push_back(pToggle("Hidden", jbool(a, "hidden"), [this, oid, on = jbool(a, "hidden")] { m_ipc.call("libHide", Json{{"kind", "album"}, {"oids", Json::array({oid})}, {"hide", !on}}); }));
+        if (feature("metadataEdit"))
+            rows.push_back(pToggle("Hidden", jbool(a, "hidden"), [this, oid, on = jbool(a, "hidden")] { m_ipc.call("libHide", Json{{"kind", "album"}, {"oids", Json::array({oid})}, {"hide", !on}}); }));
         for (const auto &c : jget(a, "completeAlbum")) {
             const std::string svc = jstr(c, "service"), id = jstr(c, "id");
             rows.push_back(pItem(s(c, "text"), "", [this, svc, id] { m_ipc.call("openStreamingAlbum", Json{{"service", svc}, {"id", id}}); }));
@@ -232,9 +236,9 @@ void App::openAlbumVersions()
                 }
             }, [this, row, oid] {
                 std::vector<MenuItem> items;
-                if (jbool(row, "grouped") && !jbool(row, "primary"))
+                if (feature("metadataEdit") && jbool(row, "grouped") && !jbool(row, "primary"))
                     items.push_back({"Make primary", 0, [this, oid] { m_ipc.call("versionsMakePrimary", Json{{"oid", oid}}); }});
-                if (jbool(row, "grouped") && !jbool(row, "primary"))
+                if (feature("metadataEdit") && jbool(row, "grouped") && !jbool(row, "primary"))
                     items.push_back({"Remove from group", 0, [this, oid] { m_ipc.call("versionsRemove", Json{{"oid", oid}}); }});
                 if (jbool(row, "canAddToLibrary"))
                     items.push_back({"Add to library", 0, [this, oid] { m_ipc.call("itemAction", Json{{"kind", "album"}, {"oid", oid}, {"action", "addLibrary"}, {"args", Json::object()}}); }});
@@ -263,6 +267,21 @@ void App::openGenreByName(const std::string &name)
     m_browse = {};
     m_ipc.call("openGenre", Json{{"name", name}});
     m_ipc.call("genreAlbums", Json{{"name", name}});
+}
+
+void App::openPlaylistByOid(const std::string &oid, const std::string &title)
+{
+    if (oid.empty())
+        return;
+    closePanels();
+    m_browseTab = 5;
+    go(View::Browse);
+    m_drillModel = "list:playlist";
+    m_drillKind = "playlist";
+    m_drillKey = oid;
+    m_drillTitle = sanitize(title);
+    m_browse = {};
+    m_ipc.call("openPlaylist", Json{{"oid", oid}});
 }
 
 void App::openTagByKey(const std::string &key, const std::string &title)
@@ -321,7 +340,7 @@ void App::openArtistInfo()
             else
                 m_ipc.call("itemAction", Json{{"kind", "artist"}, {"oid", oid}, {"action", "listenLater"}, {"args", Json::object()}});
         }));
-        if (jbool(ar, "essentialsHidden") || jstr(m_store.prop("artistExtras"), "key") == jstr(ar, "key"))
+        if (feature("essentials") && (jbool(ar, "essentialsHidden") || jstr(m_store.prop("artistExtras"), "key") == jstr(ar, "key")))
             rows.push_back(pToggle("Show Essentials for this artist", !jbool(ar, "essentialsHidden"), [this, hidden = jbool(ar, "essentialsHidden")] { m_ipc.call("essentialsHide", Json{{"hidden", !hidden}}); }));
         addChips(rows, "Genre", jget(ar, "genres"), [this](const Json &g) { openGenreByName(g.is_string() ? g.get<std::string>() : jstr(g, "name")); });
         addChips(rows, "Tag", jget(ar, "tags"), [this](const Json &t) { openTagByKey(jstr(t, "key"), jstr(t, "name")); });
@@ -560,7 +579,7 @@ void App::openDrillInfo()
     const std::string kind = m_drillKind;
     if (kind == "playlist") {
         m_ipc.call("playlistExtras", Json{{"oid", m_drillKey}});
-        if (jbool(m_store.prop("playlistInfo"), "smart"))
+        if (jbool(m_store.prop("playlistInfo"), "smart") && feature("smartPlaylists"))
             m_ipc.call("smartPlaylistFocus", Json{{"oid", m_drillKey}});
     }
     pushPanel(m_drillTitle, [this, kind](std::vector<PRow> &rows) {
@@ -604,7 +623,7 @@ void App::openDrillInfo()
                 addWrapped(rows, jstr(px, "description"));
             if (!s(px, "curatedBy").empty())
                 rows.push_back(pField("Curated by", s(px, "curatedBy"), nullptr));
-            if (jbool(pi, "smart") || s(px, "type") == "Smart") {
+            if (feature("smartPlaylists") && (jbool(pi, "smart") || s(px, "type") == "Smart")) {
                 // DT-112: the focus as chips ("Not " for excluded ones), the sort in Roon's words, and "Edit Focus".
                 const Json &sf = m_store.prop("smartPlaylistFocus");
                 if (jstr(sf, "oid") != m_drillKey) {
@@ -664,8 +683,10 @@ void App::openDrillInfo()
                 rows.push_back(pText(s(pi, "statusText").empty() ? (jstr(pi, "status") == "Deleted" ? "This playlist has been deleted." : "The playlist could not be loaded.") : s(pi, "statusText")));
                 rows.back().err = true;
             }
-            if (jbool(px, "supportsImprover"))
+            if (jbool(px, "supportsImprover") && feature("playlistTools"))
                 rows.push_back(pItem("Improve this playlist", "", [this] { m_ipc.call("loadPlaylistImprover", Json{{"oid", m_drillKey}}); openImprover(); }));
+            if (arcMode())
+                addArcDownloadRow(rows, "playlist", m_drillKey, jbool(pi, "downloadable"));
             if (jbool(pi, "editable") && !jbool(px, "readOnly"))
                 rows.push_back(pItem("Rename…", "", [this, pi] {
                     openPrompt("Rename playlist", jstr(pi, "title"), [this](const std::string &n) { m_ipc.call("renamePlaylist", Json{{"oid", m_drillKey}, {"name", base::trimmed(n)}}); });
@@ -743,7 +764,7 @@ void App::openPlaylistFolders()
                                 closePanels();
                                 m_browseTab = 5;
                                 go(View::Browse);
-                                m_drillModel = "list:playlistTracks";
+                                m_drillModel = "list:playlist";
                                 m_drillKind = "playlist";
                                 m_drillKey = jstr(pl, "oid");
                                 m_drillTitle = sanitize(jstr(pl, "title"));

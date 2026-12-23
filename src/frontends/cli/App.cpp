@@ -1,5 +1,6 @@
 #include "base/ApiLevel.h"
 #include "App.h"
+#include "Arc.h"
 
 #include "base/Strings.h"
 
@@ -46,6 +47,7 @@ App::App(Options opts)
 int App::run(const std::string &subscribe, std::function<void()> ready)
 {
     client2::ConnectOptions co;
+    co.kind = arcMode() ? backend::Kind::Arcd : backend::Kind::Loomd;
     co.socketName = o.socket;
     co.clientName = "loom-cli";
     co.role = "cli";
@@ -80,6 +82,10 @@ int App::run(const std::string &subscribe, std::function<void()> ready)
         m_finishing = true;
         loop.quit(Unreachable);
     };
+    ipc.onRefused = [this](const std::string &method, const Json &why) {   // arcd only
+        const std::string w = base::jstr(why);
+        fail(Failed, w == "notInArc" ? "Roon ARC can't do that (" + method + ")." : w.empty() ? "arcd refused " + method + "." : w);
+    };
     ipc.start(co);
     return loop.run();
 }
@@ -104,7 +110,7 @@ void App::fail(int code, const std::string &message)
 
 void App::armTimeout(int ms, const std::string &what)
 {
-    m_timeout.setCallback([this, what] { fail(TimedOut, "timed out waiting for " + what); });
+    m_timeout.setCallback([this, what] { fail(TimedOut, "timed out waiting for " + forMode(what)); });
     m_timeout.start(ms);
 }
 
@@ -174,7 +180,7 @@ const Json &App::targetZone(std::string *error)
         return store.findZone(o.zone, error);
     const Json &z = store.currentZone();
     if (z.is_null() && error)
-        *error = base::jget(store.props(), "zones").empty() ? "no zones (is loomd connected to a Roon Core?)" : "no zone selected (loom zone use NAME)";
+        *error = base::jget(store.props(), "zones").empty() ? forMode("no zones (is loomd connected to a Roon Core?)") : forMode("no zone selected (loom zone use NAME)");
     return z.is_null() ? none : z;
 }
 

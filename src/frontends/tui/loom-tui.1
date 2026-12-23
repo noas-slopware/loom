@@ -21,7 +21,20 @@ images (iTerm2, WezTerm, mintty, VS Code), Sixel (foot, xterm, WezTerm, mlterm, 
 Terminal) or Unicode block and sextant characters, whichever the terminal answers for at start-up.
 Images come from the Roon Core's image server over plain HTTP; streaming services' https artwork
 is not shown.
+.SH LOOM ARC
+.B loom-tui \-\-arc
+plays your Roon library on this machine over ROON ARC, at home or away, through
+.BR arcd (1)
+instead of loomd. It asks you to sign in to your Roon account the first time. Zones are this machine's outputs there
+.RB ( z ,
+with Bit-perfect), F5 is Downloads with Smart Downloads and the queue, MUSE runs on this machine, and Settings has the
+account, the streaming quality and Offline mode. The list of keys
+.RB ( ? )
+shows what differs.
 .SH OPTIONS
+.TP
+.B \-\-arc
+Loom ARC, see above.
 .TP
 .BI \-\-images " MODE"
 kitty, iterm, sixel, symbols or none, instead of what the terminal reported.

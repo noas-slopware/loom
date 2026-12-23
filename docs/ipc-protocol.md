@@ -60,7 +60,7 @@ at most 15 s) and takes over its socket; the frontend reconnects to it.
 ## Model IDs
 - Top-level: `queue`, `albums`, `artists`, `recent`, `dailyPicks`, `playlists`, `railPlaylists`
 - Library browsers: `library:tracks`, `library:composers`, `library:works`, `library:history`
-- Named lists: `list:<name>` (e.g. `list:tags`, `list:tagItems`, `list:genres`, `list:listenlater`, `list:folderItems`, `list:playlistTracks`)
+- Named lists: `list:<name>` (e.g. `list:tags`, `list:tagItems`, `list:genres`, `list:listenlater`, `list:folderItems`, `list:playlist`)
 - Streaming shelves: `shelf:<key>` (e.g. `shelf:tidal/GetNewAlbums`)
 
 ## Settings

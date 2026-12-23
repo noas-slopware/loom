@@ -1,6 +1,7 @@
 // The verb engine: parses a verb's argument spec, resolves names (zones, outputs) to ids, sends the
 // calls, waits for loomd's message, or prints a prop. The verbs themselves are in VerbTable.inc.
 #include "Verbs.h"
+#include "Arc.h"
 
 #include "Flow.h"
 
@@ -765,11 +766,19 @@ const Verb *findVerb(const std::string &cmd, const std::string &sub)
 int runVerb(App &a, bool *handled)
 {
     *handled = false;
+    const ExtVerb *own = arcMode() ? findArcVerb(a.o.command, a.o.arg(0)) : nullptr;
+    if (own && a.o.args.empty())
+        a.o.args.push_back(own->sub);
+    if (!own && arcMode() && !arcMissing(a.o.command, a.o.arg(0)).empty()) {
+        *handled = true;
+        std::fprintf(stderr, "loom: Roon ARC doesn't have '%s%s%s'. Without --arc, loom uses loomd, which does.\n", a.o.command.c_str(), a.o.args.empty() ? "" : " ", a.o.arg(0).c_str());
+        return Failed;
+    }
     if (a.o.args.empty())
         return Ok;
-    const Verb *v = findVerb(a.o.command, a.o.args[0]);
+    const Verb *v = own ? nullptr : findVerb(a.o.command, a.o.args[0]);
     if (!v) {
-        const ExtVerb *e = findExt(a.o.command, a.o.args[0]);
+        const ExtVerb *e = own ? own : findExt(a.o.command, a.o.args[0]);
         if (!e)
             return Ok;
         *handled = true;
@@ -821,7 +830,7 @@ int runVerb(App &a, bool *handled)
                 if (*finished)
                     return;
                 const Json val = propPath.starts_with("model:") ? modelRows(a, propPath.substr(6)) : pathGet(a.store.props(), propPath);
-                if (!force && val.is_object() && jbool(val, "loading"))
+                if (!force && val.is_object() && (jbool(val, "loading") || jstr(val, "status") == "InProgress"))
                     return;
                 *finished = true;
                 a.disarmTimeout();
@@ -866,10 +875,16 @@ void applyVerbHelp(std::vector<CommandHelp> &list)
         std::string cmd, usage, desc;
     };
     std::vector<HelpVerb> all;
+    const auto there = [](const char *cmd, const char *sub) { return !arcMode() || (arcMissing(cmd, sub).empty() && !(*sub && findArcVerb(cmd, sub))); };
+    if (arcMode())
+        for (const ExtVerb &e : arcVerbs())
+            all.push_back({e.cmd, std::string(e.cmd) + " " + e.sub + (*e.usage ? " " : "") + e.usage, e.desc});
     for (const Verb &v : kVerbs)
-        all.push_back({v.cmd, verbUsage(v), std::string(v.desc) + (v.confirm ? " (needs --yes)" : "")});
+        if (there(v.cmd, v.sub))
+            all.push_back({v.cmd, verbUsage(v), std::string(v.desc) + (v.confirm ? " (needs --yes)" : "")});
     for (const ExtVerb &e : extVerbs())
-        all.push_back({e.cmd, std::string(e.cmd) + " " + e.sub + (*e.usage ? " " : "") + e.usage, e.desc});
+        if (there(e.cmd, e.sub))
+            all.push_back({e.cmd, std::string(e.cmd) + " " + e.sub + (*e.usage ? " " : "") + e.usage, e.desc});
     std::vector<std::string> nouns;
     for (const HelpVerb &v : all)
         if (std::find(nouns.begin(), nouns.end(), v.cmd) == nouns.end())
@@ -899,6 +914,10 @@ void applyVerbHelp(std::vector<CommandHelp> &list)
             for (const ExtNoun &nn : extNouns())
                 if (n == nn.name)
                     summary = nn.summary;
+            if (arcMode())
+                for (const ExtNoun &nn : arcNouns())
+                    if (n == nn.name)
+                        summary = nn.summary;
             store.push_back(n);
             const char *name = store.back().c_str();
             store.push_back(usage);

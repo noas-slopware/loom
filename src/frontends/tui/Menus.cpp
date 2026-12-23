@@ -111,6 +111,11 @@ void App::showItemMenu()
                                  m_ipc.call("playPlaylist", Json{{"how", how}, {"from", ""}, {"playlist", oid}});
                              } else if (kind == "work") {
                                  m_ipc.call("playWork", Json{{"how", how}, {"oid", oid}});
+                             } else if (const Json &h = jget(tm, "hint"); how.ends_with("FromHere") && jstr(h, "context") == "albumTrack" && h.contains("trackIndex")) {
+                                 // "... from here": this track and the rest of the open album or playlist
+                                 m_ipc.call("playAlbumTrack", Json{{"index", jget(h, "trackIndex")}, {"how", how}});
+                             } else if (how.ends_with("FromHere") && !jstr(h, "playlistItem").empty()) {
+                                 m_ipc.call("playPlaylist", Json{{"how", how}, {"from", jstr(h, "playlistItem")}, {"playlist", ""}});
                              } else {
                                  m_ipc.call("itemAction", Json{{"kind", kind}, {"oid", oid}, {"action", how}, {"args", Json::object()}});
                              }
@@ -120,6 +125,8 @@ void App::showItemMenu()
     for (const auto &q : jget(menu, "quick")) {
         const std::string id = jstr(q, "id");
         const bool on = jbool(q, "enabled");
+        if (id == "library" && kind == "station" && !feature("liveRadioEdit"))
+            continue;
         items.push_back({s(q, "label"), 0, [this, tm, id, kind, oid, q] {
                              const std::string ck = callKind(kind);
                              const bool selected = jbool(q, "selected");
@@ -184,7 +191,10 @@ void App::runMenuEntry(const Json &tm, const Json &e)
         showMessage("Debug ID: " + jstr(e, "copy"), 8000);
         return;
     }
-    if (id == "addTag") {
+    if (id == "arcDownload" || id == "arcRemoveDownload") {
+        const Json &a = jget(call, "args");
+        id == "arcDownload" ? arcDownload(jstr(a, "objectType"), jstr(a, "objectId")) : arcRemoveDownload(jstr(a, "objectType"), jstr(a, "objectId"));
+    } else if (id == "addTag") {
         openTagPicker(kind == "queue" ? "queue" : ck, oid);
     } else if (id == "removeFromTag") {
         m_ipc.call("loadTagsFor", Json{{"kind", ck}, {"oid", oid}});

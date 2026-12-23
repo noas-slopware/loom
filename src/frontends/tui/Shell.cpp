@@ -62,16 +62,23 @@ void App::openShellMenu()
             go(View::Search);
         }));
         rows.push_back(pItem("Browse", "F8", [this] { openBrowseMenu(); }));
-        rows.push_back(pItem("Bookmarks", "F5", [this] { openBookmarks(); }));
+        if (arcMode()) {
+            rows.push_back(pItem("Downloads", "F5", [this] { openDownloads(); }));
+            rows.push_back(pItem("Outputs", "z", [this] { openOutputs(); }));
+            rows.push_back(pToggle("Offline mode", jbool(arc("offline"), "forced"), [this, on = jbool(arc("offline"), "forced")] { arcCall("setOfflineMode", Json{{"on", !on}}); }));
+        }
+        if (feature("bookmarks"))
+            rows.push_back(pItem("Bookmarks", "F5", [this] { openBookmarks(); }));
         std::string me;
         for (const auto &p : m_store.prop("profiles"))
             if (jstr(p, "id") == m_store.propStr("profileId"))
                 me = s(p, "name");
         rows.push_back(pItem("Profile", me, [this] { openProfileMenu(); }));
-        rows.push_back(pItem("Roon Server", sanitize(m_store.propStr("coreName")), [this] { openCores(); }));
+        rows.push_back(pItem("Roon Server", sanitize(m_store.propStr("coreName")), [this] { arcMode() ? openSettingsAccount() : openCores(); }));
         rows.push_back(pItem("Alerts and background work", jint(al, "count") ? std::to_string(jint(al, "count")) : std::string(), [this] { openAlerts(); }));
-        rows.push_back(pItem("Messages", jbool(cm, "unread") ? "unread" : "", [this] { openMessages(); }));
-        {
+        if (feature("coreMessages"))
+            rows.push_back(pItem("Messages", jbool(cm, "unread") ? "unread" : "", [this] { openMessages(); }));
+        if (feature("files")) {
             const Json &ex = m_store.prop("exports");
             const size_t n = (jget(ex, "active").is_array() ? jget(ex, "active").size() : 0) + (jget(ex, "failed").is_array() ? jget(ex, "failed").size() : 0);
             rows.push_back(pItem("Exports", n ? std::to_string(n) + " running or failed" : std::string(), [this] { openExports(); }));
@@ -206,8 +213,28 @@ void App::openHelp()
         {"", "Mouse"},
         {"Click", "Select, again to open; right click the item menu; wheel scrolls; the bar seeks; the dot opens the signal path; volume opens the volume panel"},
     };
+    // Loom ARC: other words for some keys, and none for what Roon ARC doesn't have.
+    static const std::map<std::string, std::pair<const char *, const char *>> arcKeys = {
+        {"+ - m  F2", {"+ - m  F2", "Volume, mute; F2 the volume panel"}},
+        {"u", {"", ""}},
+        {"z", {"z", "Outputs of this machine, and Bit-perfect"}},
+        {"F3  F4", {"F3", "Signal path"}},
+        {"F5  F6  F7", {"F5  F6", "Downloads (Smart Downloads, the queue), Alerts and background work"}},
+        {"F8  F9  F10", {"F8  F9  F10", "Browse (services, Live Radio ...), Live Radio, the menu (Downloads, Outputs, Offline mode, profile, server)"}},
+        {"M  right click", {"M  right click", "The item menu of the row (Roon's three dots): Download, Add to playlist, Share, Delete"}},
+        {"v  Ctrl+A  Esc", {"v  Ctrl+A  Esc", "Mark a row, mark the whole query, clear; with marks M, P N Q S R and D (delete) act on them"}},
+        {"h l  Left Right", {"h l  Left Right", "Home, Listen Later, Genres, Tags, Playlists"}},
+        {"Enter  w  M", {"Enter  w  M", "Play from here, the row menu (play now, remove), the track menu"}},
+        {"Enter  Space  M", {"Enter  Space  M", "Open a part of MUSE, turn it on / off, a preset's menu"}},
+        {"b  e", {"", ""}},
+    };
     pushPanel("Keys", [this](std::vector<PRow> &rows) {
-        for (const auto &[k, d] : keys) {
+        for (auto [k, d] : keys) {
+            if (const auto it = arcKeys.find(k); arcMode() && it != arcKeys.end()) {
+                if (!*it->second.first)
+                    continue;
+                std::tie(k, d) = it->second;
+            }
             if (!k[0]) {
                 rows.push_back(pHead(d));
                 continue;

@@ -50,6 +50,10 @@ const char *bandTypeName(const std::string &t)
 
 void App::openMuse()
 {
+    if (arcMode()) {
+        openArcMuse();
+        return;
+    }
     auto ids = std::make_shared<std::vector<std::string>>();   // item oid per row ("" = none)
     pushPanel("MUSE", [this, ids](std::vector<PRow> &rows) {
         ids->clear();

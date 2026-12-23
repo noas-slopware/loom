@@ -1,4 +1,4 @@
-// loom-tui: Loom's full-screen terminal Roon remote (a client of loomd).
+// loom-tui: Loom's full-screen terminal Roon remote (a client of loomd, or of arcd with --arc).
 #include "App.h"
 
 #include <cstdio>
@@ -18,6 +18,7 @@ const char *kHelp =
     "search, album and artist pages, synced lyrics, MUSE. Press ? inside for the keys.\n"
     "\n"
     "Options:\n"
+    "  --arc            Loom ARC: play your library on this device over ROON ARC, at home or away\n"
     "  --images MODE    kitty, iterm, sixel, symbols or none (default: detected; also $LOOM_TUI_IMAGES)\n"
     "  --theme THEME    auto (default: from the terminal background), light or dark\n"
     "  --socket NAME    loomd socket name or path (default: $LOOM_DAEMON_SOCKET or codes.noa.Loomd-<uid>)\n"
@@ -62,7 +63,9 @@ int main(int argc, char **argv)
             std::printf("loom-tui %s\n", LOOM_VERSION);
             return 0;
         }
-        if (a == "--no-spawn") {
+        if (a == "--arc") {
+            o.arc = true;
+        } else if (a == "--no-spawn") {
             o.noSpawn = true;
         } else if (a == "--probe") {
             o.probeOnly = true;

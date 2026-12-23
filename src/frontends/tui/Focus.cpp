@@ -51,7 +51,8 @@ void App::openFocus()
             rows.push_back(pItem("Stop editing the Focus", "", [this] { m_smartEdit = {}; }));
         }
         rows.push_back(pItem("Clear Focus", applied.is_array() && !applied.empty() ? std::to_string(applied.size()) + " applied" : "", [this, page] { focusApply(page, Json::array()); }));
-        rows.push_back(pItem("Create Smart Playlist…", "", [this, page] {
+        if (feature("smartPlaylists"))
+            rows.push_back(pItem("Create Smart Playlist…", "", [this, page] {
             openPrompt("Smart playlist name", "", [this, page](const std::string &n) {
                 Json a = Json{{"name", base::trimmed(n)}};
                 if (page == "tracks")

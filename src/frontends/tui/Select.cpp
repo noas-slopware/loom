@@ -36,8 +36,8 @@ App::SelCtx App::selCtx()
         }
     } else if (m_view == View::Album) {
         set("prop:album", "track", "album", "album", &m_album);
-    } else if (m_view == View::Browse && m_drillKind == "playlist" && m_drillModel == "list:playlistTracks") {
-        set("list:playlistTracks", "playlistItem", "playlist", "", &m_browse);
+    } else if (m_view == View::Browse && m_drillKind == "playlist" && m_drillModel == "list:playlist") {
+        set("list:playlist", "playlistItem", "playlist", "", &m_browse);
     } else if (m_view == View::Browse && m_drillModel.empty()) {
         if (m_browseTab == 1)
             set("library:history", "track", "history", "history", &m_browse);

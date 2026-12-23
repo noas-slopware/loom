@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Loom ARC
+Comment=Your Roon library anywhere, over ROON ARC
+Exec=loom-tui --arc
+Icon=codes.noa.Loom
+Terminal=true
+Categories=AudioVideo;Audio;Music;Player;

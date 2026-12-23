@@ -205,7 +205,7 @@ void App::drawQueue(const Rect &r)
                 d += (d.empty() ? "" : "  ·  ") + s(row, "album");
             if (jbool(row, "hasLyrics"))
                 d += "  ·  l lyrics";
-            if (jbool(row, "viewParts"))
+            if (jbool(row, "viewParts") && feature("queueParts"))
                 d += "  ·  w parts";
         }
         m_screen.text(1, list.y + list.h, d, dim, r.w - 2);
@@ -246,7 +246,7 @@ void App::openQueueRowMenu()
             items.push_back({"Play this now", 0, act("playNow")});
         items.push_back({"Play from here", 0, act("playFromHere")});
         items.push_back({"Remove", 0, act("remove")});
-        if (jbool(row, "viewParts"))
+        if (jbool(row, "viewParts") && feature("queueParts"))
             items.push_back({"View parts...", 0, [this, id] { openQueueParts(id); }});
         if (jbool(row, "fromRadio") && jbool(m_store.prop("radioInfo"), "supportsFeedback")) {
             items.push_back({"Thumbs up", 0, [this, id] { m_ipc.call("radioThumb", Json{{"id", id}, {"up", true}}); }});

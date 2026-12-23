@@ -14,7 +14,7 @@
     {"artist", "show-essentials", "key:s", R"J([["openArtist",{"key":"$key"}],["@wait",{"prop":"artist","when":{"key":"$key"},"now":true}],["essentialsHide",{"hidden":false}]])J", nullptr, nullptr, nullptr, "DT-76 ED-027", nullptr, "Show Essentials for this artist."},
     {"work", "parts", "key:s", nullptr, "work.parts", "sequence:#,title,role,section", "openWork", "DT-93", nullptr, "List the parts of a composition."},
     {"work", "conductors", "key:s", nullptr, "work.topConductors", "name,title", "openWork", "DT-94", nullptr, "List the top conductors of a composition."},
-    {"playlist", "tracks", "oid:s", nullptr, "model:list:playlistTracks", "title,subtitle,trailing", "openPlaylist", "DT-116", nullptr, "List the tracks of a playlist."},
+    {"playlist", "tracks", "oid:s", nullptr, "model:list:playlist", "title,subtitle,trailing", "openPlaylist", "DT-116", nullptr, "List the tracks of a playlist."},
     {"mix", "save", "oid:s name:r", "saveMix", nullptr, nullptr, nullptr, "DT-127 ED-033", nullptr, "Save a Daily Mix as a playlist."},
     {"folder", "ls", "location:s ?path:s ?filter:s", nullptr, "model:library:folderItems", "title,trailing", "openFolder", "LB-111 LB-112 LB-113 LB-114", nullptr, "List a folder of the library's folder browser."},
     {"play", "view", "page:s how:k(now|next|queue|shuffle|radio)", "playBrowserView", nullptr, nullptr, nullptr, "LB-10", nullptr, "Play everything in a browser's view (albums, tracks, ...)."},

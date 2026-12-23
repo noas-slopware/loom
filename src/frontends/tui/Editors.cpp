@@ -369,7 +369,8 @@ void App::openPlaylistEditor(const std::string &oid)
             rows.push_back(pField("Rename playlist", s(pi, "title"), [this, oid, t = jstr(pi, "title")] {
                 openPrompt("Rename playlist", t, [this, oid](const std::string &n) { m_ipc.call("renamePlaylist", Json{{"oid", oid}, {"name", base::trimmed(n)}}); });
             }));
-            rows.push_back(pItem("Owner", "", [this, oid] {
+            if (feature("playlistTools"))
+                rows.push_back(pItem("Owner", "", [this, oid] {
                 std::vector<MenuItem> items;
                 items.push_back({"Shared (visible to all profiles)", 0, [this, oid] { m_ipc.call("setPlaylistOwner", Json{{"oid", oid}, {"profileOid", ""}}); }});
                 for (const auto &p : m_store.prop("profiles")) {
@@ -378,7 +379,7 @@ void App::openPlaylistEditor(const std::string &oid)
                 }
                 openMenu("Owner", std::move(items));
             }));
-            if (jbool(px, "supportsCover")) {
+            if (jbool(px, "supportsCover") && feature("playlistTools")) {
                 rows.push_back(pItem(jbool(px, "hasCustomCover") ? "Change image" : "Add image", "", [this, oid] {
                     openPrompt("Image file (PNG or JPEG)", "", [this, oid](const std::string &p) { m_ipc.call("playlistCover", Json{{"oid", oid}, {"path", base::trimmed(p)}}); });
                 }));
@@ -416,7 +417,8 @@ void App::openTagEditor(const std::string &oid)
         rows.push_back(pField("Rename tag", s(ti, "name"), [this, oid, n = jstr(ti, "name")] {
             openPrompt("Rename tag", n, [this, oid](const std::string &v) { m_ipc.call("renameTag", Json{{"oid", oid}, {"name", base::trimmed(v)}}); });
         }));
-        rows.push_back(pItem("Owner", jbool(ti, "shared") ? "Shared" : s(ti, "ownerName"), [this, oid] {
+        if (feature("playlistTools"))
+            rows.push_back(pItem("Owner", jbool(ti, "shared") ? "Shared" : s(ti, "ownerName"), [this, oid] {
             std::vector<MenuItem> items;
             items.push_back({"Shared (visible to all profiles)", 0, [this, oid] { m_ipc.call("setTagOwner", Json{{"oid", oid}, {"profileOid", ""}}); }});
             for (const auto &p : m_store.prop("profiles")) {

@@ -2,6 +2,7 @@
 // then connects with the smallest subscription that answers it, sends what it has to and leaves
 // as soon as the answer is there.
 #include "App.h"
+#include "Arc.h"
 #include "Help.h"
 #include "Verbs.h"
 
@@ -36,6 +37,13 @@ bool allDigits(const std::string &s)
 {
     return !s.empty() && std::all_of(s.begin(), s.end(), [](char c) { return base::isAsciiDigit(c); });
 }
+
+// ARC's ids are "47:9:154535", some with a UUID for a number.
+bool isId(const App &a, const std::string &s)
+{
+    return allDigits(s) || (a.ipc.arc() && s.find(':') != std::string::npos && base::isAsciiDigit(s[0]) && s.find(' ') == std::string::npos);
+}
+int idWidth(const App &a, int loomd) { return a.ipc.arc() ? 16 : loomd; }
 
 int limitOf(const Options &o, int def)
 {
@@ -553,7 +561,7 @@ int cmdZone(App &a)
                 return;
             }
             if (!zones.is_array() || zones.empty()) {
-                a.fail(Failed, "no zones (is loomd connected to a Roon Core?)");
+                a.fail(Failed, forMode("no zones (is loomd connected to a Roon Core?)"));
                 return;
             }
             int w = 4;
@@ -696,7 +704,7 @@ int cmdQueue(App &a)
                     a.out(a.dim(std::string("Roon Radio: ") + (jbool(ri, "auto") ? "on when the queue ends" : "off")
                                 + (jbool(ri, "paused") ? " (paused while loop is on)" : "")));
                 if (!complete)
-                    std::fprintf(stderr, "loom: loomd sent only %zu queue items\n", rows->size());
+                    std::fprintf(stderr, "loom: %s sent only %zu queue items\n", backend::daemonName(a.ipc.arc() ? backend::Kind::Arcd : backend::Kind::Loomd), rows->size());
                 a.done(Ok);
             });
         (*stream)->start();
@@ -778,7 +786,7 @@ void printSearch(App &a, const Json &view, const std::string &kindFilter, int li
         if (top.is_object() && !jstr(top, "title").empty()) {
             const std::string kind = jstr(top, "kind");
             a.out(a.bold("Top result") + a.dim("  " + jstr(top, "label")));
-            a.out("  " + fitCols(idOf(kind, top), 12) + "  " + sanitize(jstr(top, "title"))
+            a.out("  " + fitCols(idOf(kind, top), idWidth(a, 12)) + "  " + sanitize(jstr(top, "title"))
                   + (jstr(top, "subtitle").empty() ? "" : a.dim(" — " + sanitize(jstr(top, "subtitle")))));
             any = true;
         }
@@ -796,7 +804,7 @@ void printSearch(App &a, const Json &view, const std::string &kindFilter, int li
         for (const auto &r : rows) {
             if (limit && i++ >= limit)
                 break;
-            std::string line = "  " + fitCols(idOf(s.kind, r), 12) + "  " + sanitize(jstr(r, "title"));
+            std::string line = "  " + fitCols(idOf(s.kind, r), idWidth(a, 12)) + "  " + sanitize(jstr(r, "title"));
             if (!jstr(r, "subtitle").empty())
                 line += a.dim(" — " + sanitize(jstr(r, "subtitle")));
             if (std::string(s.kind) == "track" && jdouble(r, "length") > 0)
@@ -904,7 +912,7 @@ int cmdPlayItem(App &a)
                 awaitPlayResult(a, what, how);
             }
         };
-        if (allDigits(target)) {
+        if (isId(a, target)) {
             playIt(target, {}, false);
             return;
         }
@@ -970,11 +978,11 @@ int cmdLibrary(App &a)
                 return;
             }
             if (what == "albums")
-                a.out(fitCols(jstr(r, "key"), 10) + "  " + sanitize(jstr(r, "title")) + a.dim(" — " + sanitize(jstr(r, "artist"))));
+                a.out(fitCols(jstr(r, "key"), idWidth(a, 10)) + "  " + sanitize(jstr(r, "title")) + a.dim(" — " + sanitize(jstr(r, "artist"))));
             else if (what == "artists")
-                a.out(fitCols(jstr(r, "key"), 10) + "  " + sanitize(client2::firstStr(r, {"name", "title"})));
+                a.out(fitCols(jstr(r, "key"), idWidth(a, 10)) + "  " + sanitize(client2::firstStr(r, {"name", "title"})));
             else
-                a.out(fitCols(jstr(r, "oid"), 8) + "  " + sanitize(jstr(r, "title")) + a.dim(" — " + sanitize(jstr(r, "subtitle")) + " · " + sanitize(jstr(r, "albumTitle")) + "  " + formatTime(jdouble(r, "length"))));
+                a.out(fitCols(jstr(r, "oid"), idWidth(a, 8)) + "  " + sanitize(jstr(r, "title")) + a.dim(" — " + sanitize(jstr(r, "subtitle")) + " · " + sanitize(jstr(r, "albumTitle")) + "  " + formatTime(jdouble(r, "length"))));
         };
         *stream = std::make_unique<RowStream>(a, model, limitOf(a.o, 0), keep, emit, [&a, json, stream, model](bool complete) {
             a.loop.invokeLater([stream] { stream->reset(); });
@@ -982,7 +990,7 @@ int cmdLibrary(App &a)
                 a.printJson(*json);
             if (!complete) {
                 const client2::Model *m = a.store.findModel(model);
-                std::fprintf(stderr, "loom: loomd sent %d of %d rows\n", m ? m->loadedCount() : 0, m ? m->total : 0);
+                std::fprintf(stderr, "loom: %s sent %d of %d rows\n", backend::daemonName(a.ipc.arc() ? backend::Kind::Arcd : backend::Kind::Loomd), m ? m->loadedCount() : 0, m ? m->total : 0);
                 a.done(TimedOut);
                 return;
             }
@@ -1336,9 +1344,10 @@ int cmdListenLater(App &a)
             });
             return;
         }
-        // The list loads on request; its rows come as a modelReset of list:listenlater.
+        // The list loads on request; its rows come as a modelReset of list:listenlater. arcd has it ready and only says when it
+        // changes.
         auto started = std::make_shared<bool>(false);
-        a.store.modelChanged.connect([&a, started](const std::string &id, const client2::ModelChange &c) {
+        const auto print = [&a, started](const std::string &id, const client2::ModelChange &c) {
             if (id != "list:listenlater" || !c.reset || *started)
                 return;
             const client2::Model *m = a.store.findModel(id);
@@ -1365,7 +1374,12 @@ int cmdListenLater(App &a)
             if (a.o.json)
                 a.printJson(json);
             a.done(Ok);
-        });
+        };
+        if (const client2::Model *m = a.store.findModel("list:listenlater"); a.ipc.arc() && m && m->known) {
+            print(m->id, client2::ModelChange{.reset = true});
+            return;
+        }
+        a.store.modelChanged.connect(print);
         a.armTimeout(a.o.timeoutMs, "the Listen Later list");
         a.ipc.call("loadList", Json{{"name", "listenlater"}});
     });
@@ -1662,7 +1676,7 @@ int cmdSetting(App &a)
             if (n == top)
                 report("");
         });
-        a.awaitMessage(1500, [report](const std::string &) { report("  (sent; loomd has not confirmed yet)"); });
+        a.awaitMessage(1500, [report](const std::string &) { report(forMode("  (sent; loomd has not confirmed yet)")); });
         a.ipc.call("setSetting", Json{{"key", first}, {"value", value}});
     });
 }

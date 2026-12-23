@@ -51,6 +51,9 @@ void App::openSettings(const std::string &tab)
     static const std::pair<const char *, const char *> tabs[] = {
         {"general", "General"}, {"storage", "Storage"}, {"services", "Services"}, {"setup", "Setup"}, {"arc", "Roon ARC"}, {"profiles", "Profiles"}, {"playactions", "Play actions"},
         {"library", "Library"}, {"audio", "Audio"}, {"displays", "Displays"}, {"backups", "Backups"}, {"extensions", "Extensions"}, {"about", "About"}, {"keys", "Keyboard shortcuts"}};
+    // Loom ARC: the account and playback of this device, and what the ARC app knows of the others.
+    static const std::pair<const char *, const char *> arcTabs[] = {
+        {"account", "Account"}, {"playback", "Playback and downloads"}, {"general", "General"}, {"playactions", "Play actions"}, {"about", "About"}, {"keys", "Keyboard shortcuts"}};
     if (!tab.empty()) {
         if (tab == "general") openSettingsGeneral();
         else if (tab == "storage") openSettingsStorage();
@@ -66,11 +69,19 @@ void App::openSettings(const std::string &tab)
         else if (tab == "extensions") openSettingsExtensions();
         else if (tab == "about") openSettingsAbout();
         else if (tab == "keys") openHelp();
+        else if (tab == "account") openSettingsAccount();
+        else if (tab == "playback") openSettingsPlayback();
         return;
     }
     pushPanel("Settings", [this](std::vector<PRow> &rows) {
-        for (const auto &[id, name] : tabs)
-            rows.push_back(pItem(name, "", [this, id = std::string(id)] { openSettings(id); }));
+        auto add = [&](const auto &list) {
+            for (const auto &[id, name] : list)
+                rows.push_back(pItem(name, "", [this, id = std::string(id)] { openSettings(id); }));
+        };
+        if (arcMode())
+            add(arcTabs);
+        else
+            add(tabs);
     }, "Enter: open   Esc: close");
 }
 
@@ -81,9 +92,11 @@ void App::openSettingsGeneral()
     pushPanel("Settings: General", [this](std::vector<PRow> &rows) {
         const Json &cp = m_store.prop("corePrefs");
         const Json &ss = m_store.prop("serverSettings");
-        rows.push_back(pHead("Server"));
-        rows.push_back(pField("Roon Server", s(jget(ss, "server"), "name").empty() ? m_store.propStr("coreName") : s(jget(ss, "server"), "name"), nullptr));
-        rows.push_back(pItem("Disconnect", "", [this] { m_ipc.call("disconnectCore"); }));
+        if (!arcMode()) {   // ARC: on the Account page
+            rows.push_back(pHead("Server"));
+            rows.push_back(pField("Roon Server", s(jget(ss, "server"), "name").empty() ? m_store.propStr("coreName") : s(jget(ss, "server"), "name"), nullptr));
+            rows.push_back(pItem("Disconnect", "", [this] { m_ipc.call("disconnectCore"); }));
+        }
         rows.push_back(pHead("Library"));
         rows.push_back(prefToggle("Show hidden tracks and albums", "showHidden"));
         rows.push_back(pText("Hidden tracks and albums are not shown in Roon by default.", true));
@@ -93,7 +106,8 @@ void App::openSettingsGeneral()
             openChoice("Show composer credits", {{"Less", "less"}, {"Default", "default"}, {"More", "more"}, {"Always", "always"}},
                        [this](const Json &v) { m_ipc.call("setSetting", Json{{"key", "composerCredits"}, {"value", v}}); });
         }));
-        rows.push_back(pItem("Show Essentials for all artists", "", [this] { m_ipc.call("essentialsShowAll"); }));
+        if (feature("essentials"))
+            rows.push_back(pItem("Show Essentials for all artists", "", [this] { m_ipc.call("essentialsShowAll"); }));
         rows.push_back(pItem("Languages for artist and album names", "", [this] { openNameLanguages(); }));
         rows.push_back(pItem("Editorial sources", "", [this] { openEditorialSources(); }));
         rows.push_back(pHead("Album page"));
@@ -102,8 +116,10 @@ void App::openSettingsGeneral()
         rows.push_back(settingToggle("Show tag links", "showTagLinks"));
         rows.push_back(prefToggle("Show library counts for recordings", "libraryCounts"));
         rows.push_back(pItem("Customize album display", "", [this] { openAlbumDisplay(); }));
-        rows.push_back(pHead("Artist page"));
-        rows.push_back(prefToggle("Show Drops creation suggestions", "dropsCreationSuggestions"));
+        if (feature("essentials")) {
+            rows.push_back(pHead("Artist page"));
+            rows.push_back(prefToggle("Show Drops creation suggestions", "dropsCreationSuggestions"));
+        }
         rows.push_back(pHead("Sorting"));
         // ST-29 / LB-37: the list re-queries when these change (loomd does it).
         for (const auto &[title, key, dflt, opts] : std::vector<std::tuple<std::string, std::string, std::string, std::vector<std::pair<std::string, std::string>>>>{
@@ -141,6 +157,8 @@ void App::openSettingsGeneral()
         }
         rows.push_back(pHead("Listen Later"));
         rows.push_back(settingToggle("Show Listen Later on Home", "listenLaterOnHome"));
+        if (!feature("coreAdmin"))   // the rest are the server's own settings
+            return;
         const Json &ll = m_store.prop("listenLaterPrefs");
         rows.push_back(pItem("Customize when items are marked as played", std::to_string(jint(ll, "duration") / 60) + " min, " + std::to_string(int(std::lround(jdouble(ll, "percent") * 100))) + "%", [this, ll] {
             std::vector<std::pair<std::string, Json>> o;
@@ -802,6 +820,12 @@ void App::openSettingsExtensions()
 void App::openSettingsAbout()
 {
     pushPanel("Settings: About", [this](std::vector<PRow> &rows) {
+        if (arcMode()) {
+            rows.push_back(pField("Loom ARC", std::string(LOOM_VERSION), nullptr));
+            rows.push_back(pField("arcd", sanitize(m_ipc.daemonVersion()), nullptr));
+            rows.push_back(pField("Roon Server version", sanitize(m_store.propStr("coreVersion")), nullptr));
+            return;
+        }
         const Json &up = m_store.prop("updates");
         const Json &ss = jget(m_store.prop("serverSettings"), "server");
         rows.push_back(pField("Roon Server version", s(up, "current").empty() ? m_store.propStr("coreVersion") : s(up, "current"), nullptr));

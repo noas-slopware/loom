@@ -83,7 +83,7 @@ void App::render()
     drawTabs();
     const Rect content{0, 1, W, H - 4};
     if (!m_ipc.ready() || !m_store.hasSnapshot()) {
-        const std::string s = m_status.empty() ? "Connecting to loomd…" : m_status;
+        const std::string s = m_status.empty() ? std::string("Connecting to ") + backend::daemonName(arcMode() ? backend::Kind::Arcd : backend::Kind::Loomd) + "…" : m_status;
         m_screen.text(std::max(0, (W - displayWidth(s)) / 2), H / 2 - 1, s, dim);
     } else if (!m_panels.empty()) {
         drawPanel(content);
@@ -176,7 +176,7 @@ void App::drawTabs()
     const int W = m_screen.cols();
     const Style accent = Style{}.withFg(m_theme.accent).with(AttrBold);
     const Style dim = Style{}.withFg(m_theme.dim);
-    int x = m_screen.text(0, 0, " Loom ", accent) + 1;
+    int x = m_screen.text(0, 0, arcMode() ? " Loom ARC " : " Loom ", accent) + 1;
     const bool shortNames = W < 96;
     const View views[] = {View::NowPlaying, View::Queue, View::Library, View::Search, View::Lyrics, View::Muse, View::Browse};
     const View active = (m_view == View::Album || m_view == View::Artist) ? (m_backStack.empty() ? View::Library : m_backStack.front()) : m_view;
@@ -207,9 +207,9 @@ void App::drawTabs()
                               }});
         }
     }
-    // Zone (click: zone picker).
-    const std::string zname = m_ipc.ready() ? str(zone(), "name") : std::string();
-    std::string label = (zname.empty() ? std::string("No zone") : zname) + " ▾";
+    // Zone (click: zone picker); in ARC mode the output this machine plays to.
+    const std::string zname = !m_ipc.ready() ? std::string() : arcMode() ? str(arcOutput(), "name") : str(zone(), "name");
+    std::string label = (zname.empty() ? std::string(arcMode() ? "No output" : "No zone") : zname) + " ▾";
     label = client2::truncateCols(label, std::max(8, W - x - 2));
     const int lw = displayWidth(label);
     const int zx = W - lw - 1;
@@ -217,7 +217,7 @@ void App::drawTabs()
         m_screen.text(zx, 0, label, Style{}.with(AttrBold));
         m_hits.push_back({{zx, 0, lw, 1}, [this](const InputEvent &e) {
                               if (e.button == 0)
-                                  openZoneList();
+                                  arcMode() ? openOutputs() : openZoneList();
                           }});
     }
 }
@@ -393,7 +393,7 @@ void App::drawNowPlaying(const Rect &r)
     const int tw = r.w - tx - 2;
     int y = r.y + 1;
     if (jstr(np, "title").empty()) {
-        m_screen.text(tx, y, "Nothing playing in " + str(z, "name"), dim, tw);
+        m_screen.text(tx, y, arcMode() ? std::string("Nothing playing") : "Nothing playing in " + str(z, "name"), dim, tw);
         return;
     }
     m_screen.text(tx, y++, str(np, "title"), Style{}.with(AttrBold), tw);
@@ -421,7 +421,7 @@ void App::drawNowPlaying(const Rect &r)
         ++y;
     }
     if (y < r.y + r.h) {
-        std::string s = str(z, "name") + " · " + stateWord(jstr(z, "state"));
+        std::string s = (arcMode() ? str(arcOutput(), "name") : str(z, "name")) + " · " + stateWord(jstr(z, "state"));
         const Json &ri = m_store.prop("radioInfo");
         if (jbool(ri, "running"))
             s += " · Roon Radio";
@@ -857,6 +857,22 @@ void App::drawLyrics(const Rect &r)
 void App::drawMuse(const Rect &r)
 {
     const Style dim = Style{}.withFg(m_theme.dim);
+    if (arcMode()) {   // what is on, behind the MUSE page
+        const Json &m = arc("muse");
+        m_screen.text(1, r.y, "MUSE  " + str(jget(m, "preset"), "name"), Style{}.with(AttrBold), r.w - 2);
+        m_screen.text(1, r.y + 1, str(jget(m, "output"), "name") + (jbool(arcOutput(), "bitPerfect") ? ": bit-perfect, so MUSE is skipped" : "") + "   Enter: change", dim, r.w - 2);
+        int y = r.y + 3;
+        for (const auto &b : arcwords::kBlocks) {
+            if (y >= r.y + r.h)
+                break;
+            const bool on = !b.switchable || jbool(arcMuse(b.key), "is_enabled");
+            if (b.switchable)
+                m_screen.text(2, y, on ? "●" : "○", Style{}.withFg(on ? m_theme.accent : m_theme.dim));
+            const int x = 4 + m_screen.text(4, y, b.title, on ? Style{} : dim, r.w - 6);
+            m_screen.text(x + 2, y++, sanitize(arcMuseSummary(b)), dim, r.w - x - 4);
+        }
+        return;
+    }
     const Json &d = m_store.prop("zoneDsp");
     const Json &c = jget(d, "config");
     if (!jbool(d, "supported")) {
@@ -959,6 +975,9 @@ void App::drawAlbum(const Rect &r)
             meta += (meta.empty() ? "" : " · ") + part;
     if (jbool(a, "favorite"))
         meta += "  ♥";
+    if (arcMode())
+        if (const Json dl = arcDownloadOf("album", jstr(a, "oid").empty() ? m_albumKey : jstr(a, "oid")); dl.is_object())
+            meta += jstr(dl, "status") == "completed" ? "  · Downloaded" : "  · Download: " + arcDownloadText(dl);
     m_screen.text(tx, y++, meta, dim, tw);
     ++y;
     m_screen.text(tx, y++, "Enter play  P S R N Q  i info  c credits  C track credits  D discs  o menu", dim, tw);
@@ -1438,6 +1457,12 @@ bool App::handleView(const InputEvent &e)
     case View::Browse:
         return handleBrowse(e);
     case View::Muse: {
+        if (arcMode()) {
+            if (k != KeyEnter)
+                return false;
+            openArcMuse();
+            return true;
+        }
         const Json &d = m_store.prop("zoneDsp");
         const Json &c = jget(d, "config");
         if (k == 'b') {

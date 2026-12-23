@@ -113,7 +113,7 @@ void App::openShelfRow(const std::string &svc, const Json &row, const std::strin
         closePanels();
         m_browseTab = 5;
         go(View::Browse);
-        m_drillModel = "list:playlistTracks";
+        m_drillModel = "list:playlist";
         m_drillKind = "playlist";
         m_drillKey = jstr(row, "oid");
         m_drillTitle = sanitize(jstr(row, "title"));
@@ -340,7 +340,10 @@ void App::openBrowseMenu()
         rows.push_back(pItem("Live Radio", "", [this] { openLiveRadio(); }));
         rows.push_back(pItem("Listen Later", "", tab(2)));
         rows.push_back(pItem("Tags", "", tab(4)));
-        rows.push_back(pItem("History", "", tab(1)));
+        if (feature("history"))
+            rows.push_back(pItem("History", "", tab(1)));
+        if (arcMode())
+            rows.push_back(pItem("Downloads", "F5", [this] { openDownloads(); }));
         rows.push_back(pHead("My Library"));
         for (int i = 0; i < 5; ++i) {
             static const char *names[] = {"Albums", "Artists", "Tracks", "Composers", "Compositions"};
@@ -501,13 +504,17 @@ void App::openLiveRadio()
             rows.push_back(pText("No stations match the current focus", true));
             rows.back().err = true;
         }
-        rows.push_back(pItem("Add station…", "", [this] { openAddStation(); }));
+        if (feature("liveRadioEdit"))
+            rows.push_back(pItem("Add station…", "", [this] { openAddStation(); }));
         const Json &ae = jget(m_store.prop("liveRadio"), "addError");
         if (ae.is_object() && !jstr(ae, "text").empty()) {
             rows.push_back(pText(s(ae, "text")));
             rows.back().err = true;
         }
-    }, "Enter: play   M: station menu   /: filter   Esc: back", [this] { m_ipc.call("liveRadioAddErrorClear"); }, [this, rs](const InputEvent &e, Panel &) {
+    }, "Enter: play   M: station menu   /: filter   Esc: back", [this] {
+        if (feature("liveRadioEdit"))
+            m_ipc.call("liveRadioAddErrorClear");
+    }, [this, rs](const InputEvent &e, Panel &) {
         if (e.key == '/') {
             openPrompt("Filter stations", rs->filter, [rs](const std::string &t) { rs->filter = base::trimmed(t); });
             return true;
@@ -522,6 +529,10 @@ void App::openStationMenu(const Json &row)
     std::vector<MenuItem> items;
     items.push_back({"Play", 0, [this, row] { m_ipc.call("activateRow", row); }});
     items.push_back({"Station page", 0, [this, key] { openRadioStation(key); }});
+    if (!feature("liveRadioEdit")) {
+        openMenu(s(row, "title"), std::move(items));
+        return;
+    }
     items.push_back({"Add to library", 0, [this, oid = jstr(row, "oid")] { m_ipc.call("stationLibrary", Json{{"oid", oid}, {"add", true}}); }});
     items.push_back({"Edit station", 0, [this, key] { openStationEditor(key); }});
     openMenu(s(row, "title"), std::move(items));
@@ -605,7 +616,8 @@ void App::openRadioStation(const std::string &key)
             rows.push_back(pHead("Description"));
             addWrapped(rows, jstr(r, "description"));
         }
-        rows.push_back(pItem(jbool(r, "inLibrary") ? "Remove from library" : "Add to library", "", [this, oid = jstr(r, "oid"), on = jbool(r, "inLibrary")] { m_ipc.call("stationLibrary", Json{{"oid", oid}, {"add", !on}}); }));
+        if (feature("liveRadioEdit"))
+            rows.push_back(pItem(jbool(r, "inLibrary") ? "Remove from library" : "Add to library", "", [this, oid = jstr(r, "oid"), on = jbool(r, "inLibrary")] { m_ipc.call("stationLibrary", Json{{"oid", oid}, {"add", !on}}); }));
         rows.push_back(pHead("Streams"));
         for (const auto &st : jget(r, "streams")) {
             const std::string oid = jstr(st, "oid");

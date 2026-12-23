@@ -1,3 +1,4 @@
+#include "Arc.h"
 #include "Help.h"
 #include "Verbs.h"
 
@@ -75,7 +76,15 @@ const std::vector<CommandHelp> &commands()
     static bool merged = false;
     if (!merged) {
         merged = true;
+        if (arcMode()) {   // ARC has its own muse and core
+            std::erase_if(list, [](const CommandHelp &c) { return findArcVerb(c.name, "") || !arcMissing(c.name, "").empty(); });
+        }
         applyVerbHelp(list);
+        if (arcMode())
+            for (CommandHelp &c : list)
+                for (const ExtNoun &n : arcNouns())
+                    if (!std::string(c.name).compare(n.name))
+                        c.summary = n.summary;
     }
     return list;
 }
@@ -105,6 +114,7 @@ std::string globalHelp()
          "Options (any command):\n"
          "  --json              Machine-readable output (JSON)\n"
          "  --zone NAME         Act on this zone instead of the selected one\n"
+         "  --arc               Loom ARC: play your Roon library on this machine (loom --arc --help)\n"
          "  --socket NAME       loomd socket name or path (default: $LOOM_DAEMON_SOCKET or codes.noa.Loomd-<uid>)\n"
          "  --no-spawn          Don't start loomd when it isn't running\n"
          "  --timeout SECONDS   How long to wait for loomd (default 10)\n"
@@ -114,6 +124,14 @@ std::string globalHelp()
          "\n"
          "Exit status: 0 done, 1 loomd or the Core refused or found nothing, 2 usage error,\n"
          "3 loomd not reachable, 4 timed out waiting for an answer.\n";
+    if (arcMode()) {
+        s = forMode(s);
+        for (const auto &[from, to] : {std::pair<std::string, std::string>{"$LOOM_DAEMON_SOCKET or codes.noa.Loomd", "$ARC_DAEMON_SOCKET or codes.noa.Arcd"},
+                                       {"Control Roon from", "Play your Roon library on this machine from"},
+                                       {"Loom ARC: play your Roon library on this machine (loom --arc --arc --help)", "ARC mode, this help. Without it loom controls Roon's zones through loomd"}})
+            if (const size_t at = s.find(from); at != std::string::npos)
+                s.replace(at, from.size(), to);
+    }
     return s;
 }
 
@@ -123,7 +141,7 @@ std::string commandHelp(const CommandHelp &c)
     if (c.details && *c.details)
         s += "\n" + std::string(c.details) + "\n";
     s += "\nCommon options: --json, --zone NAME, --socket NAME, --no-spawn, --timeout SECONDS, --color WHEN.\n";
-    return s;
+    return forMode(s);
 }
 
 } // namespace loom::cli

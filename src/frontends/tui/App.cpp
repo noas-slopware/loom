@@ -261,6 +261,8 @@ int App::run()
     m_stdin = std::make_unique<base::IoWatch>(STDIN_FILENO, EPOLLIN, [this](uint32_t ev) { onInput(ev); }, m_loop);
 
     m_store.propChanged.connect([this](const std::string &name) {
+        if (arcMode())
+            arcPropChanged(name);
         if (name == "nowPlaying") {
             m_lyricIdx = -1;
         }
@@ -345,6 +347,8 @@ int App::run()
     });
 
     client2::ConnectOptions co;
+    co.kind = arcMode() ? backend::Kind::Arcd : backend::Kind::Loomd;
+    const std::string daemon = backend::daemonName(co.kind);
     co.socketName = m_o.socket;
     co.clientName = "loom-tui";
     co.role = "cli";   // a terminal can't be raised: open requests go to the GUI frontends
@@ -352,12 +356,12 @@ int App::run()
     co.spawn = !m_o.noSpawn;
     co.reconnect = true;
     co.connectTimeoutMs = 10000;
-    m_status = "Connecting to loomd…";
+    m_status = "Connecting to " + daemon + "…";
     m_ipc.onEvent = [this](const std::string &ev, const Json &msg) { m_store.handle(ev, msg); };
-    m_ipc.onConnection = [this](bool up) {
-        m_status = up ? std::string() : "loomd went away; reconnecting…";
+    m_ipc.onConnection = [this, daemon](bool up) {
+        m_status = up ? std::string() : daemon + " went away; reconnecting…";
         // A loomd older than this loom-tui (base/ApiLevel.h): the warning stays on the status line.
-        if (up && m_ipc.daemonApiLevel() < loom::kApiLevel)
+        if (up && !arcMode() && m_ipc.daemonApiLevel() < loom::kApiLevel)
             m_status = std::string(loom::kOutdatedDaemonText) + " (loomd API level " + std::to_string(m_ipc.daemonApiLevel())
                        + ", this app needs " + std::to_string(loom::kApiLevel) + ")";
         scheduleRender();
@@ -365,6 +369,10 @@ int App::run()
     m_ipc.onFailure = [this](const std::string &why) {
         m_status = why;
         scheduleRender();
+    };
+    m_ipc.onRefused = [this](const std::string &method, const Json &why) {   // arcd only
+        const std::string w = jstr(why);
+        showMessage(w == "notInArc" ? "Roon ARC can't do that (" + method + ")." : w.empty() ? "arcd refused " + method + "." : w);
     };
     m_ipc.start(co);
 
@@ -611,6 +619,8 @@ void App::confirm(const std::string &text, std::function<void()> yes)
 
 void App::go(View v)
 {
+    if (m_arcSetup)   // nothing to show before there is a library
+        return;
     closePanels();
     if (v != m_view && (v == View::Queue || m_view == View::Queue)) {
         m_ipc.call("radioRecommendation", Json{{"on", v == View::Queue}});   // Roon builds its swim browser only while the page shows
@@ -852,7 +862,7 @@ bool App::handleGlobal(const InputEvent &e)
         toggleMute();
         return true;
     case 'z':
-        openZoneList();
+        arcMode() ? openOutputs() : openZoneList();
         return true;
     case 'x':
         if (!m_comingTrack.empty() && m_comingDismissed != jstr(zone(), "nowPlaying") + jstr(jget(zone(), "nowPlaying"), "title")) {
@@ -879,7 +889,7 @@ bool App::handleGlobal(const InputEvent &e)
         openSettings();
         return true;
     case KeyF5:
-        openBookmarks();
+        arcMode() ? openDownloads() : openBookmarks();
         return true;
     case KeyF10:
         openShellMenu();
@@ -897,12 +907,16 @@ bool App::handleGlobal(const InputEvent &e)
         openSignalPath();
         return true;
     case KeyF4:
+        if (!feature("zones"))
+            return false;
         openSleepTimer();
         return true;
     case KeyF6:
         openAlerts();
         return true;
     case KeyF7:
+        if (!feature("coreMessages"))
+            return false;
         openMessages();
         return true;
     case '[':

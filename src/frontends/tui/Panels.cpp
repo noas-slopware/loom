@@ -128,7 +128,7 @@ void App::drawPanel(const Rect &r)
     const int W = r.w;
     m_screen.text(2, r.y, p.title, Style{}.withFg(m_theme.accent).with(AttrBold), W - 4);
     const std::string back = "Esc: back";
-    if (displayWidth(p.title) + displayWidth(back) + 6 < W)
+    if (displayWidth(p.title) + displayWidth(back) + 6 < W && !(m_arcSetup && m_panels.size() == 1))
         m_screen.text(W - displayWidth(back) - 2, r.y, back, dim);
     const Rect list{0, r.y + 1, W, r.h - 2};
     const int n = int(p.rows.size());

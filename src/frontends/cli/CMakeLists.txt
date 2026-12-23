@@ -4,7 +4,7 @@ add_executable(loom-cli
     main.cpp
     App.h App.cpp
     Help.h Help.cpp
-    Commands.cpp
+    Commands.cpp Arc.h Arc.cpp ExtArc.cpp
     Flow.h Flow.cpp Ext.h Ext.cpp ExtDevice.cpp ExtEdit.cpp ExtEdit2.cpp ExtView.cpp ExtMuse.cpp ExtItem.cpp ExtPage.cpp ExtNow.cpp ExtRadio.cpp ExtShelf.cpp ExtMisc.cpp Verbs.h Verbs.cpp VerbTable.inc VerbTable2.inc VerbTable3.inc VerbTable4.inc VerbTable5.inc
 )
 set_target_properties(loom-cli PROPERTIES OUTPUT_NAME loom AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

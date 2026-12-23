@@ -72,7 +72,63 @@ _loom() {
         'import:Copy files into the library, and the duplicate files found.'
         'help:help'
     )
+    # Loom ARC (--arc): its own commands and verbs.
+    local arc=${words[(r)--arc]}
+    [[ -n $arc ]] && commands=(
+        'status:Show the zone, what plays, the volume and the signal path quality.'
+        'play:Resume playback, or play an album, artist, playlist or track.'
+        'pause:Pause (nothing is sent when the zone is not playing).'
+        'toggle:Play or pause.'
+        'next:Skip to the next track.'
+        'previous:Go back to the previous track (or the start of this one).'
+        'stop:Stop playback.'
+        'seek:Seek to POSITION  seconds (90), m ss (1 30), or relative (+10, -10).'
+        'volume:Show or change the volume.'
+        'zone:Show this machine, the one zone ARC mode has.'
+        'queue:Show or edit the queue.'
+        'radio:Show Roon Radio and Live Radio, or switch Roon Radio on or off.'
+        'search:Search the library and the streaming services.'
+        'library:List the library.'
+        'favorite:Show or change the heart of the playing track (default  toggle).'
+        'lyrics:Print the lyrics of the playing track.'
+        'signal-path:Show the signal path of the selected zone, stage by stage.'
+        'listen-later:Show the Listen Later list, or add the playing track to it.'
+        'open:Raise a Loom window, on PAGE.'
+        'watch:Print what changes (track, play state, zone, volume, signal path, messages) until interrupted.'
+        'setting:List, show or change a Loom setting (the ones Settings has).'
+        'delete:Take streaming albums or tracks out of your library (Roon ARC cant delete files).'
+        'raw:Send any IPC call (docs/ipc-protocol.md).'
+        'help:Show help.'
+        'account:Show the Roon account, sign in and out.'
+        'core:Show, choose or let go of the Roon Server.'
+        'offline:Show offline mode, or switch it on or off.'
+        'output:List this machines outputs, choose one, make it bit-perfect.'
+        'streaming:Show or change the streaming quality and volume leveling.'
+        'continue:Go on with what another zone or device was playing.'
+        'download:List, add and remove downloads, and Smart Downloads.'
+        'muse:Show or change MUSE.'
+        'profile:List the Roon profiles, or switch.'
+        'edit:Rate an album.'
+        'playlist:List, create, rename and delete playlists and playlist folders.'
+        'tag:List, create, rename and delete tags.'
+        'album:Show an album page  its facts, tracks and documents.'
+        'artist:Show an artist page  facts, top tracks, discography, related artists.'
+        'genre:List the genres and show a genre page.'
+        'work:Show a composition page.'
+        'mix:Show a Daily Mix.'
+        'now:Show who made the playing track.'
+        'home:Show Homes cards  recents, picks, mixes, stats, recommendations.'
+        'autocomplete:What Search suggests while you type.'
+        'share:Make a share link.'
+        'track:Show the credits and file info of a track.'
+        'folder:List the librarys folder browser.'
+        'shelf:List a streaming shelf (TIDAL, Qobuz, KKBOX, nugs).'
+        'item:What Roons item menus do for one item  menu, add to playlist or tag, lyrics.'
+        'view:The filter, heart, Focus and sort of the library browsers (My Albums, Artists, Tracks, ...).'
+        'searches:Search with every section, and the recent searches.'
+    )
     _arguments -C \
+        '--arc[play on this machine over ROON ARC]' \
         '--json[machine-readable output]' \
         '--zone[act on this zone]:zone:_loom_zones' \
         '--socket[loomd socket name or path]:socket:' \
@@ -94,6 +150,44 @@ _loom() {
     case $state in
         cmd) _describe -t commands 'loom command' commands && ret=0 ;;
         args)
+            if [[ -n $arc ]] && (( CURRENT == 2 )); then
+                case $line[1] in
+                    play) _values 'verb' genre tag work mix recording folder view; return ;;
+                    volume) _values 'verb' mute-all unmute-all outputs step; return ;;
+                    zone) _values 'verb' pause-all outputs; return ;;
+                    queue) _values 'verb' loop shuffle; return ;;
+                    radio) _values 'verb' library-only explicit-filter thumb feedback categories station recent local popular library languages category category-stations stream-play stream-default dj dj-add dj-skip dj-reload load-error; return ;;
+                    signal-path) _values 'verb' stages; return ;;
+                    listen-later) _values 'verb' mark-unplayed clear-played remove played; return ;;
+                    account) _values 'verb' show login logout keys language; return ;;
+                    core) _values 'verb' status reconnect disconnect discover sync list choose library; return ;;
+                    offline) _values 'verb' show on off; return ;;
+                    output) _values 'verb' list use bit-perfect; return ;;
+                    streaming) _values 'verb' show auto wifi metered leveling; return ;;
+                    continue) _values 'verb' show play dismiss; return ;;
+                    download) _values 'verb' list add remove pause resume retry clear quality metered smart; return ;;
+                    muse) _values 'verb' show on off settings set eq eq-band eq-add eq-remove eq-presets eq-load eq-save eq-delete headphone-vendors headphone-search headphone-products headphone-eqs headphone-use headphone-clear presets preset preset-new preset-rename preset-move preset-delete device sync; return ;;
+                    profile) _values 'verb' list use; return ;;
+                    edit) _values 'verb' rating; return ;;
+                    playlist) _values 'verb' list folders create rename delete folder-create sort show tracks save-local move copy folder-rename folder-delete folder-move remove-items move-item duplicates; return ;;
+                    tag) _values 'verb' list create rename delete show; return ;;
+                    album) _values 'verb' show tracks documents action versions complete sections section review discs disc-versions; return ;;
+                    artist) _values 'verb' show top-tracks discography similar members recommended latest appears-on prime top-performers works view library-sort sections section bio; return ;;
+                    genre) _values 'verb' show list sections section; return ;;
+                    work) _values 'verb' show parts conductors view sections section text; return ;;
+                    mix) _values 'verb' show save; return ;;
+                    now) _values 'verb' info page; return ;;
+                    home) _values 'verb' greeting counts recent added picks new-releases mixes roon-playlists stations recent-artists genres recommended-artists top-genres top-albums period featured top-artists more; return ;;
+                    autocomplete) _values 'verb' query; return ;;
+                    share) _values 'verb' link; return ;;
+                    track) _values 'verb' credits file-info action; return ;;
+                    folder) _values 'verb' ls; return ;;
+                    shelf) _values 'verb' show pages tab genre-page nugs genres; return ;;
+                    item) _values 'verb' action menu playlist goto-folder tag untag lyrics; return ;;
+                    view) _values 'verb' show set focus unfocus clear columns more sorts sort; return ;;
+                    searches) _values 'verb' find recent forget clear; return ;;
+                esac
+            fi
             case $line[1] in
                 help) _describe -t commands 'command' commands ;;
                 play) (( CURRENT == 2 )) && _values 'kind' album artist playlist track genre tag work mix recording folder undo view ;;

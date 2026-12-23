@@ -280,6 +280,8 @@ int App::browseCount()
         m_browseFlat.clear();
         const Json &h = m_store.prop("home");
         m_browseFlat.push_back(Json{{"_header", jstr(h, "greeting").empty() ? std::string("Home") : jstr(h, "greeting")}});
+        if (arcMode())
+            arcHomeRows(m_browseFlat);
         // Every kind of RecentItem (album, show, track, artist, work, playlist, tag, station, genre), newest first.
         addSection(m_browseFlat, "Recent activity: played", jget(jget(h, "recents"), "played").is_array() && !jget(jget(h, "recents"), "played").empty() ? jget(jget(h, "recents"), "played") : jget(h, "recentPlayed"));
         addSection(m_browseFlat, "Recent activity: added", jget(jget(h, "recents"), "added").is_array() && !jget(jget(h, "recents"), "added").empty() ? jget(jget(h, "recents"), "added") : jget(h, "recentAdded"));
@@ -388,7 +390,7 @@ void App::browseOpenRow(const Json &row)
         m_browse = {};
         m_ipc.call("openTag", Json{{"id", m_drillKey}});
     } else if (m_browseTab == 5) {
-        m_drillModel = "list:playlistTracks";
+        m_drillModel = "list:playlist";
         m_drillKind = "playlist";
         m_drillKey = jstr(row, "oid");
         m_drillTitle = sanitize(jstr(row, "title"));
@@ -420,6 +422,8 @@ void App::drawBrowse(const Rect &r)
     // Tab line.
     int x = 1;
     for (int i = 0; i < kTabCount; ++i) {
+        if (i == 1 && !feature("history"))
+            continue;
         const bool on = i == m_browseTab;
         const int w = m_screen.text(x, r.y, kTabs[i].name, on ? Style{}.withFg(m_theme.accent).with(AttrBold | AttrUnderline) : dim);
         m_hits.push_back({{x, r.y, w, 1}, [this, i](const InputEvent &e) {
@@ -523,7 +527,10 @@ bool App::handleBrowse(const InputEvent &e)
         m_browse.sel = std::max(0, count - 1);
     // Tabs.
     if (!drill && (k == KeyLeft || k == 'h' || k == KeyRight || k == 'l')) {
-        m_browseTab = (m_browseTab + ((k == KeyRight || k == 'l') ? 1 : kTabCount - 1)) % kTabCount;
+        const int step = (k == KeyRight || k == 'l') ? 1 : kTabCount - 1;
+        m_browseTab = (m_browseTab + step) % kTabCount;
+        if (m_browseTab == 1 && !feature("history"))
+            m_browseTab = (m_browseTab + step) % kTabCount;
         browseLoad();
         return true;
     }

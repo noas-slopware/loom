@@ -32,6 +32,8 @@ add_executable(loom-tui
     EditorsMore.cpp
     Detail.cpp
     SettingsMore.cpp
+    Arc.cpp
+    ArcMuse.cpp
 )
 set_target_properties(loom-tui PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 target_compile_definitions(loom-tui PRIVATE LOOM_VERSION="${PROJECT_VERSION}")
@@ -48,4 +50,4 @@ target_precompile_headers(loom-tui PRIVATE
 include(GNUInstallDirs)
 install(TARGETS loom-tui RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES loom-tui.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
-install(FILES ${PROJECT_SOURCE_DIR}/codes.noa.LoomTui.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES ${PROJECT_SOURCE_DIR}/codes.noa.LoomTui.desktop ${PROJECT_SOURCE_DIR}/codes.noa.LoomTui.Arc.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
