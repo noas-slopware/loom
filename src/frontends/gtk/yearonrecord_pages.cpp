@@ -538,6 +538,7 @@ GtkWidget *genres(Ctx &c)
         GtkWidget *w2 = wrapBox(sp::s);
         auto chip = [&](const std::string &name, gint64 share) {
             GtkWidget *l = label(name + "  " + std::to_string(share) + "%", {"yor-chip"});
+            gtk_label_set_wrap(GTK_LABEL(l), TRUE);
             setFont(l, 15, 600);
             adw_wrap_box_append(ADW_WRAP_BOX(w2), l);
         };
@@ -674,15 +675,15 @@ GtkWidget *topAlbums(Ctx &c)
     return b;
 }
 
-// A button that follows one of the prop's {state, text} objects, with the failure said under it.
-GtkWidget *stateButton(Ctx &c, const char *prop, const char *method, const std::string &rest, const char *icon, const char *doneState, const char *name, bool filled)
+// A button that follows one of the prop's {state, text} objects, a failure said in `fails`.
+GtkWidget *stateButton(Ctx &c, const char *prop, const char *method, const std::string &rest, const char *icon, const char *doneState, const char *name, bool filled,
+                       GtkWidget *fails)
 {
-    GtkWidget *b = vbox(sp::s);
     GtkWidget *btn = pillButton(rest, icon, name, filled, [method] { S().call(method); });
     GtkWidget *fail = para("", 15, 600, "yor-dim");
     gtk_accessible_update_property(GTK_ACCESSIBLE(btn), GTK_ACCESSIBLE_PROPERTY_LABEL, rest.c_str(), -1);
-    add(b, btn);
-    add(b, fail);
+    gtk_widget_set_margin_top(fail, sp::s);
+    add(fails, fail);
     const std::string p = prop, done = doneState, still = rest, ic = icon;
     c.sync->push_back([btn, fail, p, done, still, ic] {
         JsonObject *o = jobj(S().propObj("yearOnRecord"), p.c_str());
@@ -695,7 +696,7 @@ GtkWidget *stateButton(Ctx &c, const char *prop, const char *method, const std::
         gtk_label_set_text(GTK_LABEL(fail), st == "failed" ? text.c_str() : "");
         gtk_widget_set_visible(fail, st == "failed" && !text.empty());
     });
-    return b;
+    return btn;
 }
 
 GtkWidget *topTracks(Ctx &c)
@@ -716,10 +717,11 @@ GtkWidget *topTracks(Ctx &c)
         add(lead, para(line.empty() ? jstr(first, "plays") : line, c.narrow ? 17 : 18, 700), sp::m);
     }
     if (jbool(c.page, "canSave")) {
-        GtkWidget *w = wrapBox(sp::s);
-        adw_wrap_box_append(ADW_WRAP_BOX(w), stateButton(c, "play", "yearOnRecordPlay", "Play", "media-playback-start-symbolic", "", "yor-play", true));
-        adw_wrap_box_append(ADW_WRAP_BOX(w), stateButton(c, "playlist", "yearOnRecordSavePlaylist", "Save as a playlist", "list-add-symbolic", "saved", "yor-save-playlist", false));
+        GtkWidget *w = wrapBox(sp::s), *fails = vbox(0);
+        adw_wrap_box_append(ADW_WRAP_BOX(w), stateButton(c, "play", "yearOnRecordPlay", "Play", "media-playback-start-symbolic", "", "yor-play", true, fails));
+        adw_wrap_box_append(ADW_WRAP_BOX(w), stateButton(c, "playlist", "yearOnRecordSavePlaylist", "Save as a playlist", "list-add-symbolic", "saved", "yor-save-playlist", false, fails));
         add(lead, within(w, lw), sp::l);
+        add(lead, fails);
     }
     bool art = false;
     for (guint i = 1; i < jlen(tracks); ++i)
@@ -754,8 +756,11 @@ GtkWidget *forNext(Ctx &c)
         add(t, para(by.empty() || year.empty() ? by + year : by + " · " + year, c.narrow ? 18 : 22, 600, "yor-dim"), sp::s);
     add(t, field(c.page, "headline", c.narrow ? 19 : 23, 800, nullptr), sp::xl);
     add(t, richLabel(c, jarr(c.page, "reason"), c.narrow ? 16 : 19, 500, "yor-dim"), sp::xs);
-    if (jbool(c.page, "canAdd"))
-        add(t, stateButton(c, "listenLater", "yearOnRecordListenLater", "Add to Listen Later", "list-add-symbolic", "added", "yor-listen-later", true), sp::xl);
+    if (jbool(c.page, "canAdd")) {
+        GtkWidget *fails = vbox(0);
+        add(t, stateButton(c, "listenLater", "yearOnRecordListenLater", "Add to Listen Later", "list-add-symbolic", "added", "yor-listen-later", true, fails), sp::xl);
+        add(t, fails);
+    }
     GtkWidget *b = c.narrow ? vbox(sp::xl) : hbox(56);
     add(b, art(a, size));
     add(b, t);

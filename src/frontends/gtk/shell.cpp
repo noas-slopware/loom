@@ -206,8 +206,13 @@ GtkWidget *primaryMenuButton()
     gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "open-menu-symbolic");
     gtk_menu_button_set_primary(GTK_MENU_BUTTON(mb), TRUE);
     gtk_widget_set_tooltip_text(mb, "Main Menu");
+    gtk_widget_set_name(mb, "main-menu");
     gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(mb), G_MENU_MODEL(menu));
     g_object_unref(menu);
+    pageShotHooks()["main-menu"] = [mb]() -> GtkWidget * {
+        gtk_menu_button_popup(GTK_MENU_BUTTON(mb));
+        return GTK_WIDGET(gtk_menu_button_get_popover(GTK_MENU_BUTTON(mb)));
+    };
     return mb;
 }
 

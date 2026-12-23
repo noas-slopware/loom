@@ -12,7 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <ctime>
+#include <cstring>
 #include <set>
 
 namespace loom::gtk::yor {
@@ -1048,8 +1048,10 @@ struct CardDialog {
         std::string path = dir + "/" + name + ".png";
         for (int n = 2; g_file_test(path.c_str(), G_FILE_TEST_EXISTS); ++n)
             path = dir + "/" + name + " (" + std::to_string(n) + ").png";
+        const char *folder = std::strrchr(dir.c_str(), '/');
+        const std::string saved = std::string("Saved to ") + (folder && folder[1] ? folder + 1 : dir.c_str()) + ".";
         if (sandboxBlocks("a file to save the card: " + path)) {
-            app().toast("Saved to " + path);
+            app().toast(saved);
             return;
         }
         // Written through GIO with "create": a file that appeared since is not overwritten either.
@@ -1063,7 +1065,7 @@ struct CardDialog {
         g_clear_object(&out);
         g_object_unref(f);
         g_bytes_unref(png);
-        app().toast(ok ? "Saved to " + path : "The card couldn’t be saved.");
+        app().toast(ok ? saved : "The card couldn’t be saved.");
     }
 };
 

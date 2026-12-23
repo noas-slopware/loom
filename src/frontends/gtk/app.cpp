@@ -367,6 +367,8 @@ void App::toast(const std::string &text)
     if (where && !text.empty()) {
         AdwToast *t = adw_toast_new(text.c_str());
         adw_toast_set_use_markup(t, FALSE);
+        if (where != toasts)   // in a dialog they answer its buttons: the last press counts
+            adw_toast_overlay_dismiss_all(where);
         adw_toast_overlay_add_toast(where, t);
     }
 }

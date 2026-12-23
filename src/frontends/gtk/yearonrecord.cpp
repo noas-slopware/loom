@@ -21,6 +21,7 @@ namespace {
 Store &S() { return app().store; }
 
 GtkStack *g_host = nullptr;
+GtkWidget *g_focus = nullptr;   // what had the focus before the story (weak)
 
 // Loaded after a theme's own sheet and at its priority (see style.cpp's kLayoutCss): the story looks the same under every theme.
 constexpr const char *kCss = R"css(
@@ -39,7 +40,7 @@ constexpr const char *kCss = R"css(
 .yor-story .yor-round { border-radius: 10px; }
 .yor-story .yor-tile { background-color: var(--yor-soft); color: var(--yor-accent); border-radius: 10px; }
 .yor-story .yor-round .yor-tile { background-color: transparent; }
-.yor-story .yor-chip { background-color: var(--yor-soft); border-radius: 9999px; padding: 5px 14px; }
+.yor-story .yor-chip { background-color: var(--yor-soft); border-radius: 16px; padding: 5px 14px; }
 .yor-story button.yor-pill { background-image: none; background-color: var(--yor-soft); color: var(--yor-ink); border: none; box-shadow: none; border-radius: 9999px; padding: 9px 22px; min-height: 24px; }
 .yor-story button.yor-pill:hover { background-color: color-mix(in srgb, var(--yor-soft) 86%, var(--yor-accent)); }
 .yor-story button.yor-pill.filled { background-color: var(--yor-accent); color: var(--yor-on-accent); }
@@ -656,6 +657,7 @@ void openYearOnRecord()
     dropStory();   // one that is still fading out
     if (app().sheet && adw_bottom_sheet_get_open(app().sheet))
         adw_bottom_sheet_set_open(app().sheet, FALSE);
+    g_set_weak_pointer(&g_focus, gtk_window_get_focus(GTK_WINDOW(app().win)));
     GtkWidget *w = newStory();
     gtk_stack_add_named(g_host, w, "story");
     g_story->message(nullptr);
@@ -671,6 +673,9 @@ void closeYearOnRecord()
         return;
     S().call("yearOnRecordClose");
     gtk_stack_set_visible_child_name(g_host, "main");
+    if (g_focus && gtk_widget_is_ancestor(g_focus, GTK_WIDGET(g_host)))
+        gtk_widget_grab_focus(g_focus);
+    g_clear_weak_pointer(&g_focus);
     if (!gtk_stack_get_transition_running(g_host))
         g_idle_add_once(+[](gpointer) { dropStory(); }, nullptr);
 }
