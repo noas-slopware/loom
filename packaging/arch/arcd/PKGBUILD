@@ -1,7 +1,7 @@
 # Maintainer: Noa Himesaka
 pkgbase=arcd
 pkgname=('arcd' 'loom-arc')
-pkgver=1.0.0beta6
+pkgver=1.0.0beta7
 pkgrel=1
 arch=('x86_64' 'aarch64')
 url='https://github.com/noas-slopware/loom'
