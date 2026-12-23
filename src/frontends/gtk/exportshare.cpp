@@ -1,10 +1,11 @@
 // The item menu's Export... (dialog_export with Roon's three cards, dialog_export_to_folder, dialog_exports) and
-// Share... (popup_share_link / dialog_share_link with Copy link and Email; the image card when link sharing is off).
+// Share... (popup_share_link / dialog_share_link with Copy link, Email, Mastodon and Bluesky; the image card when link sharing is off).
 #include "menus.h"
 #include "spacing.h"
 
 #include "app.h"
 #include "sandbox.h"
+#include "socialshare.h"
 #include "weblinks.h"
 #include "widgets.h"
 #include "wizards.h"
@@ -243,25 +244,29 @@ void openExportCards(const J &args)
     app().present(d);
 }
 
-// Share...: a link when the Core shares links (dialog_share_link: Copy link, Email), else Roon's image card.
-void openShareEntry(const std::string &kind, const std::string &oid, bool linkEntry)
+// Share...: a link when the Core shares links (dialog_share_link: Copy link, Email, and Loom's Mastodon and Bluesky), else Roon's image card.
+void openShareEntry(const std::string &kind, const std::string &oid, bool linkEntry, const J &hint)
 {
     if (!linkEntry && !jbool(S().propObj("shareSupport"), "linkSharing")) {
-        openShareCard(kind, oid);
+        openShareCard(kind, oid, hint);
         return;
     }
+    const ShareFacts facts = shareFacts(kind, oid, hint);
     S().call("shareLink", J{{"kind", kind}, {"oid", oid}});
     GtkWidget *page;
     AdwDialog *d = plainDialog(kind == "artist" ? "Share artist" : kind == "album" ? "Share album" : "Share track", 400, 0, &page);
     GtkWidget *g = addGroup(page, nullptr);
     GtkWidget *head = adw_action_row_new();
     adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(head), FALSE);
-    JsonObject *src = kind == "artist" ? S().propObj("artist") : kind == "album" ? S().propObj("album") : S().propObj("nowPlayingInfo");
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(head), (jstr(src, "title").empty() ? jstr(src, "name") : jstr(src, "title")).c_str());
-    adw_action_row_set_subtitle(ADW_ACTION_ROW(head), esc(jstr(src, "artist")).c_str());
-    adw_action_row_add_prefix(ADW_ACTION_ROW(head), cover(jstr(src, "image"), 48, kind == "artist" ? CoverShape::Round : CoverShape::Square));
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(head), facts.title.c_str());
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(head), facts.artist.c_str());   // no markup: see use-markup above
+    gtk_widget_set_visible(head, !facts.title.empty());
+    adw_action_row_add_prefix(ADW_ACTION_ROW(head), cover(facts.image, 48, kind == "artist" ? CoverShape::Round : CoverShape::Square));
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), head);
     GtkWidget *status = adw_action_row_new();
+    adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(status), FALSE);   // a link has '&'s
+    adw_preferences_row_set_title_selectable(ADW_PREFERENCES_ROW(status), TRUE);
+    gtk_widget_set_name(status, "share-url");
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), status);
     GtkWidget *g2 = addGroup(page, nullptr);
     GtkWidget *copy = adw_button_row_new();
@@ -280,13 +285,31 @@ void openShareEntry(const std::string &kind, const std::string &oid, bool linkEn
         app().openUri(std::string("mailto:?body=") + body);
         g_free(body);
     });
-    S().watch(status, "shareLink", [status, copy, mail] {
+    std::vector<GtkWidget *> social;
+    for (const SocialService &s : socialServices()) {
+        const std::string id = s.id, line = facts.line();
+        GtkWidget *row = socialRow(s, "share", [id, line] {
+            const std::string url = jstr(S().propObj("shareLink"), "url");
+            shareText(id, line.empty() ? url : line + "\n" + url);
+        });
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g2), row);
+        social.push_back(row);
+    }
+    S().watch(status, "shareLink", [status, copy, mail, social] {
         JsonObject *x = S().propObj("shareLink");
+        for (GtkWidget *row : social)
+            gtk_widget_set_sensitive(row, !jstr(x, "url").empty());
         const std::string url = jstr(x, "url");
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(status), url.empty() ? (jbool(x, "failed") ? "Roon couldn't make a link for this." : "Getting the link…") : url.c_str());
         gtk_widget_set_sensitive(copy, !url.empty());
         gtk_widget_set_sensitive(mail, !url.empty());
     });
+    {   // "Copied to clipboard" shows in the dialog
+        GtkWidget *content = GTK_WIDGET(g_object_ref(adw_dialog_get_child(d)));
+        adw_dialog_set_child(d, nullptr);
+        adw_dialog_set_child(d, withDialogToasts(d, content));
+        g_object_unref(content);
+    }
     app().present(d);
 }
 

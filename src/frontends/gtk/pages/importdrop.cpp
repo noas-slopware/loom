@@ -207,6 +207,8 @@ static void registerShotHooks()
     h["albumizer"] = []() -> GtkWidget * { openAlbumizer({"14129"}, {}); return nullptr; };
     h["sharecard"] = []() -> GtkWidget * { openShareCard("album", "14129"); return nullptr; };
     h["share-error"] = []() -> GtkWidget * { showShareError("NotAvailableNoServices"); return nullptr; };
+    h["share-link-track"] = []() -> GtkWidget * { openShareEntry("track", "8208", true); return nullptr; };
+    h["share-link-artist"] = []() -> GtkWidget * { openShareEntry("artist", "26049", true); return nullptr; };
     h["share-link"] = []() -> GtkWidget * { openShareEntry("album", "14129", true); return nullptr; };
     h["export"] = []() -> GtkWidget * { openExportCards(J{{"kind", "album"}, {"oid", "14129"}}); return nullptr; };
     h["import"] = []() -> GtkWidget * { sui::importDialog({"/home/user/Music/new album"}); return nullptr; };

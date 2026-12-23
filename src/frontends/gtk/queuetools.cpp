@@ -290,40 +290,4 @@ void openItemExportDialogArgs(const J &args)
     app().present(exportDialog(box));
 }
 
-// --- Share ----------------------------------------------------------------------------------
-// The "Share…" menu entry: Roon makes a link for the album, track or artist; copying it is the share.
-void openShareDialog(const std::string &kind, const std::string &oid)
-{
-    S().call("shareLink", J{{"kind", kind}, {"oid", oid}});
-    GtkWidget *box = vbox(sp::m);
-    setMargins(box, sp::m, sp::l, sp::l, sp::l);
-    GtkWidget *status = label("Getting the link…", {"dim-label"}, 0.0f);
-    gtk_box_append(GTK_BOX(box), status);
-    GtkWidget *entry = gtk_entry_new();
-    gtk_widget_set_name(entry, "share-url");
-    gtk_editable_set_editable(GTK_EDITABLE(entry), FALSE);
-    gtk_widget_set_visible(entry, FALSE);
-    gtk_box_append(GTK_BOX(box), entry);
-    GtkWidget *copy = gtk_button_new_with_label("Copy link");
-    addClasses(copy, {"suggested-action", "pill"});
-    gtk_widget_set_name(copy, "share-copy");
-    gtk_widget_set_halign(copy, GTK_ALIGN_END);
-    gtk_widget_set_sensitive(copy, FALSE);
-    onClick(copy, [entry, copy] {
-        gdk_clipboard_set_text(gtk_widget_get_clipboard(copy), gtk_editable_get_text(GTK_EDITABLE(entry)));
-        app().toast("Copied the link.");
-    });
-    gtk_box_append(GTK_BOX(box), copy);
-    S().watch(box, "shareLink", [status, entry, copy] {
-        JsonObject *x = S().propObj("shareLink");
-        const std::string url = jstr(x, "url");
-        gtk_widget_set_visible(entry, !url.empty());
-        gtk_editable_set_text(GTK_EDITABLE(entry), url.c_str());
-        gtk_widget_set_sensitive(copy, !url.empty());
-        gtk_widget_set_visible(status, url.empty());
-        gtk_label_set_text(GTK_LABEL(status), jbool(x, "failed") ? "Roon couldn't make a link for this." : "Getting the link…");
-    }, false);
-    app().present(dialogWith("Share", 420, 0, box));
-}
-
 } // namespace loom::gtk

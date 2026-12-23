@@ -12,7 +12,7 @@ pkg_get_variable(GLIB_COMPILE_RESOURCES gio-2.0 glib_compile_resources)
 
 set(LOOM_GTK_GRESOURCE_XML ${CMAKE_CURRENT_SOURCE_DIR}/loom-gtk.gresource.xml)
 set(LOOM_GTK_GRESOURCE_C ${CMAKE_CURRENT_BINARY_DIR}/loom-gtk-resources.c)
-file(GLOB LOOM_GTK_ICONS ${CMAKE_CURRENT_SOURCE_DIR}/icons/*.svg)
+file(GLOB LOOM_GTK_ICONS ${CMAKE_CURRENT_SOURCE_DIR}/icons/*.svg ${PROJECT_SOURCE_DIR}/assets/icons/*-symbolic.svg)
 add_custom_command(
     OUTPUT ${LOOM_GTK_GRESOURCE_C}
     COMMAND ${GLIB_COMPILE_RESOURCES} --target=${LOOM_GTK_GRESOURCE_C} --sourcedir=${CMAKE_CURRENT_SOURCE_DIR} --generate-source ${LOOM_GTK_GRESOURCE_XML}
@@ -30,7 +30,7 @@ add_executable(loom-gtk
     widgets.h widgets.cpp
     menus.h menus.cpp
     albumimages.cpp
-    edit.cpp edit_multi.cpp editparts.h editparts.cpp wizards.h identify.cpp exportshare.cpp sharecard.cpp albumizer.cpp pickers2.cpp
+    edit.cpp edit_multi.cpp editparts.h editparts.cpp wizards.h identify.cpp exportshare.cpp sharecard.cpp socialshare.h socialshare.cpp albumizer.cpp pickers2.cpp
     selection.h selection.cpp selectionbars.cpp
     deleteflow.cpp
     lyrics.h lyrics.cpp

@@ -358,8 +358,15 @@ bool App::activateLink(const std::string &uri)
 // --- shell services ---
 void App::toast(const std::string &text)
 {
-    if (toasts && !text.empty())
-        adw_toast_overlay_add_toast(toasts, adw_toast_new(text.c_str()));
+    AdwToastOverlay *where = toasts;
+    if (AdwDialog *d = win ? adw_application_window_get_visible_dialog(win) : nullptr)   // a dialog that shows its own (withDialogToasts)
+        if (gpointer own = g_object_get_data(G_OBJECT(d), "toasts"))
+            where = ADW_TOAST_OVERLAY(own);
+    if (where && !text.empty()) {
+        AdwToast *t = adw_toast_new(text.c_str());
+        adw_toast_set_use_markup(t, FALSE);
+        adw_toast_overlay_add_toast(where, t);
+    }
 }
 
 void App::present(AdwDialog *dialog) { adw_dialog_present(dialog, win ? GTK_WIDGET(win) : nullptr); }

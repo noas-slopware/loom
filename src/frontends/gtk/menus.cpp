@@ -481,7 +481,8 @@ void entryChosen(Menu *m, const J &entry)
     if (id == "shareLink" || id == "share") {
         JsonObject *args = jobj(call, "args");
         const std::string k = jstr(args, "kind");
-        openShareEntry(k.empty() ? (ck == "album" || ck == "artist" ? ck : "track") : k, jstr(args, "oid").empty() ? oid : jstr(args, "oid"), id == "shareLink");
+        openShareEntry(k.empty() ? (ck == "album" || ck == "artist" ? ck : "track") : k, jstr(args, "oid").empty() ? oid : jstr(args, "oid"), id == "shareLink",
+                       jstr(args, "oid").empty() || jstr(args, "oid") == oid ? m->hint : J());
         return;
     }
     if (id == "export") {
@@ -988,6 +989,8 @@ bool openRowMenuAt(GtkWidget *anchor, double x, double y, const std::string &kin
     J hint{{"title", jstr(row, "title").empty() ? jstr(row, "name") : jstr(row, "title")},
            {"subtitle", jstr(row, "artist").empty() ? jstr(row, "subtitle") : jstr(row, "artist")},
            {"image", jstr(row, "image")}, {"context", "grid"}};
+    if (jstr(row, "artist").empty())
+        hint.set("subtitleIsNotArtist", true);
     if (kind == "album" && !jstr(row, "key").empty())
         hint.set("albumKey", jstr(row, "key"));
     if (kind == "station")
