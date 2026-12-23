@@ -49,6 +49,20 @@ QtObject {
         return go(m[1], decodeURIComponent(m[2]));
     }
 
+    // Posting (ShareSites): service is "mastodon" or "bluesky"; its compose page opens with the text filled in.
+    // A link goes into the text itself.
+    function postLink(service, text) { Qt.openUrlExternally(Roon.shareComposeUrl(service, text)); }
+    // Neither site takes a picture by link: the grabbed card goes to the clipboard to be pasted into the post. Without the
+    // copy there is nothing to paste, so then nothing opens. Returns whether it was copied.
+    function postCard(service, grab, text) {
+        const ok = ShareImage.copy(grab);
+        if (ok)
+            Qt.openUrlExternally(Roon.shareComposeUrl(service, text));
+        if (window)
+            window.showPassiveNotification(ok ? "Card copied. Paste it into your post." : "Couldn't copy the card.");
+        return ok;
+    }
+
     function go(kind, key) {
         const w = router.window;
         if (!w || key === "")

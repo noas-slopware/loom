@@ -157,6 +157,17 @@ SheetDialog {
         else
             close();
     }
+    // What a post says about the card: "<title> by <artist>".
+    readonly property string postText: {
+        const t = cardKind === "artist" ? artistText : cardKind === "track" ? trackText : albumText;
+        return cardKind !== "artist" && artistText !== "" && t !== "" ? t + " by " + artistText : (t || artistText);
+    }
+    function post(service) {
+        previewImg.grabToImage(function (res) {
+            if (Router.postCard(service, res, root.postText))
+                Roon.muse("shareCardShared");
+        }, Qt.size(previewImg.implicitWidth, previewImg.implicitHeight));
+    }
     function saveImage() {
         const desk = StandardPaths.writableLocation(StandardPaths.DesktopLocation);
         const dir = decodeURIComponent(String(desk).replace(/^file:\/\//, ""));
@@ -499,7 +510,8 @@ SheetDialog {
                 }
                 RowLayout {
                     Controls.Label { text: "2." }
-                    Controls.Label { text: "Open Facebook, Twitter, etc" }
+                    ShareSites { enabled: previewImg.status === Image.Ready; onChosen: service => root.post(service) }
+                    Controls.Label { Layout.fillWidth: true; text: "or any other site"; wrapMode: Text.Wrap }
                 }
                 RowLayout {
                     Controls.Label { text: "3." }

@@ -15,6 +15,7 @@ Item {
     property string fallbackIcon: "user"
     readonly property string initials: Ui.initials(name)
     readonly property color tint: KirigamiComponents.NameUtils.colorsFromString(name)
+    readonly property int status: img.status
     readonly property bool hasImage: img.status === Image.Ready
 
     implicitWidth: Kirigami.Units.gridUnit * 4

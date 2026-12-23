@@ -13,6 +13,7 @@ Item {
     property real radius: Kirigami.Units.cornerRadius
     property string fallbackIcon: "media-optical-audio"
     property bool shadow: false
+    property real maxIcon: Kirigami.Units.iconSizes.large
     readonly property int status: img.status
 
     implicitWidth: Kirigami.Units.gridUnit * 4
@@ -38,7 +39,7 @@ Item {
     // The placeholder only exists until the art is there (a covers grid keeps hundreds of these).
     Loader {
         anchors.centerIn: parent
-        width: Math.min(Kirigami.Units.iconSizes.large, parent.width / 2)
+        width: Math.min(root.maxIcon, parent.width / 2)
         height: width
         active: img.status !== Image.Ready
         sourceComponent: Kirigami.Icon {

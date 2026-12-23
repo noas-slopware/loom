@@ -8,17 +8,16 @@ import LoomKirigami
 // (Sharing::GetShareLink, prefetched when the menu entry is chosen). A wide window gets Roon's dialog: header "Share
 // artist" / "Share album" / "Share track" with the item's cover and names, and the buttons "Copy link" and "Email".
 // A phone-width window gets the popup variant as a bottom sheet: title "Share to" (with its quotes) and the items
-// "Copy Link" and "Email". Email hands a mailto: URL to the system.
+// "Copy Link" and "Email". Email hands a mailto: URL to the system. Loom adds Mastodon and Bluesky to both.
 SheetDialog {
     id: dlg
     readonly property var sl: Roon.shareLink || ({})
     readonly property string kind: String(sl.kind || "")
     readonly property bool popupStyle: sheet
-    // The item's cover and names: the header of the menu it was chosen from, when that menu is for this kind.
-    readonly property var hdr: {
-        const m = Roon.trackMenu || ({});
-        return (m.menu && m.menu.header && (!dlg.kind || m.kind === dlg.kind)) ? m.menu.header : ({});
-    }
+    // The item's cover and names {title, subtitle, image, round}: the header of the menu it was chosen from, or what the open
+    // page says about it (the top bar's Share button).
+    property var hdr: ({})
+    function openFor(header) { hdr = header || ({}); open(); }
     readonly property string headline: kind === "artist" ? "Share artist" : kind === "album" ? "Share album" : kind === "track" ? "Share track" : "Share"
     readonly property bool ready: !!sl.url
 
@@ -37,6 +36,13 @@ SheetDialog {
             return;
         // Roon's own mail (socialshare.broo: `mailto:?subject=Listen to what I found in Roon&body=Check this out in Roon: ` + link).
         Qt.openUrlExternally("mailto:?subject=" + encodeURIComponent("Listen to what I found in Loom") + "&body=" + encodeURIComponent("Check this out in Loom: " + sl.url));
+        dlg.close();
+    }
+    function post(service) {
+        if (!ready)
+            return;
+        const t = String(hdr.title || ""), a = kind === "artist" ? "" : String(hdr.subtitle || "");
+        Router.postLink(service, (t ? t + (a ? " by " + a : "") + "\n" : "") + sl.url);
         dlg.close();
     }
 
@@ -94,6 +100,7 @@ SheetDialog {
             spacing: Kirigami.Units.smallSpacing
             Controls.Button {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 1
                 text: "Copy link"
                 icon.name: "edit-copy"
                 enabled: dlg.ready
@@ -103,6 +110,7 @@ SheetDialog {
             }
             Controls.Button {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 1
                 text: "Email"
                 icon.name: "mail-send"
                 enabled: dlg.ready
@@ -110,6 +118,13 @@ SheetDialog {
                 Controls.ToolTip.text: "Email"
                 onClicked: dlg.email()
             }
+        }
+        ShareSites {
+            visible: !dlg.popupStyle
+            Layout.fillWidth: true
+            Layout.topMargin: Kirigami.Units.smallSpacing - parent.spacing
+            enabled: dlg.ready
+            onChosen: service => dlg.post(service)
         }
 
         // The popup variant (popup_share_link): "Copy Link", "Email".
@@ -132,6 +147,12 @@ SheetDialog {
                 icon.name: "mail-send"
                 enabled: dlg.ready
                 onClicked: dlg.email()
+            }
+            ShareSites {
+                rows: true
+                Layout.fillWidth: true
+                enabled: dlg.ready
+                onChosen: service => dlg.post(service)
             }
         }
     }
