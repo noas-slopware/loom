@@ -25,6 +25,7 @@
 #include <ctime>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <map>
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -714,6 +715,26 @@ TEST_CASE(unixServerAndConnection)
     UnixServer longOne;
     CHECK(!longOne.listen(dir + "/" + std::string(200, 'x')));
     removeTree(dir);
+}
+
+TEST_CASE(spawnDetachedLeavesTheAppImageBehind)
+{
+    const std::string out = "/tmp/loom-tst-env-" + std::to_string(getpid());
+    setenv("APPDIR", "/tmp/.mount_Loom", 1);
+    setenv("LOOM_TST_ONLY", "/tmp/.mount_Loom/usr/lib:", 1);
+    setenv("LOOM_TST_MIXED", "/tmp/.mount_Loom/usr/share:/usr/share:/tmp/.mount_Loomier", 1);
+    pid_t pid = 0;
+    REQUIRE(spawnDetached("sh", {"-c", "echo \"${LOOM_TST_ONLY-unset} $LOOM_TST_MIXED\" > " + out + ".new; mv " + out + ".new " + out}, &pid));
+    std::string got;
+    for (int i = 0; i < 200 && got.empty(); ++i) {
+        usleep(10000);
+        std::ifstream f(out);
+        std::getline(f, got);
+    }
+    unlink(out.c_str());
+    for (const char *v : {"APPDIR", "LOOM_TST_ONLY", "LOOM_TST_MIXED"})
+        unsetenv(v);
+    CHECK(got == "unset /usr/share:/tmp/.mount_Loomier");
 }
 
 TEST_CASE(spawnDetachedReaps)

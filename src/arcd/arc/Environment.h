@@ -13,7 +13,7 @@
 
 #include <memory>
 
-#include <systemd/sd-bus.h>   // not declared here: sd_bus_error is an unnamed struct before systemd 258
+#include <systemd/sd-bus.h>   // not declared here: sd_bus_error is an unnamed struct in systemd 257 (Debian 13)
 
 namespace arc {
 
