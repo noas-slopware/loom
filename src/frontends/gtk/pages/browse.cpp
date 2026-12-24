@@ -581,8 +581,6 @@ void flowFill(GtkWidget *root, const std::vector<std::array<std::string, 3>> &ro
 
 void TileGrid::set(const std::vector<std::array<std::string, 3>> &rows) const { flowFill(widget, rows); }
 
-Selection *genreGridSelection(GtkWidget *grid) { return static_cast<Selection *>(g_object_get_data(G_OBJECT(grid), "selection")); }
-
 TileGrid tileGrid(std::function<void(const std::string &)> open)
 {
     TileGrid g;
@@ -590,11 +588,10 @@ TileGrid tileGrid(std::function<void(const std::string &)> open)
     return g;
 }
 
-GtkWidget *genreModelGrid(const std::string &modelId)
+GtkWidget *genreModelGrid(const std::string &modelId, Selection *sel)
 {
     GtkWidget *root = flowRoot([](const std::string &n) { app().openGenre(n); });
     auto *fd = static_cast<FlowData *>(g_object_get_data(G_OBJECT(root), "flow-data"));
-    auto *sel = new Selection;
     sel->surface = "genres";
     sel->kind = "genre";
     sel->context = "grid";
@@ -616,7 +613,6 @@ GtkWidget *genreModelGrid(const std::string &modelId)
                 hint.set("title", jstr(r, "title")).set("image", jstr(r, "image"));
         return hint;
     };
-    g_object_set_data_full(G_OBJECT(root), "selection", sel, +[](gpointer d) { delete static_cast<Selection *>(d); });
     fd->sel = sel;
     auto fill = [root, modelId](const ModelChange &) {
         Model *m = S().model(modelId);

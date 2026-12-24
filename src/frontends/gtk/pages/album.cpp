@@ -1005,7 +1005,8 @@ AdwNavigationPage *pageAlbum(const NavArgs &args)
     gtk_box_append(GTK_BOX(p.body), holder);
     auto *tab = new View;
     tab->highlight = args.get("highlight");
-    g_object_set_data_full(G_OBJECT(holder), "tab", tab, +[](gpointer d) { delete static_cast<View *>(d); });
+    // On the page, not on the holder: the selection in it must outlive the bar (selection.h).
+    g_object_set_data_full(G_OBJECT(p.page), "tab", tab, +[](gpointer d) { delete static_cast<View *>(d); });
     // Roon's selection bar for the track list (select tracks, then play, edit, the ⋯ menu or delete one).
     tab->sel = std::make_unique<Selection>();
     {

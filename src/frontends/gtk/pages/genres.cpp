@@ -509,12 +509,15 @@ void updateGenre(const GenreP &st)
 AdwNavigationPage *pageGenres(const NavArgs &args)
 {
     GtkWidget *empty = statusPage("view-grid-symbolic", "We didn't find any genres in your library");
-    GtkWidget *grid = genreModelGrid("list:genres");
+    auto *sel = new Selection;
+    GtkWidget *grid = genreModelGrid("list:genres", sel);
     Page p = tilePage(args, "Genres", "list:genres", "genres", grid, empty, [] {
         S().call("loadList", J{{"name", "genres"}});
         S().fetchRows("list:genres", 0, 125);
     }, nullptr);
-    attachSelection(p, *genreGridSelection(grid), "Select genres");
+    // On the page, not on the grid: the bar and the page's own clean-up still use it after the grid is gone.
+    g_object_set_data_full(G_OBJECT(p.page), "selection", sel, +[](gpointer d) { delete static_cast<Selection *>(d); });
+    attachSelection(p, *sel, "Select genres");
     // Roon filters this list itself (every word in the name); there is no heart or Focus on Genres.
     focus::BarSpec spec{"genres", "genres", false, false, false, {sortButton("genres")}, empty, ""};
     adw_toolbar_view_add_top_bar(p.toolbar, focus::browserBar(p, spec));

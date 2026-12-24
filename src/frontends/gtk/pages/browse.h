@@ -82,10 +82,9 @@ struct TileGrid {
     void set(const std::vector<std::array<std::string, 3>> &rows) const;
 };
 TileGrid tileGrid(std::function<void(const std::string &)> open);
-// The same over a Store row model (the Genres page).
-GtkWidget *genreModelGrid(const std::string &modelId);
-// The selection (surface genres) of that grid, owned by it; the page attaches the toggle and the bar with attachSelection.
-Selection *genreGridSelection(GtkWidget *grid);
+// The same over a Store row model (the Genres page). `sel` is set up for these tiles (surface genres); the page owns it and
+// attaches the toggle and the bar with attachSelection.
+GtkWidget *genreModelGrid(const std::string &modelId, Selection *sel);
 
 // --- controls --------------------------------------------------------------------------------
 struct OptionItem {
