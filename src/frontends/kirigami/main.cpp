@@ -451,6 +451,10 @@ int main(int argc, char **argv)
         server->listen(channelName);
     }
     if (remote && win) {
+        QObject::connect(&app, &QGuiApplication::applicationStateChanged, remote.get(), [r = remote.get()](Qt::ApplicationState s) {
+            if (s == Qt::ApplicationActive)
+                r->checkDaemon();
+        });
         QObject::connect(remote.get(), &RemoteSource::openRequested, &app, [win](const QVariantMap &req) {
             QMetaObject::invokeMethod(win, "openDeepLink", Q_ARG(QVariant, req));
             win->show();

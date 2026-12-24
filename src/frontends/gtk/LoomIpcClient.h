@@ -36,6 +36,9 @@ public:
 
     void start();
     void stop();
+    // The user's own daemon running a program that was replaced on disk (a package upgrade; base/PeerExe.h): start the
+    // installed one with --replace, which stops this one and takes over; the retry after the drop reconnects to it.
+    void replaceOutdatedDaemon();
     bool isConnected() const { return m_accepted; }   // the hello came, from the right daemon
 
     void sendJson(const std::string &jsonLine);
@@ -64,6 +67,7 @@ private:
     bool m_connected = false;
     bool m_accepted = false;
     bool m_spawnedOnce = false;
+    bool m_replacing = false;   // --replace was started for this connection
 
     GSocketConnection *m_conn = nullptr;
     GDataInputStream *m_in = nullptr;

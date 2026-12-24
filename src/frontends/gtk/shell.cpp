@@ -896,6 +896,16 @@ void buildShell(App &a)
         }
     }), nullptr);
     on(a.nav, "notify::visible-page", [] { syncSelection(); });
+    // The window came to the front: a daemon that was upgraded underneath it is replaced now, never under the music.
+    on(a.win, "notify::is-active", [] {
+        if (!gtk_window_is_active(GTK_WINDOW(app().win)))
+            return;
+        JsonArray *zones = S().propArr("zones");
+        for (guint i = 0; i < jlen(zones); ++i)
+            if (const std::string s = jstr(jat(zones, i), "state"); s == "playing" || s == "loading")
+                return;
+        S().ipc().replaceOutdatedDaemon();
+    });
     a.onNavigated = [] { syncSelection(); };
 
     // player

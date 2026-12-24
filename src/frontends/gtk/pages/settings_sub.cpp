@@ -682,6 +682,8 @@ AdwNavigationPage *orderedPage(const OrderedSpec &spec)
                 if (!kick.empty())
                     gtk_widget_add_css_class(row, "property");
                 GtkWidget *sw = gtk_switch_new();
+                const std::string id = jstr(o, "tag").empty() ? jstr(o, "source") : jstr(o, "tag");
+                gtk_widget_set_name(sw, ("use-" + id).c_str());
                 gtk_widget_set_valign(sw, GTK_ALIGN_CENTER);
                 gtk_switch_set_active(GTK_SWITCH(sw), isOn);
                 const bool locked = isOn && sp->lockLast && enabled <= 1;
@@ -701,6 +703,7 @@ AdwNavigationPage *orderedPage(const OrderedSpec &spec)
                     });
                     for (int dir : {-1, 1}) {
                         GtkWidget *b = iconButton(dir < 0 ? "go-up-symbolic" : "go-down-symbolic", dir < 0 ? "Move up" : "Move down", {"flat", "circular"});
+                        gtk_widget_set_name(b, ((dir < 0 ? "up-" : "down-") + id).c_str());
                         gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
                         gtk_widget_set_sensitive(b, dir < 0 ? i > 0 : i + 1 < enabled);
                         onClick(b, [sp, i, dir] {

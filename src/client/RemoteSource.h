@@ -35,6 +35,8 @@ public:
 
     void start();
     void stop();
+    // The window came to the front: a daemon that was upgraded underneath it is replaced now, unless something plays.
+    void checkDaemon();
     bool isConnected() const { return m_connected; }
     // Goes out once the daemon said it is the right one (`hello`); until then it waits.
     void sendRaw(const QJsonObject &obj);
@@ -51,6 +53,7 @@ private:
     bool isDefaultSocket() const;
     void connectToDaemon();
     bool trySpawnDaemon(bool replace = false);   // replace: `loomd --replace` (base/PeerExe.h)
+    void replaceOutdatedDaemon();
     void onConnected();
     void onReadyRead();
     void onDisconnected();
@@ -76,6 +79,7 @@ private:
     QList<QJsonObject> m_waiting;     // what the app asked for before that
     QSet<int> m_requests;             // RoonController::request() calls without an answer yet
     bool m_spawnedOnce = false;
+    bool m_replacing = false;         // --replace was started for this connection
 
     QHash<QString, RemotePagedModel *> m_remoteModels;
     // RowModels larger than the daemon's inline limit arrive as modelMeta only; their rows are

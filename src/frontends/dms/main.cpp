@@ -434,8 +434,13 @@ int main(int argc, char **argv)
         }
     };
 
-    if (remote)
+    if (remote) {
         QObject::connect(remote.get(), &RemoteSource::openRequested, &app, handleOpen);
+        QObject::connect(&app, &QGuiApplication::applicationStateChanged, remote.get(), [r = remote.get()](Qt::ApplicationState s) {
+            if (s == Qt::ApplicationActive)
+                r->checkDaemon();
+        });
+    }
 
     QLocalServer uiServer;
     if (singleInstance) {

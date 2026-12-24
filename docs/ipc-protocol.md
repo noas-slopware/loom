@@ -32,6 +32,8 @@ default socket; the GTK and Qt frontends and the TUI, not the one-shot CLI) chec
 (src/base/PeerExe.h: SO_PEERCRED, then `/proc/<pid>/exe` against the file at that path). When that file was replaced or
 is gone, it starts the installed loomd with `--replace`, which sends the running one `quit`, waits for it to exit (a pidfd,
 at most 15 s) and takes over its socket; the frontend reconnects to it.
+A window left open through an upgrade never says hello again, so the frontends with a window check once more whenever it comes
+to the front. Then nothing is replaced while a zone plays; the next time does it.
 
 ## Server -> Client Events (`subscribe: "full"`)
 - `snapshot`: `{ "event": "snapshot", "props": {...}, "models": { "<id>": {...} }, "position": {"sec": 12.3, "playing": true}, "lyrics": {"lrc": "...", "plain": "...", "source": "Roon"} }`

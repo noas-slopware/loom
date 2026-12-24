@@ -11,6 +11,7 @@
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -190,6 +191,60 @@ private slots:
         QCOMPARE(changed.size(), 1);   // the same value again is no change
     }
 
+    // The package is upgraded while the window stays open: the old arcd is still running, and the settings of the new one
+    // go nowhere. Coming back to the window replaces it, but not while it plays.
+    void aDaemonUpgradedUnderAnOpenWindow()
+    {
+        QTemporaryDir dir;
+        const QString arcd = dir.filePath("arcd"), sock = dir.filePath("arcd.sock"), started = dir.filePath("started");
+        QVERIFY(QFile::copy(QCoreApplication::applicationFilePath(), arcd));
+        QVERIFY(QDir(dir.path()).mkpath(".local/bin"));
+        QFile installed(dir.filePath(".local/bin/arcd"));
+        QVERIFY(installed.open(QIODevice::WriteOnly));
+        installed.write("#!/bin/sh\necho \"$@\" >> '" + started.toUtf8() + "'\n");
+        installed.close();
+        installed.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        const QByteArray home = qgetenv("HOME");
+        const auto restore = qScopeGuard([&] {
+            qputenv("HOME", home);
+            qunsetenv("ARC_DAEMON_SOCKET");
+        });
+        qputenv("HOME", dir.path().toUtf8());
+        qputenv("ARC_DAEMON_SOCKET", sock.toUtf8());
+        const auto starts = [&] {
+            QFile f(started);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        };
+
+        QProcess old;
+        old.start(arcd, {"--fake-daemon", sock});
+        QTRY_VERIFY(QFile::exists(sock));
+        RoonController roon(nullptr);
+        RemoteSource remote(&roon, QStringLiteral("test"));
+        remote.setArcMode(true);
+        remote.start();
+        const auto state = [&] { return roon.zones().isEmpty() ? QString() : roon.zones().first().toMap().value("state").toString(); };
+        QTRY_COMPARE(state(), QString("playing"));
+        remote.checkDaemon();
+        QTest::qWait(200);
+        QCOMPARE(starts(), QByteArray());   // it is the installed one
+
+        QVERIFY(QFile::remove(arcd) && QFile::copy(QCoreApplication::applicationFilePath(), arcd));
+        remote.checkDaemon();
+        QTest::qWait(200);
+        QCOMPARE(starts(), QByteArray());   // outdated, but it plays
+        roon.loadHome();                    // the fake one pauses at any call
+        QTRY_COMPARE(state(), QString("paused"));
+        remote.checkDaemon();
+        remote.checkDaemon();
+        QTRY_COMPARE(starts(), QByteArray("--replace\n"));
+        QTest::qWait(200);
+        QCOMPARE(starts(), QByteArray("--replace\n"));   // once
+        remote.stop();
+        old.kill();
+        old.waitForFinished();
+    }
+
     void theCommandLine()
     {
         const auto arc = [](std::vector<const char *> v) { return backend::arcRequested(int(v.size()), const_cast<char *const *>(v.data())); };
@@ -204,5 +259,37 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(TstBackend)
+// An arcd of its own process, so that its program can be replaced: one zone, playing until the first call.
+static int fakeDaemon(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    QLocalServer server;
+    if (!server.listen(QString::fromLocal8Bit(argv[2])))
+        return 1;
+    QObject::connect(&server, &QLocalServer::newConnection, &app, [&server] {
+        QLocalSocket *c = server.nextPendingConnection();
+        const auto send = [c](const QJsonObject &o) { c->write(QJsonDocument(o).toJson(QJsonDocument::Compact) + '\n'); };
+        const auto zones = [](const char *state) { return QJsonObject{{"zones", QJsonArray{QJsonObject{{"zone_id", "z"}, {"state", state}}}}}; };
+        QObject::connect(c, &QLocalSocket::readyRead, c, [c, send, zones] {
+            while (c->canReadLine()) {
+                if (QJsonDocument::fromJson(c->readLine()).object().value("cmd") == "hello") {
+                    send({{"event", "hello"}, {"version", "1"}, {"protocol", 1}, {"apiLevel", loom::kApiLevel}, {"backend", "arc"}, {"features", QJsonArray()}});
+                    send({{"event", "snapshot"}, {"props", zones("playing")}});
+                } else {
+                    send({{"event", "props"}, {"changes", zones("paused")}});
+                }
+            }
+        });
+    });
+    return app.exec();
+}
+
+int main(int argc, char **argv)
+{
+    if (argc == 3 && std::string_view(argv[1]) == "--fake-daemon")
+        return fakeDaemon(argc, argv);
+    QCoreApplication app(argc, argv);
+    TstBackend t;
+    return QTest::qExec(&t, argc, argv);
+}
 #include "tst_backend.moc"

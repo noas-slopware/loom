@@ -164,7 +164,7 @@ void LoomIpcClient::tryConnect()
 
     m_conn = conn;
     m_connected = true;
-    m_spawnedOnce = false;
+    m_spawnedOnce = m_replacing = false;
     m_cancel = g_cancellable_new();
     m_in = g_data_input_stream_new(g_io_stream_get_input_stream(G_IO_STREAM(m_conn)));
     g_data_input_stream_set_newline_type(m_in, G_DATA_STREAM_NEWLINE_TYPE_LF);
@@ -189,17 +189,20 @@ void LoomIpcClient::onHello(JsonObject *msg)
         return;
     }
     m_accepted = true;
-    // The user's own daemon running a program that was replaced on disk (a package upgrade; base/PeerExe.h): start the
-    // installed one with --replace, which stops this one and takes over; the retry after the drop reconnects to it.
-    if (isDefaultSocket()) {
-        GSocket *sock = g_socket_connection_get_socket(m_conn);
-        if (sock && loom::base::peerExecutableReplaced(g_socket_get_fd(sock))) {
-            g_message("loom-gtk: %s runs a program that was replaced on disk; starting the installed one", backend::daemonName(m_kind));
-            trySpawnDaemon(true);
-        }
-    }
+    replaceOutdatedDaemon();
     if (m_onConn)
         m_onConn(true);
+}
+
+void LoomIpcClient::replaceOutdatedDaemon()
+{
+    if (!m_accepted || m_replacing || !isDefaultSocket() || (m_dryRun && m_kind == backend::Kind::Arcd))
+        return;
+    GSocket *sock = g_socket_connection_get_socket(m_conn);
+    if (!sock || !loom::base::peerExecutableReplaced(g_socket_get_fd(sock)))
+        return;
+    g_message("loom-gtk: %s runs a program that was replaced on disk; starting the installed one", backend::daemonName(m_kind));
+    m_replacing = trySpawnDaemon(true);
 }
 
 void LoomIpcClient::readNextLine()

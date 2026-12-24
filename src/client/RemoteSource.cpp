@@ -191,9 +191,30 @@ bool RemoteSource::trySpawnDaemon(bool replace)
     return ok;
 }
 
+// The user's own daemon running a program that was replaced on disk (a package upgrade; base/PeerExe.h): start the
+// installed one with --replace, which stops this one and takes over; the retry after the drop reconnects to it.
+void RemoteSource::replaceOutdatedDaemon()
+{
+    if (m_replacing || !m_autoSpawn || !isDefaultSocket() || !loom::base::peerExecutableReplaced(int(m_sock.socketDescriptor())))
+        return;
+    qInfo("loom: %s runs a program that was replaced on disk; starting the installed one", backend::daemonName(m_kind));
+    m_replacing = trySpawnDaemon(true);
+}
+
+void RemoteSource::checkDaemon()
+{
+    if (!m_accepted)
+        return;
+    for (const QVariant &z : m_roon->zones())
+        if (const QString s = z.toMap().value(QStringLiteral("state")).toString(); s == QLatin1String("playing") || s == QLatin1String("loading"))
+            return;   // never under the music: the next time
+    replaceOutdatedDaemon();
+}
+
 void RemoteSource::onConnected()
 {
     m_connected = true;
+    m_replacing = false;
     m_roon->setRemoteLive(true);
     m_spawnedOnce = false;
     m_buf.clear();
@@ -257,12 +278,7 @@ void RemoteSource::handleMessage(const QJsonObject &msg)
         }
         m_roon->setWrongDaemon({});
         m_accepted = true;
-        // The user's own daemon running a program that was replaced on disk (a package upgrade; base/PeerExe.h): start the
-        // installed one with --replace, which stops this one and takes over; the retry after the drop reconnects to it.
-        if (m_autoSpawn && isDefaultSocket() && loom::base::peerExecutableReplaced(int(m_sock.socketDescriptor()))) {
-            qInfo("loom: %s runs a program that was replaced on disk; starting the installed one", backend::daemonName(m_kind));
-            trySpawnDaemon(true);
-        }
+        replaceOutdatedDaemon();
         const bool listed = msg.contains(QStringLiteral("features"));
         std::vector<std::string> names;
         for (const QJsonValue &v : msg.value(QStringLiteral("features")).toArray())
