@@ -82,23 +82,20 @@ GtkWidget *detailsList(JsonArray *rows, double max, const std::string &kind)
 Selection *mixedSelection(const Page &p, const std::string &surface, const char *tip)
 {
     auto *sel = new Selection;
-    auto *kinds = new std::map<std::string, std::string>;
     g_object_set_data_full(G_OBJECT(p.page), "selection", sel, +[](gpointer d) { delete static_cast<Selection *>(d); });
-    g_object_set_data_full(G_OBJECT(p.page), "selection-kinds", kinds, +[](gpointer d) { delete static_cast<std::map<std::string, std::string> *>(d); });
-    g_object_set_data(G_OBJECT(sel->bar()), "kinds", kinds);
     sel->surface = surface;
     sel->kind = "album";
     sel->context = "grid";
-    sel->allIds = [kinds, sel] {
+    sel->allIds = [sel] {
         std::vector<std::string> v;
-        for (const auto &[id, k] : *kinds)
+        for (const auto &[id, k] : sel->kinds)
             if (k == sel->kind)
                 v.push_back(id);
         return v;
     };
-    sel->beforeSelect = [sel, kinds](const std::string &id) {
-        auto it = kinds->find(id);
-        if (it == kinds->end() || it->second == sel->kind)
+    sel->beforeSelect = [sel](const std::string &id) {
+        auto it = sel->kinds.find(id);
+        if (it == sel->kinds.end() || it->second == sel->kind)
             return;
         sel->ids.clear();
         sel->kind = it->second;
@@ -111,9 +108,7 @@ void noteKind(Selection *sel, const std::string &oid, const std::string &kind)
 {
     if (!sel || oid.empty())
         return;
-    auto *kinds = static_cast<std::map<std::string, std::string> *>(g_object_get_data(G_OBJECT(sel->bar()), "kinds"));
-    if (kinds)
-        (*kinds)[oid] = kind == "show" ? "album" : kind == "composer" ? "artist" : kind;
+    sel->kinds[oid] = kind == "show" ? "album" : kind == "composer" ? "artist" : kind;
 }
 
 void openAddMusicDialog()

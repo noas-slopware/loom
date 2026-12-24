@@ -181,7 +181,10 @@ AdwNavigationPage *pageDiscover(const NavArgs &args)
     browseStyle();
     Page p = makePage(args, "Discover", {true, 1200});
     g_discoverSel = mixedSelection(p, "explore", "Select");
-    onDestroy(p.widget(), [] { g_discoverSel = nullptr; });
+    onDestroy(p.widget(), [sel = g_discoverSel] {   // a newer page may have its own by then
+        if (g_discoverSel == sel)
+            g_discoverSel = nullptr;
+    });
     GtkWidget *holder = vbox(sp::xl);
     gtk_box_append(GTK_BOX(p.body), holder);
     p.onShowing([] { S().call("discoverLoad", J()); });

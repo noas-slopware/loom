@@ -1253,7 +1253,10 @@ AdwNavigationPage *pageHome(const NavArgs &args)
     Page p = makePage(args, "Home");
     gtk_widget_set_name(p.overlay, "home-page");
     g_homeSel = mixedSelection(p, "home", "Select");
-    onDestroy(p.widget(), [] { g_homeSel = nullptr; });
+    onDestroy(p.widget(), [sel = g_homeSel] {   // a newer page may have its own by then
+        if (g_homeSel == sel)
+            g_homeSel = nullptr;
+    });
     GtkWidget *holder = vbox(sp::xl);
     gtk_box_append(GTK_BOX(p.body), holder);
     gchar *savedTab = g_key_file_get_string(app().state, "home", "recentsTab", nullptr);

@@ -11,6 +11,7 @@
 #include <gtk/gtk.h>
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
@@ -40,6 +41,7 @@ public:
     std::function<void(Selection &)> onEdit;                              // the bar's Edit (History's editor)
     std::function<void(bool on)> modeChanged;                             // the page shows or hides its check boxes
     std::function<void(const std::string &id)> beforeSelect;              // mixed lists: picking another kind starts over with it
+    std::map<std::string, std::string> kinds;                             // mixed lists: id -> its kind (noteKind)
 
     // --- state ---
     bool on() const { return m_on; }
@@ -61,7 +63,8 @@ public:
     // Puts one check button back in step with the selection (a recycled grid cell was bound to another item).
     void syncCheck(GtkWidget *check);
 
-    // The bar (a GtkActionBar for AdwToolbarView's bottom bar). It draws the `selectionBar` prop.
+    // Makes the bar (a GtkActionBar for AdwToolbarView's bottom bar); once per selection, attachSelection does. It draws the
+    // `selectionBar` prop.
     GtkWidget *bar();
     // The bar's widget named `name` (sel-play, sel-more, ...), or nullptr.
     GtkWidget *button(const std::string &name) const;

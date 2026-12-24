@@ -64,7 +64,7 @@ struct State {
     OptionsButton *sortBtn = nullptr;
     GtkWidget *footer = nullptr;
     bool compAdded = false;
-    std::unique_ptr<Selection> wsel;   // the compositions' selection (Merge compositions)
+    Selection *wsel = nullptr;   // the compositions' selection (Merge compositions)
 };
 using StateP = std::shared_ptr<State>;
 
@@ -755,7 +755,9 @@ void update(const StateP &st)
     if (jbool(ar, "hasWorks") && !st->compAdded) {
         buildCompositionsTab(st);
         adw_view_stack_add_titled(ADW_VIEW_STACK(st->stack), st->compBox, "compositions", "Compositions");
-        st->wsel = std::make_unique<Selection>();
+        // The page's own (selection.h): its closures hold st, so st can't own it.
+        st->wsel = new Selection;
+        g_object_set_data_full(G_OBJECT(st->p.page), "works-selection", st->wsel, +[](gpointer d) { delete static_cast<Selection *>(d); });
         setupComposerWorksSelection(st->p, *st->wsel, st->stack, [st] {
             std::vector<std::string> ids;
             JsonArray *w = jarr(artistNow(st), "works");
