@@ -844,7 +844,7 @@ void LiveSource2::itemMenu(const std::string &kind, uint64_t oid, const Json &hi
     } else if (kind == "album" && o) {
         const int source = o->field("Source").toInt();
         m["title"] = albumTitle(*o);
-        m["subtitle"] = albumArtistText(*o);
+        m["subtitle"] = albumArtistText(g, *o);
         m["image"] = imageKeyOf(g, *o);
         m["inLibrary"] = (source & 1) || o->field("LibraryAlbumId").toULongLong() != 0;
         m["local"] = bool(source & 1);

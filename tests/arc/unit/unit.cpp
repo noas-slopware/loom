@@ -3,6 +3,7 @@
 //   arc-unit sign <constants> <method> <ctype> <date> <path> <bodyfile>
 //                                                  prints the Authorization header arcd would send
 //   arc-unit multipart <file> <pk-hex> <sk-hex>   parses mock multipart bytes (fed in odd chunk sizes)
+#include "arc/ArtistNames.h"
 #include "arc/Config.h"
 #include "arc/Downloads.h"
 #include "loom/Rows.h"
@@ -501,6 +502,34 @@ static void testLoomRows()
     CHECK(dateWords(Json()).empty() && dateWords("20260000") == "2026" && dateWords("20261399") == "2026");
 }
 
+static void testArtistNames()
+{
+    using N = ArtistNames::Names;
+    const N nana{"山田花子", {"Hanako Yamada", "야마다 하나코"}}, cam{"鈴木太郎", {"Taro Suzuki"}}, jiro{"佐藤次郎", {"Jiro Sato"}};
+    CHECK(ArtistNames::rename("Taro Suzuki / Hanako Yamada", {cam, nana}) == "鈴木太郎 / 山田花子");
+    CHECK(ArtistNames::rename("야마다 하나코", {nana}) == "山田花子");
+    CHECK(ArtistNames::rename("Mori(Hanako Yamada)", {nana}) == "Mori(山田花子)");
+    CHECK(ArtistNames::rename("The Gardeners", {nana}) == "The Gardeners");                          // a unit's own name
+    CHECK(ArtistNames::rename("Duo feat. Sato Jiro", {jiro}) == "Duo feat. Sato Jiro");
+    CHECK(ArtistNames::rename("Hanako Yamadas", {nana}) == "Hanako Yamadas" && ArtistNames::rename("xHanako Yamada", {nana}) == "xHanako Yamada");
+    CHECK(ArtistNames::rename("山田花子 (Hanako Yamada)", {nana}) == "山田花子 (Hanako Yamada)");
+    CHECK(ArtistNames::rename("Ann & Ann Lee", {N{"안", {"Ann"}}, N{"안리", {"Ann Lee"}}}) == "안 & 안리");
+    CHECK(ArtistNames::rename("Rin", {N{"凛", {"Rin"}}, N{"鈴", {"Rin"}}}) == "Rin");       // two of that name: no guess
+
+    ArtistNames names;
+    const std::vector<std::string> on = {"en", "ja"};
+    Json v = Json::parse(R"({"items":[{"albumArtist":"Hanako Yamada","mainArtists":[{"artistId":"94:9:1","name":"山田花子"}]},
+                                      {"albumArtist":"Juno","mainArtists":[{"artistId":"94:9:2","name":"Juno"}]}],
+                             "albumArtistWithLinks":"[[94:9:1|Hanako Yamada]] & [[94:9:3|Hanako Yamada]]"})");
+    CHECK((names.unknown(v, on) == std::set<std::string>{"94:9:1", "94:9:3"}));
+    names.learn(on, "94:9:1", nana);
+    names.learn(on, "94:9:3", {});
+    CHECK(names.unknown(v, on).empty() && !names.unknown(v, {"ja", "en"}).empty());
+    names.apply(v, on);
+    CHECK(v["items"][0]["albumArtist"] == "山田花子" && v["items"][1]["albumArtist"] == "Juno");
+    CHECK(v["albumArtistWithLinks"] == "[[94:9:1|山田花子]] & [[94:9:3|Hanako Yamada]]");
+}
+
 int main(int argc, char **argv)
 {
     if (!crypto::init())
@@ -519,6 +548,7 @@ int main(int argc, char **argv)
     testDsp();
     testAlsa();
     testLoomRows();
+    testArtistNames();
     if (g_failures) {
         std::fprintf(stderr, "%d failure(s)\n", g_failures);
         return 1;

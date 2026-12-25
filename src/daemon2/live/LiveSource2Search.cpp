@@ -971,7 +971,7 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                 album["credited"] = creditedArray;
             }
             // Header artists: Roon's own string with each linked name clickable, joiners kept.
-            album["artists"] = albumArtistParts(&g, *al);
+            album["artists"] = albumArtistParts(g, *al);
             album["tracks"] = rows;
             {
                 // Roon's album header date, per "Album dates" (Original release date / Release date).

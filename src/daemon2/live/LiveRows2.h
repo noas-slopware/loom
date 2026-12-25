@@ -43,10 +43,10 @@ extern bool g_albumShowLoudness;
 extern Bytes g_profileId;
 
 std::string performerName(const RoonObject &p);
-std::string albumArtistRaw(const RoonObject &a);
+std::string albumArtistRaw(const ObjectGraph &g, const RoonObject &a);
 // [{key, name, oid?} | {name}]
-Json albumArtistParts(const ObjectGraph *g, const RoonObject &a);
-std::string albumArtistText(const RoonObject &a);
+Json albumArtistParts(const ObjectGraph &g, const RoonObject &a);
+std::string albumArtistText(const ObjectGraph &g, const RoonObject &a);
 std::string albumTitle(const RoonObject &a);
 std::string imageKeyOf(const ObjectGraph &g, const RoonObject &o, const std::string &field = "Image");
 std::string plainCredits(const std::string &s);

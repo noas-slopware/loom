@@ -1,5 +1,7 @@
 #include "Session.h"
 
+#include "Library.h"
+
 #include "base/Log.h"
 #include "base/System.h"
 
@@ -10,6 +12,10 @@
 #include <unistd.h>
 
 #include <ctime>
+#include <deque>
+#include <map>
+#include <set>
+#include <utility>
 
 namespace arc {
 
@@ -23,9 +29,23 @@ struct Session::PageRun {
     bool gotFragment = false;
     bool retried = false;
     bool cancelled = false;
+    // Fragments that wait for artists' names (deliverPage), and the end of the page behind them.
+    std::deque<PageFragment> waiting;
+    std::set<std::string> asked;
+    bool lookingUp = false;
+    bool delivering = false;
+    std::function<void()> finish;
 };
 
 namespace {
+// The languages of a request whose reply has names in it: ARC's browseSettings.
+std::vector<std::string> nameLanguages(const Json &body)
+{
+    std::vector<std::string> out;
+    for (const Json &l : jget(jget(body, "browseSettings"), "localizationLanguages"))
+        out.push_back(jstr(l));
+    return out;
+}
 int64_t now() { return int64_t(std::time(nullptr)); }
 int clampDelayMs(int64_t seconds)
 {
@@ -535,7 +555,7 @@ void Session::coreCall(const std::string &route, const Json &body, std::function
     *attempt = [this, route, body, done, timeoutMs, attempt, g = m_life.guard()](bool retried) {
         if (!g)
             return;
-        m_core.call(route, body, [this, done, retried, attempt, g](CoreReply &r) {
+        m_core.call(route, body, [this, body, done, retried, attempt, g](CoreReply &r) {
             if (!g)
                 return;
             const bool keypairProblem = r.status == 500;
@@ -553,8 +573,18 @@ void Session::coreCall(const std::string &route, const Json &body, std::function
                 connect(keypairProblem);
                 return;
             }
-            done(r);
             *attempt = nullptr;   // break the cycle
+            const std::vector<std::string> languages = nameLanguages(body);
+            const std::set<std::string> ids = r.ok() && languages.size() > 1 ? m_names.unknown(r.value, languages) : std::set<std::string>();
+            if (ids.empty()) {
+                if (languages.size() > 1)
+                    m_names.apply(r.value, languages);
+                return done(r);
+            }
+            lookUpNames(ids, languages, [this, done, languages, reply = std::make_shared<CoreReply>(std::move(r))] {
+                m_names.apply(reply->value, languages);
+                done(*reply);
+            });
         }, timeoutMs);
     };
     if (m_ready || !m_core.endpoint().empty()) {
@@ -592,10 +622,12 @@ uint64_t Session::corePage(const std::string &route, const Json &body, CoreConne
         if (!g || run->cancelled)
             return;
         CoreConnection::PageHandlers ph;
-        ph.onFragment = [run](PageFragment &f) {
+        ph.onFragment = [this, run, handle, g](PageFragment &f) {
             run->gotFragment = true;
-            if (run->h.onFragment && !run->cancelled)
-                run->h.onFragment(f);
+            if (!g || run->cancelled)
+                return;
+            run->waiting.push_back(std::move(f));
+            deliverPage(handle, run);
         };
         ph.onDone = [this, run, handle, startRun, g](bool ok, const std::string &err, long status) {
             if (!g || run->cancelled)
@@ -610,10 +642,12 @@ uint64_t Session::corePage(const std::string &route, const Json &body, CoreConne
                 connect(status == 500);
                 return;
             }
-            m_pages.erase(handle);
-            if (run->h.onDone)
-                run->h.onDone(ok, err, status);
+            run->finish = [done = run->h.onDone, ok, err, status] {
+                if (done)
+                    done(ok, err, status);
+            };
             *startRun = nullptr;
+            deliverPage(handle, run);
         };
         run->httpId = m_core.page(run->route, run->body, ph);
     };
@@ -622,6 +656,86 @@ uint64_t Session::corePage(const std::string &route, const Json &body, CoreConne
             (*startRun)();
     });
     return handle;
+}
+
+void Session::deliverPage(uint64_t handle, const std::shared_ptr<PageRun> &run)
+{
+    if (run->lookingUp || run->delivering)
+        return;
+    run->delivering = true;
+    const std::vector<std::string> languages = nameLanguages(run->body);
+    while (!run->cancelled && !run->waiting.empty()) {
+        if (languages.size() > 1) {
+            std::set<std::string> ids;
+            for (const PageFragment &f : run->waiting)
+                ids.merge(m_names.unknown(f.value, languages));
+            std::erase_if(ids, [&run](const std::string &id) { return run->asked.contains(id); });
+            if (!ids.empty() && !m_names.unknown(run->waiting.front().value, languages).empty()) {
+                run->asked.insert(ids.begin(), ids.end());
+                run->lookingUp = true;
+                run->delivering = false;
+                return lookUpNames(ids, languages, [this, handle, run] {
+                    run->lookingUp = false;
+                    deliverPage(handle, run);
+                });
+            }
+        }
+        PageFragment f = std::move(run->waiting.front());
+        run->waiting.pop_front();
+        if (languages.size() > 1)
+            m_names.apply(f.value, languages);
+        if (run->h.onFragment)
+            run->h.onFragment(f);
+    }
+    run->delivering = false;
+    if (run->cancelled || !run->finish)
+        return;
+    m_pages.erase(handle);
+    const auto finish = std::exchange(run->finish, nullptr);
+    finish();
+}
+
+void Session::lookUpNames(const std::set<std::string> &ids, const std::vector<std::string> &languages, std::function<void()> then)
+{
+    struct Run {
+        std::map<std::string, ArtistNames::Names> names;
+        size_t left = 0;
+        bool ok = true;
+    };
+    auto run = std::make_shared<Run>();
+    // One request with all of the languages (the artist's name everywhere), one with each alone.
+    std::vector<std::vector<std::string>> asks = {languages};
+    for (const std::string &l : languages)
+        asks.push_back({l});
+    run->left = asks.size();
+    for (size_t i = 0; i < asks.size(); ++i) {
+        Json settings = defaultBrowseSettings();
+        settings["localizationLanguages"] = asks[i];
+        CoreConnection::PageHandlers h;
+        h.onFragment = [run, i](PageFragment &f) {
+            const std::string name = jstr(f.value, "name");
+            if (f.id.empty() || name.empty())
+                return;
+            if (i == 0)
+                run->names[f.id].name = name;
+            else
+                run->names[f.id].others.insert(name);
+        };
+        h.onDone = [this, run, ids, languages, then, g = m_life.guard()](bool ok, const std::string &err, long status) {
+            if (!g)
+                return;
+            if (!ok)
+                logWarning("arcd: the names of {} artists did not load ({})", ids.size(), err.empty() ? std::to_string(status) : err);
+            run->ok = run->ok && ok;
+            if (--run->left > 0)
+                return;
+            if (run->ok)
+                for (const std::string &id : ids)
+                    m_names.learn(languages, id, run->names[id]);   // empty: the Core doesn't know it, not asked again
+            then();
+        };
+        m_core.page("/metadata", {{"objectIds", ids}, {"browseSettings", settings}}, h);
+    }
 }
 
 void Session::cancelPage(uint64_t handle)

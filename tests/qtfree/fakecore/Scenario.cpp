@@ -464,7 +464,10 @@ static void addHome(FakeCore &core, const std::shared_ptr<Br> &b)
         const std::string kind = rd.string().value_or("");
         Bytes o;
         o += b->image(5402, "ferry");
-        o += b->obj(5401, "AlbumLite", {{"AlbumId", Value(uint64_t(7401))}, {"Title", "Night Ferry"}, {"PerformedBy", "[[31|Marlow Quintet]]"},
+        o += b->obj(5408, "PerformerLite", {{"PerformerId", Value(uint64_t(31))}, {"Name", "Marlow Quintet"},
+                                            {"LocalizedName", localizedLookup(*b, "artistName", {{"en", "Marlow Quintet", false}, {"ja", "マーロウ・クインテット", true}})}});
+        o += b->refs(5409, "PerformerLite", {5408});
+        o += b->obj(5401, "AlbumLite", {{"AlbumId", Value(uint64_t(7401))}, {"Title", "Night Ferry"}, {"PerformedBy", "[[31|Marlow Quintet]]"}, {"MainPerformers", ObjRef{5409}},
                                         {"Image", ObjRef{5402}}, {"Source", 1}, {"Type", 0},
                                         {"LocalizedTitle", localizedLookup(*b, "albumTitle", {{"*", "Night Ferry", true}, {"ja", "夜のフェリー", false}})},
                                         {"LocalizedPerformedBy", localizedLookup(*b, "performedBy", {{"en", "[[31|Marlow Quintet]]", false}, {"ja", "[[31|マーロウ・クインテット]]", true}})}});

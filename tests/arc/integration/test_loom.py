@@ -967,6 +967,42 @@ def test_languages():
         assert asked() == homes
 
 
+def test_album_artist_names():
+    """An album's artist line has the names its artists have everywhere else: the Core writes it in the first language, but
+    an artist's native name wins wherever that language is in the list."""
+    with Env(ARCD, mock_args=("--ui",), speed=1) as e:
+        c = loom(e)
+        e.login()
+        c.wait_prop(lambda p: p["profileId"])
+        wait_model(c, "albums", lambda m: m["count"] > 3)
+        lookups = lambda: e.mock.requests().count("POST /mobile/1/api/metadata HTTP")
+        before = {r["key"]: r["artist"] for r in fetch(c, "albums", 0, 40)}
+        assert before and "[ja]" not in json.dumps(before)
+        langs = [dict(l, enabled=l["tag"] in ("en", "ja")) for l in c.props["nameLanguages"]]
+        langs.sort(key=lambda l: ["en", "ja"].index(l["tag"]) if l["enabled"] else 9)
+        c.call("setSetting", {"key": "nameLanguages", "value": langs})
+        import time
+        until = time.monotonic() + 15
+        while True:
+            after = {r["key"]: r["artist"] for r in fetch(c, "albums", 0, 40)}
+            changed = [k for k in after if after[k] != before.get(k)]
+            if changed:
+                break
+            assert time.monotonic() < until, after
+            c._read(until - time.monotonic())
+        assert all(after[k].replace(" [ja]", "") == before[k] for k in changed), [(before[k], after[k]) for k in changed]
+        # The album's own page, its line with links.
+        key = next(k for k in changed)
+        c.call("openAlbum", {"key": key})
+        c.wait_prop(lambda p: p["album"].get("key") == key and p["album"].get("status", "Loaded") == "Loaded" and p["album"].get("artists"), 20)
+        assert c.props["album"]["artist"] == after[key], (c.props["album"]["artist"], after[key])
+        # The names are known now: the page again asks for no artist.
+        n = lookups()
+        c.call("openAlbum", {"key": key})
+        c.call("clearTrackSheet")
+        assert lookups() <= n + 1, (n, lookups())
+
+
 def test_home():
     """Home: every part of the Core's page under loomd's names, recents from /sync, and the stats with another period."""
     with Env(ARCD, mock_args=("--ui",), speed=1) as e:

@@ -622,7 +622,7 @@ Json LiveSource2::artistRecordingRow(const ObjectGraph &g, const RoonObject &gro
         composers = people(1);
     const Json ensembles = people(5), mainPerformers = people(3);
     const RoonObject *album = g.object(t0->ref("Album"));
-    row["performedBy"] = album ? albumArtistText(*album) : plainCredits(t0->str("PerformedBy"));
+    row["performedBy"] = album ? albumArtistText(g, *album) : plainCredits(t0->str("PerformedBy"));
     row["performedByPeople"] = !ensembles.empty() ? ensembles : mainPerformers;
     row["composedBy"] = composers;
     row["conductedBy"] = people(2);
@@ -889,7 +889,7 @@ void LiveSource2::loadAlbumSections(uint64_t album, std::function<void(const Jso
             return rows;
         };
         const RoonObject *al = g.object(album);
-        const std::string by = al ? albumArtistText(*al) : std::string();
+        const std::string by = al ? albumArtistText(g, *al) : std::string();
         Json add = Json::object();
         if (boxes->contains("latest") || boxes->contains("popular"))
             add["nugsLiveShows"] = Json{{"title", "More shows from " + by}, {"tabs", Json::array({"Latest", "Popular"})},
