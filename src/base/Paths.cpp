@@ -68,7 +68,6 @@ std::string runtimeDir()
 std::string configFile() { return configHome() + "/noa.codes/Loom.conf"; }
 std::string legacyConfigFile() { return configHome() + "/noa.codes/DuxRoon.conf"; }
 std::string stateDir() { return stateHome() + "/Loom"; }
-std::string pairingFile() { return stateDir() + "/pairing.json"; }
 std::string dataDir() { return dataHome() + "/loom"; }
 std::string cacheDir() { return cacheHome() + "/Loom"; }
 

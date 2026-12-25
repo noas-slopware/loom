@@ -161,9 +161,9 @@ bool LiveSource2::handleRadioCommand(const std::string &command, const Json &arg
                                             "radioThumb", "queueMoveTo"};
     if (!mine.contains(command))
         return false;
-    const RoonObject *zone = internalZone();
+    const RoonObject *zone = zoneObjectFor(loom::base::jstr(args, "zone"));
     if (!zone)
-        return command != "radio";   // "radio" falls back to the extension link
+        return true;
     const ObjectGraph &g = m_session->graph();
     const uint64_t swim = zone->ref("Swim");
     const auto life = m_life.guard();

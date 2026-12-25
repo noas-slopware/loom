@@ -32,6 +32,7 @@ constexpr uint64_t kDisplays = 2200, kAutoZones = 2204, kNoZones = 2205;
 constexpr uint64_t kRaatServers = 2300, kRaatDevices = 2303, kOtherLists = 2320;
 constexpr uint64_t kZoneSignalPath = 2400, kEndpointSignalPath = 2401, kElementList = 2402, kStageFirst = 2410, kDetailFirst = 2450;
 constexpr uint64_t kSwim = 2500, kQueue = 2600, kQueueFirst = 2610;
+const char *kEndpointIdHex = "0110203040506070809000aabbccddee17";
 constexpr uint64_t kZoneOid = 20, kEndpointOid = 22, kDeviceOid = 23;
 
 const Bytes kProfile2Id = fromHex("01a1a2a3a4a5a6a7a8a9b0b1b2b3b4b5b6");
@@ -182,10 +183,13 @@ SceneMembers extraMembers(const std::string &t)
                 {"SupportsAddHQPlayerAudioDevice", PT::Bool}};
     if (t == "Zone")
         return {{"Name", PT::String}, {"Queue", PT::Object}, {"SignalPath", PT::Object}, {"Swim", PT::Object}, {"Loop", PT::Enum},
-                {"Mode", PT::Enum},   {"AutoSwim", PT::Bool}, {"CanAutoSwimNow", PT::Bool}, {"State", PT::Enum}, {"NowPlaying", PT::Object}};
+                {"Mode", PT::Enum},   {"AutoSwim", PT::Bool}, {"CanAutoSwimNow", PT::Bool}, {"State", PT::Enum}, {"NowPlaying", PT::Object},
+                {"SeekPosition", PT::NullableInt}, {"Shuffle", PT::Bool}, {"IsSeekAllowed", PT::Bool}, {"IsNextAllowed", PT::Bool},
+                {"IsPreviousAllowed", PT::Bool}, {"IsPlayAllowed", PT::Bool}, {"Channel", PT::Object}};
     if (t == "Endpoint")   // Device: declared, never set in the scenario (loomd2DeviceSetup pushes it)
         return {{"Name", PT::String}, {"IsAvailable", PT::Bool}, {"SignalPath", PT::Object}, {"Zone", PT::Object}, {"Device", PT::Object},
-                {"MinVolumeDouble", PT::Double}, {"MaxVolumeDouble", PT::Double}};
+                {"MinVolumeDouble", PT::Double}, {"MaxVolumeDouble", PT::Double}, {"EndpointId", PT::Sooid}, {"VolumeControlType", PT::Enum},
+                {"SupportsVolumeDouble", PT::Bool}, {"VolumeDouble", PT::Double}, {"VolumeStepDouble", PT::Double}, {"IsMuted", PT::Bool}};
     if (t == "Profile")
         return {{"Image", PT::Object},
                 {"LastFmLoginStatus", PT::Enum},
@@ -225,9 +229,12 @@ SceneFields extraFields(const std::string &t)
     if (t == "Zone")
         return {{"Name", "Living Room"}, {"Queue", ObjRef{kQueue}}, {"SignalPath", ObjRef{kZoneSignalPath}}, {"Swim", ObjRef{kSwim}},
                 {"Loop", 0},             {"Mode", 0},               {"AutoSwim", true},                      {"CanAutoSwimNow", true},
-                {"State", 2},            {"NowPlaying", ObjRef{5600}}};
+                {"State", 2},            {"NowPlaying", ObjRef{5600}},  {"SeekPosition", 12},                    {"Shuffle", false},
+                {"IsSeekAllowed", true}, {"IsNextAllowed", true},      {"IsPreviousAllowed", true},             {"IsPlayAllowed", true}};
     if (t == "Endpoint")
-        return {{"Name", "DAC"}, {"IsAvailable", true}, {"SignalPath", ObjRef{kEndpointSignalPath}}, {"Zone", ObjRef{kZoneOid}}};
+        return {{"Name", "DAC"}, {"IsAvailable", true}, {"SignalPath", ObjRef{kEndpointSignalPath}}, {"Zone", ObjRef{kZoneOid}},
+                {"EndpointId", Value(loom::base::fromHex(kEndpointIdHex))}, {"VolumeControlType", 7}, {"SupportsVolumeDouble", true},
+                {"MinVolumeDouble", 0.0}, {"MaxVolumeDouble", 100.0}, {"VolumeDouble", 37.0}, {"VolumeStepDouble", 1.0}, {"IsMuted", false}};
     if (t == "Profile")
         return {{"Image", ObjRef{kImageProfile1}},
                 {"LastFmLoginStatus", 4},

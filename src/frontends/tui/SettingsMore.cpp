@@ -495,15 +495,9 @@ void App::openAuthorizations()
                 }));
             rows.push_back(pText("  " + s(a, "servicesText"), true));
             rows.push_back(pText("  " + s(a, "lastSeenText"), true));
-            const std::string selfId = m_store.propStr("selfExtensionId");
-            const bool isSelf = !selfId.empty() && jstr(a, "extensionId") == selfId;
-            if (isSelf) {
-                rows.push_back(pText("  Required", true));
-            } else {
-                rows.push_back(pItem("  Remove", "", [this, oid = jstr(a, "oid"), name = s(a, "name")] {
-                    confirm("Remove the authorization of " + name + "? (y/n)", [this, oid] { m_ipc.call("revokeAuthorization", Json{{"oid", oid}}); });
-                }));
-            }
+            rows.push_back(pItem("  Remove", "", [this, oid = jstr(a, "oid"), name = s(a, "name")] {
+                confirm("Remove the authorization of " + name + "? (y/n)", [this, oid] { m_ipc.call("revokeAuthorization", Json{{"oid", oid}}); });
+            }));
         }
         rows.push_back(pItem("Done", "", [this] { popPanel(); }));
     }, "Enter: choose   Esc: back");

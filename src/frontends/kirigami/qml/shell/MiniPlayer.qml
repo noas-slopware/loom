@@ -23,7 +23,7 @@ Controls.ToolBar {
     readonly property var channel: mode === "Channel" ? (zone.channel || null) : null
     readonly property var audioInput: mode.indexOf("AudioInput") === 0 ? (zone.audioInput || null) : null
     readonly property bool live: !!channel || !!audioInput
-    readonly property bool noZones: (Roon.zones || []).length === 0 && Roon.publicLink === "connected"
+    readonly property bool noZones: (Roon.zones || []).length === 0 && Roon.internalLink === "connected"
     readonly property var output: (zone.outputs || [])[0] || null
 
     leftPadding: Kirigami.Units.largeSpacing
@@ -83,7 +83,7 @@ Controls.ToolBar {
                         Layout.fillWidth: true
                         text: bar.channel ? (bar.channel.name || "")
                             : bar.audioInput ? (bar.audioInput.twoLine1 || bar.audioInput.displayName || "")
-                            : (bar.np.title || (Roon.publicLink === "connected" ? "Nothing playing" : "Connecting to Roon…"))
+                            : (bar.np.title || (Roon.internalLink === "connected" ? "Nothing playing" : "Connecting to Roon…"))
                         elide: Text.ElideRight
                         font.weight: Font.DemiBold
                         color: bar.hasTrack || bar.live ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor

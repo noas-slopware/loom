@@ -1,8 +1,8 @@
-// loomd2 as a process against a fake Core, side by side with the Qt loomd (the oracle).
+// loomd2 as a process against a fake Core, side by side with a recording of the Qt loomd (the oracle).
 //
-// Both daemons run the same script over IPC v1 against the same fake Core (tests/qtfree/fakecore):
-// SOOD on 127.0.0.1:9003, the broker on :9332 with a small synthetic library and a MUSE-capable zone,
-// the extension API on :9330 with one zone. After every step the test waits until the daemon has
+// The daemon runs a script over IPC v1 against the fake Core (tests/qtfree/fakecore): SOOD on
+// 127.0.0.1:9003, the broker on :9332 with a small synthetic library and a MUSE-capable zone,
+// plain HTTP on :9330. After every step the test waits until the daemon has
 // been quiet for a while and records what a frontend would hold: every prop, every model (meta and
 // the rows it was sent) and the messages of that step. The two recordings must be equal, up to the
 // masks listed in maskVolatile().
@@ -11,8 +11,8 @@
 // namespace (only `lo`), which tests/qtfree/netns-run.sh provides; MPRIS gets a bus address that leads
 // nowhere; config, state and runtime dirs are private.
 //
-// Without the Qt loomd (LOOM_QT_LOOMD unset) loomd2 is compared with tests/qtfree/data/live-golden.json,
-// the Qt recording checked in. LOOM_LIVE_RECORD=<file> writes the Qt recording there (regenerate it).
+// loomd2 is compared with tests/qtfree/data/live-golden.json: the recording of the Qt loomd, whose zones came over Roon's
+// extension API, with the zone fields as loomd2 builds them now. LOOM_LIVE_OUT=<file> writes loomd2's own recording there.
 #include "Harness.h"
 
 #include "fakecore/FakeCore.h"
@@ -225,28 +225,6 @@ void setupScenario(FakeCore &core)
             return r;
         });
     }
-
-    core.zones = Json::array({Json{
-        {"zone_id", kZoneIdHex},
-        {"display_name", "Living Room"},
-        {"state", "paused"},
-        {"is_seek_allowed", true},
-        {"is_next_allowed", true},
-        {"is_previous_allowed", true},
-        {"is_play_allowed", true},
-        {"is_pause_allowed", false},
-        {"settings", Json{{"loop", "disabled"}, {"shuffle", false}, {"auto_radio", true}}},
-        {"outputs", Json::array({Json{{"output_id", "out-1"},
-                                      {"zone_id", kZoneIdHex},
-                                      {"display_name", "DAC"},
-                                      {"volume", Json{{"type", "number"}, {"min", 0}, {"max", 100}, {"value", 37}, {"step", 1}, {"is_muted", false}}}}})},
-        {"now_playing", Json{{"seek_position", 12},
-                             {"length", 245},
-                             {"image_key", "nowimg"},
-                             {"one_line", Json{{"line1", "Moment's Notice - John Coltrane"}}},
-                             {"two_line", Json{{"line1", "Moment's Notice"}, {"line2", "John Coltrane"}}},
-                             {"three_line", Json{{"line1", "Moment's Notice"}, {"line2", "John Coltrane"}, {"line3", "Blue Train"}}}}},
-    }});
 }
 
 // ---- a frontend's view of the daemon ----------------------------------------------------------------
@@ -259,13 +237,18 @@ struct View {
     std::string version;
     int64_t lastEvent = 0;
     int rowEvents = 0;   // modelRows events in the current step
+    int zoneEvents = 0;  // times prop `zones` came in the current step
+    std::vector<Json> positions;   // the playback clock's events in the current step
     bool gotSnapshot = false;
 
     void apply(const Json &e)
     {
         const std::string ev = jstr(e, "event");
         if (ev == "position")
-            return;   // the playback clock: not part of the comparison
+        {   // the playback clock: not part of the comparison
+            positions.push_back(e);
+            return;
+        }
         lastEvent = Loop::nowMs();
         if (ev == "hello") {
             version = jstr(e, "version");
@@ -275,8 +258,10 @@ struct View {
             for (const auto &[id, m] : jget(e, "models").items())
                 applyModel(id, m, true);
         } else if (ev == "props") {
-            for (const auto &[k, v] : jget(e, "changes").items())
+            for (const auto &[k, v] : jget(e, "changes").items()) {
                 props[k] = v;
+                zoneEvents += k == "zones";
+            }
         } else if (ev == "modelReset" || ev == "modelMeta") {
             applyModel(jstr(e, "id"), e, ev == "modelReset" || jbool(e, "reset"));
         } else if (ev == "modelRows") {
@@ -361,9 +346,6 @@ void maskVolatile(Json &state)
     gethostname(host, sizeof host - 1);
     maskHost(state, host);
     Json &props = state["props"];
-    // codes.noa.loom.<this host>: the same in both daemons, but no host name in a checked-in file.
-    if (props.contains("selfExtensionId"))
-        props["selfExtensionId"] = "<extension id>";
     if (props.contains("sorts") && props["sorts"].is_object())
         for (auto &[page, s] : props["sorts"].items())
             if (s.is_object() && s.contains("seed"))
@@ -475,7 +457,7 @@ const std::vector<Step> &script()
         // Every daemon command once (after the areas above loaded their pages), with the same args.
         // Answers the fake Core lacks come back NotFound: the calls each command makes, their bytes and
         // the messages and props that follow are compared. Commands that change the link
-        // (reconnect, rescan, chooseCore, connectManualCore, forgetPairing, profile) are left out:
+        // (reconnect, rescan, chooseCore, connectManualCore, profile) are left out:
         // the broker drop below covers a reconnect.
         {"sweep", Json{{"sweep", true}}},
         // The Core hangs up: offline, the retry, a new session, the library again.
@@ -605,15 +587,16 @@ Json record(const std::string &binary, std::string *log, const std::vector<Step>
         for (const Step &step : steps) {
             view.messages.clear();
             view.rowEvents = 0;
+            view.zoneEvents = 0;
+            view.positions.clear();
             const size_t callsBefore = core.calls().size();
             const size_t typesBefore = core.clientTypes().size();
             if (step.fake) {
                 step.fake(core, view);
             } else if (step.request.is_null()) {
-                // Connected: both links up, zones in, the initial loads settled.
+                // Connected: the link up, zones in, the initial loads settled.
                 const int64_t until = Loop::nowMs() + 15000;
-                while (Loop::nowMs() < until && !(jstr(view.props, "internalLink") == "connected" && jstr(view.props, "publicLink") == "connected"
-                                                  && !jget(view.props, "zones").empty()))
+                while (Loop::nowMs() < until && !(jstr(view.props, "internalLink") == "connected" && !jget(view.props, "zones").empty()))
                     Loop::instance().processEvents(10);
             } else if (jstr(step.request, "fake") == "dropBroker") {
                 // Wait for the link to go down and come back (the first retry is 1 s later).
@@ -646,6 +629,10 @@ Json record(const std::string &binary, std::string *log, const std::vector<Step>
                 types.push_back(core.clientTypes()[i]);
             st["types"] = types;
             st["rowEvents"] = view.rowEvents;
+            if (step.fake) {
+                st["zoneEvents"] = view.zoneEvents;
+                st["positions"] = view.positions;
+            }
             maskVolatile(st);
             out.push_back(Json{{"label", step.label}, {"state", st}});
         }
@@ -687,7 +674,7 @@ Json record(const std::string &binary, std::string *log, const std::vector<Step>
     if (const auto l = readFile(dir + "/daemon.log"))
         *log = *l;
     if (out.is_array()) {
-        // What the daemon left in Loom.conf (shared with the Qt frontends) and the pairing file.
+        // What the daemon left in Loom.conf (shared with the Qt frontends).
         IniSettings conf(dir + "/config/noa.codes/Loom.conf");
         Json keys = Json::object();
         for (const std::string &k : conf.allKeys()) {
@@ -695,8 +682,7 @@ Json record(const std::string &binary, std::string *log, const std::vector<Step>
             const auto raw = conf.rawValue(k);
             keys[k] = Json{{"value", conf.value(k)}, {"kind", raw ? int(raw->kind) : -1}};
         }
-        Json pairing = parseJson(readFile(dir + "/state/Loom/pairing.json").value_or(Bytes()));
-        Json files{{"Loom.conf", keys}, {"pairing.json", pairing}};
+        Json files{{"Loom.conf", keys}};
         char host[256] = {};
         gethostname(host, sizeof host - 1);
         maskHost(files, host);
@@ -1132,7 +1118,7 @@ void acceptSignalPathTexts(const Json &oracle, Json &mine)
 
 } // namespace
 
-TEST_CASE(loomd2AgainstQtLoomd)
+TEST_CASE(loomd2AgainstRecording)
 {
     if (!privateNetwork()) {
         // Under netns-run.sh the namespace must be private: a skip there would hide a broken setup.
@@ -1153,11 +1139,10 @@ TEST_CASE(loomd2AgainstQtLoomd)
     // loomd2 on its own: the basics a frontend needs.
     const Json &connected = jget(jget(jat(mine, 0), "state"), "props");
     CHECK_EQ(jstr(connected, "internalLink"), std::string("connected"));
-    CHECK_EQ(jstr(connected, "publicLink"), std::string("connected"));
     CHECK_EQ(jget(connected, "zones").size(), size_t(1));
     CHECK_EQ(jstr(connected, "currentZoneId"), kZoneIdHex);
     CHECK(!jget(connected, "zoneDsp").empty());
-    // The internal Zone and Endpoint behind the public zone and output (matched by name: the fake output id isn't a sooid).
+    // The Zone and Endpoint behind them.
     const Json &zone0 = jat(jget(connected, "zones"), 0);
     CHECK_EQ(jstr(zone0, "zoneOid"), std::string("20"));
     CHECK_EQ(jstr(jat(jget(zone0, "outputs"), 0), "endpointOid"), std::string("22"));
@@ -1189,25 +1174,8 @@ TEST_CASE(loomd2AgainstQtLoomd)
             CHECK(jget(st, "calls").empty());
         }
     }
-    
 
-    Json oracle;
-    std::string source;
-    const std::string qt = LOOM_QT_LOOMD;
-    if (!qt.empty() && fileExists(qt)) {
-        std::string logQt;
-        oracle = record(qt, &logQt);
-        // The oracle's own shutdown is not under test (it was seen once, of ~10 runs, still running
-        // 5 s after SIGTERM); record() reports it above when it happens.
-        if (oracle.is_null())
-            std::fprintf(stderr, "%s\n", logQt.c_str());
-        source = "the Qt loomd";
-        if (const char *rec = std::getenv("LOOM_LIVE_RECORD"); rec && *rec && oracle.is_array())
-            writeFileAtomic(rec, dumpJson(oracle) + "\n");
-    } else {
-        oracle = parseJson(readFile(std::string(LOOM_QTFREE_TEST_DATA) + "/live-golden.json").value_or(Bytes()));
-        source = "data/live-golden.json";
-    }
+    Json oracle = parseJson(readFile(std::string(LOOM_QTFREE_TEST_DATA) + "/live-golden.json").value_or(Bytes()));
     REQUIRE(oracle.is_array());
     REQUIRE(oracle.size() == mine.size());
     if (const char *out = std::getenv("LOOM_LIVE_OUT"); out && *out)
@@ -1228,7 +1196,7 @@ TEST_CASE(loomd2AgainstQtLoomd)
         std::vector<std::string> d;
         diff(oracle[i]["state"], mineCompared[i]["state"], "", d);
         if (!d.empty()) {
-            std::fprintf(stderr, "    step \"%s\" differs from %s (oracle != loomd2):\n", jstr(mine[i], "label").c_str(), source.c_str());
+            std::fprintf(stderr, "    step \"%s\" differs from data/live-golden.json (recorded != loomd2):\n", jstr(mine[i], "label").c_str());
             for (const std::string &s : d)
                 std::fprintf(stderr, "      %s\n", s.c_str());
         }
@@ -2032,7 +2000,7 @@ TEST_CASE(loomd2SelectionBar)
 }
 
 // Zones and outputs through Roon's Transport, the queue drag and Roon Radio's next pick (docs "Zones and outputs", "Roon
-// Radio and the queue"): each call reaches the Core with Roon's signature, and grouping / transfer leave the extension API.
+// Radio and the queue"): each call reaches the Core with Roon's signature, and grouping / transfer too.
 TEST_CASE(loomd2TransportCalls)
 {
     if (!privateNetwork()) {
@@ -2045,8 +2013,8 @@ TEST_CASE(loomd2TransportCalls)
         {"connected", nullptr},
         {"skip", callArgs("skip", Json::object())},                                                                // 1
         {"undo", callArgs("undo", Json::object())},                                                                // 2
-        {"rename output", callArgs("outputRename", Json{{"output", "out-1"}, {"name", "Desk"}})},                  // 3
-        {"standby", callArgs("standby", Json{{"output", "out-1"}})},                                               // 4
+        {"rename output", callArgs("outputRename", Json{{"output", "0110203040506070809000aabbccddee17"}, {"name", "Desk"}})},                  // 3
+        {"standby", callArgs("standby", Json{{"output", "0110203040506070809000aabbccddee17"}})},                                               // 4
         {"transfer", callArgs("transfer", Json{{"to", kZoneIdHex}})},                                              // 5
         {"ungroup", callArgs("ungroup", Json::object())},                                                          // 6
         {"leveling target", callArgs("zoneSetting", Json{{"key", "levelingTarget"}, {"value", -18}})},             // 7
@@ -2082,6 +2050,142 @@ TEST_CASE(loomd2TransportCalls)
     const Json &popups = jget(jget(state(13), "props"), "radioPopups");
     CHECK_EQ(jint(popups, "count"), 3);
     CHECK(jbool(popups, "hideRadioPopup"));
+}
+
+// The zones list, the playback clock and the plain transport commands, all from Transport.Zones.
+TEST_CASE(loomd2Zones)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    using PT = PropType;
+    const std::string api = "Sooloos.Broker.Api.";
+    const std::string out = "0110203040506070809000aabbccddee17", out2 = "0110203040506070809000aabbccddee18";
+    auto callArgs = [](const std::string &method, Json args) { return Json{{"cmd", "call"}, {"method", method}, {"args", std::move(args)}}; };
+    auto seen = std::make_shared<std::map<std::string, View>>();   // the view at the end of a step
+    // An UPDATEOBJ carries the whole object: the scenario's Zone / Endpoint with some fields changed, which stay changed.
+    auto now = std::make_shared<std::map<uint64_t, loom::fake::SceneFields>>();
+    (*now)[20] = fieldsWith("Zone", {{"ZoneId", Value(fromHex(kZoneIdHex))}, {"DisplayName", "Living Room"}, {"Endpoints", ObjRef{21}}});
+    (*now)[25] = {{"Name", "Balcony"}, {"IsAvailable", true}, {"Zone", ObjRef{20}}, {"EndpointId", Value(fromHex(out2))}, {"VolumeControlType", 5}};
+    auto update = [api, now](FakeCore &core, uint64_t oid, const loom::fake::SceneFields &change) {
+        loom::fake::SceneFields &f = (*now)[oid];
+        for (const auto &c : change) {
+            std::erase_if(f, [&](const auto &x) { return x.first == c.first; });
+            f.push_back(c);
+        }
+        return core.updateObject(oid, api + (oid == 20 ? "Zone" : "Endpoint"), f);
+    };
+    auto zone = [update](loom::fake::SceneFields fields) {
+        return [update, fields](FakeCore &core, const View &) { core.send(update(core, 20, fields) + FakeCore::flush()); };
+    };
+    auto keep = [seen](const std::string &name) {
+        return Step{"keep " + name, nullptr, [seen, name](FakeCore &, const View &v) { (*seen)[name] = v; }};
+    };
+    auto extend = [api](FakeCore &core) {
+        core.simpleType(api + "ZChannelLite", {{"Name", PT::String}});
+        core.simpleType(api + "ZChannelNowPlaying", {{"TrackTitle", PT::String}, {"MainPerformerName", PT::String}, {"LengthSeconds", PT::Int}});
+        core.simpleType(api + "ZChannelMedia", {{"Channel", PT::Object}, {"NowPlaying", PT::Object}});
+    };
+    const std::vector<Step> steps = {
+        {"connected", nullptr},
+        {"playpause", callArgs("playpause", Json::object())},                                  // 1
+        {"next", callArgs("next", Json{{"zone", kZoneIdHex}})},                                // 2
+        {"previous", callArgs("previous", Json::object())},                                    // 3
+        {"stop", callArgs("stop", Json::object())},                                            // 4
+        {"seek", callArgs("seek", Json{{"seconds", 94.6}})},                                   // 5
+        {"loop", callArgs("loop", Json{{"mode", "loop_one"}})},                                // 6
+        {"shuffle", callArgs("shuffle", Json{{"on", true}})},                                  // 7
+        {"volume", callArgs("volume", Json{{"output", out}, {"value", 41}})},                  // 8
+        {"mute", callArgs("mute", Json{{"output", out}})},                                     // 9
+        {"radio off", callArgs("radio", Json{{"on", false}})},                                 // 10
+        {"another zone", callArgs("next", Json{{"zone", "0110203040506070809000aabbccddee99"}})},   // 11: not there, nothing sent
+        {"play", nullptr, zone({{"State", 0}, {"SeekPosition", 30}})},                         // 12
+        keep("play"),
+        {"tick", nullptr, zone({{"SeekPosition", 31}})},                                       // 14
+        keep("tick"),
+        {"same second", nullptr, zone({{"Shuffle", true}})},                                   // 16
+        keep("same second"),
+        {"second output", nullptr, [api, now, update](FakeCore &core, const View &) {          // 18
+             core.send(core.pushObject(25, api + "Endpoint", (*now)[25])
+                       + core.pushList(26, api + "DataList<" + api + "Endpoint>", {22, 25})
+                       + update(core, 20, {{"Endpoints", ObjRef{26}}}) + FakeCore::flush());
+         }},
+        keep("second output"),
+        {"output gone", nullptr, [update](FakeCore &core, const View &) {                      // 20
+             core.send(update(core, 25, {{"IsAvailable", false}}) + FakeCore::flush());
+         }},
+        keep("output gone"),
+        {"live radio", nullptr, [api, update](FakeCore &core, const View &) {                  // 22
+             core.send(core.pushObject(27, api + "ZChannelLite", {{"Name", "Harbor FM"}})
+                       + core.pushObject(28, api + "ZChannelNowPlaying", {{"TrackTitle", "Slow Tide"}, {"MainPerformerName", "Ana Reed"}, {"LengthSeconds", 200}})
+                       + core.pushObject(29, api + "ZChannelMedia", {{"Channel", ObjRef{27}}, {"NowPlaying", ObjRef{28}}})
+                       + update(core, 20, {{"Mode", 1}, {"Channel", ObjRef{29}}, {"NowPlaying", ObjRef{0}}}) + FakeCore::flush());
+         }},
+        keep("live radio"),
+        {"drop", Json{{"fake", "dropBroker"}}},                                                // 24
+    };
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps, extend);
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    auto calls = [&](size_t i) { return jget(jget(rec[i], "state"), "calls").dump(); };
+    auto zone0 = [](const View &v) { return jat(jget(v.props, "zones"), 0); };
+    CHECK(contains(calls(1), "Zone::PlayPause()"));
+    CHECK(contains(calls(2), "Zone::Next()"));
+    CHECK(contains(calls(3), "Zone::Previous()"));
+    CHECK(contains(calls(4), "Zone::Suspend()"));
+    CHECK(contains(calls(5), "Zone::Seek(int, Base.ResultCallback) " + toHex(BinaryWriter().integer(95).data())));
+    CHECK(contains(calls(6), "Zone::SetLoop(Sooloos.Broker.Api.LoopMode) 02"));
+    CHECK(contains(calls(7), "Zone::SetShuffle(bool) 01"));
+    CHECK(contains(calls(8), "Endpoint::SetVolumeDouble(double, Base.ResultCallback) " + toHex(BinaryWriter().f64(41).data())));
+    CHECK(contains(calls(9), "Endpoint::SetMute(bool) 01"));
+    CHECK(contains(calls(10), "Zone::SetAutoSwim(bool) 00"));
+    CHECK(jget(jget(rec[11], "state"), "calls").empty());
+
+    // Playing: the list says so and the clock runs from the Zone's position.
+    const View &play = (*seen)["play"];
+    CHECK_EQ(jstr(zone0(play), "state"), std::string("playing"));
+    // (`keep` runs in the next step, whose counters start empty: the events are read off the recorded steps below.)
+    CHECK(jbool(zone0((*seen)["same second"]), "shuffle"));
+    auto step = [&](size_t i) -> const Json & { return jget(rec[i], "state"); };
+    REQUIRE(jget(step(12), "positions").size() == 1);
+    CHECK_EQ(jdouble(jat(jget(step(12), "positions"), 0), "sec"), 30.0);
+    CHECK(jbool(jat(jget(step(12), "positions"), 0), "playing"));
+    CHECK(!jbool(jat(jget(step(12), "positions"), 0), "exact"));
+    // A second later: an exact tick for the clock and no zones list.
+    REQUIRE(jget(step(14), "positions").size() == 1);
+    CHECK_EQ(jdouble(jat(jget(step(14), "positions"), 0), "sec"), 31.0);
+    CHECK(jbool(jat(jget(step(14), "positions"), 0), "exact"));
+    CHECK_EQ(jint(step(14), "zoneEvents"), 0);
+    // Something else of the Zone within that second: the list goes out, the running clock stays.
+    CHECK_EQ(jint(step(16), "zoneEvents"), 1);
+    CHECK(jget(step(16), "positions").empty());
+
+    const Json two = zone0((*seen)["second output"]);
+    CHECK_EQ(jstr(two, "name"), std::string("Living Room + 1"));
+    REQUIRE(jget(two, "outputs").size() == 2);
+    const Json &steps5 = jget(two, "outputs")[1];
+    CHECK_EQ(jstr(steps5, "id"), out2);
+    CHECK_EQ(jstr(steps5, "volumeType"), std::string("incremental"));
+    CHECK(!jbool(steps5, "hasVolume"));
+    const Json one = zone0((*seen)["output gone"]);
+    CHECK_EQ(jstr(one, "name"), std::string("Living Room"));
+    CHECK_EQ(jget(one, "outputs").size(), size_t(1));
+
+    const Json radio = jget(zone0((*seen)["live radio"]), "nowPlaying");
+    CHECK_EQ(jstr(radio, "title"), std::string("Harbor FM"));
+    CHECK_EQ(jstr(radio, "artist"), std::string("Slow Tide"));
+    CHECK_EQ(jstr(radio, "album"), std::string("Ana Reed"));
+    CHECK_EQ(jint(radio, "length"), 200);
+
+    // The link drops and comes back: so do the zones, and the selected one is the same.
+    const Json &back = jget(step(24), "props");
+    CHECK_EQ(jget(back, "zones").size(), size_t(1));
+    CHECK_EQ(jstr(back, "currentZoneId"), kZoneIdHex);
 }
 
 // ---- loomd2 only: Device Setup, Settings > Audio actions and the Settings rows that need the Core ---------------------

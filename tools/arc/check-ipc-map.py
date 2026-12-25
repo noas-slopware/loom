@@ -18,6 +18,10 @@ NOT_CALLS = set("""active artBase autoApproveExtensions composersClassicalOnly c
 manualCoreHost nowPlayingInfo socket tags tagsView version albumsList""".split())
 
 
+# Read by the shared Qt client for the old Qt daemon (loomd-qt) only: loomd doesn't have them.
+OLD_DAEMON_PROPS = {"publicLink", "selfExtensionId"}
+
+
 def read(pattern):
     return {p: p.read_text(errors="replace") for p in sorted(ROOT.glob(pattern))}
 
@@ -39,6 +43,7 @@ def inventory():
     props = set(re.findall(r'(?:\.set|->set|setProp|publish|m_props\.set|props\(\)\.set)\("([a-z][A-Za-z]+)"', code))
     applied = (ROOT / "src/core/RoonControllerIpc.cpp").read_text()
     props |= set(re.findall(r'name == QLatin1String\("([a-z][A-Za-z]+)"\)', applied))
+    props -= OLD_DAEMON_PROPS
     controller = (ROOT / "src/daemon2/Controller.cpp").read_text()
     snapshot = re.findall(r'\bo\["([a-z][A-Za-z]+)"\] = ', controller)
     props |= set(snapshot)

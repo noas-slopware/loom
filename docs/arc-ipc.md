@@ -223,7 +223,7 @@ the last one that was in ARC mode, with `--arc`.
 | `profile` | same | |
 | `setPref` `setSetting` | same | kept in `LoomArc.conf`; `nameLanguages` and `editorialList` also set ARC's `browseSettings` |
 | `setMprisEnabled` | same | |
-| `connectManualCore` `forgetPairing` `pairExtension` | absent | `coreAdmin` |
+| `connectManualCore` `pairExtension` | absent | `coreAdmin` |
 | `createProfile` `deleteProfile` `editProfile` `renameProfile` `profileScrobbleRadio` | absent | `profileEdit` |
 | `coreLoad` `corePref` `corePreferredStreamingService` `coreAddHqPlayer` `coreSetEnableServer` `coreSetEnableSqueezebox` `coreSetMachineName` `coreSetSongcastSubnet` `coreSetUpdateMode` `coreVersionCheck` `coreVersionUpdate` `arcSetPort` `arcTestConnectivity` | absent | `coreAdmin` |
 | `maintenanceLoad` `libraryCleanUp` `libraryMappingsLoad` `libraryMappingsClear` `genreMappingHide` `genreMappingReset` `genreMappingSet` `analysisSet` `rescan` `listenLaterThreshold` `serviceSetStreamQuality` `serviceSyncLibrary` | absent | `coreAdmin` |
@@ -326,7 +326,7 @@ default. No next, previous or seek while one plays.
 |---|---|---|
 | `artBase` | translated | the loopback image server |
 | `coreId` `coreName` `coreVersion` `cores` | translated | from ARC's discovery; `host` is empty |
-| `internalLink` `publicLink` | translated | both follow the ARC connection: `searching`, `connecting`, `connected` |
+| `internalLink` | translated | follows the ARC connection: `searching`, `connecting`, `connected` |
 | `profileId` `profiles` | translated | |
 | `prefs` `sorts` `sortOptionsAll` `browserViews` `albumsView` `tagsView` `folderView` `subgenreOrder` `playlistsSort` `railPlaylistsSort` | same | `sortOptionsAll` has only the orders ARC has |
 | `playActions` | same | |
@@ -334,7 +334,7 @@ default. No next, previous or seek while one plays.
 | `composerCredits` `composersClassicalOnly` `showTrackNumbers` `showPlaylistLinks` `showTagLinks` `homeStatsPeriod` `listenLaterOnHome` | same | |
 | `nowPlayingPages` `nowPlayingLyrics` `nowPlayingFormat` `lyricsFromDms` `lyricsRoonFallback` `playlistsInRail` `railStartsExpanded` `radioPopups` | same | |
 | `mprisStatus` | translated | from `arcd`'s own MPRIS service |
-| `coreVersionMismatch` `corePrefs` `serverSettings` `storage` `storageBrowse` `backups` `libraryMaintenance` `libraryMappings` `listenLaterPrefs` `serviceLogins` `roonOs` `extensions` `extensionAuthorizations` `autoApproveExtensions` `selfExtensionId` `manualCoreHost` `webDisplayUrl` | absent | `coreAdmin` |
+| `coreVersionMismatch` `corePrefs` `serverSettings` `storage` `storageBrowse` `backups` `libraryMaintenance` `libraryMappings` `listenLaterPrefs` `serviceLogins` `roonOs` `extensions` `extensionAuthorizations` `autoApproveExtensions` `manualCoreHost` `webDisplayUrl` | absent | `coreAdmin` |
 | `updates` | absent | `loomUpdates` |
 | `alerts` `coreMessages` | absent | `coreMessages` |
 

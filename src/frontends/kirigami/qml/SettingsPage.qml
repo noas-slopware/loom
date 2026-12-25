@@ -266,17 +266,9 @@ FormCard.FormCardPage {
                 }
                 FormCard.FormDelegateSeparator {}
                 FormCard.FormTextDelegate {
-                    text: "Library and search"
-                    description: "Roon's internal protocol, port 9332"
+                    text: "Connection"
+                    description: "Roon's own protocol, port 9332"
                     trailing: LinkChip { link: Roon.internalLink }
-                }
-                FormCard.FormDelegateSeparator {}
-                FormCard.FormTextDelegate {
-                    text: "Zones and playback"
-                    description: Roon.publicLink === "pairing"
-                        ? (Roon.autoApproveExtensions ? "Auto-approving Loom…" : "Enable Loom below under Extensions.")
-                        : "Roon's extension API, as \"Loom\""
-                    trailing: LinkChip { link: Roon.publicLink }
                 }
                 Repeater {
                     model: Roon.cores
@@ -308,13 +300,6 @@ FormCard.FormCardPage {
                     description: "Look for Roon Cores on the network again."
                     icon.name: "edit-find"
                     onClicked: Roon.rescanCores()
-                }
-                FormCard.FormDelegateSeparator {}
-                FormCard.FormButtonDelegate {
-                    text: "Forget pairing"
-                    description: "Forgetting it means enabling Loom in Roon again."
-                    icon.name: "network-disconnect"
-                    onClicked: Roon.forgetPairing()
                 }
                 FormCard.FormDelegateSeparator {}
                 // Roon's `settings_server_disconnect`: drop this server and go back to the Core chooser (the

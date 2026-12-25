@@ -8,6 +8,15 @@
 
 namespace loom::intern2::calls {
 
+// Zone::PlayPause(), Next(), Previous(), Suspend() (Stop: what the Core's own remotes send for it), SetLoop(LoopMode:
+// Disabled 0, Loop 1, LoopOne 2), SetShuffle(bool): no callback. Zone::Seek(int seconds, ResultCallback).
+Call zonePlayPause();
+Call zoneNext();
+Call zonePrevious();
+Call zoneSuspend();
+Call zoneSetLoop(int mode);
+Call zoneSetShuffle(bool on);
+Call zoneSeek(int seconds);
 // Zone::Skip() / Zone::Undo(): no callback.
 Call zoneSkip();
 Call zoneUndo();

@@ -1,5 +1,5 @@
 // RoonController without Qt, the daemon's half (src/core/RoonController.{h,cpp}, RoonControllerIpc.cpp,
-// Sorting.cpp): what loomd's LiveSource, PublicLink and DaemonServer used. The frontend-only parts
+// Sorting.cpp): what loomd's LiveSource and DaemonServer used. The frontend-only parts
 // (mock data, QML-facing invokables that only emit commandRequested, remote mode) stay in src/core.
 //
 // Every QObject property the Qt daemon exported (RoonController::exportProperties) is a prop in
@@ -72,18 +72,14 @@ public:
 
     // ---- connection ---------------------------------------------------------------------------
     std::string coreName() const { return loom::base::jstr(get("coreName")); }
-    std::string publicLink() const { return loom::base::jstr(get("publicLink")); }
     std::string internalLink() const { return loom::base::jstr(get("internalLink")); }
-    void setConnection(const std::string &coreName, const std::string &publicLink, const std::string &internalLink);
-    void setPublicLink(const std::string &s) { m_state.setPublicLink(s); }
+    void setConnection(const std::string &coreName, const std::string &link);
     void setInternalLink(const std::string &s) { m_state.setInternalLink(s); }
     void setCoreName(const std::string &s) { m_state.setCoreName(s); }
     std::string artBase() const { return m_state.artBase(); }
     void setArtBase(const std::string &base);   // also webDisplayUrl
     std::string artUrl(const std::string &key, int size = 0, const std::string &aspect = "1by1") const { return m_state.artUrl(key, size, aspect); }
     std::string webDisplayUrl() const;
-    std::string selfExtensionId() const { return loom::base::jstr(get("selfExtensionId")); }
-    void setSelfExtensionId(const std::string &id) { set("selfExtensionId", id); }
     Json cores() const { return get("cores"); }
     void setCores(const Json &cores, const std::string &currentId, const std::string &version);
     Json profiles() const { return get("profiles"); }

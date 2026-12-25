@@ -122,7 +122,6 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         }
         if (drop) {
             IniSettings(m_state.settingsFile()).remove("core/uniqueId");
-            m_public.shutdown();
         }
         m_choosingCore = drop;
         m_retry.stop();
@@ -131,10 +130,11 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         if (m_session) {
             m_sessionConns.clear();
             m_loop.deleteLater(std::move(m_session));
+            dropZones();
         }
         discover();
         if (drop) {
-            m_roon.setConnection(std::string(), "disconnected", "disconnected");
+            m_roon.setConnection(std::string(), "disconnected");
             publishCores();
         }
         return;
@@ -176,10 +176,6 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
     if (command == "reconnect") {
         if (m_haveCore)
             connectTo(m_core);
-        return;
-    }
-    if (command == "forgetPairing") {
-        m_public.forgetPairing();
         return;
     }
     if (command == "prefsChanged") {
@@ -482,8 +478,6 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         const RoonObject *obj = m_session->graph().object(oid);
         const std::string extId = obj ? obj->str("ExtensionId") : std::string();
         const bool removing = command == "deauthorizeExtension" || command == "revokeAuthorization";
-        if (removing && extId == m_roon.selfExtensionId())
-            return;   // Loom's own link stays
         // Remember what the user turned off (by extension id, across reconnects and restarts) so
         // auto-approve leaves it alone; turning it back on forgets that.
         if (!extId.empty()) {
@@ -613,7 +607,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         m_playlistOid = p;
         m_session->retain(p);
         m_roon.listModel("playlist")->setRows(Json::array());
-        const int trCount = pl->field("TrackCount").isValid() ? pl->field("TrackCount").toInt() : pl->field("ItemCount").toInt();
+        const int trCount = pl->field("TrackCount").toInt() > 0 ? pl->field("TrackCount").toInt() : pl->field("ItemCount").toInt();
         const int64_t lenSec = pl->field("LengthSeconds").toLongLong();
         const int plType = pl->field("Type").toInt();
         const bool editable = !pl->field("IsReadOnly").toBool() && plType == 5;

@@ -19,7 +19,7 @@ DaemonState::DaemonState(std::string settingsFile, Loop &loop)
 {
     // RoonController's initial values for what this class owns; the source seeds the rest.
     const std::string zone = IniSettings(m_settingsFile).stringValue("ui/zone");
-    props.seed(Json{{"coreName", ""}, {"publicLink", ""}, {"internalLink", ""}, {"zones", Json::array()},
+    props.seed(Json{{"coreName", ""}, {"internalLink", ""}, {"zones", Json::array()},
                     {"currentZoneId", zone}, {"artBase", ""}});
     m_posTick.setInterval(1000);
     m_posTick.setCallback([this] { positionChanged.emit(); });
@@ -39,7 +39,7 @@ std::string DaemonState::currentZoneId() const
 
 void DaemonState::redecorateZones()
 {
-    Json list = m_publicZones;
+    Json list = m_plainZones;
     if (zoneDecorator)
         zoneDecorator(list);
     props.set("zones", list);
@@ -47,8 +47,8 @@ void DaemonState::redecorateZones()
 
 void DaemonState::setZones(const Json &zones)
 {
-    m_publicZones = asArray(zones);
-    Json list = m_publicZones;
+    m_plainZones = asArray(zones);
+    Json list = m_plainZones;
     if (zoneDecorator)
         zoneDecorator(list);
     auto listed = [&](const std::string &id) {
@@ -107,7 +107,6 @@ Json DaemonState::nowPlaying() const
 
 // ---- connection ----------------------------------------------------------------------------------
 
-void DaemonState::setPublicLink(const std::string &state) { props.set("publicLink", state); }
 void DaemonState::setInternalLink(const std::string &state) { props.set("internalLink", state); }
 void DaemonState::setCoreName(const std::string &name) { props.set("coreName", name); }
 void DaemonState::setArtBase(const std::string &base) { props.set("artBase", base); }

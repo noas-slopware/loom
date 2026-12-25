@@ -620,14 +620,12 @@ Item {
                                 }
                                 DButton {
                                     id: revokeBtn
-                                    readonly property bool isSelf: arow.modelData.extensionId === Roon.selfExtensionId
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
-                                    variant: isSelf ? "tonal" : "outlined"
-                                    enabled: !isSelf
+                                    variant: "outlined"
                                     buttonHeight: Ui.buttonHeightXS
-                                    text: isSelf ? "Required" : "Revoke"
-                                    onClicked: if (!isSelf) Roon.revokeAuthorization(arow.modelData.oid)
+                                    text: "Revoke"
+                                    onClicked: Roon.revokeAuthorization(arow.modelData.oid)
                                 }
                             }
                         }

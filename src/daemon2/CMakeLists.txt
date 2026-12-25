@@ -38,7 +38,6 @@ if(LOOM_ENABLE_RAAT_ENDPOINT AND NOT LOOM_HAS_RAAT_ENDPOINT)
 endif()
 
 add_library(loom_daemon2 STATIC
-    PublicLink2.h PublicLink2.cpp
     MprisService2.h MprisService2.cpp
     RaatEndpointManager2.h RaatEndpointManager2.cpp
     Daemon2.h Daemon2.cpp

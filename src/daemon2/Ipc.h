@@ -1,6 +1,6 @@
 // IPC v1 constants and the Qt-compatible pieces loomd's wire depends on: socket names
 // (src/core/IpcProtocol.h), one JSON line per message written like QJsonDocument::Compact, and
-// QJsonValue's strict conversions, which DaemonServer / PublicLink apply to request and Core
+// QJsonValue's strict conversions, which DaemonServer applies to request and Core
 // fields (unlike QVariant's, a wrong type gives the default: "50" is no int, 3.5 is no int).
 #pragma once
 

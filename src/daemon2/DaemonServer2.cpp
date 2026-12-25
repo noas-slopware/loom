@@ -51,7 +51,7 @@ DaemonServer2::DaemonServer2(DaemonState &state, DaemonCommands &commands, std::
     m_conns.push_back(m_state.nowPlayingChanged.scoped([this] { pushMini(); }));
     m_conns.push_back(props.changed.scoped([this](const std::string &name) {
         static const std::set<std::string, std::less<>> mini = {"nowPlayingInfo", "zoneDsp", "signalPath", "manualCoreHost", "internalLink",
-                                                                "coreName", "publicLink", "currentZoneId"};
+                                                                "coreName", "currentZoneId"};
         if (mini.contains(name))
             pushMini();
     }));

@@ -551,7 +551,7 @@ Flickable {
                 last: true
                 title: root.serverInfo.name || Roon.coreName || ""
                 detail: root.serverInfo.ipAddress || ""
-                trailing: DButton { anchors.verticalCenter: parent.verticalCenter; buttonHeight: Ui.buttonHeightXS; variant: "outlined"; iconName: "logout"; text: "Disconnect"; onClicked: Roon.forgetPairing() }
+                trailing: DButton { anchors.verticalCenter: parent.verticalCenter; buttonHeight: Ui.buttonHeightXS; variant: "outlined"; iconName: "logout"; text: "Disconnect"; onClicked: Roon.muse("disconnectCore", {}) }
             }
 
             // --- Roon Core ----------------------------------------------------------------
@@ -563,16 +563,9 @@ Flickable {
                 trailing: DButton { variant: "tonal"; iconName: "refresh"; text: "Reconnect"; buttonHeight: Ui.buttonHeightXS; onClicked: Roon.reconnect() }
             }
             SettingRow {
-                title: "Library and search"
-                detail: "Roon's internal protocol, port 9332"
+                title: "Connection"
+                detail: "Roon's own protocol, port 9332"
                 trailing: LinkState { anchors.verticalCenter: parent.verticalCenter; state: Roon.internalLink }
-            }
-            SettingRow {
-                title: "Zones and playback"
-                detail: Roon.publicLink === "pairing"
-                    ? (Roon.autoApproveExtensions ? "Auto-approving Loom…" : "Enable Loom below under Extensions.")
-                    : "Roon's extension API, as \"Loom\""
-                trailing: LinkState { anchors.verticalCenter: parent.verticalCenter; state: Roon.publicLink }
             }
             Repeater {
                 model: Roon.cores
@@ -601,12 +594,9 @@ Flickable {
             }
             SettingRow {
                 last: true
-                title: "Pairing"
-                detail: "Forgetting it means enabling Loom in Roon again."
-                trailing: [
-                    DButton { variant: "tonal"; iconName: "search"; text: "Find Cores"; buttonHeight: Ui.buttonHeightXS; onClicked: Roon.rescanCores() },
-                    DButton { variant: "outlined"; iconName: "link_off"; text: "Forget"; buttonHeight: Ui.buttonHeightXS; onClicked: Roon.forgetPairing() }
-                ]
+                title: "Cores on the network"
+                detail: "Look for Roon Cores again."
+                trailing: DButton { variant: "tonal"; iconName: "search"; text: "Find Cores"; buttonHeight: Ui.buttonHeightXS; onClicked: Roon.rescanCores() }
             }
 
             }
@@ -671,8 +661,8 @@ Flickable {
             SettingsSection { text: "Extensions" }
             ToggleRow {
                 first: true
-                title: "Auto-approve Loom & DMS"
-                detail: "Automatically enable Loom and DMS Roon extensions when detected."
+                title: "Auto-approve the DMS plugin"
+                detail: "Enable the DMS Roon plugin's extension by itself when it shows up."
                 checked: Roon.autoApproveExtensions
                 onToggled: on => Roon.autoApproveExtensions = on
             }
@@ -695,9 +685,8 @@ Flickable {
                     required property var modelData
                     required property int index
                     // Roon's own buttons (docs/ipc-protocol.md, Extensions): Enable when it needs
-                    // authorization (or was turned off here), else Pair, else Disable (never Loom itself).
-                    readonly property bool isSelf: extRow.modelData.extensionId === Roon.selfExtensionId
-                    readonly property bool wantsEnable: !!extRow.modelData.needsAuthorization || (!!extRow.modelData.userDisabled && !extRow.isSelf)
+                    // authorization (or was turned off here), else Pair, else Disable.
+                    readonly property bool wantsEnable: !!extRow.modelData.needsAuthorization || !!extRow.modelData.userDisabled
                     readonly property bool wantsPair: !wantsEnable && !!extRow.modelData.needsPairing
                     last: index === extList.count - 1
                     title: (extRow.modelData.name || extRow.modelData.extensionId || "")
@@ -717,13 +706,12 @@ Flickable {
                     },
                     DButton {
                         buttonHeight: Ui.buttonHeightXS
-                        enabled: !extRow.isSelf || extRow.wantsEnable || extRow.wantsPair
                         variant: extRow.wantsEnable || extRow.wantsPair ? "filled" : "tonal"
-                        text: extRow.wantsEnable ? "Enable" : extRow.wantsPair ? "Pair" : extRow.isSelf ? "Required" : "Disable"
+                        text: extRow.wantsEnable ? "Enable" : extRow.wantsPair ? "Pair" : "Disable"
                         onClicked: {
                             if (extRow.wantsEnable) Roon.authorizeExtension(extRow.modelData.oid);
                             else if (extRow.wantsPair) Roon.pairExtension(extRow.modelData.oid);
-                            else if (!extRow.isSelf) Roon.deauthorizeExtension(extRow.modelData.oid);
+                            else Roon.deauthorizeExtension(extRow.modelData.oid);
                         }
                     }
                     ]

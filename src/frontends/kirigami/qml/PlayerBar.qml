@@ -38,7 +38,7 @@ Controls.ToolBar {
     readonly property var channel: mode === "Channel" ? (zone.channel || null) : null
     readonly property var audioInput: mode.indexOf("AudioInput") === 0 ? (zone.audioInput || null) : null
     readonly property bool live: !!channel || !!audioInput
-    readonly property bool noZones: (Roon.zones || []).length === 0 && Roon.publicLink === "connected"
+    readonly property bool noZones: (Roon.zones || []).length === 0 && Roon.internalLink === "connected"
     // Title lines per mode (Roon: channel name + subtitle, the audio input's two lines, else the track).
     readonly property string titleText: channel ? (channel.name || "") : audioInput ? (audioInput.twoLine1 || audioInput.oneLine1 || audioInput.displayName || "") : (np.title || "")
     readonly property string subtitleText: channel ? (channel.subtitle || channel.title || "") : audioInput ? (mode === "AudioInputTrack" ? (audioInput.twoLine2 || "") : "") : ""
@@ -86,7 +86,7 @@ Controls.ToolBar {
                 spacing: 0
                 LinkText {
                     Layout.fillWidth: true
-                    text: bar.titleText || (Roon.publicLink === "pairing" ? "Enable Loom in Roon" : Roon.publicLink === "connected" || ArcApi.offline.active ? "Nothing playing" : "Connecting to Roon…")
+                    text: bar.titleText || (Roon.internalLink === "connected" || ArcApi.offline.active ? "Nothing playing" : "Connecting to Roon…")
                     href: !bar.live && bar.hasTrack && Roon.nowPlayingInfo.albumKey ? Router.href("album", Roon.nowPlayingInfo.albumKey) : ""
                     font.weight: Font.DemiBold
                     baseColor: bar.hasTrack ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
@@ -104,7 +104,7 @@ Controls.ToolBar {
                 Controls.Label {
                     Layout.fillWidth: true
                     visible: !people.visible && text !== ""
-                    text: bar.live ? bar.subtitleText : bar.hasTrack ? bar.np.artist || "" : Roon.publicLink === "pairing" ? "Settings › Extensions › Loom › Enable" : ""
+                    text: bar.live ? bar.subtitleText : bar.hasTrack ? bar.np.artist || "" : ""
                     color: Kirigami.Theme.disabledTextColor
                     elide: Text.ElideRight
                 }

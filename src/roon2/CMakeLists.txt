@@ -51,7 +51,6 @@ add_library(loom_roon2 STATIC
     intern/EssentialsCalls.h intern/EssentialsCalls.cpp
     intern/PageCalls.h intern/PageCalls.cpp
     intern/DetailBrowse.h intern/DetailBrowse.cpp
-    moo/MooClient.h moo/MooClient.cpp
 )
 
 # Included as "roon2/intern/Wire.h": the include root is src/.

@@ -38,7 +38,7 @@ std::vector<LyricLine> parseLrc(std::string_view lrc);
 int lyricIndexAt(const std::vector<LyricLine> &lines, double sec);
 
 // The Core image URL for an art key (RoonController::artUrl): http(s) keys as they are,
-// "api:<hex>" through the extension API, else <artBase>/image/<key>.<aspect>_<size>.jpg.
+// "api:<hex>" through /api/image (arcd), else <artBase>/image/<key>.<aspect>_<size>.jpg.
 std::string artUrl(const std::string &artBase, const std::string &key, int size, const std::string &aspect = "1by1");
 
 // The first non-empty string member of `row` among `keys`.

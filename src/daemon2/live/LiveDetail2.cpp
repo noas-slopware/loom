@@ -109,7 +109,7 @@ void LiveSource2::albumDetailExtras(const RoonObject &al, const std::vector<cons
                 album["labels"].push_back(l.toString());
     album["explicit"] = al.field("ContainsExplicitContent").toBool();
     album["identified"] = al.field("IsIdentified").toBool();
-    album["available"] = al.fields.contains("IsAvailable") ? al.field("IsAvailable").toBool() : true;
+    album["available"] = !al.field("IsAvailable").isValid() || al.field("IsAvailable").toBool();
     album["isLive"] = al.field("IsLive").toBool();
     album["isBootleg"] = al.field("IsBootleg").toBool();
     album["isCompilation"] = al.field("IsCompilation").toBool() || al.field("Type").toInt() == 2;
@@ -246,8 +246,8 @@ void LiveSource2::trackDetailExtras(const RoonObject &t, Json &row) const
     row["explicit"] = t.field("ContainsExplicitContent").toBool();
     row["hasLyrics"] = t.field("HasLyrics").toBool();
     row["hasLrc"] = t.field("HasLRC").toBool();
-    row["available"] = t.fields.contains("IsAvailable") ? t.field("IsAvailable").toBool() : true;
-    row["playable"] = t.fields.contains("IsPlayable") ? t.field("IsPlayable").toBool() : true;
+    row["available"] = !t.field("IsAvailable").isValid() || t.field("IsAvailable").toBool();
+    row["playable"] = !t.field("IsPlayable").isValid() || t.field("IsPlayable").toBool();
     row["corrupt"] = t.field("IsCorrupt").toBool();
     row["banned"] = profileFlag(t.field("IsBanned"), m_session->profileId());
     row["listenLater"] = profileFlag(t.field("IsListenLater"), m_session->profileId());

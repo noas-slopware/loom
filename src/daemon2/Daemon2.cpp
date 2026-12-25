@@ -188,10 +188,8 @@ int runDaemon(int argc, char **argv, const std::string &version, const SourceFac
         return 0;
     }
 
-    if (opt.dryRun) {
+    if (opt.dryRun)
         ::setenv("LOOM_DRY_RUN", "1", 1);
-        ::setenv("LOOM_NO_PUBLIC", "1", 1);
-    }
 
     const std::string sockName = !opt.socket.empty() ? ipc::socketPath(opt.socket) : ipc::daemonSocketName();
 

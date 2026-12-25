@@ -69,11 +69,6 @@ set(LOOM_NETNS_RUN ${CMAKE_CURRENT_SOURCE_DIR}/netns-run.sh)
 add_test(NAME tst_daemon2 COMMAND ${LOOM_NETNS_RUN} $<TARGET_FILE:tst_daemon2>)
 set_tests_properties(tst_daemon2 PROPERTIES SKIP_RETURN_CODE 77)
 
-add_executable(tst_publiclink2 tst_publiclink2.cpp Harness.h)
-target_link_libraries(tst_publiclink2 PRIVATE loom_daemon2)
-set_target_properties(tst_publiclink2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
-add_test(NAME tst_publiclink2 COMMAND tst_publiclink2)
-
 # MPRIS on a private bus only: dbus-run-session starts one for the test (it refuses the session bus).
 add_executable(tst_mpris2 tst_mpris2.cpp Harness.h)
 target_link_libraries(tst_mpris2 PRIVATE loom_daemon2)
@@ -106,17 +101,11 @@ target_include_directories(loom_fakecore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(loom_fakecore PUBLIC loom_roon2)
 set_target_properties(loom_fakecore PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 
-# loomd2 against the fake Core, compared step by step with the Qt loomd (when it is built) or with
-# data/live-golden.json (the Qt recording). Inside a private network namespace only.
+# loomd2 against the fake Core, compared step by step with data/live-golden.json (the Qt loomd's recording). Inside a private network namespace only.
 add_executable(tst_live2 tst_live2.cpp Harness.h)
 target_link_libraries(tst_live2 PRIVATE loom_fakecore loom_daemon2)   # loom_daemon2: RoonMedia2 for the export test
-set(LOOM_QT_LOOMD_PATH "")
-if(TARGET loomd-qt)
-    set(LOOM_QT_LOOMD_PATH "$<TARGET_FILE:loomd-qt>")
-    add_dependencies(tst_live2 loomd-qt)
-endif()
 target_compile_definitions(tst_live2 PRIVATE LOOM_QTFREE_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data"
-                                             LOOMD2_PATH="$<TARGET_FILE:loomd2>" LOOM_QT_LOOMD="${LOOM_QT_LOOMD_PATH}")
+                                             LOOMD2_PATH="$<TARGET_FILE:loomd2>")
 add_dependencies(tst_live2 loomd2)
 set_target_properties(tst_live2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 # One ctest entry per case (each starts its own fake Core and daemons, 11 s to 2 min): each keeps its own hang guard and

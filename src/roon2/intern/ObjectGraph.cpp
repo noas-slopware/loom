@@ -63,8 +63,12 @@ bool isQueryType(const std::string &name)
 
 const Value &RoonObject::field(const std::string &name) const
 {
-    const auto it = fields.find(name);
-    return it == fields.end() ? invalid() : it->second;
+    if (const auto it = fields.find(name); it != fields.end())
+        return it->second;
+    if (type)
+        if (const auto it = type->defaults.find(name); it != type->defaults.end())
+            return it->second;
+    return invalid();
 }
 
 bool ObjectGraph::ingest(const Frame &frame)
@@ -108,6 +112,14 @@ void ObjectGraph::defineType(BinaryReader &r)
         def.memberFullNames.push_back(full);
         def.memberNames.push_back(shortMemberName(full));
         def.memberTypes.push_back(PropType(r.integer()));
+        switch (def.memberTypes.back()) {
+        case PropType::Bool: def.defaults[def.memberNames.back()] = Value(false); break;
+        case PropType::Int:
+        case PropType::Enum: def.defaults[def.memberNames.back()] = Value(int32_t(0)); break;
+        case PropType::Double:
+        case PropType::Float: def.defaults[def.memberNames.back()] = Value(0.0); break;
+        default: break;
+        }
     }
     if (!r.ok())
         return;
@@ -158,6 +170,7 @@ void ObjectGraph::pushObj(BinaryReader &r, bool populate)
 
     if (populate && def) {
         incoming.loaded = true;
+        incoming.type = def;   // node-based map: stays put
         if (def->isDataList) {
             const int32_t count = r.integer();
             // A missing count must not look like a complete empty list.
@@ -236,6 +249,7 @@ void ObjectGraph::pushObj(BinaryReader &r, bool populate)
             m_oidsByType[incoming.typeName].insert(oid);
         }
         o.typeId = incoming.typeId;
+        o.type = incoming.type;
         o.typeName = incoming.typeName;
         o.isCollection = incoming.isCollection;
         o.loaded = o.loaded || incoming.loaded;

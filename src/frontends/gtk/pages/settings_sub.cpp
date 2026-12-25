@@ -851,15 +851,13 @@ AdwNavigationPage *authorizationsPage()
 {
     GtkWidget *page = adw_preferences_page_new();
     GtkWidget *g = group(page, nullptr, "Extensions authorized to connect to this Roon Core. Revoking one removes its token.");
-    dynamicRows(g, {"extensionAuthorizations", "selfExtensionId"}, [g](std::vector<GtkWidget *> &rows) {
+    dynamicRows(g, {"extensionAuthorizations"}, [g](std::vector<GtkWidget *> &rows) {
         JsonArray *arr = st().propArr("extensionAuthorizations");
-        const std::string self = st().propStr("selfExtensionId");
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g), jlen(arr) ? "Extensions authorized to connect to this Roon Core. Revoking one removes its token."
                                                                                   : "No authorized extensions.");
         for (guint i = 0; i < jlen(arr); ++i) {
             JsonObject *a = jat(arr, i);
             const std::string oid = jstr(a, "oid");
-            const bool isSelf = jstr(a, "extensionId") == self;
             std::string title = jstr(a, "name").empty() ? jstr(a, "extensionId") : jstr(a, "name");
             std::string sub;
             // ST-193: publisher, version, "Services authorized: ...", "Last seen: <when> at <ip>" (loomd words both), email and website links
@@ -886,11 +884,10 @@ AdwNavigationPage *authorizationsPage()
                 gtk_widget_set_name(wb, "authorization-website");
                 adw_action_row_add_suffix(ADW_ACTION_ROW(row), wb);
             }
-            GtkWidget *btn = isSelf ? rowButton("Required", [] {}) : rowButton("Revoke", [oid, title] {
+            GtkWidget *btn = rowButton("Revoke", [oid, title] {
                 confirm("Revoke \"" + title + "\"?", "It has to be authorized again before it can connect.", "Revoke", true,
                         [oid] { st().call("revokeAuthorization", J{{"oid", oid}}); });
             });
-            gtk_widget_set_sensitive(btn, !isSelf);
             adw_action_row_add_suffix(ADW_ACTION_ROW(row), btn);
             rows.push_back(row);
         }

@@ -133,7 +133,7 @@ struct LiveSource2::ResultRows {
         std::string image = firstImage(g, p);
         if (image.empty())
             image = imageKeyOf(g, p, "CoverImage");
-        const int tracks = p.field("TrackCount").isValid() ? p.field("TrackCount").toInt() : p.field("ItemCount").toInt();
+        const int tracks = p.field("TrackCount").toInt() > 0 ? p.field("TrackCount").toInt() : p.field("ItemCount").toInt();
         Json r = Json::object();
         r["kind"] = "playlist";
         r["oid"] = std::to_string(p.oid);

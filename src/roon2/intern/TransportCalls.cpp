@@ -11,6 +11,13 @@ Call mk(const std::string &service, const std::string &method, std::vector<std::
 
 } // namespace
 
+Call zonePlayPause() { return mk("Zone", "PlayPause", {}, {}, false); }
+Call zoneNext() { return mk("Zone", "Next", {}, {}, false); }
+Call zonePrevious() { return mk("Zone", "Previous", {}, {}, false); }
+Call zoneSuspend() { return mk("Zone", "Suspend", {}, {}, false); }
+Call zoneSetLoop(int mode) { return mk("Zone", "SetLoop", {"LoopMode"}, Args().enumValue(mode).data(), false); }
+Call zoneSetShuffle(bool on) { return mk("Zone", "SetShuffle", {"bool"}, Args().boolean(on).data(), false); }
+Call zoneSeek(int seconds) { return mk("Zone", "Seek", {"int", "ResultCallback"}, Args().integer(seconds).data()); }
 Call zoneSkip() { return mk("Zone", "Skip", {}, {}, false); }
 Call zoneUndo() { return mk("Zone", "Undo", {}, {}, false); }
 Call zoneSetLevelingTarget(double lufs) { return mk("Zone", "SetVolumeLevelingTargetLevel", {"double"}, Args().f64(lufs).data(), false); }

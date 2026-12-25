@@ -3,8 +3,8 @@
 A native Linux remote for [Roon](https://roon.app). No Wine, no Bottles, no .NET: a small backend
 that talks to your Core, plus a frontend that fits your desktop or your terminal.
 
-Loom is unofficial and not made by Roon Labs. Besides Roon's public extension API it speaks the
-Core's internal protocol (the one Roon's own apps use), so a Roon update can break things until Loom
+Loom is unofficial and not made by Roon Labs. It speaks the Core's internal protocol (the one Roon's
+own apps use), so there is no extension to enable, and a Roon update can break things until Loom
 catches up.
 
 ## What you get
@@ -197,9 +197,8 @@ cmake --build build
 Everything builds by default; turn parts off with `-DLOOM_BUILD_DAEMON=OFF`, `-DLOOM_BUILD_ARC=OFF`,
 `-DLOOM_BUILD_DMS_FRONTEND=OFF`, `-DLOOM_BUILD_KIRIGAMI_FRONTEND=OFF`, `-DLOOM_BUILD_GTK_FRONTEND=OFF`,
 `-DLOOM_BUILD_CLI_FRONTEND=OFF`, `-DLOOM_BUILD_TUI_FRONTEND=OFF`, `-DLOOM_BUILD_TESTS=OFF`.
-`-DLOOM_BUILD_QT_DAEMON=ON` also builds the old Qt backend as `loomd-qt`, which the tests compare the
-current one against. Without `libraat-endpoint.so` the backend still
-builds, just without the built-in audio output (`make lib PIPEWIRE=1 RAATFLECTOR=1` in
+`-DLOOM_BUILD_QT_DAEMON=ON` also builds the old Qt backend as `loomd-qt`.
+Without `libraat-endpoint.so` the backend still builds, just without the built-in audio output (`make lib PIPEWIRE=1 RAATFLECTOR=1` in
 raat-endpoint's `src/` builds it).
 
 The Android app is in `android/`. It needs JDK 21 and the Android SDK (platform 37.2, NDK 30.0.16248370, CMake 4.1.2):

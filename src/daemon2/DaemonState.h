@@ -1,9 +1,9 @@
 // The narrow interface between loomd's services and its Roon source.
 //
-// DaemonState is what the IPC server, MPRIS, the RAAT endpoint and the extension link share:
+// DaemonState is what the IPC server, MPRIS, the RAAT endpoint share:
 // props (PropStore), models (ModelStore), the playback clock, the last lyrics, one-off events
 // (message, playlistDeleted, folderResolved) and the command bus (RoonController's
-// commandRequested, which LiveSource, PublicLink, MPRIS and RAAT listen to). The few bits of
+// commandRequested, which LiveSource, MPRIS and RAAT listen to). The few bits of
 // RoonController logic these services need live here, ported line for line: the current zone
 // (setZones / setCurrentZoneId with the chosen-zone rule and ui/zone), nowPlaying(),
 // currentZone(), artUrl(), the transport commands and the position clock.
@@ -11,7 +11,7 @@
 // DaemonCommands is the rest of RoonController that DaemonServer calls by name: settings, sorts
 // and views with their persistence rules. Phase 2b's port of the controller implements it.
 //
-// DaemonSource is the Roon side (phase 2b: LiveSource + the controller logic + PublicLink2).
+// DaemonSource is the Roon side (phase 2b: LiveSource + the controller logic).
 #pragma once
 
 #include "Models.h"
@@ -82,13 +82,12 @@ public:
     void redecorateZones();
 
     // ---- connection ------------------------------------------------------------------------------
-    // "connected" | "connecting" | "pairing" | "searching" | "offline" (props publicLink / internalLink).
-    void setPublicLink(const std::string &state);
+    // "connected" | "connecting" | "searching" | "offline" (prop internalLink).
     void setInternalLink(const std::string &state);
     void setCoreName(const std::string &name);
     void setArtBase(const std::string &base);
     std::string artBase() const;
-    // RoonController::artUrl: streaming URLs as they are, "api:" keys from the extension API's
+    // RoonController::artUrl: streaming URLs as they are, "api:" keys (arcd) from the Core's
     // image server, internal keys from /image/<key>[.<aspect>_<size>].jpg; "" without an art base.
     std::string artUrl(const std::string &key, int size = 0, const std::string &aspect = "1by1") const;
 
@@ -154,7 +153,7 @@ private:
     loom::base::Loop &m_loop;
     std::string m_settingsFile;
     std::string m_chosenZoneId;
-    Json m_publicZones = Json::array();   // setZones' list before zoneDecorator
+    Json m_plainZones = Json::array();   // setZones' list before zoneDecorator
     double m_posAnchor = 0;
     bool m_playing = false;
     int64_t m_posClockMs = -1;

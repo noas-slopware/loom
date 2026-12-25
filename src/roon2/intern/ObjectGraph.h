@@ -38,11 +38,14 @@ struct TypeDef {
     // (string key, string value) pairs, the whole dictionary every time. Kept as `items` of {Key, Value} maps.
     bool isStringDictionary = false;
     PropType elementCodec = PropType::Object;
+    // The plain (not nullable) bool, enum and number members: what an absent one reads as (RoonObject::field).
+    std::unordered_map<std::string, Value> defaults;
 };
 
 struct RoonObject {
     uint64_t oid = 0;
     int typeId = 0;
+    const TypeDef *type = nullptr;                     // set once populated
     std::string typeName;                              // "Sooloos.Broker.Api.Zone"
     std::unordered_map<std::string, Value> fields;     // short member name -> value
     bool isCollection = false;
@@ -50,6 +53,9 @@ struct RoonObject {
     ValueList items;                                   // collections: decoded items (ObjRef or values)
     bool loaded = false;                               // false for stubs that never got populated
 
+    // The Core leaves members at their default out, and Roon's proxies reset to the default before they read: an absent
+    // plain bool, enum or number is false / 0. Invalid means a null (nullable members, strings, refs), a stub, or a member
+    // the type doesn't have; an absent id (Int64) stays invalid too, since 0 is no id.
     const Value &field(const std::string &name) const;
     std::string str(const std::string &name) const { return field(name).toString(); }
     uint64_t ref(const std::string &name) const { return field(name).refOid(); }   // 0 when absent or not a ref

@@ -81,7 +81,7 @@ A client should not write a value into its own copy and wait: send `setSetting` 
 | `showTrackNumbers`, `showPlaylistLinks`, `showTagLinks` | bool | Album page options. Default false. |
 | `listenLaterOnHome` | bool | Roon's "Show Listen Later on Home". |
 | `composersClassicalOnly` | bool | Composers page: classical only (default true) or all. Reruns the composers query. |
-| `autoApproveExtensions` | bool | Auto-approve DuxRoon / DMS Roon extensions. Default true. |
+| `autoApproveExtensions` | bool | Auto-approve the DMS plugin's extension (and that of a Loom older than 1.0.0-beta.8). Default true. |
 | `composerCredits` | `"less"` \| `"default"` \| `"more"` \| `"always"` | Roon's "Show composer credits". |
 | `homeStatsPeriod` | `"week"` \| `"month"` \| `"year"` \| `"alltime"` | Home "What you've been listening to". Reloads the stats. |
 | `manualCoreHost` | string | Host of a Core that discovery does not find; `""` clears it. The prop shows `LOOM_CORE_HOST` / `DUXROON_CORE_HOST` when set. |
@@ -223,8 +223,10 @@ Lyrics credit: prop `lyricsCredit {trackOid, author, publisher}` follows the pla
 
 ## Zones and outputs
 
-What the internal link adds to `zones` (loomd2; the public API's zones are the base, matched by `hex(ZoneId)` or the name;
-outputs by `hex(EndpointId)`, the name or the order). Zone: `zoneOid`, `mode` ("Track" | "Channel" | "AudioInputTrack" |
+`zones` is Roon's `Transport.Zones`: zone ids are `hex(ZoneId)`, output ids `hex(EndpointId)` (unavailable outputs are left
+out). The basics (name, state, loop, shuffle, radio, outputs with their volume, `nowPlaying`) follow the Core's own rules for
+the zones it lists to other programs; `nowPlaying.position` is the position when the list last changed, the `position` event
+carries the running one. On top of those, zone: `zoneOid`, `mode` ("Track" | "Channel" | "AudioInputTrack" |
 "AudioInputChannel"), `canPlay`, `canPause`, `canSkip` (transport buttons follow these with `canNext`, `canPrevious`,
 `canSeek`), `canUndo`, `sleepPendingAtTrackEnd` (the `sleep_badge`), `iconKey`, `isPrivate`, `canGroup` (Roon's "Group"
 button: the first endpoint has a link candidate), `supportsLevelingTarget` / `levelingTarget`, `supportsLevelingDefault` /
@@ -267,11 +269,9 @@ Calls (all `call`, `zone` = a zone id, default the selected zone; `output` = an 
   Normal when it is Off. `zoneSettings` carries `sleepPendingAtTrackEnd` ("Playback will stop at the end of this track"),
   the leveling fields and `analysisSupported` (the Crossfade row shows only then).
 
-Without the internal link, `group`, `ungroup` and `transfer` go through the extension API as before.
-
 ## Extensions
 
-`extensions[]` rows carry `userDisabled`. Button per Roon: `needsAuthorization` -> Enable (`authorizeExtension`); else `needsPairing` -> Pair (`pairExtension`); else (not Loom itself, matched by `extensionId === selfExtensionId`) Disable (`deauthorizeExtension`). Loom's own extension (`selfExtensionId`) cannot be disabled or revoked via IPC and is always kept enabled. Disable for other extensions is remembered per extension id (`extensions/userDisabled` in `Loom.conf`) so auto-approve never turns it back on; Enable forgets it. Show `status` (red when `statusIsError`).
+`extensions[]` rows carry `userDisabled`. Button per Roon: `needsAuthorization` -> Enable (`authorizeExtension`); else `needsPairing` -> Pair (`pairExtension`); else Disable (`deauthorizeExtension`). Loom itself is no extension. Disable is remembered per extension id (`extensions/userDisabled` in `Loom.conf`) so auto-approve never turns it back on; Enable forgets it. Show `status` (red when `statusIsError`).
 
 `extensionAuthorizations[]` rows (ST-193, `dialog_extension_authorizations`, settings.broo:4230-4250) also carry `email` (Roon: a link that copies it, alert "Copied to clipboard" / "Failed to copy to clipboard"), `website` ("Website" link), `services` (RoonApiAuthorization.Services) with `servicesText` "Services authorized: <services joined by ", ">", `lastConnectedMs` and `lastSeenText` "Last seen: <when> at <lastIp>". `<when>` is Roon's `format_last_seen` as of the publish: "Just now" under 5 s, "N second(s) ago", "N minute(s) ago", "N hour(s) ago", "N day(s) ago" under 10 days, then "<Mon> <day>" ("Jan 5"; the bytes have "Nov" without its space: "Nov5") under 180 days, and nothing after that (Roon's function returns undefined there). A frontend that keeps the dialog open can recompute `<when>` from `lastConnectedMs` with these rules.
 

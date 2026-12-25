@@ -139,7 +139,7 @@ void LiveSource2::start()
 
 void LiveSource2::discover()
 {
-    m_roon.setConnection("", "searching", "searching");
+    m_roon.setConnection("", "searching");
     std::vector<std::string> hosts;
     const std::string manual = m_roon.manualCoreHost();
     if (!manual.empty())
@@ -156,14 +156,11 @@ void LiveSource2::connectTo(const roon2::CoreInfo &core)
         m_folderOid = 0;
         m_listRoots.clear();
         resetGapState();
+        dropZones();
     }
     m_roon.setArtBase("http://" + core.host + ":" + std::to_string(core.httpPort));
     m_roon.setCoreName(core.name);
     m_roon.setInternalLink("connecting");
-    // Test hook: a second, read-only instance must not take the extension session
-    // (Roon allows one per extension id) from the one in use.
-    if (!std::getenv("LOOM_NO_PUBLIC") && !std::getenv("DUXROON_NO_PUBLIC"))
-        m_public.connectTo(core);
     m_session = std::make_unique<Session>(m_loop);
     Session *s = m_session.get();
     m_dspConfigOid = 0;
@@ -276,13 +273,12 @@ void LiveSource2::onReady()
             publishPlaylists();
     });
     // A folder's heart and counts change by UPDATEOBJ on the Folder itself.
-    watchTransport();   // zones: what the internal Zone and Endpoint objects add (LiveTransport2.cpp)
+    watchTransport();   // the zones, and with the selected one its queue (LiveTransport2.cpp)
     m_folderConn = m_session->graph().objectChanged.scoped([this](uint64_t oid, const std::string &, bool) {
         if (oid && oid == m_folderOid)
             publishFolder();
     });
     publishPlaylists();
-    loadQueue();
     loadHome();   // Home asks on open too, but at startup it opens before the Core answers
     if (!m_artistOid && !jstr(m_roon.artist(), "key").empty())
         openArtist(jstr(m_roon.artist(), "key"));   // an artist page opened before the link was up
@@ -331,15 +327,11 @@ const RoonObject *LiveSource2::internalZone() const
     if (!m_session || m_session->state() != Session::State::Ready)
         return nullptr;
     const std::string wanted = m_roon.currentZoneId();
-    const std::string name = jstr(m_roon.currentZone(), "name");
-    const RoonObject *byName = nullptr;
     for (const RoonObject *z : liveZones()) {
         if (loom::base::toHex(z->field("ZoneId").toByteArray()) == wanted)
             return z;
-        if (!byName && !name.empty() && z->str("DisplayName") == name)
-            byName = z;
     }
-    return byName;
+    return nullptr;
 }
 
 // IList<T> of refs as a struct member (propType 23): int(bodyLen) + flexInt(n) + flexLong(oid)...

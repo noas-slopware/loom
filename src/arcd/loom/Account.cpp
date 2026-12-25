@@ -49,7 +49,7 @@ void Account::publish()
 
     const std::string session = jstr(m_api.arc("session"), "state"), connection = jstr(m_api.arc("connection"), "state");
     const std::string link = connection == "connected" ? "connected" : session == "loggedIn" && !coreId.empty() ? "connecting" : "searching";
-    m_api.controller().setConnection(name, link, link);
+    m_api.controller().setConnection(name, link);
     const bool offline = jbool(m_api.arc("offline"), "active");
     props.set("libraryStatus", {{"state", link == "connected" || offline ? "ready" : "loading"}, {"internetConnected", !offline},
                                 {"supportsGlobalBans", true}, {"supportsListenLater", true}});

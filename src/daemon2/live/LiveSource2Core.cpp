@@ -833,12 +833,10 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
     , m_signalPathTimer(m_loop)
     , m_storageTimer(m_loop)
     , m_coreSettingsTimer(m_loop)
-    , m_public(state)
     , m_retry(m_loop)
 {
     for (const std::string &id : loom::base::jstringList(loom::base::IniSettings(m_state.settingsFile()).value("extensions/userDisabled")))
         m_userDisabledExtensions.insert(id);
-    m_roon.setSelfExtensionId(PublicLink2::extensionId());
     m_retry.setSingleShot(true);
     m_retry.setCallback([this] {
         if (m_haveCore)
@@ -876,10 +874,10 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
         if (m_session)
             return;
         if (m_choosingCore) {   // the Core chooser: the list is in `cores`, nothing connects by itself
-            m_roon.setConnection(std::string(), "disconnected", "disconnected");
+            m_roon.setConnection(std::string(), "disconnected");
             return;
         }
-        m_roon.setConnection(std::string(), "searching", "searching");
+        m_roon.setConnection(std::string(), "searching");
         scheduleRetry();
     }));
     m_conns.push_back(m_state.commandRequested.scoped([this](const std::string &command, const Json &args) { handleCommand(command, args); }));
@@ -887,13 +885,18 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
     // waveform), not only on the zone's next object update: an idle zone sends none, and zone
     // settings kept the previous zone's endpoints.
     m_conns.push_back(m_state.currentZoneChanged.scoped([this] {
+        publishPlayback();
         followZone();
         if (!m_followZoneTimer.isActive())
             m_followZoneTimer.start();
     }));
     m_conns.push_back(m_state.currentZoneChanged.scoped([this] {
         if (m_session && m_session->state() == Session::State::Ready) {
-            loadQueue();
+            // Every change of the zones list says so too (a volume, a name): only another Queue is a reason to ask again,
+            // what changes inside one comes as its own update (m_queueRefresh).
+            const RoonObject *zone = internalZone();
+            if ((zone ? zone->ref("Queue") : 0) != m_queueOid)
+                loadQueue();
             museFollowZone();
         }
     }));
@@ -969,7 +972,6 @@ void LiveSource2::shutdown()
     m_albumConn.disconnect();
     m_serviceConn.disconnect();
     m_libraryConn.disconnect();
-    m_public.shutdown();
     // ReleasePage / Dispose go out while the session still runs.
     m_albums->clear();
     m_artists->clear();
@@ -1418,21 +1420,14 @@ void LiveSource2::publishExtensions()
     }
     const ObjectGraph &g = m_session->graph();
     const RoonObject *api = g.first("RoonApi");
-    const bool allowPublic = std::getenv("LOOM_NO_PUBLIC") == nullptr
-                          && std::getenv("DUXROON_NO_PUBLIC") == nullptr
-                          && loom::base::envInt("LOOM_DRY_RUN") != 1
-                          && loom::base::envInt("DUXROON_DRY_RUN") != 1;
-    const bool allowAuto = m_roon.autoApproveExtensions() && allowPublic;
-    const std::string selfExtId = m_roon.selfExtensionId();
-    if (!selfExtId.empty())
-        m_userDisabledExtensions.erase(selfExtId);
+    const bool allowAuto = m_roon.autoApproveExtensions() && loom::base::envInt("LOOM_DRY_RUN") != 1
+                        && loom::base::envInt("DUXROON_DRY_RUN") != 1;
     Json exts = Json::array();
     for (const RoonObject *e : g.resolveItems(api ? g.object(api->ref("Extensions")) : nullptr)) {
         const std::string extId = e->str("ExtensionId");
         const std::string name = e->str("DisplayName");
         if (extId.empty() && name.empty())
             continue;
-        const bool isSelf = !selfExtId.empty() && extId == selfExtId;
         const bool isEnabled = e->field("IsEnabled").toBool();
         const bool needsPairing = e->field("NeedsPairing").toBool();
         const bool needsAuth = e->field("NeedsAuthorization").toBool();
@@ -1449,18 +1444,17 @@ void LiveSource2::publishExtensions()
             {"needsPairing", needsPairing},
             {"needsAuthorization", needsAuth},
             {"ipAddress", e->str("IPAddress")},
-            {"userDisabled", !isSelf && m_userDisabledExtensions.contains(extId)},
+            {"userDisabled", m_userDisabledExtensions.contains(extId)},
             {"supportsSettings", e->field("SupportsSettings").toBool()},
         }));
         if (e->oid == m_extSettingsFor)
             exts.back()["settings"] = m_extSettings;   // the open settings dialog (extensionSettingsOpen)
-        // Auto-approve Loom and DMS Roon extensions when detected on this Core, Enable first (what
+        // Auto-approve the DMS plugin's extension, and an older Loom's on another machine, when detected on this Core, Enable first (what
         // Roon's own button does for a new extension), then Pair. Never one the user disabled:
         // a disabled extension reconnects as a new object and would otherwise be approved again.
-        // Loom's own extension is always kept enabled.
         // One attempt per extension object (id + oid), so a failing call doesn't loop.
         const std::string attemptKey = extId + "#" + std::to_string(e->oid);
-        if ((isSelf && allowPublic) || (allowAuto && isAutoApprovedExtension(extId) && !m_userDisabledExtensions.contains(extId))) {
+        if (allowAuto && isAutoApprovedExtension(extId) && !m_userDisabledExtensions.contains(extId)) {
             if (needsAuth && !m_autoAuthAttempted.contains(attemptKey)) {
                 m_autoAuthAttempted.insert(attemptKey);
                 const Call c = calls::extensionAuthorize();

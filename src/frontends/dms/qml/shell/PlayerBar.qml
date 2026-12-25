@@ -110,7 +110,7 @@ Rectangle {
             // Title opens its album; each artist opens their page (Roon's links).
             LinkText {
                 width: Math.min(implicitWidth, parent.width)
-                text: root.np.title || (Roon.publicLink === "pairing" ? "Enable Loom in Roon" : Roon.publicLink === "connected" || ArcApi.offline.active ? "Nothing playing" : "Connecting...")
+                text: root.np.title || (Roon.internalLink === "connected" || ArcApi.offline.active ? "Nothing playing" : "Connecting...")
                 font.pixelSize: Ui.fontSizeLarge
                 font.weight: Ui.fontWeightMedium
                 linkEnabled: !!Roon.nowPlayingInfo.albumKey
@@ -135,7 +135,7 @@ Rectangle {
             StyledText {
                 width: parent.width
                 visible: !people.visible && text !== ""
-                text: root.np.title ? root.np.artist || "" : Roon.publicLink === "pairing" ? "Settings › Extensions › Loom › Enable" : ""
+                text: root.np.title ? root.np.artist || "" : ""
                 color: Theme.onSurfaceVariant
             }
             // Roon's signal path light with its quality label, beside what plays (grey and dead

@@ -7,8 +7,7 @@
 //  - Broker (TCP, default :9332): the ROON handshake, ConnectRequest, GETSVC(root) answered after the
 //    initial push (typedefs, objects, FLUSH), PINGs, then CALLs dispatched by their DEFMETHOD signature
 //    to handlers that push objects / events and answer. Unhandled calls answer "NotFound".
-//  - MOO/1 over WebSocket (TCP, default :9330, the extension API): registry info / register (approved
-//    at once) and transport:2/subscribe_zones; other requests answer Success with an empty body.
+//  - Plain HTTP (TCP, default :9330): the GET, POST and PUT handlers below, else 404.
 //
 // The graph is described with types (full member declarations, as the Core's DEFTYPE carries them) and
 // objects (short member name -> value); values are encoded by the member's PropType like the Core does.
@@ -22,7 +21,6 @@
 #include "base/Json.h"
 #include "base/Loop.h"
 #include "base/Socket.h"
-#include "base/WebSocket.h"
 
 #include <functional>
 #include <map>
@@ -45,7 +43,7 @@ public:
         std::string name = "Fake Core";
         std::string version = "2.75 (build 1726) earlyaccess";
         std::string host = "127.0.0.1";
-        uint16_t soodPort = 9003, brokerPort = 9332, mooPort = 9330;
+        uint16_t soodPort = 9003, brokerPort = 9332, httpPort = 9330;
         uint64_t rootOid = 3;
     };
     explicit FakeCore(Options o);
@@ -120,7 +118,7 @@ public:
     };
     std::vector<Upload> uploads;
     std::function<std::string(const Upload &)> onUpload;   // the answer body (a Sooid in hex); default: a fresh one
-    // Plain HTTP GETs on the HTTP port (not the API's WebSocket): the body, nullopt = 404.
+    // Plain HTTP GETs on the HTTP port: the body, nullopt = 404.
     std::function<std::optional<Bytes>(const std::string &target)> onHttpGet;
     // ---- agent I (parity round 3): extra response headers for those GETs ("Original-Size: 40x40\r\n"), and plain
     // HTTP POSTs (Roon's internet discovery, pointed here by LOOM_DISCOVERY_URL): the body, nullopt = 404; every POST kept.
@@ -131,18 +129,15 @@ public:
     std::function<std::vector<std::vector<std::pair<std::string, std::string>>>(const Json &query)> onOtherSood;
 
     // ---- the extension API --------------------------------------------------------------------------
-    Json zones = Json::array();   // transport:2 zones as the Core sends them
-    std::vector<std::string> mooRequests;
 
 private:
-    struct WsClient;
+    struct HttpClient;
     void onSood(const Bytes &data, const std::string &sender, uint16_t port);
     void onBrokerAccept();
     void onBrokerData();
     void onBrokerFrame(const loom::intern2::Frame &f);
-    void onMooAccept();
-    void onMooData(WsClient &c);
-    void onMooRequest(WsClient &c, const std::string &name, int rid, const Json &body);
+    void onHttpAccept();
+    void onHttpData(HttpClient &c);
     const loom::intern2::TypeDef *typeByName(const std::string &name) const;
     Bytes encodeFields(const std::string &typeName, const std::vector<std::pair<std::string, Value>> &fields) const;
 
@@ -150,8 +145,8 @@ private:
     std::string m_error;
     int m_sood = -1;   // UDP on host:soodPort (loopback only)
     std::unique_ptr<loom::base::IoWatch> m_soodWatch;
-    int m_brokerListen = -1, m_mooListen = -1;
-    std::unique_ptr<loom::base::IoWatch> m_brokerListenWatch, m_mooListenWatch;
+    int m_brokerListen = -1, m_httpListen = -1;
+    std::unique_ptr<loom::base::IoWatch> m_brokerListenWatch, m_httpListenWatch;
     // broker client
     int m_broker = -1;
     std::unique_ptr<loom::base::IoWatch> m_brokerWatch;
@@ -168,7 +163,7 @@ private:
     std::map<std::string, int> m_eventIds;
     Bytes m_typeFrames, m_initial;
     // MOO clients
-    std::vector<std::unique_ptr<WsClient>> m_moo;
+    std::vector<std::unique_ptr<HttpClient>> m_http;
     loom::base::Lifetime m_life;
 };
 

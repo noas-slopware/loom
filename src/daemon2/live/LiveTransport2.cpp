@@ -12,6 +12,7 @@
 
 #include "base/Strings.h"
 
+#include <array>
 #include <cmath>
 #include <format>
 #include <unordered_map>
@@ -29,7 +30,11 @@ using loom::base::jstr;
 
 struct LiveSource2::TransportState {
     explicit TransportState(loom::base::Loop &loop) : decorate(loop) {}
-    Timer decorate;                                  // coalesces Zone / Endpoint updates into one redecorateZones()
+    Timer decorate;                                  // coalesces Zone / Endpoint updates into one publishZones()
+    Json zones;                                      // the last published list without its positions (null = none yet)
+    bool incomplete = false;                         // a playing track's performers are still arriving
+    // What the playback clock was last set from: Zone oid, ZoneState, NowPlaying oid, SeekPosition.
+    std::array<int64_t, 4> clock{-1, -1, -1, -1};
     ScopedConnection watch;
     std::map<std::string, uint64_t> outputEndpoint;  // public output_id -> Endpoint oid (decorateZones)
     int opSeq = 0;
@@ -293,18 +298,168 @@ const RoonObject *LiveSource2::zoneObjectFor(const std::string &zoneId) const
 {
     if (zoneId.empty())
         return internalZone();
-    std::string name;
-    for (const Json &z : asArray(m_roon.zones()))
-        if (jstr(z, "id") == zoneId)
-            name = jstr(z, "name");
-    const RoonObject *byName = nullptr;
-    for (const RoonObject *z : liveZones()) {
+    for (const RoonObject *z : liveZones())
         if (hexOfField(*z, "ZoneId") == zoneId)
             return z;
-        if (!byName && !name.empty() && (z->str("Name") == name || z->str("DisplayName") == name))
-            byName = z;
+    return nullptr;
+}
+
+// One entry of prop `zones` before decorateZones: the same rules the Core has for the zones it lists to other programs
+// (TransportService.ZoneToJson / EndpointToJson), with names in the user's languages.
+Json LiveSource2::zoneRow(const RoonObject &zone, bool *complete) const
+{
+    const ObjectGraph &g = m_session->graph();
+    Json outputs = Json::array();
+    std::string firstName;
+    for (const RoonObject *ep : g.resolveItems(g.object(zone.ref("Endpoints")))) {
+        if (ep->field("IsAvailable").isValid() && !ep->field("IsAvailable").toBool())
+            continue;
+        const std::string name = ep->str("Name");
+        if (firstName.empty())
+            firstName = name;
+        // VolumeControlType: None 0, DigitalAttenuationDb 1, Fixed 4, Incremental 5 (steps only, no value),
+        // TemporarilyUnavailable 6; the others are plain numbers.
+        const int control = ep->field("VolumeControlType").toInt();
+        const bool stepsOnly = control == 5;
+        const bool valued = control != 0 && control != 4 && control != 6 && !stepsOnly;
+        outputs.push_back(Json{
+            {"id", hexOfField(*ep, "EndpointId")},
+            {"name", name.empty() ? std::string("Unnamed") : name},
+            {"hasVolume", valued},
+            {"volumeType", stepsOnly ? "incremental" : !valued ? "" : control == 1 ? "db" : "number"},
+            {"volume", valued ? volNow(*ep) : 0.0},
+            {"min", valued ? volMin(*ep) : 0.0},
+            {"max", valued ? volMax(*ep) : 100.0},
+            {"step", valued ? volStep(*ep) : 1.0},
+            {"muted", valued && ep->field("IsMuted").toBool()},
+        });
     }
-    return byName;
+    std::string name = zone.str("Name");
+    if (name.empty())
+        name = firstName.empty() ? std::string("Unnamed") : firstName;
+    if (outputs.size() > 1)
+        name += " + " + std::to_string(outputs.size() - 1);
+
+    // What plays, by ZoneMode: Track 0, Channel 1, AudioInputTrack 2, AudioInputChannel 3.
+    Json np = Json::object();
+    const int mode = zone.field("Mode").toInt();
+    const double position = zone.field("SeekPosition").toDouble();
+    if (const Value input = zone.field("AudioInput"); (mode == 2 || mode == 3) && input.isValid()) {
+        np = Json{{"title", memberOf(g, input, "ThreeLine1").toString()},
+                  {"artist", memberOf(g, input, "ThreeLine2").toString()},
+                  {"album", memberOf(g, input, "ThreeLine3").toString()},
+                  {"image", imageOf(g, memberOf(g, input, "Image"))},
+                  {"length", memberOf(g, input, "LengthSeconds").toInt()},
+                  {"position", position}};
+    } else if (const Value channel = zone.field("Channel"); mode == 1 && channel.isValid()) {
+        const Value station = memberOf(g, channel, "Channel");
+        const Value now = memberOf(g, channel, "NowPlaying");
+        const std::string track = memberOf(g, now, "TrackTitle").toString();
+        const std::string image = imageOf(g, memberOf(g, now, "Image"));
+        np = Json{{"title", memberOf(g, station, "Name").toString()},
+                  {"artist", track.empty() ? memberOf(g, now, "Subtitle").toString() : track},
+                  {"album", memberOf(g, now, "MainPerformerName").toString()},
+                  {"image", image.empty() ? imageOf(g, memberOf(g, station, "Image")) : image},
+                  {"length", memberOf(g, now, "LengthSeconds").toInt()},
+                  {"position", position}};
+    } else if (const RoonObject *item = mode == 0 ? g.object(zone.ref("NowPlaying")) : nullptr) {
+        const RoonObject *track = nullptr;
+        for (const RoonObject *t : g.resolveItems(g.object(item->ref("Tracks"))))
+            if (t->field("IsCurrent").toBool() || !track)
+                track = g.object(t->ref("Track"));
+        if (track) {
+            const RoonObject *album = g.object(track->ref("Album"));
+            std::string artist;
+            for (const Json &p : asArray(jget(live::creditsOf(g, *track, complete), "performedBy")))
+                artist += (artist.empty() ? "" : ", ") + jstr(p, "name");
+            if (artist.empty() && album)
+                artist = live::albumArtistText(*album);
+            np = Json{{"title", track->str("Title")},
+                      {"artist", artist},
+                      {"album", album ? live::albumTitle(*album) : std::string()},
+                      {"image", album ? live::imageKeyOf(g, *album) : std::string()},
+                      {"length", track->field("LengthSeconds").toInt()},
+                      {"position", position}};
+        }
+    }
+    const int loop = zone.field("Loop").toInt();
+    return Json{
+        {"id", hexOfField(zone, "ZoneId")},
+        {"name", name},
+        {"state", enumText(zone.field("State"), {{0, "playing"}, {1, "loading"}, {2, "paused"}, {3, "stopped"}})},
+        {"device", "speaker"},
+        {"loop", loop == 1 ? "loop" : loop == 2 ? "loop_one" : "disabled"},
+        {"shuffle", zone.field("Shuffle").toBool()},
+        {"radio", zone.field("AutoSwim").toBool()},
+        {"canSeek", zone.field("IsSeekAllowed").toBool()},
+        {"canNext", zone.field("IsNextAllowed").toBool()},
+        {"canPrevious", zone.field("IsPreviousAllowed").toBool()},
+        {"outputs", outputs},
+        {"nowPlaying", np},
+    };
+}
+
+// Transport.Zones -> prop `zones`. A playing zone updates every second for its position alone: that only moves the playback
+// clock (publishPlayback), so the list goes out when something else in it changed.
+void LiveSource2::publishZones()
+{
+    if (!m_session || m_session->state() != Session::State::Ready || !m_transport)
+        return;
+    const ObjectGraph &g = m_session->graph();
+    const RoonObject *transport = g.object(m_session->serviceOid("Transport"));
+    const RoonObject *list = transport ? g.object(transport->ref("Zones")) : nullptr;
+    if (!list || !list->loaded)
+        return;   // not here yet: its arrival comes back through objectChanged
+    bool complete = true;
+    Json zones = Json::array();
+    for (const RoonObject *z : g.resolveItems(list))
+        if (z->field("ZoneId").isValid())
+            zones.push_back(zoneRow(*z, &complete));
+    m_transport->incomplete = !complete;
+    Json still = zones;
+    for (Json &z : still)
+        z["nowPlaying"].erase("position");
+    if (still == m_transport->zones) {
+        m_state.redecorateZones();
+        return;
+    }
+    m_transport->zones = std::move(still);
+    m_state.setZones(zones);
+    publishPlayback();
+}
+
+// The playback clock follows the current Zone. Only a new position, state, item or zone sets it: any other change of the
+// Zone within the same second would pull the running clock back to the whole second.
+void LiveSource2::publishPlayback()
+{
+    if (!m_transport)
+        return;
+    std::array<int64_t, 4> now{0, 3, 0, 0};   // no zone: stopped at 0
+    if (const RoonObject *zone = internalZone())
+        now = {int64_t(zone->oid), zone->field("State").toInt(), int64_t(zone->ref("NowPlaying")), zone->field("SeekPosition").toInt()};
+    std::array<int64_t, 4> &last = m_transport->clock;
+    if (now == last)
+        return;
+    const bool tick = now[0] == last[0] && now[1] == last[1] && now[2] == last[2];   // Roon's own whole-second tick
+    last = now;
+    m_state.setPlayback(double(now[3]), now[1] == 0, tick);
+}
+
+// The session is gone or being replaced, and its zones and queue with it.
+void LiveSource2::dropZones()
+{
+    if (!m_transport)
+        return;
+    m_transport->watch.disconnect();
+    m_transport->decorate.stop();
+    m_transport->zones = nullptr;
+    m_transport->incomplete = false;
+    m_transport->clock = {-1, -1, -1, -1};
+    m_transport->outputEndpoint.clear();
+    m_queueItems.clear();   // that session's objects: never released on the next one
+    m_queueOid = 0;
+    if (!m_state.props.get("zones").empty())
+        m_state.setZones(Json::array());   // currentZoneChanged stops the clock
 }
 
 const RoonObject *LiveSource2::endpointFor(const Json &args) const
@@ -327,7 +482,7 @@ void LiveSource2::watchTransport()
         m_transport->decorate.setSingleShot(true);
         m_transport->decorate.setInterval(100);
         m_transport->decorate.setCallback([this] {
-            m_state.redecorateZones();
+            publishZones();
             refreshRadioRecommendation();
         });
         m_state.zoneDecorator = [this, g = m_life.guard()](Json &zones) {
@@ -336,15 +491,18 @@ void LiveSource2::watchTransport()
         };
     }
     m_transport->watch = m_session->graph().objectChanged.scoped([this](uint64_t oid, const std::string &type, bool) {
+        if (type.ends_with(".Zone"))
+            publishPlayback();   // no waiting: the lyrics follow this clock
         if (type.ends_with(".Zone") || type.ends_with(".Endpoint") || type.ends_with("AudioDevice") || type.ends_with(".Channel")
-            || type.ends_with("Media") || type.ends_with(".Swim") || (m_transport->upcoming && (oid == m_transport->upcoming || type.ends_with(".TransportItem")))
+            || type.ends_with("Media") || type.ends_with(".Swim") || type.ends_with(".TransportTrack")
+            || (m_transport->incomplete && loom::base::contains(type, ".Performer")) || (m_transport->upcoming && (oid == m_transport->upcoming || type.ends_with(".TransportItem")))
             || loom::base::contains(type, "DataList<Sooloos.Broker.Api.Endpoint>")
             || loom::base::contains(type, "DataList<Sooloos.Broker.Api.Zone>")) {
             if (!m_transport->decorate.isActive())
                 m_transport->decorate.start();
         }
     });
-    m_state.redecorateZones();
+    publishZones();
 }
 
 void LiveSource2::decorateZones(Json &zones)
@@ -369,11 +527,6 @@ void LiveSource2::decorateZones(Json &zones)
             continue;
         z["zoneOid"] = std::to_string(zone->oid);
         z["mode"] = enumText(zone->field("Mode"), modes);
-        // The state comes from the same Zone as the transport flags: the public link's state can lag the internal
-        // one, and a zone that said "playing" with canPause false drew a dead Pause beside Stop (a pause after a seek).
-        // ZoneState wire ordinal (Roon.Broker.Api.ZoneState): Playing 0, Loading 1, Paused 2, Stopped 3.
-        if (const Value st = zone->field("State"); st.isValid())
-            z["state"] = enumText(st, {{0, "playing"}, {1, "loading"}, {2, "paused"}, {3, "stopped"}});
         z["canPlay"] = zone->field("IsPlayAllowed").toBool();
         z["canPause"] = zone->field("IsPauseAllowed").toBool();
         z["canSkip"] = zone->field("IsSkipAllowed").toBool();
@@ -425,20 +578,12 @@ void LiveSource2::decorateZones(Json &zones)
         const std::vector<const RoonObject *> eps = g.resolveItems(g.object(zone->ref("Endpoints")));
         if (!z.contains("outputs") || !z["outputs"].is_array())
             continue;
-        size_t index = 0;
         for (Json &o : z["outputs"]) {
             const std::string outId = jstr(o, "id");
-            const std::string outName = jstr(o, "name");
             const RoonObject *ep = nullptr;
             for (const RoonObject *e : eps)
                 if (hexOfField(*e, "EndpointId") == outId)
                     ep = e;
-            for (const RoonObject *e : eps)
-                if (!ep && !outName.empty() && (e->str("Name") == outName || e->str("DisplayName") == outName))
-                    ep = e;
-            if (!ep && index < eps.size() && eps.size() == z["outputs"].size())
-                ep = eps[index];
-            ++index;
             if (!ep)
                 continue;
             m_transport->outputEndpoint[outId] = ep->oid;
@@ -510,7 +655,7 @@ void LiveSource2::followEndpointZone(uint64_t endpoint, int tries)
 
 bool LiveSource2::handleTransportCommand(const std::string &command, const Json &args)
 {
-    static const std::set<std::string> mine{"skip", "undo", "outputRename", "volumeStep", "standby", "convenienceSwitch",
+    static const std::set<std::string> mine{"playpause", "next", "previous", "stop", "seek", "loop", "shuffle", "volume", "mute", "skip", "undo", "outputRename", "volumeStep", "standby", "convenienceSwitch",
                                             "group", "ungroup", "transfer", "zoneSetting", "radioRecommendation",
                                             "radioAddToQueue", "radioPickAnother", "queueMoveItems"};
     if (!mine.contains(command) || !m_session || m_session->state() != Session::State::Ready || !m_transport)
@@ -601,6 +746,45 @@ bool LiveSource2::handleTransportCommand(const std::string &command, const Json 
                 m_roon.notify(std::format("Roon couldn't move the queue items ({}).", r.status));
             m_queueRefresh.start();
         });
+        return true;
+    }
+    if (command == "playpause" || command == "next" || command == "previous" || command == "stop" || command == "loop"
+        || command == "shuffle") {
+        const RoonObject *zone = zoneObjectFor(jstr(args, "zone"));
+        if (!zone)
+            return true;
+        if (command == "loop") {
+            const std::string mode = jstr(args, "mode");
+            if (mode == "loop" || mode == "loop_one" || mode == "disabled")
+                send(zone->oid, calls::zoneSetLoop(mode == "loop" ? 1 : mode == "loop_one" ? 2 : 0));
+            return true;
+        }
+        send(zone->oid, command == "playpause"  ? calls::zonePlayPause()
+                        : command == "next"     ? calls::zoneNext()
+                        : command == "previous" ? calls::zonePrevious()
+                        : command == "stop"     ? calls::zoneSuspend()
+                                                : calls::zoneSetShuffle(jbool(args, "on")));
+        return true;
+    }
+    if (command == "seek") {
+        // The clock already shows the asked position (DaemonState::seekMs); when Roon refuses, the Zone's own comes back.
+        if (const RoonObject *zone = zoneObjectFor(jstr(args, "zone")))
+            send(zone->oid, calls::zoneSeek(int(std::lround(jdouble(args, "seconds")))), [this](const CallResult &r) {
+                if (r.success || !m_transport)
+                    return;
+                m_transport->clock = {-1, -1, -1, -1};
+                publishPlayback();
+            });
+        return true;
+    }
+    if (command == "volume" || command == "mute") {
+        const RoonObject *ep = endpointFor(args);
+        if (!ep)
+            return true;
+        if (command == "mute")
+            send(ep->oid, calls::endpointSetMute(!ep->field("IsMuted").toBool()));
+        else
+            send(ep->oid, calls::endpointSetVolumeDouble(jdouble(args, "value")));
         return true;
     }
     if (command == "skip" || command == "undo") {

@@ -111,18 +111,9 @@ void coreGroup(GtkWidget *page)
     });
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), core);
 
-    GtkWidget *lib = actionRow("Library and search", "Roon's internal protocol, port 9332");
+    GtkWidget *lib = actionRow("Connection", "Roon's own protocol, port 9332");
     chipInto(lib, "internalLink");
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), lib);
-
-    GtkWidget *zones = actionRow("Zones and playback");
-    chipInto(zones, "publicLink");
-    st().watchMany(zones, {"publicLink", "autoApproveExtensions"}, [zones] {
-        setSubtitle(zones, st().propStr("publicLink") == "pairing"
-                               ? (st().propBool("autoApproveExtensions", true) ? "Auto-approving Loom…" : "Enable Loom below under Extensions.")
-                               : "Roon's extension API, as \"Loom\"");
-    });
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), zones);
 
     GtkWidget *addr = actionRow("Core address");
     auto setAddress = [] {
@@ -147,12 +138,6 @@ void coreGroup(GtkWidget *page)
     gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(addr), TRUE);
     on(addr, "activated", setAddress);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), addr);
-
-    GtkWidget *pair = actionRow("Pairing", "Forgetting it means enabling Loom in Roon again.");
-    adw_action_row_add_suffix(ADW_ACTION_ROW(pair), rowButton("Forget", [] {
-        confirm("Forget pairing?", "Loom stays unpaired until you enable it again in Roon under Settings, Extensions.", "Forget", true, [] { st().call("forgetPairing"); });
-    }, {"destructive-action"}));
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), pair);
 
     GtkWidget *cores = group(page, "Cores");
     GtkWidget *find = rowButton("Find Cores", [] { st().call("rescan"); }, {"flat"});
@@ -216,7 +201,7 @@ void profilesGroup(GtkWidget *page)
 void extensionsGroup(GtkWidget *page)
 {
     GtkWidget *top = group(page, nullptr);
-    propSwitch(top, "Auto-approve Loom and DMS", "autoApproveExtensions", true, "Automatically enable Loom and DMS Roon extensions when detected.");
+    propSwitch(top, "Auto-approve the DMS plugin", "autoApproveExtensions", true, "Enable the DMS Roon plugin's extension by itself when it shows up.");
     GtkWidget *auth = navRow("Authorizations", "", [] { pushSubpage(authorizationsPage()); });
     gtk_widget_set_name(auth, "ext-authorizations");
     st().watch(auth, "extensionAuthorizations", [auth] {
@@ -226,14 +211,12 @@ void extensionsGroup(GtkWidget *page)
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(top), auth);
 
     GtkWidget *g = group(page, "Discovered Roon extensions");
-    dynamicRows(g, {"extensions", "selfExtensionId"}, [g](std::vector<GtkWidget *> &rows) {
+    dynamicRows(g, {"extensions"}, [g](std::vector<GtkWidget *> &rows) {
         JsonArray *arr = st().propArr("extensions");
-        const std::string self = st().propStr("selfExtensionId");
         for (guint i = 0; i < jlen(arr); ++i) {
             JsonObject *e = jat(arr, i);
             const std::string oid = jstr(e, "oid");
-            const bool isSelf = jstr(e, "extensionId") == self;
-            // Roon's button: needsAuthorization -> Enable, else needsPairing -> Pair, else Disable (never Loom itself).
+            // Roon's button: needsAuthorization -> Enable, else needsPairing -> Pair, else Disable.
             // userDisabled: the user turned it off, so Enable is what brings it back.
             const bool enable = jbool(e, "needsAuthorization") || jbool(e, "userDisabled");
             const bool pair = !enable && jbool(e, "needsPairing");
@@ -257,14 +240,12 @@ void extensionsGroup(GtkWidget *page)
                 gtk_widget_set_name(sb, "ext-settings");
                 adw_action_row_add_suffix(ADW_ACTION_ROW(row), sb);
             }
-            if (enable || pair || !isSelf) {
-                const char *text = enable ? "Enable" : pair ? "Pair" : "Disable";
-                const char *method = enable ? "authorizeExtension" : pair ? "pairExtension" : "deauthorizeExtension";
-                GtkWidget *b = rowButton(text, [oid, method] { st().call(method, J{{"oid", oid}}); },
-                                         enable ? std::initializer_list<const char *>{"suggested-action"} : std::initializer_list<const char *>{});
-                gtk_widget_set_name(b, "ext-button");
-                adw_action_row_add_suffix(ADW_ACTION_ROW(row), b);
-            }
+            const char *text = enable ? "Enable" : pair ? "Pair" : "Disable";
+            const char *method = enable ? "authorizeExtension" : pair ? "pairExtension" : "deauthorizeExtension";
+            GtkWidget *b = rowButton(text, [oid, method] { st().call(method, J{{"oid", oid}}); },
+                                     enable ? std::initializer_list<const char *>{"suggested-action"} : std::initializer_list<const char *>{});
+            gtk_widget_set_name(b, "ext-button");
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row), b);
             rows.push_back(row);
         }
         // Roon shows the header only over a list; Loom says so when there is none.

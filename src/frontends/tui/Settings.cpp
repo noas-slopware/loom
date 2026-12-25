@@ -783,7 +783,7 @@ void App::openSettingsExtensions()
 {
     pushPanel("Settings: Extensions", [this](std::vector<PRow> &rows) {
         const Json &ex = m_store.prop("extensions");
-        rows.push_back(pToggle("Auto-approve Loom and DMS", false, [this] {
+        rows.push_back(pToggle("Auto-approve the DMS plugin", false, [this] {
             const bool on = m_store.prop("autoApproveExtensions").is_boolean() && m_store.prop("autoApproveExtensions").get<bool>();
             m_ipc.setProp("autoApproveExtensions", !on);
         }));
@@ -793,20 +793,10 @@ void App::openSettingsExtensions()
         if (!ex.is_array() || ex.empty())
             rows.push_back(pText("No extensions found.", true));
         for (const auto &e : ex) {
-            const Json x = e;
-            const std::string id = jstr(e, "extensionId"), oid = jstr(e, "oid");
-            const std::string selfId = m_store.propStr("selfExtensionId");
-            const bool self = !selfId.empty() && id == selfId;
-            std::string act = jbool(e, "needsAuthorization") ? "Enable" : jbool(e, "needsPairing") ? "Pair" : self ? "" : "Disable";
-            rows.push_back(pItem(s(e, "name") + "  " + s(e, "version"), s(e, "status") + (act.empty() ? "" : "   [" + act + "]"), [this, x, id, act] {
-                if (act == "Enable")
-                    m_ipc.call("authorizeExtension", Json{{"extensionId", id}});
-                else if (act == "Pair")
-                    m_ipc.call("pairExtension", Json{{"extensionId", id}});
-                else if (act == "Disable")
-                    m_ipc.call("deauthorizeExtension", Json{{"extensionId", id}});
-                else if (jbool(x, "supportsSettings"))
-                    openExtensionSettings(jstr(x, "oid"));
+            const std::string oid = jstr(e, "oid");
+            const std::string act = jbool(e, "needsAuthorization") || jbool(e, "userDisabled") ? "Enable" : jbool(e, "needsPairing") ? "Pair" : "Disable";
+            rows.push_back(pItem(s(e, "name") + "  " + s(e, "version"), s(e, "status") + "   [" + act + "]", [this, oid, act] {
+                m_ipc.call(act == "Enable" ? "authorizeExtension" : act == "Pair" ? "pairExtension" : "deauthorizeExtension", Json{{"oid", oid}});
             }));
             if (jbool(e, "supportsSettings"))
                 rows.back().alt = [this, oid] { openExtensionSettings(oid); };

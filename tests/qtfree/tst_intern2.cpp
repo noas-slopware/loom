@@ -28,7 +28,6 @@
 #include "roon2/intern/Session.h"
 #include "roon2/intern/TransportCalls.h"
 #include "roon2/intern/Wire.h"
-#include "roon2/moo/MooClient.h"
 
 #include "base/Json.h"
 #include "base/Strings.h"
@@ -210,7 +209,9 @@ TEST_CASE(updateReplacesFields)   // official Populate(initial: false) calls Res
     CHECK_EQ(g.object(7)->field("AutoApply").toBool(), true);
     // The Core turns AutoApply off: the update carries only the non-default Name.
     feed(g, encodeRequest(SrvUpdateObj, BinaryWriter().flexLong(7).flexInt(21).flexInt(2).string("b").flexInt(0).data(), std::nullopt));
-    CHECK(!g.object(7)->field("AutoApply").isValid());
+    CHECK(g.object(7)->field("AutoApply").isValid());   // absent = the default, not unknown
+    CHECK_EQ(g.object(7)->field("AutoApply").toBool(), false);
+    CHECK(!g.object(7)->field("NoSuchMember").isValid());
     CHECK_EQ(g.object(7)->str("Name"), "b");
 }
 
@@ -884,27 +885,6 @@ TEST_CASE(refCollectionFraming)
 {
     // flexInt(bodyLen) + flexInt(count) + flexLong elements
     CHECK_EQ(toHex(Args().refCollection({901, 2}).data()), "0402870502");
-}
-
-TEST_CASE(mooRoundTrip)
-{
-    const Json body{{"zone_or_output_id", "z1"}, {"control", "next"}};
-    const Bytes req = loom::moo2::encode("REQUEST", "com.roonlabs.transport:2/control", 7, &body);
-    CHECK(req.starts_with("MOO/1 REQUEST com.roonlabs.transport:2/control\nRequest-Id: 7\nContent-Length: "));
-    const auto m = loom::moo2::decode(req);
-    REQUIRE(m);
-    CHECK_EQ(m->verb, "REQUEST");
-    CHECK_EQ(m->name, "com.roonlabs.transport:2/control");
-    CHECK_EQ(m->requestId, 7);
-    CHECK_EQ(loom::base::jstr(m->body, "control"), "next");
-    // A body-less COMPLETE, as the Core answers pings.
-    const auto c = loom::moo2::decode(Bytes("MOO/1 COMPLETE Success\nRequest-Id: 3\n\n"));
-    REQUIRE(c);
-    CHECK_EQ(c->verb, "COMPLETE");
-    CHECK_EQ(c->name, "Success");
-    CHECK_EQ(c->requestId, 3);
-    CHECK(c->body.empty());
-    CHECK(!loom::moo2::decode(Bytes("HTTP/1.1 200 OK\n\n")));
 }
 
 TEST_CASE(soodRoundTrip)
@@ -2443,6 +2423,13 @@ TEST_CASE(transportCallSignatures)
     const std::string en = "System.Collections.Generic.IEnumerable<";
     const std::string il = "System.Collections.Generic.IList<";
     const std::vector<std::pair<Call, std::string>> table{
+        {zonePlayPause(), api + "Zone::PlayPause()"},
+        {zoneNext(), api + "Zone::Next()"},
+        {zonePrevious(), api + "Zone::Previous()"},
+        {zoneSuspend(), api + "Zone::Suspend()"},
+        {zoneSetLoop(1), api + "Zone::SetLoop(" + api + "LoopMode)"},
+        {zoneSetShuffle(true), api + "Zone::SetShuffle(bool)"},
+        {zoneSeek(1), api + "Zone::Seek(int, " + res + ")"},
         {zoneSkip(), api + "Zone::Skip()"},
         {zoneUndo(), api + "Zone::Undo()"},
         {zoneSetLevelingTarget(-14), api + "Zone::SetVolumeLevelingTargetLevel(double)"},
@@ -2461,11 +2448,14 @@ TEST_CASE(transportCallSignatures)
     };
     for (const auto &[c, expect] : table)
         CHECK_EQ(c.signature(), expect);
-    for (const Call &c : {zoneSkip(), zoneUndo(), zoneSetLevelingTarget(-14), zoneSetLevelingDefault(-1), endpointSetName("x"), endpointToggleStandby()})
+    for (const Call &c : {zonePlayPause(), zoneNext(), zonePrevious(), zoneSuspend(), zoneSetLoop(0), zoneSetShuffle(false), zoneSkip(), zoneUndo(), zoneSetLevelingTarget(-14), zoneSetLevelingDefault(-1), endpointSetName("x"), endpointToggleStandby()})
         CHECK_MSG(!c.reply, c.signature());
-    for (const Call &c : {endpointIncrementVolumeDouble(1), endpointConvenienceSwitch(), transportTransfer(1, 2), swimAddToQueue({1})})
+    for (const Call &c : {zoneSeek(0), endpointIncrementVolumeDouble(1), endpointConvenienceSwitch(), transportTransfer(1, 2), swimAddToQueue({1})})
         CHECK_MSG(c.reply, c.signature());
     CHECK(zoneSkip().args.empty() && zoneUndo().args.empty() && endpointToggleStandby().args.empty());
+    CHECK_EQ(toHex(zoneSetLoop(2).args), "02");
+    CHECK_EQ(toHex(zoneSetShuffle(true).args), "01");
+    CHECK_EQ(zoneSeek(95).args, BinaryWriter().integer(95).data());
     CHECK_EQ(zoneSetLevelingTarget(-14.0).args, BinaryWriter().f64(-14.0).data());
     CHECK_EQ(endpointSetName("Kitchen").args, BinaryWriter().string("Kitchen").data());
     // 901 = 0x8705: Zone ref, then the IEnumerable (body length, count, refs).

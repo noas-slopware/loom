@@ -201,7 +201,7 @@ Json folderItemRow(const ObjectGraph &g, const RoonObject &o, const Bytes &profi
         row["listenLater"] = profileFlag(o.field("IsListenLater"), profileId);
         row["service"] = serviceOf((o.fields.contains("ContentSource") ? o.field("ContentSource") : o.field("Source")).toInt());
         row["isLive"] = o.field("IsLive").toBool();
-        row["available"] = o.fields.contains("IsAvailable") ? o.field("IsAvailable").toBool() : true;
+        row["available"] = !o.field("IsAvailable").isValid() || o.field("IsAvailable").toBool();
         row["corrupt"] = o.field("IsCorrupt").toBool();
         row["hasLyrics"] = o.field("HasLyrics").toBool();
         row["hasLrc"] = o.field("HasLRC").toBool();
@@ -869,7 +869,7 @@ void LiveSource2::itemMenu(const std::string &kind, uint64_t oid, const Json &hi
         flags(*o);
     } else if (kind == "playlist" && o) {
         const int type = o->field("Type").toInt();
-        const int tracks = o->field("TrackCount").isValid() ? o->field("TrackCount").toInt() : o->field("ItemCount").toInt();
+        const int tracks = o->field("TrackCount").toInt() > 0 ? o->field("TrackCount").toInt() : o->field("ItemCount").toInt();
         m["title"] = loom::base::trimmed(o->str("Name"));
         m["subtitle"] = tracks == 1 ? std::string("1 track") : std::format("{} tracks", tracks);
         m["editable"] = !o->field("IsReadOnly").toBool() && type != 15;

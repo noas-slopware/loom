@@ -1028,7 +1028,7 @@ Player::Player(App &a)
         JsonObject *np = s.nowPlaying();
         JsonObject *info = s.propObj("nowPlayingInfo");
         const std::string t = jstr(np, "title");
-        const std::string link = s.propStr("publicLink");
+        const std::string link = s.propStr("internalLink");
         JsonObject *zz = s.currentZone();
         const std::string mode = jstr(zz, "mode");
         const bool noZones = link == "connected" && !jlen(s.propArr("zones"));
@@ -1044,9 +1044,9 @@ Player::Player(App &a)
             linkLabelSet(title, esc(jstr(in, "twoLine1").empty() ? jstr(in, "displayName") : jstr(in, "twoLine1")));
             linkLabelSet(artists, esc(jstr(in, "twoLine2")));
         } else if (t.empty()) {
-            const char *msg = arc::active() && jbool(arc::obj("offline"), "active") ? "Nothing playing" : link == "pairing" ? "Enable Loom in Roon" : link == "connected" ? "Nothing playing" : link == "searching" ? "Looking for your Roon Server" : link == "offline" ? "Waiting for your Roon Server" : "Connecting";
+            const char *msg = arc::active() && jbool(arc::obj("offline"), "active") ? "Nothing playing" : link == "connected" ? "Nothing playing" : link == "searching" ? "Looking for your Roon Server" : link == "offline" ? "Waiting for your Roon Server" : "Connecting";
             linkLabelSet(title, esc(msg));
-            linkLabelSet(artists, link == "pairing" ? esc("Settings › Extensions › Loom › Enable") : std::string());
+            linkLabelSet(artists, std::string());
         } else {
             linkLabelSet(title, titleMarkup(t, jstr(info, "albumKey")));
             JsonArray *perf = jarr(info, "performedBy");
@@ -1060,7 +1060,7 @@ Player::Player(App &a)
         coverSetKey(art, mode == "Channel" ? jstr(jobj(zz, "channel"), "image") : hasPrefix(mode, "AudioInput") ? jstr(jobj(zz, "audioInput"), "image") : jstr(np, "image"));
         applyTransport(zz, play, prev, next, stop);
     };
-    s.watchMany(m_bar, {"nowPlaying", "nowPlayingInfo", "publicLink", "currentZone", "zones"}, updateBar);
+    s.watchMany(m_bar, {"nowPlaying", "nowPlayingInfo", "internalLink", "currentZone", "zones"}, updateBar);
     auto updateProgress = [progress] {
         const double len = jnum(S().nowPlaying(), "length");
         gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(progress), len > 0 ? std::clamp(S().position() / len, 0.0, 1.0) : 0.0);

@@ -59,7 +59,6 @@ SheetDialog {
                 id: row
                 required property var modelData
                 width: ListView.view.width
-                readonly property bool isSelf: modelData.extensionId === Roon.selfExtensionId
                 readonly property string seen: modelData.lastSeenText || root.when(modelData.lastConnectedMs)
                 hoverEnabled: false
                 down: false
@@ -133,10 +132,9 @@ SheetDialog {
                         }
                     }
                     Controls.ToolButton {
-                        enabled: !row.isSelf
-                        icon.name: row.isSelf ? "lock" : "edit-delete"
+                        icon.name: "edit-delete"
                         display: Controls.AbstractButton.IconOnly
-                        text: row.isSelf ? "Required" : "Remove"
+                        text: "Remove"
                         Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         onClicked: Roon.revokeAuthorization(row.modelData.oid)

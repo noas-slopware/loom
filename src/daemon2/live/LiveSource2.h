@@ -1,7 +1,6 @@
 // LiveSource without Qt (src/daemon/LiveSource.h and every Live*.cpp): fills the daemon's props and
 // models from a real Core over the internal protocol (9332): discovery, the session, library pages,
-// search, album pages and the rest. Zones, now playing, volume and transport come over the public
-// API (9330) through PublicLink2; the two links connect and fail independently.
+// search, album pages and the rest, zones, now playing, volume and transport included (LiveTransport2.cpp).
 //
 // Member for member the Qt class. The port's types:
 //   QString -> std::string, QStringList -> std::vector<std::string>, QVariantMap / QVariantList that
@@ -18,7 +17,6 @@
 
 #include "daemon2/Controller.h"
 #include "daemon2/DaemonState.h"
-#include "daemon2/PublicLink2.h"
 
 #include "roon2/Sood.h"
 #include "roon2/intern/Args.h"
@@ -516,7 +514,6 @@ private:
     ValueMap m_stationReceived;   // the ChannelData the open station editor was given
     Json m_liveRadio = Json::object();
     void resetGapState();
-    PublicLink2 m_public;
     Timer m_retry;
     int m_attempt = 0;
 
@@ -622,9 +619,13 @@ private:
     struct TransportState;
     std::shared_ptr<TransportState> m_transport;   // shared_ptr: defined in LiveTransport2.cpp only (its deleter goes with it)
     void watchTransport();
+    Json zoneRow(const RoonObject &zone, bool *complete) const;
+    void publishZones();
+    void publishPlayback();
+    void dropZones();
     void decorateZones(Json &zones);
     bool handleTransportCommand(const std::string &command, const Json &args);
-    const RoonObject *zoneObjectFor(const std::string &zoneId) const;   // the internal Zone of a public zone id ("" = current)
+    const RoonObject *zoneObjectFor(const std::string &zoneId) const;   // the Zone of a zone id in prop `zones` ("" = current)
     const RoonObject *endpointFor(const Json &args) const;              // args.output (public id) or args.endpoint (oid)
     void setZoneOp(const std::string &op, const std::string &state, const std::string &error = {});
     void followEndpointZone(uint64_t endpoint, int tries = 0);

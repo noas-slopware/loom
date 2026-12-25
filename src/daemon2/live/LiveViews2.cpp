@@ -125,7 +125,7 @@ Json liveTrackColumns(const ObjectGraph &g, const RoonObject &t, const Bytes &pr
                 {"relativePath", t.field("ContentLocation").get("RelativePath").toString()},
                 // The row's marks and heart (track_browser row: "Unavailable", "Corrupt", " Live", LRC / lyrics / listen later
                 // icons, the source icon, favourite or ban). docs "Library browsers".
-                {"available", t.fields.contains("IsAvailable") ? t.field("IsAvailable").toBool() : true},
+                {"available", !t.field("IsAvailable").isValid() || t.field("IsAvailable").toBool()},
                 {"corrupt", t.field("IsCorrupt").toBool()}, {"isLive", t.field("IsLive").toBool()},
                 {"hasLyrics", t.field("HasLyrics").toBool()}, {"hasLrc", t.field("HasLRC").toBool()},
                 {"favorite", profileFlag(t.field("IsFavorite"), profileId)}, {"banned", profileFlag(t.field("IsBanned"), profileId)},

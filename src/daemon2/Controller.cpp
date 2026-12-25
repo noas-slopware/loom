@@ -444,7 +444,6 @@ void Controller::seedProps()
     // coreName, zones, currentZoneId and artBase; the settings keys, tagsView, webDisplayUrl and
     // sortOptionsAll are computed below, sorts by loadSorts()).
     Json o = Json::object();
-    o["selfExtensionId"] = "codes.noa.loom";   // until LiveSource sets it
     o["services"] = Json::array();
     o["cores"] = Json::array();
     o["coreId"] = "";
@@ -472,10 +471,9 @@ void Controller::seedProps()
     const Json settings = exportSettings();
     for (const auto &[k, v] : settings.items())
         o[k] = v;
-    // DaemonState seeded the links empty; a fresh RoonController starts "searching".
-    for (const char *name : {"publicLink", "internalLink"})
-        if (jstr(m_state.props.get(name)).empty())
-            o[name] = "searching";
+    // DaemonState seeded the link empty; a fresh start is "searching".
+    if (jstr(m_state.props.get("internalLink")).empty())
+        o["internalLink"] = "searching";
     m_state.props.seed(o);
     loadSorts();
 }
@@ -577,11 +575,10 @@ Json Controller::browserView(const std::string &page) const
 
 // ---- connection ---------------------------------------------------------------------------------------------
 
-void Controller::setConnection(const std::string &coreName, const std::string &publicLink, const std::string &internalLink)
+void Controller::setConnection(const std::string &coreName, const std::string &link)
 {
     m_state.setCoreName(coreName);
-    m_state.setPublicLink(publicLink);
-    m_state.setInternalLink(internalLink);
+    m_state.setInternalLink(link);
 }
 
 void Controller::setArtBase(const std::string &base)

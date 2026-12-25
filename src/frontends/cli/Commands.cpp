@@ -293,7 +293,7 @@ int cmdStatus(App &a)
         std::string err;
         const Json &zone = a.targetZone(&err);
         const Json &props = a.store.props();
-        const bool coreUp = jstr(props, "internalLink") == "connected" || jstr(props, "publicLink") == "connected";
+        const bool coreUp = jstr(props, "internalLink") == "connected";
         if (zone.is_null()) {
             if (a.o.json)
                 a.printJson(Json{{"zone", nullptr}, {"core", {{"name", jstr(props, "coreName")}, {"connected", coreUp}}}, {"error", err}});
@@ -1486,13 +1486,13 @@ int cmdCore(App &a)
             const Json &u = jget(p, "updates");
             if (a.o.json) {
                 a.printJson(Json{{"name", jstr(p, "coreName")}, {"version", jstr(p, "coreVersion")}, {"id", jstr(p, "coreId")},
-                                 {"internalLink", jstr(p, "internalLink")}, {"publicLink", jstr(p, "publicLink")},
+                                 {"internalLink", jstr(p, "internalLink")},
                                  {"cores", jget(p, "cores")}, {"updates", u}, {"loomd", a.ipc.daemonVersion()}});
                 return;
             }
             a.out(a.bold(sanitize(jstr(p, "coreName").empty() ? std::string("No Core") : jstr(p, "coreName")))
                   + a.dim("  " + jstr(p, "coreVersion")));
-            a.out("Link    internal " + jstr(p, "internalLink") + ", extension " + jstr(p, "publicLink"));
+            a.out("Link    " + jstr(p, "internalLink"));
             for (const auto &c : jget(p, "cores"))
                 if (jstr(c, "id") != jstr(p, "coreId"))
                     a.out(a.dim("Also    " + sanitize(jstr(c, "name")) + " (" + jstr(c, "host") + ")"));

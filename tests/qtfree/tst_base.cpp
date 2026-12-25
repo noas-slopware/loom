@@ -244,7 +244,7 @@ TEST_CASE(pathsFollowXdgAndQtNames)
     setenv("XDG_CONFIG_HOME", "/x/cfg", 1);
     setenv("XDG_STATE_HOME", "relative/ignored", 1);   // Qt 6 ignores non-absolute values
     CHECK_EQ(paths::configFile(), "/x/cfg/noa.codes/Loom.conf");
-    CHECK_EQ(paths::pairingFile(), home + "/.local/state/Loom/pairing.json");
+    CHECK_EQ(paths::stateDir(), home + "/.local/state/Loom");
     unsetenv("XDG_CONFIG_HOME");
     unsetenv("XDG_STATE_HOME");
     unsetenv("XDG_DATA_HOME");

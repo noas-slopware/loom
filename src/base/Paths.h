@@ -24,7 +24,6 @@ std::string tempDir();       // QDir::tempPath(): $TMPDIR or /tmp
 std::string configFile();    // configHome()/noa.codes/Loom.conf
 std::string legacyConfigFile();   // configHome()/noa.codes/DuxRoon.conf (migrateFromDuxRoon)
 std::string stateDir();      // stateHome()/Loom
-std::string pairingFile();   // stateDir()/pairing.json
 std::string dataDir();       // dataHome()/loom
 std::string cacheDir();      // cacheHome()/Loom
 

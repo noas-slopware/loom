@@ -14,7 +14,7 @@ endif()
 
 option(LOOM_BUILD_DAEMON "Build the loomd backend daemon (Qt-free: sd-event, sd-bus, nlohmann-json)" ON)
 option(LOOM_BUILD_ARC "Build arcd, the Roon ARC client daemon (Qt-free)" ON)
-option(LOOM_BUILD_QT_DAEMON "Build the old Qt loomd as loomd-qt (not installed): the Qt-free daemon's test oracle" OFF)
+option(LOOM_BUILD_QT_DAEMON "Build the old Qt loomd as loomd-qt (not installed)" OFF)
 option(LOOM_BUILD_DMS_FRONTEND "Build DMS M3E Qt Quick frontend (loom-dms)" ON)
 option(LOOM_BUILD_KIRIGAMI_FRONTEND "Build unified Kirigami (KDE Plasma + Plasma Mobile) frontend (loom-kirigami)" ON)
 option(LOOM_BUILD_GTK_FRONTEND "Build pure GTK4 / libadwaita GNOME frontend (loom-gtk)" ON)

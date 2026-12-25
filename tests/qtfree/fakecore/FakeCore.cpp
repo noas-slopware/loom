@@ -3,7 +3,6 @@
 #include "roon2/Sood.h"
 
 #include "roon2/intern/Args.h"
-#include "roon2/moo/MooClient.h"
 
 #include "base/Strings.h"
 
@@ -79,12 +78,10 @@ Bytes hexBytes(const std::string &hex)
     return fromHex(hex);
 }
 
-struct FakeCore::WsClient {
+struct FakeCore::HttpClient {
     int fd = -1;
     std::unique_ptr<IoWatch> watch;
-    bool handshaken = false;
     std::string in;
-    ws::FrameDecoder decoder;
 };
 
 FakeCore::FakeCore(Options o)
@@ -98,7 +95,7 @@ FakeCore::~FakeCore()
     m_brokerWatch.reset();
     if (m_broker >= 0)
         ::close(m_broker);
-    for (auto &c : m_moo) {
+    for (auto &c : m_http) {
         c->watch.reset();
         if (c->fd >= 0)
             ::close(c->fd);
@@ -107,11 +104,11 @@ FakeCore::~FakeCore()
     if (m_sood >= 0)
         ::close(m_sood);
     m_brokerListenWatch.reset();
-    m_mooListenWatch.reset();
+    m_httpListenWatch.reset();
     if (m_brokerListen >= 0)
         ::close(m_brokerListen);
-    if (m_mooListen >= 0)
-        ::close(m_mooListen);
+    if (m_httpListen >= 0)
+        ::close(m_httpListen);
 }
 
 bool FakeCore::start()
@@ -140,11 +137,11 @@ bool FakeCore::start()
     m_brokerListen = listenTcp(m_opt.host, m_opt.brokerPort, &m_error);
     if (m_brokerListen < 0)
         return false;
-    m_mooListen = listenTcp(m_opt.host, m_opt.mooPort, &m_error);
-    if (m_mooListen < 0)
+    m_httpListen = listenTcp(m_opt.host, m_opt.httpPort, &m_error);
+    if (m_httpListen < 0)
         return false;
     m_brokerListenWatch = std::make_unique<IoWatch>(m_brokerListen, EPOLLIN, [this](uint32_t) { onBrokerAccept(); });
-    m_mooListenWatch = std::make_unique<IoWatch>(m_mooListen, EPOLLIN, [this](uint32_t) { onMooAccept(); });
+    m_httpListenWatch = std::make_unique<IoWatch>(m_httpListen, EPOLLIN, [this](uint32_t) { onHttpAccept(); });
     return true;
 }
 
@@ -194,7 +191,7 @@ void FakeCore::onSood(const Bytes &data, const std::string &sender, uint16_t por
     prop("unique_id", m_opt.coreId);
     prop("name", m_opt.name);
     prop("display_version", m_opt.version);
-    prop("http_port", std::to_string(m_opt.mooPort));
+    prop("http_port", std::to_string(m_opt.httpPort));
     sockaddr_in to{};
     to.sin_family = AF_INET;
     to.sin_port = htons(port);
@@ -255,6 +252,11 @@ Bytes FakeCore::encodeFields(const std::string &typeName, const std::vector<std:
                 continue;
             const int pt = int(t->memberTypes[i]);
             const Value v = value.isRef() ? Value(value.refOid()) : value;
+            // As the real Core: a plain bool, enum or number at its default isn't sent.
+            const PropType type = t->memberTypes[i];
+            if ((type == PropType::Bool && !v.toBool())
+                || ((type == PropType::Int || type == PropType::Enum || type == PropType::Double || type == PropType::Float) && v.toDouble() == 0))
+                break;
             w.flexInt(int64_t(i + 1)).raw(serializeValue(pt, v));
             break;
         }
@@ -456,21 +458,21 @@ void FakeCore::onBrokerFrame(const Frame &f)
     }
 }
 
-// ---- MOO over WebSocket ----------------------------------------------------------------------------------
+// ---- plain HTTP ------------------------------------------------------------------------------------
 
-void FakeCore::onMooAccept()
+void FakeCore::onHttpAccept()
 {
-    const int fd = ::accept4(m_mooListen, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
+    const int fd = ::accept4(m_httpListen, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
     if (fd < 0)
         return;
-    auto c = std::make_unique<WsClient>();
+    auto c = std::make_unique<HttpClient>();
     c->fd = fd;
-    WsClient *raw = c.get();
-    c->watch = std::make_unique<IoWatch>(fd, EPOLLIN, [this, raw](uint32_t) { onMooData(*raw); });
-    m_moo.push_back(std::move(c));
+    HttpClient *raw = c.get();
+    c->watch = std::make_unique<IoWatch>(fd, EPOLLIN, [this, raw](uint32_t) { onHttpData(*raw); });
+    m_http.push_back(std::move(c));
 }
 
-void FakeCore::onMooData(WsClient &c)
+void FakeCore::onHttpData(HttpClient &c)
 {
     char buf[65536];
     const ssize_t n = ::recv(c.fd, buf, sizeof buf, 0);
@@ -480,113 +482,65 @@ void FakeCore::onMooData(WsClient &c)
         c.fd = -1;
         return;
     }
-    std::string data(buf, size_t(n));
-    if (!c.handshaken) {
-        c.in += data;
-        const size_t end = c.in.find("\r\n\r\n");
-        if (end == std::string::npos)
-            return;
-        // A plain HTTP GET (export's file and image downloads): the handler's bytes, or 404.
-        if (c.in.starts_with("GET ") && onHttpGet && !containsIgnoreCaseAscii(c.in.substr(0, end), "Upgrade: websocket")) {
-            const std::string target = c.in.substr(4, c.in.find(' ', 4) - 4);
-            const std::optional<Bytes> body = onHttpGet(target);
-            const std::string extra = httpGetHeaders ? httpGetHeaders(target) : std::string();
-            writeAll(c.fd, body ? "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(body->size()) + "\r\n" + extra + "Connection: close\r\n\r\n" + *body
-                                : std::string("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
-            c.watch.reset();
-            ::close(c.fd);
-            c.fd = -1;
-            return;
-        }
-        // A plain HTTP POST (agent I: the internet discovery query): the handler's answer as JSON, or 404.
-        if (c.in.starts_with("POST ")) {
-            size_t length = 0;
-            for (const std::string &line : split(c.in.substr(0, end), "\r\n"))
-                if (startsWithIgnoreCaseAscii(line, "Content-Length:"))
-                    length = size_t(parseUInt64(trimmed(line.substr(15))).value_or(0));
-            if (c.in.size() < end + 4 + length)
-                return;
-            const std::string target = c.in.substr(5, c.in.find(' ', 5) - 5);
-            const Bytes body(c.in.substr(end + 4, length));
-            posts.emplace_back(target, body);
-            const std::optional<Bytes> answer = onHttpPost ? onHttpPost(target, body) : std::nullopt;
-            writeAll(c.fd, answer ? "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(answer->size()) +
-                                        "\r\nConnection: close\r\n\r\n" + *answer
-                                  : std::string("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
-            c.watch.reset();
-            ::close(c.fd);
-            c.fd = -1;
-            return;
-        }
-        // A plain HTTP PUT (RemoteImport's /import/upload): the body, then the handler's answer, then close.
-        if (c.in.starts_with("PUT ")) {
-            size_t length = 0;
-            for (const std::string &line : split(c.in.substr(0, end), "\r\n"))
-                if (startsWithIgnoreCaseAscii(line, "Content-Length:"))
-                    length = size_t(parseUInt64(trimmed(line.substr(15))).value_or(0));
-            if (c.in.size() < end + 4 + length)
-                return;   // more body to come
-            Upload u;
-            u.target = c.in.substr(4, c.in.find(' ', 4) - 4);
-            u.body = Bytes(c.in.substr(end + 4, length));
-            uploads.push_back(u);
-            const std::string answer = onUpload ? onUpload(u) : std::string("1502") + toHex(std::to_string(uploads.size()));
-            writeAll(c.fd, "HTTP/1.0 200 OK\r\nContent-Length: " + std::to_string(answer.size()) + "\r\n\r\n" + answer);
-            c.watch.reset();
-            ::close(c.fd);
-            c.fd = -1;
-            return;
-        }
-        std::string key;
+    c.in.append(buf, size_t(n));
+    const size_t end = c.in.find("\r\n\r\n");
+    if (end == std::string::npos)
+        return;
+    // A plain HTTP GET (export's file and image downloads): the handler's bytes, or 404.
+    if (c.in.starts_with("GET ") && onHttpGet) {
+        const std::string target = c.in.substr(4, c.in.find(' ', 4) - 4);
+        const std::optional<Bytes> body = onHttpGet(target);
+        const std::string extra = httpGetHeaders ? httpGetHeaders(target) : std::string();
+        writeAll(c.fd, body ? "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(body->size()) + "\r\n" + extra + "Connection: close\r\n\r\n" + *body
+                            : std::string("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+        c.watch.reset();
+        ::close(c.fd);
+        c.fd = -1;
+        return;
+    }
+    // A plain HTTP POST (agent I: the internet discovery query): the handler's answer as JSON, or 404.
+    if (c.in.starts_with("POST ")) {
+        size_t length = 0;
         for (const std::string &line : split(c.in.substr(0, end), "\r\n"))
-            if (startsWithIgnoreCaseAscii(line, "Sec-WebSocket-Key:"))
-                key = trimmed(line.substr(18));
-        writeAll(c.fd, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
-                           ws::acceptKey(key) + "\r\n\r\n");
-        c.handshaken = true;
-        data = c.in.substr(end + 4);
-        c.in.clear();
-        if (data.empty())
+            if (startsWithIgnoreCaseAscii(line, "Content-Length:"))
+                length = size_t(parseUInt64(trimmed(line.substr(15))).value_or(0));
+        if (c.in.size() < end + 4 + length)
             return;
+        const std::string target = c.in.substr(5, c.in.find(' ', 5) - 5);
+        const Bytes body(c.in.substr(end + 4, length));
+        posts.emplace_back(target, body);
+        const std::optional<Bytes> answer = onHttpPost ? onHttpPost(target, body) : std::nullopt;
+        writeAll(c.fd, answer ? "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(answer->size()) +
+                                    "\r\nConnection: close\r\n\r\n" + *answer
+                              : std::string("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+        c.watch.reset();
+        ::close(c.fd);
+        c.fd = -1;
+        return;
     }
-    std::vector<ws::Frame> frames;
-    c.decoder.push(data, frames);
-    for (const ws::Frame &f : frames) {
-        if (f.opcode == ws::Close) {
-            c.watch.reset();
-            ::close(c.fd);
-            c.fd = -1;
-            return;
-        }
-        if (f.opcode == ws::Ping) {
-            writeAll(c.fd, ws::encodeFrame(ws::Pong, f.payload, std::nullopt));
-            continue;
-        }
-        if (f.opcode != ws::Binary && f.opcode != ws::Text)
-            continue;
-        const auto m = moo2::decode(f.payload);
-        if (!m || m->verb != "REQUEST")
-            continue;
-        mooRequests.push_back(m->name);
-        onMooRequest(c, m->name, m->requestId, m->body);
+    // A plain HTTP PUT (RemoteImport's /import/upload): the body, then the handler's answer, then close.
+    if (c.in.starts_with("PUT ")) {
+        size_t length = 0;
+        for (const std::string &line : split(c.in.substr(0, end), "\r\n"))
+            if (startsWithIgnoreCaseAscii(line, "Content-Length:"))
+                length = size_t(parseUInt64(trimmed(line.substr(15))).value_or(0));
+        if (c.in.size() < end + 4 + length)
+            return;   // more body to come
+        Upload u;
+        u.target = c.in.substr(4, c.in.find(' ', 4) - 4);
+        u.body = Bytes(c.in.substr(end + 4, length));
+        uploads.push_back(u);
+        const std::string answer = onUpload ? onUpload(u) : std::string("1502") + toHex(std::to_string(uploads.size()));
+        writeAll(c.fd, "HTTP/1.0 200 OK\r\nContent-Length: " + std::to_string(answer.size()) + "\r\n\r\n" + answer);
+        c.watch.reset();
+        ::close(c.fd);
+        c.fd = -1;
+        return;
     }
-}
-
-void FakeCore::onMooRequest(WsClient &c, const std::string &name, int rid, const Json &)
-{
-    auto send = [&](const std::string &verb, const std::string &n, const Json &body) {
-        writeAll(c.fd, ws::encodeFrame(ws::Binary, moo2::encode(verb, n, rid, &body), std::nullopt));
-    };
-    if (name == "com.roonlabs.registry:1/info") {
-        send("COMPLETE", "Success", Json{{"core_id", m_opt.coreId}, {"display_name", m_opt.name}, {"display_version", m_opt.version}});
-    } else if (name == "com.roonlabs.registry:1/register") {
-        send("CONTINUE", "Registered", Json{{"core_id", m_opt.coreId}, {"token", "fake-token"}, {"display_name", m_opt.name},
-                                          {"display_version", m_opt.version}});
-    } else if (name == "com.roonlabs.transport:2/subscribe_zones") {
-        send("CONTINUE", "Subscribed", Json{{"zones", zones}});
-    } else {
-        send("COMPLETE", "Success", Json::object());
-    }
+    writeAll(c.fd, std::string("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+    c.watch.reset();
+    ::close(c.fd);
+    c.fd = -1;
 }
 
 } // namespace loom::fake

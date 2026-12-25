@@ -22,8 +22,8 @@ ColumnLayout {
     FormCard.FormHeader { title: "Extensions" }
     FormCard.FormCard {
         FormCard.FormSwitchDelegate {
-            text: "Auto-approve Loom & DMS"
-            description: "Automatically enable Loom and DMS Roon extensions when detected."
+            text: "Auto-approve the DMS plugin"
+            description: "Enable the DMS Roon plugin's extension by itself when it shows up."
             checked: Roon.autoApproveExtensions
             onToggled: Roon.autoApproveExtensions = checked
         }
@@ -60,11 +60,10 @@ ColumnLayout {
                 id: extWrap
                 required property var modelData
                 required property int index
-                readonly property bool isSelf: modelData.extensionId === Roon.selfExtensionId
                 // Roon's rule: Enable when it needs authorizing (or you turned it off here), else Pair when it
-                // needs pairing, else Disable (never for Loom itself).
+                // needs pairing, else Disable.
                 readonly property string action: (modelData.needsAuthorization || modelData.userDisabled) ? "enable"
-                                                : modelData.needsPairing ? "pair" : isSelf ? "" : "disable"
+                                                : modelData.needsPairing ? "pair" : "disable"
                 Layout.fillWidth: true
                 spacing: 0
                 FormCard.FormDelegateSeparator { visible: extWrap.index > 0 }
@@ -105,7 +104,6 @@ ColumnLayout {
                             onClicked: extDialog.openFor(extWrap.modelData.oid)
                         }
                         Controls.Button {
-                            visible: extWrap.action !== ""
                             highlighted: extWrap.action === "enable" || extWrap.action === "pair"
                             text: extWrap.action === "enable" ? "Enable" : extWrap.action === "pair" ? "Pair" : "Disable"
                             onClicked: {

@@ -1065,7 +1065,7 @@ void LiveSource2::publishPlaylists()
                 break;
             }
         }
-        const int tracks = p->field("TrackCount").isValid() ? p->field("TrackCount").toInt() : p->field("ItemCount").toInt();
+        const int tracks = p->field("TrackCount").toInt() > 0 ? p->field("TrackCount").toInt() : p->field("ItemCount").toInt();
         const int64_t length = p->field("LengthSeconds").toLongLong();
         // PlaylistType (catalog): Sooloos 5 and Smart 15 are Roon's own and editable; TIDAL,
         // Qobuz, iTunes... are not ("You can't make changes to TIDAL playlists.").
@@ -1143,7 +1143,6 @@ void LiveSource2::followZone()
         for (const RoonObject *tt : g.resolveItems(np ? g.object(np->ref("Tracks")) : nullptr))
             if (tt->field("IsCurrent").toBool() || !track)
                 track = tt->ref("Track");
-        // Position and play state come from the public link (zones_seek_changed).
     }
     // Zone settings mirror (name, crossfade, volume leveling, sleep timer) from the internal Zone.
     if (zone) {
@@ -1605,6 +1604,7 @@ void LiveSource2::onClosed(const std::string &reason)
     dropDiscography();   // LiveDiscography2.cpp
     m_sessionConns.clear();
     m_loop.deleteLater(std::move(m_session));
+    dropZones();
     publishCorePrefs();
     m_coreSettingsTimer.start();
     scheduleRetry();
