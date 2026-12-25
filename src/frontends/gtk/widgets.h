@@ -23,6 +23,8 @@ gulong on(gpointer object, const char *signal, std::function<void()> fn);
 inline gulong onClick(GtkWidget *button, std::function<void()> fn) { return on(button, "clicked", std::move(fn)); }
 // Runs fn once the widget is gone (to drop timers etc.).
 void onDestroy(GtkWidget *w, std::function<void()> fn);
+// A popover made for one opening: hangs it on `anchor` and drops it once it has closed, or with the anchor if that goes first.
+void attachOnce(GtkWidget *pop, GtkWidget *anchor);
 // A press/release on any widget (not a button): left click activates.
 // A click, and Enter or Space once the widget has the keyboard focus (it is a Tab stop).
 void onActivate(GtkWidget *w, std::function<void()> fn);

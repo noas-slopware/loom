@@ -224,7 +224,7 @@ GtkWidget *playlistRowWidget(Pl *s, JsonObject *r)
     gtk_widget_set_valign(art, GTK_ALIGN_CENTER);
     adw_action_row_add_prefix(ADW_ACTION_ROW(row), art);
     if (jbool(r, "shared")) {   // matter_global_icon: no owner, every profile sees it
-        GtkWidget *g = gtk_image_new_from_icon_name("emblem-shared-symbolic");
+        GtkWidget *g = gtk_image_new_from_icon_name("folder-publicshare-symbolic");
         gtk_widget_add_css_class(g, "dim-label");
         gtk_widget_set_tooltip_text(g, "Shared with all profiles");
         gtk_widget_set_name(g, "playlist-shared");

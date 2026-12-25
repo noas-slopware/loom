@@ -216,7 +216,8 @@ Want to write your own frontend? The backend's socket protocol is in
 
 ## License
 
-GPL-3.0-or-later. The app icon is Lucide's Spool (ISC, `assets/icons/LICENSE.lucide`). The Mastodon and Bluesky glyphs are from Simple Icons (CC0). Bundled fonts:
+GPL-3.0-or-later. The app icon is Lucide's Spool (ISC, `assets/icons/LICENSE.lucide`). The Mastodon and Bluesky glyphs are from Simple Icons (CC0).
+`loom-gtk` carries symbolic icons from GNOME's Adwaita icon theme (LGPL 3 or CC BY-SA 3.0, `src/frontends/gtk/icons/adwaita/`). Bundled fonts:
 Material Symbols (Apache 2.0) and DM Serif Display (OFL), licenses next to them in `assets/fonts/`.
 
 Loom ARC includes Apple's ALAC decoder (Apache 2.0, `third_party/alac/`). The Android app also includes libFLAC (BSD),

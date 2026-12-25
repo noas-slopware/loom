@@ -19,13 +19,6 @@ namespace {
 
 Store &S() { return app().store; }
 
-GtkWidget *unparentOnClose(GtkWidget *pop, GtkWidget *anchor)
-{
-    gtk_widget_set_parent(pop, anchor);
-    on(pop, "closed", [pop] { g_idle_add_once(+[](gpointer w) { gtk_widget_unparent(GTK_WIDGET(w)); }, pop); });
-    return pop;
-}
-
 // "ADDED TO QUEUE", the title, and an arrow to the queue (radio_alert.open_queue).
 void addedToQueue(const std::string &title)
 {
@@ -155,7 +148,7 @@ void openRadioFeedbackPopup(GtkWidget *anchor, const std::string &id, const std:
     gtk_popover_set_child(GTK_POPOVER(pop), box);
     gtk_widget_set_name(pop, "radio-feedback");
     onClick(x, [pop] { gtk_popover_popdown(GTK_POPOVER(pop)); });
-    unparentOnClose(pop, anchor);
+    attachOnce(pop, anchor);
     // times out like Roon's thumbdown_timer
     g_object_ref(pop);
     g_timeout_add_seconds_once(20, +[](gpointer p) {

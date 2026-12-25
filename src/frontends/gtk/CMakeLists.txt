@@ -12,7 +12,7 @@ pkg_get_variable(GLIB_COMPILE_RESOURCES gio-2.0 glib_compile_resources)
 
 set(LOOM_GTK_GRESOURCE_XML ${CMAKE_CURRENT_SOURCE_DIR}/loom-gtk.gresource.xml)
 set(LOOM_GTK_GRESOURCE_C ${CMAKE_CURRENT_BINARY_DIR}/loom-gtk-resources.c)
-file(GLOB LOOM_GTK_ICONS ${CMAKE_CURRENT_SOURCE_DIR}/icons/*.svg ${PROJECT_SOURCE_DIR}/assets/icons/*-symbolic.svg)
+file(GLOB LOOM_GTK_ICONS ${CMAKE_CURRENT_SOURCE_DIR}/icons/*.svg ${CMAKE_CURRENT_SOURCE_DIR}/icons/adwaita/*.svg ${PROJECT_SOURCE_DIR}/assets/icons/*-symbolic.svg)
 add_custom_command(
     OUTPUT ${LOOM_GTK_GRESOURCE_C}
     COMMAND ${GLIB_COMPILE_RESOURCES} --target=${LOOM_GTK_GRESOURCE_C} --sourcedir=${CMAKE_CURRENT_SOURCE_DIR} --generate-source ${LOOM_GTK_GRESOURCE_XML}

@@ -278,8 +278,7 @@ void showLimitsTip(GtkWidget *anchor)
     gtk_popover_set_child(GTK_POPOVER(tip), t);
     gtk_widget_add_css_class(tip, "limits-tip");
     gtk_widget_set_name(tip, "volume-limits-tip");
-    gtk_widget_set_parent(tip, anchor);
-    on(tip, "closed", [tip] { g_idle_add_once(+[](gpointer w) { gtk_widget_unparent(GTK_WIDGET(w)); }, tip); });
+    attachOnce(tip, anchor);
     gtk_popover_popup(GTK_POPOVER(tip));
 }
 

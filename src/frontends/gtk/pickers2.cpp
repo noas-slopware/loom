@@ -189,7 +189,7 @@ void tagPickerForm()
 void openRemoveTagMenu(GtkWidget *anchor, double x, double y, const std::string &tagName, const std::string &kind, const std::string &oid, const std::string &tagOid)
 {
     GtkWidget *pop = gtk_popover_new();
-    gtk_widget_set_parent(pop, anchor);
+    attachOnce(pop, anchor);
     GdkRectangle r{int(x), int(y), 1, 1};
     gtk_popover_set_pointing_to(GTK_POPOVER(pop), &r);
     gtk_popover_set_has_arrow(GTK_POPOVER(pop), FALSE);
@@ -224,7 +224,6 @@ void openRemoveTagMenu(GtkWidget *anchor, double x, double y, const std::string 
         }, false);
     });
     gtk_popover_set_child(GTK_POPOVER(pop), b);
-    on(pop, "closed", [pop] { g_idle_add(+[](gpointer p) -> gboolean { gtk_widget_unparent(GTK_WIDGET(p)); return G_SOURCE_REMOVE; }, pop); });
     gtk_popover_popup(GTK_POPOVER(pop));
 }
 

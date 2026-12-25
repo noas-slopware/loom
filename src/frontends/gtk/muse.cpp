@@ -1001,7 +1001,7 @@ GtkWidget *introPane()
     GtkWidget *box = vbox(sp::m);
     setMargins(box, sp::xl, sp::xl, sp::xl, sp::xl);
     gtk_widget_set_name(box, "muse-intro");
-    GtkWidget *icon = gtk_image_new_from_icon_name("multimedia-equalizer-symbolic");
+    GtkWidget *icon = gtk_image_new_from_icon_name("multimedia-volume-control-symbolic");
     gtk_image_set_pixel_size(GTK_IMAGE(icon), 96);
     gtk_widget_add_css_class(icon, "dim-label");
     gtk_box_append(GTK_BOX(box), icon);

@@ -81,9 +81,8 @@ void openLoudnessInfo(GtkWidget *anchor)
     gtk_label_set_max_width_chars(GTK_LABEL(t), 40);
     gtk_box_append(GTK_BOX(box), t);
     gtk_popover_set_child(GTK_POPOVER(pop), box);
-    gtk_widget_set_parent(pop, anchor);
+    attachOnce(pop, anchor);
     gtk_widget_set_name(pop, "loudness-info");
-    on(pop, "closed", [pop] { g_idle_add_once(+[](gpointer w) { gtk_widget_unparent(GTK_WIDGET(w)); }, pop); });
     gtk_popover_popup(GTK_POPOVER(pop));
 }
 
@@ -121,9 +120,8 @@ void openDocumentPicker(GtkWidget *anchor, JsonArray *documents)
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), box);
     gtk_popover_set_child(GTK_POPOVER(pop), sw);
     gtk_widget_set_size_request(pop, 360, -1);
-    gtk_widget_set_parent(pop, anchor);
+    attachOnce(pop, anchor);
     gtk_widget_set_name(pop, "document-picker");
-    on(pop, "closed", [pop] { g_idle_add_once(+[](gpointer w) { gtk_widget_unparent(GTK_WIDGET(w)); }, pop); });
     gtk_popover_popup(GTK_POPOVER(pop));
 }
 
@@ -143,6 +141,7 @@ void npPerformersMenu(GtkWidget *anchor)
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
+    gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(sw), TRUE);   // else as narrow as the names wrap
     gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(sw), 420);
     GtkWidget *box = vbox(sp::xs);
     setMargins(box, sp::s);
@@ -157,14 +156,15 @@ void npPerformersMenu(GtkWidget *anchor)
             // a name with an id is a link; a name-only one is plain
             GtkWidget *l = jstr(p, "key").empty() ? label(jstr(p, "name"))
                                                   : linkLabel("<a href=\"" + esc(href("artist", jstr(p, "key"))) + "\">" + esc(jstr(p, "name")) + "</a>");
+            gtk_label_set_wrap(GTK_LABEL(l), TRUE);
+            gtk_label_set_max_width_chars(GTK_LABEL(l), 40);
             gtk_box_append(GTK_BOX(box), l);
         }
     }
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), box);
     gtk_popover_set_child(GTK_POPOVER(pop), sw);
-    gtk_widget_set_parent(pop, anchor);
+    attachOnce(pop, anchor);
     gtk_widget_set_name(pop, "np-performers");
-    on(pop, "closed", [pop] { g_idle_add_once(+[](gpointer w) { gtk_widget_unparent(GTK_WIDGET(w)); }, pop); });
     gtk_popover_popup(GTK_POPOVER(pop));
 }
 

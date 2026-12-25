@@ -921,7 +921,7 @@ static void openMenuImpl(GtkWidget *anchor, const std::string &kind, const std::
     m->pop = gtk_popover_new();
     gtk_widget_add_css_class(m->pop, "item-menu");
     gtk_widget_set_name(m->pop, "item-menu-pop");
-    gtk_widget_set_parent(m->pop, anchor);
+    attachOnce(m->pop, anchor);
     if (g_pending.anchor == anchor) {
         // opened by a right-click / long-press: point at the pointer, like a context menu
         const GdkRectangle r{int(g_pending.x), int(g_pending.y), 1, 1};
@@ -945,14 +945,6 @@ static void openMenuImpl(GtkWidget *anchor, const std::string &kind, const std::
     if (!app().shot.out.empty())
         gtk_popover_set_autohide(GTK_POPOVER(m->pop), FALSE);   // headless screenshots have no seat to grab
     S().watch(m->box, "trackMenu", [m] { menuRebuild(m); });
-    on(m->pop, "closed", [m] {
-        g_idle_add_once(+[](gpointer p) {
-            auto *pop = GTK_WIDGET(p);
-            if (gtk_widget_get_parent(pop))
-                gtk_widget_unparent(pop);
-            g_object_unref(pop);
-        }, g_object_ref(m->pop));
-    });
     g_lastMenu = m->pop;
     g_object_add_weak_pointer(G_OBJECT(m->pop), reinterpret_cast<gpointer *>(&g_lastMenu));
     // the menu usually arrives within a frame or two; a slow Core still gets the header and a spinner after a moment
@@ -1006,7 +998,7 @@ void openQueueRowMenu(GtkWidget *anchor, double x, double y, const std::string &
 {
     GtkWidget *pop = gtk_popover_new();
     gtk_widget_add_css_class(pop, "item-menu");
-    gtk_widget_set_parent(pop, anchor);
+    attachOnce(pop, anchor);
     const GdkRectangle r{int(x), int(y), 1, 1};
     gtk_popover_set_pointing_to(GTK_POPOVER(pop), &r);
     gtk_popover_set_has_arrow(GTK_POPOVER(pop), FALSE);
@@ -1041,13 +1033,6 @@ void openQueueRowMenu(GtkWidget *anchor, double x, double y, const std::string &
         gtk_box_append(GTK_BOX(box), b);
     }
     gtk_popover_set_child(GTK_POPOVER(pop), box);
-    on(pop, "closed", [pop] {
-        g_idle_add_once(+[](gpointer p) {
-            if (gtk_widget_get_parent(GTK_WIDGET(p)))
-                gtk_widget_unparent(GTK_WIDGET(p));
-            g_object_unref(p);
-        }, g_object_ref(pop));
-    });
     adaptivePopover(pop, "Menu");
     if (!app().shot.out.empty())
         gtk_popover_set_autohide(GTK_POPOVER(pop), FALSE);

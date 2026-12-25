@@ -47,6 +47,7 @@ set_target_properties(tst_soundtrack PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC 
 add_test(NAME tst_soundtrack COMMAND tst_soundtrack)
 # Private PipeWire + WirePlumber, never the user's session.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME gtk_icons COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/gtk_icons.py ${PROJECT_SOURCE_DIR})
 add_test(NAME soundtrack_pipewire COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/soundtrack_pipewire.py $<TARGET_FILE:tst_soundtrack>)
 set_tests_properties(soundtrack_pipewire PROPERTIES TIMEOUT 90)
 

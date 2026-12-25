@@ -27,7 +27,7 @@ void openPartMenu(GtkWidget *row, const std::string &partId, bool playing)
 {
     GtkWidget *pop = gtk_popover_new();
     gtk_widget_add_css_class(pop, "item-menu");
-    gtk_widget_set_parent(pop, row);
+    attachOnce(pop, row);
     gtk_popover_set_has_arrow(GTK_POPOVER(pop), FALSE);
     gtk_widget_set_halign(pop, GTK_ALIGN_END);
     if (!app().shot.out.empty())
@@ -57,13 +57,6 @@ void openPartMenu(GtkWidget *row, const std::string &partId, bool playing)
         add("part-playnow", "Play this now", "media-playback-start-symbolic", "playNow");
     add("part-playfrom", "Play from here", "media-playlist-consecutive-symbolic", "playFromHere");
     gtk_popover_set_child(GTK_POPOVER(pop), box);
-    on(pop, "closed", [pop] {
-        g_idle_add_once(+[](gpointer p) {
-            if (gtk_widget_get_parent(GTK_WIDGET(p)))
-                gtk_widget_unparent(GTK_WIDGET(p));
-            g_object_unref(p);
-        }, g_object_ref(pop));
-    });
     adaptivePopover(pop, "Menu");
     gtk_popover_popup(GTK_POPOVER(pop));
     for (GtkWidget *c = gtk_widget_get_first_child(box); c; c = gtk_widget_get_next_sibling(c))

@@ -924,9 +924,8 @@ void openZoneSettings()
             gtk_popover_set_child(GTK_POPOVER(tip), t);
             gtk_popover_set_autohide(GTK_POPOVER(tip), TRUE);
             gtk_widget_add_css_class(tip, "limits-tip");
-            gtk_widget_set_parent(tip, btn);
+            attachOnce(tip, btn);
             gtk_widget_set_name(tip, "zone-limits-tip");
-            on(tip, "closed", [tip] { g_idle_add_once(+[](gpointer w) { gtk_widget_unparent(GTK_WIDGET(w)); }, tip); });
             gtk_popover_popup(GTK_POPOVER(tip));
         }, page);
     }

@@ -151,8 +151,8 @@ fi
 
 # Bundle non-core shared libraries so the AppImage runs across distros with different
 # OpenSSL / TagLib / libadwaita / GTK4 / Qt6 / KF6 versions (skipping glibc/GPU/audio/Wayland/X11 base libs).
-# loom-gtk's icons are Adwaita's (symbolic) names. GTK falls back to the "Adwaita" theme for a name the desktop's theme
-# lacks (Raspberry Pi OS, KDE, ...), so the theme comes along; its cursors stay the desktop's.
+# GTK's and libadwaita's own icons on a desktop without an icon theme of its own (Raspberry Pi OS, ...); the icons Loom
+# names are in loom-gtk itself, for the themes that lack some. The cursors stay the desktop's.
 if [ "$FRONTEND" = "gtk" ] && [ -d /usr/share/icons/Adwaita ]; then
     mkdir -p "$APPDIR/usr/share/icons/Adwaita"
     (cd /usr/share/icons/Adwaita && find . -path ./cursors -prune -o -type f -print | cpio -pdm --quiet "$APPDIR/usr/share/icons/Adwaita")

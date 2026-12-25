@@ -65,8 +65,7 @@ GtkWidget *tagChips(JsonArray *tags, const std::string &kind, const std::string 
                 S().call("tagItem", J{{"tag", toid}, {"on", false}});
             });
             gtk_popover_set_child(GTK_POPOVER(pop), rm);
-            gtk_widget_set_parent(pop, b);
-            on(pop, "closed", [pop] { g_idle_add_once(+[](gpointer x) { gtk_widget_unparent(GTK_WIDGET(x)); }, pop); });
+            attachOnce(pop, b);
             gtk_popover_popup(GTK_POPOVER(pop));
         });
         adw_wrap_box_append(ADW_WRAP_BOX(chips), b);

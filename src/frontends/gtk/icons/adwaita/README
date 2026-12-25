@@ -1,0 +1,6 @@
+Symbolic icons from the GNOME project's adwaita-icon-theme 51.0 (https://gitlab.gnome.org/GNOME/adwaita-icon-theme),
+unchanged. Copyright the GNOME Project, http://www.gnome.org.
+Licence: GNU LGPL v3 or Creative Commons Attribution-Share Alike 3.0 United States, at your option:
+https://www.gnu.org/licenses/lgpl-3.0.html, https://creativecommons.org/licenses/by-sa/3.0/us/
+
+loom-gtk uses them only where the desktop's own icon theme has no icon of that name.

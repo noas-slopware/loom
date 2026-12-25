@@ -402,7 +402,7 @@ void Selection::redraw(bool force)
                 if (onEdit)
                     onEdit(*this);
             });
-            surfaceButton("merge", "emblem-synchronizing-symbolic", "sel-merge", false, [this](JsonObject *b) { selectionMerge(*this, b); });
+            surfaceButton("merge", "loom-merge-symbolic", "sel-merge", false, [this](JsonObject *b) { selectionMerge(*this, b); });
             surfaceButton("remove", "list-remove-symbolic", "sel-remove", false, [this](JsonObject *b) { selectionRemove(*this, b); });
             surfaceButton("delete", "user-trash-symbolic", "sel-delete", true, [this](JsonObject *b) { selectionDelete(*this, b); });
             if (jbool(p, "more")) {

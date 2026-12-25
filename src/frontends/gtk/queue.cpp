@@ -313,8 +313,8 @@ void replaceItems(QueueView *q, const std::vector<std::string> &v)
     }
 }
 
-// "Scroll up to see previously queued items" right after the jump to the playing track, "Jump to played items" when
-// the list is scrolled down into the upcoming ones, and the bottom pill saying where it takes you.
+// "Scroll up to see previously queued items" while the list follows the playing track; once scrolled away, the pills at the
+// bottom: "Jump to played items", and the one saying where it takes you.
 void queuePills(QueueView *q)
 {
     if (!q->playedPill || !q->scroll)
@@ -328,8 +328,8 @@ void queuePills(QueueView *q)
     GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(q->scroll));
     const double rowH = 52, value = gtk_adjustment_get_value(adj), page = gtk_adjustment_get_page_size(adj);
     const double target = hpos * rowH;
-    gtk_widget_set_visible(q->playedPill, played && value > target + rowH * 2);
-    gtk_widget_set_visible(q->hint, played && value >= target - rowH * 1.5 && value <= target + rowH * 2 && page > 0);
+    gtk_widget_set_visible(q->playedPill, played && q->userScrolled && value > rowH);
+    gtk_widget_set_visible(q->hint, played && !q->userScrolled && page > 0);
     if (played && value + page < target + rowH)
         gtk_button_set_label(GTK_BUTTON(q->jump), "Jump to upcoming");
     else
@@ -357,7 +357,20 @@ void queueJump(QueueView *q)
     gtk_list_view_scroll_to(GTK_LIST_VIEW(q->list), guint(std::min(last, pos + visible - 3)), GTK_LIST_SCROLL_NONE, nullptr);
     q->userScrolled = false;
     gtk_widget_set_visible(q->jump, FALSE);
-    g_timeout_add_once(400, +[](gpointer ud) { static_cast<QueueView *>(ud)->autoScrolling = false; }, q);
+    queuePills(q);
+    g_timeout_add_full(G_PRIORITY_DEFAULT, 400, +[](gpointer root) -> gboolean {
+        static_cast<QueueView *>(g_object_get_data(G_OBJECT(root), "q"))->autoScrolling = false;
+        return G_SOURCE_REMOVE;
+    }, g_object_ref(q->root), g_object_unref);
+}
+
+// After the list has its rows; the queue view stays alive until then.
+void queueJumpSoon(QueueView *q)
+{
+    g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, +[](gpointer root) -> gboolean {
+        queueJump(static_cast<QueueView *>(g_object_get_data(G_OBJECT(root), "q")));
+        return G_SOURCE_REMOVE;
+    }, g_object_ref(q->root), g_object_unref);
 }
 
 // --- selection --------------------------------------------------------------------------------
@@ -1021,24 +1034,26 @@ GtkWidget *queuePage()
     gtk_overlay_set_child(GTK_OVERLAY(ov), q->scroll);
     q->jump = gtk_button_new_with_label("Jump to now playing");
     addClasses(q->jump, {"pill", "osd"});
-    gtk_widget_set_halign(q->jump, GTK_ALIGN_CENTER);
-    gtk_widget_set_valign(q->jump, GTK_ALIGN_END);
-    gtk_widget_set_margin_bottom(q->jump, sp::m);
     gtk_widget_set_visible(q->jump, FALSE);
     onClick(q->jump, [q] { queueJump(q); });
-    gtk_overlay_add_overlay(GTK_OVERLAY(ov), q->jump);
     q->playedPill = gtk_button_new_with_label("Jump to played items");
     addClasses(q->playedPill, {"pill", "osd"});
     gtk_widget_set_name(q->playedPill, "queue-jump-played");
-    gtk_widget_set_halign(q->playedPill, GTK_ALIGN_CENTER);
-    gtk_widget_set_valign(q->playedPill, GTK_ALIGN_START);
-    gtk_widget_set_margin_top(q->playedPill, sp::m);
     gtk_widget_set_visible(q->playedPill, FALSE);
     onClick(q->playedPill, [q] {
         q->userScrolled = true;
         gtk_list_view_scroll_to(GTK_LIST_VIEW(q->list), 0, GTK_LIST_SCROLL_NONE, nullptr);
     });
-    gtk_overlay_add_overlay(GTK_OVERLAY(ov), q->playedPill);
+    GtkWidget *pills = adw_wrap_box_new();   // on a phone they go under each other
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(pills), sp::s);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(pills), sp::s);
+    adw_wrap_box_set_align(ADW_WRAP_BOX(pills), 0.5f);
+    gtk_widget_set_halign(pills, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(pills, GTK_ALIGN_END);
+    gtk_widget_set_margin_bottom(pills, sp::m);
+    adw_wrap_box_append(ADW_WRAP_BOX(pills), q->playedPill);
+    adw_wrap_box_append(ADW_WRAP_BOX(pills), q->jump);
+    gtk_overlay_add_overlay(GTK_OVERLAY(ov), pills);
     q->hint = label("Scroll up to see previously queued items", {"dim-label", "caption"}, 0.5f);
     gtk_widget_set_name(q->hint, "queue-hint");
     setMargins(q->hint, 0, sp::s, 0, sp::s);   // the queue's 6 px edge, as its header line and rows
@@ -1058,11 +1073,13 @@ GtkWidget *queuePage()
     on(qsc, "scroll-begin", [q] {
         q->userScrolled = true;
         gtk_widget_set_visible(q->jump, queueCurrent() >= 0);
+        queuePills(q);
     });
     g_signal_connect(qsc, "scroll", cb(+[](GtkEventControllerScroll *, double, double, gpointer ud) -> gboolean {
         auto *q = static_cast<QueueView *>(ud);
         q->userScrolled = true;
         gtk_widget_set_visible(q->jump, queueCurrent() >= 0);
+        queuePills(q);
         return FALSE;
     }), q);
     gtk_widget_add_controller(q->scroll, qsc);
@@ -1128,7 +1145,7 @@ GtkWidget *queuePage()
         if (id != q->currentId) {
             q->currentId = id;
             if (!q->userScrolled && cur >= 0)
-                g_idle_add_once(+[](gpointer ud) { queueJump(static_cast<QueueView *>(ud)); }, q);
+                queueJumpSoon(q);
         }
     };
     S().watchModel(q->root, "queue", modelUpdate);
@@ -1136,7 +1153,7 @@ GtkWidget *queuePage()
     modelUpdate(ModelChange{false, 0, 0, 0});
     on(q->root, "map", [q] {
         q->userScrolled = false;
-        g_idle_add_once(+[](gpointer ud) { queueJump(static_cast<QueueView *>(ud)); }, q);
+        queueJumpSoon(q);
     });
     return q->root;
 }

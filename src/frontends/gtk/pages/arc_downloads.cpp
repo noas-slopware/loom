@@ -101,13 +101,7 @@ void rowMenu(GtkWidget *anchor, const std::string &type, const std::string &id)
         entry("Keep in downloads", [type, id] { arc::download(type, id); });
     entry("Remove from downloads", [type, id] { arc::removeDownload(type, id); });
     gtk_popover_set_child(GTK_POPOVER(pop), box);
-    gtk_widget_set_parent(pop, anchor);
-    on(pop, "closed", [pop] {
-        g_idle_add(+[](gpointer w) -> gboolean {
-            gtk_widget_unparent(GTK_WIDGET(w));
-            return G_SOURCE_REMOVE;
-        }, pop);
-    });
+    attachOnce(pop, anchor);
     gtk_popover_popup(GTK_POPOVER(pop));
 }
 

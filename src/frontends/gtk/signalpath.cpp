@@ -415,20 +415,12 @@ void openSignalPath(GtkWidget *anchor)
     }
     GtkWidget *pop = gtk_popover_new();
     gtk_widget_add_css_class(pop, "signal-path");
-    gtk_widget_set_parent(pop, anchor);
+    attachOnce(pop, anchor);
     gtk_popover_set_position(GTK_POPOVER(pop), GTK_POS_TOP);
     GtkWidget *card = signalPathCard(true);
     setMargins(card, sp::m);
     gtk_widget_set_size_request(card, 340, -1);
     gtk_popover_set_child(GTK_POPOVER(pop), card);
-    on(pop, "closed", [pop] {
-        g_idle_add_once(+[](gpointer p) {
-            auto *w = GTK_WIDGET(p);
-            if (gtk_widget_get_parent(w))
-                gtk_widget_unparent(w);
-            g_object_unref(w);
-        }, g_object_ref(pop));
-    });
     if (!app().shot.out.empty())
         gtk_popover_set_autohide(GTK_POPOVER(pop), FALSE);   // headless screenshots have no seat to grab
     g_lastPop = pop;

@@ -220,6 +220,25 @@ void onDestroy(GtkWidget *w, std::function<void()> fn)
     }, new Fn{std::move(fn)});
 }
 
+static void unparentIfAttached(GtkWidget *w)
+{
+    if (gtk_widget_get_parent(w))
+        gtk_widget_unparent(w);
+}
+
+void attachOnce(GtkWidget *pop, GtkWidget *anchor)
+{
+    gtk_widget_set_parent(pop, anchor);
+    // Not from inside "closed": what was clicked in it is still running. The idle holds its own reference.
+    g_signal_connect(pop, "closed", G_CALLBACK(+[](GtkPopover *p, gpointer) {
+        g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, +[](gpointer w) -> gboolean {
+            unparentIfAttached(GTK_WIDGET(w));
+            return G_SOURCE_REMOVE;
+        }, g_object_ref(p), g_object_unref);
+    }), nullptr);
+    g_signal_connect_object(anchor, "destroy", G_CALLBACK(+[](GtkWidget *, gpointer w) { unparentIfAttached(GTK_WIDGET(w)); }), pop, GConnectFlags(0));
+}
+
 void onActivate(GtkWidget *w, std::function<void()> fn)
 {
     GtkGesture *click = gtk_gesture_click_new();
