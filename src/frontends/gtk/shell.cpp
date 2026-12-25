@@ -625,6 +625,61 @@ bool runShortcut(const std::string &accel)
     return true;
 }
 
+// A row of buttons that gives way: it asks for no room of its own, and buttons that don't fit are left out, the last of `first`
+// first. For copies of things that are elsewhere too: a narrow window's header must not make the window wider than the screen.
+static void keepWhatFits(GtkWidget *box, std::vector<GtkWidget *> first)
+{
+    g_object_set_data_full(G_OBJECT(box), "keep-first", new std::vector<GtkWidget *>(std::move(first)),
+                           +[](gpointer p) { delete static_cast<std::vector<GtkWidget *> *>(p); });
+    static const auto width = [](GtkWidget *w) {
+        int nat = 0;
+        gtk_widget_measure(w, GTK_ORIENTATION_HORIZONTAL, -1, nullptr, &nat, nullptr, nullptr);
+        return nat;
+    };
+    gtk_widget_set_layout_manager(box, gtk_custom_layout_new(nullptr,
+        +[](GtkWidget *w, GtkOrientation o, int, int *min, int *nat, int *, int *) {
+            int m = 0, n = 0;
+            for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c)) {
+                if (!gtk_widget_get_visible(c))
+                    continue;
+                int cm = 0, cn = 0;
+                gtk_widget_measure(c, o, -1, &cm, &cn, nullptr, nullptr);
+                if (o == GTK_ORIENTATION_HORIZONTAL)
+                    n += cn + (n ? sp::toolbar : 0);
+                else
+                    m = std::max(m, cm), n = std::max(n, cn);
+            }
+            *min = m;
+            *nat = n;
+        },
+        +[](GtkWidget *w, int width_, int height, int) {
+            std::set<GtkWidget *> kept;
+            int used = 0;
+            for (GtkWidget *c : *static_cast<std::vector<GtkWidget *> *>(g_object_get_data(G_OBJECT(w), "keep-first"))) {
+                if (!gtk_widget_get_visible(c))
+                    continue;
+                const int need = width(c) + (used ? sp::toolbar : 0);
+                if (used + need > width_)
+                    break;
+                used += need;
+                kept.insert(c);
+            }
+            const bool rtl = gtk_widget_get_direction(w) == GTK_TEXT_DIR_RTL;
+            int x = width_ - used;   // at the end, next to what follows
+            for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c)) {
+                if (!gtk_widget_get_visible(c))
+                    continue;
+                gtk_widget_set_child_visible(c, kept.contains(c));
+                if (!kept.contains(c))
+                    continue;
+                const int cw = width(c);
+                const GtkAllocation at{rtl ? width_ - x - cw : x, 0, cw, height};
+                gtk_widget_size_allocate(c, &at, -1);
+                x += cw + sp::toolbar;
+            }
+        }));
+}
+
 void addHeaderActions(GtkWidget *header, const NavArgs &args, bool root)
 {
     App &a = app();
@@ -651,6 +706,7 @@ void addHeaderActions(GtkWidget *header, const NavArgs &args, bool root)
     gtk_box_append(GTK_BOX(sidebarCopies), bell);
     gtk_box_append(GTK_BOX(sidebarCopies), alerts);
     gtk_box_append(GTK_BOX(sidebarCopies), profile);
+    keepWhatFits(sidebarCopies, {alerts, bell, profile});
     adw_header_bar_pack_end(ADW_HEADER_BAR(header), sidebarCopies);
     if (!S().arcMode())
         adw_header_bar_pack_end(ADW_HEADER_BAR(header), yearOnRecordButton());   // beside the notifications

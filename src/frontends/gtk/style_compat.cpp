@@ -2,6 +2,7 @@
 
 #include <gtk/gtk.h>
 
+#include <cstdlib>
 #include <cstring>
 
 namespace loom::gtk {
@@ -15,6 +16,9 @@ namespace {
 // own look), with its theme variables replaced by the named colours every GTK theme defines, so they work on top of any theme.
 // The theme keeps its colours, fonts and everything it styles itself. Loaded only while the theme is not Adwaita (gtk-theme-name is "Adwaita-empty" when libadwaita runs its own sheet).
 constexpr const char *kCompatCss = R"css(
+/* window buttons: a wider gap makes a phone's header wider than its screen */
+headerbar windowcontrols { border-spacing: 3px; }
+
 /* button contents (icon and label of a button) */
 buttoncontent > box { border-spacing: 6px; }
 buttoncontent > box > label:dir(ltr) { padding-right: 2px; }
@@ -124,11 +128,15 @@ bool g_compatOn = false;
 
 void syncCompat()
 {
-    GtkSettings *st = gtk_settings_get_default();
-    gchar *name = nullptr;
-    g_object_get(st, "gtk-theme-name", &name, nullptr);
-    const bool need = name && *name && std::strcmp(name, "Adwaita") != 0 && std::strcmp(name, "Adwaita-empty") != 0;   // libadwaita renames Adwaita to Adwaita-empty and loads its own stylesheet; any other theme replaces it
-    g_free(name);
+    // GTK_THEME wins over the setting, and with it set, to whatever theme, libadwaita leaves its own stylesheet out.
+    const char *forced = std::getenv("GTK_THEME");
+    bool need = forced && *forced;
+    if (!need) {
+        gchar *name = nullptr;
+        g_object_get(gtk_settings_get_default(), "gtk-theme-name", &name, nullptr);
+        need = name && *name && std::strcmp(name, "Adwaita") != 0 && std::strcmp(name, "Adwaita-empty") != 0;   // libadwaita renames Adwaita to Adwaita-empty and loads its own stylesheet; any other theme replaces it
+        g_free(name);
+    }
     if (need == g_compatOn)
         return;
     g_compatOn = need;
