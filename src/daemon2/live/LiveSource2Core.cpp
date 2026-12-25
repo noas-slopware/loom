@@ -126,48 +126,21 @@ std::string performerName(const RoonObject &p)
 // The album artist exactly as Roon writes it: LocalizedPerformedBy picked for the user's languages
 // (fallback PerformedBy), keeping the release's own joiners ("picco & ど〜ぱみん", "429, yume.").
 // Roon's client: MetadataLocalization.GetLocalizedAlbumArtist + ServiceLinkHelper.RemoveLinks.
-//
-// One thing Roon leaves apart: an artist's name follows the native-name rule (山田花子 as soon as Japanese is on), but this
-// line is one finished text per language, picked by the list's order alone ("Taro Suzuki / Hanako Yamada" while English is first), so
-// an artist would have two names. A link whose text is one of that performer's own names gets the name the artist has
-// everywhere else; a name the release words itself (a unit, "花(山田花子)") stays. arcd does the same (arc/ArtistNames.h).
-std::string albumArtistRaw(const ObjectGraph &g, const RoonObject &a)
+std::string albumArtistRaw(const RoonObject &a)
 {
-    const std::string raw = localizedName(a.field("LocalizedPerformedBy"), g_nameLanguages, a.str("PerformedBy"));
-    const std::vector<CreditLink> links = creditLinks(raw);
-    if (links.empty() || g_nameLanguages.size() < 2)
-        return raw;
-    std::map<std::string, const RoonObject *> performers;
-    for (const RoonObject *p : g.resolveItems(g.object(a.ref("MainPerformers"))))
-        performers[std::to_string(p->field("PerformerId").toULongLong())] = p;
-    std::string out;
-    size_t at = 0;
-    for (const CreditLink &m : links) {
-        const auto it = performers.find(m.id);
-        if (it == performers.end())
-            continue;
-        const std::string name = performerName(*it->second);
-        bool own = m.name == it->second->str("Name");
-        for (const auto &t : decodeLocalizedList(it->second->field("LocalizedName").get("List").toByteArray()))
-            own = own || t.text == m.name;
-        if (!own || name.empty() || name == m.name)
-            continue;
-        out.append(raw, at, m.start - at);
-        out += "[[" + m.id + "|" + name + "]]";
-        at = m.end;
-    }
-    return out.append(raw, at, std::string::npos);
+    return localizedName(a.field("LocalizedPerformedBy"), g_nameLanguages, a.str("PerformedBy"));
 }
 
 // The same string split into links: [{key, name, oid?} | {name} for the text between links]. `oid` is the
 // PerformerLite object of the album's MainPerformers with that PerformerId, when it has arrived (item menus
 // need an object; the PerformerId alone is no oid).
-Json albumArtistParts(const ObjectGraph &g, const RoonObject &a)
+Json albumArtistParts(const ObjectGraph *g, const RoonObject &a)
 {
-    const std::string raw = albumArtistRaw(g, a);
+    const std::string raw = albumArtistRaw(a);
     std::map<std::string, uint64_t> oids;
-    for (const RoonObject *p : g.resolveItems(g.object(a.ref("MainPerformers"))))
-        oids[std::to_string(p->field("PerformerId").toULongLong())] = p->oid;
+    if (g)
+        for (const RoonObject *p : g->resolveItems(g->object(a.ref("MainPerformers"))))
+            oids[std::to_string(p->field("PerformerId").toULongLong())] = p->oid;
     Json parts = Json::array();
     size_t at = 0;
     for (const CreditLink &m : creditLinks(raw)) {
@@ -184,9 +157,9 @@ Json albumArtistParts(const ObjectGraph &g, const RoonObject &a)
     return parts;
 }
 
-std::string albumArtistText(const ObjectGraph &g, const RoonObject &a)
+std::string albumArtistText(const RoonObject &a)
 {
-    return plainCredits(albumArtistRaw(g, a));
+    return plainCredits(albumArtistRaw(a));
 }
 
 std::string albumTitle(const RoonObject &a)
@@ -254,7 +227,7 @@ Json albumRow(const ObjectGraph &g, const RoonObject &a)
 {
     const RoonObject *fmt = g.object(a.ref("AlbumFormat"));
     const std::string artist = [&] {
-        const std::string line = albumArtistText(g, a);
+        const std::string line = albumArtistText(a);
         if (!line.empty())
             return line;
         std::vector<std::string> names;   // only while the album's own line hasn't arrived
@@ -395,7 +368,7 @@ Json trackRow(const ObjectGraph &g, const RoonObject &t)
 {
     const RoonObject *album = g.object(t.ref("Album"));
     // The album artist as Roon writes it (see albumArtistText).
-    std::string artist = album ? albumArtistText(g, *album) : std::string();
+    std::string artist = album ? albumArtistText(*album) : std::string();
     if (artist.empty())
         artist = t.str("PerformedBy");
     std::string image = album ? imageKeyOf(g, *album) : std::string();
@@ -429,7 +402,7 @@ Json trackRow(const ObjectGraph &g, const RoonObject &t)
     });
     if (album) {
         // The album artist line split into links, so lists can open each artist.
-        const Json parts = albumArtistParts(g, *album);
+        const Json parts = albumArtistParts(&g, *album);
         row["artists"] = parts;
         for (const Json &p : parts)
             if (const std::string k = jstr(p, "key"); !k.empty()) {
@@ -594,7 +567,7 @@ Json recordingRow(const ObjectGraph &g, const RoonObject &group, const std::stri
                                                    {"name", name}}));
         }
     if (performers.empty() && album)
-        performers.push_back(albumArtistText(g, *album));
+        performers.push_back(albumArtistText(*album));
     Ymd released = album ? ymdOf(album->field("OriginalReleaseDate")) : Ymd{};
     if (released.y <= 0 && album)
         released = ymdOf(album->field("ReleaseDate"));

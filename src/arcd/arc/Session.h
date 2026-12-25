@@ -5,7 +5,6 @@
 #pragma once
 
 #include "AppConstants.h"
-#include "ArtistNames.h"
 #include "Cloud.h"
 #include "Config.h"
 #include "Core.h"
@@ -100,11 +99,6 @@ private:
     int m_netFd = -1;
     std::unique_ptr<loom::base::IoWatch> m_netWatch;
     struct PageRun;
-    // Hands a page's fragments on in order, each once the names its album lines need are known; then its end.
-    void deliverPage(uint64_t handle, const std::shared_ptr<PageRun> &run);
-    // Asks the Core what these artists are called in each of the languages. Without an answer the lines stay as they came.
-    void lookUpNames(const std::set<std::string> &ids, const std::vector<std::string> &languages, std::function<void()> then);
-    ArtistNames m_names;
     std::map<uint64_t, std::shared_ptr<PageRun>> m_pages;
     uint64_t m_nextPage = 0;
     loom::base::Lifetime m_life;

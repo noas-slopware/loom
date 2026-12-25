@@ -1373,10 +1373,6 @@ TEST_CASE(loomd2Additions)
                                   {"args", Json{{"service", "tidal"}, {"method", "GetFavoriteArtists"}, {"key", "tidal/GetFavoriteArtists"}}}}},
         {"discover", Json{{"cmd", "call"}, {"method", "discoverLoad"}, {"args", Json::object()}}},
         {"rating pref", Json{{"cmd", "call"}, {"method", "setSetting"}, {"args", Json{{"key", "prefs.albumRating"}, {"value", true}}}}},
-        // English first, Japanese below it.
-        {"name languages", Json{{"cmd", "call"}, {"method", "setSetting"},
-                                {"args", Json{{"key", "nameLanguages"}, {"value", Json::array({Json{{"tag", "en"}, {"native", "English"}, {"enabled", true}},
-                                                                                                Json{{"tag", "ja"}, {"native", "日本語"}, {"enabled", true}}})}}}}},
     };
     std::string log;
     const Json rec = record(LOOMD2_PATH, &log, steps, [add](FakeCore &core) { extendForAdditions(core, add); });
@@ -1435,16 +1431,6 @@ TEST_CASE(loomd2Additions)
     CHECK(jbool(jget(jget(state(6), "props"), "prefs"), "albumRating"));
     CHECK(jget(state(6), "calls").empty());
     CHECK_EQ(jint(state(6), "rowEvents"), 0);
-
-    // An album's artist line has the artist's own name: the Core's line is the English one, the artist's native name wins.
-    const auto ferry = [&](size_t i) {
-        for (const Json &r : jget(jget(jget(state(i), "props"), "home"), "recentPlayed"))
-            if (jstr(r, "key") == "7401")
-                return jstr(r, "artist") + "|" + jstr(r, "subtitle");
-        return std::string("no such row");
-    };
-    CHECK(contains(ferry(6), "Marlow Quintet"));
-    CHECK(contains(ferry(7), "マーロウ・クインテット") && !contains(ferry(7), "Marlow"));
 }
 
 // ---- loomd2 only: item menus (docs "Item menus (Roon's entries and order)") ----------------------------------------------

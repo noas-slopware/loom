@@ -26,7 +26,7 @@ endif()
 target_compile_options(applealac PRIVATE -w)
 
 add_library(arc_core STATIC
-    arc/AppConstants.cpp arc/ArtistNames.cpp arc/Cloud.cpp arc/Config.cpp arc/Core.cpp arc/Crypto.cpp arc/Downloads.cpp arc/Environment.cpp
+    arc/AppConstants.cpp arc/Cloud.cpp arc/Config.cpp arc/Core.cpp arc/Crypto.cpp arc/Downloads.cpp arc/Environment.cpp
     arc/History.cpp arc/Hls.cpp arc/Http.cpp arc/Images.cpp arc/Library.cpp arc/Multipart.cpp arc/Muse.cpp
     arc/Session.cpp arc/Store.cpp arc/Sync.cpp
     ipc/Server.cpp

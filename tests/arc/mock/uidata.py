@@ -68,11 +68,9 @@ def with_links(album):
     return text
 
 def localized(v, browse):
-    """An answer as the Core gives it for these browse settings: artist names, and the biography of each text source asked
-    for. Everybody here is a Japanese artist with an English name: Japanese is their native name, which wins wherever it is
-    in the list; an album's artist line (albumArtist) stays the English text, as the Core's does while English is on."""
-    langs = browse.get("localizationLanguages") or ["en"]
-    lang = "ja" if "ja" in langs else langs[0]
+    """An answer as the Core gives it for these browse settings: artist names in the first language, the biography of each
+    text source asked for. English is what the fixtures have, so nothing changes for the default settings."""
+    lang = (browse.get("localizationLanguages") or ["en"])[0]
     if isinstance(v, list) and v and isinstance(v[0], dict) and "type" in v[0]:
         bio = [f for f in v if f["type"] == "page.artist.biographyv2.tivo:en"]
         for src in browse.get("localizationContentSources") or []:
