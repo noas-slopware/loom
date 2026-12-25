@@ -2,10 +2,12 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Loom
 
-// Roon's onboarding wizards (login.broo:2068-2349, 3582-3948) as one M3 dialog with two steps:
+// Roon's onboarding wizards (login.broo:2068-2349, 3582-3948) as one M3 dialog with three steps. loomd says when they are due
+// (prop `onboarding`: `guided`, the step follows it); opened by hand (Add Music > Setup wizard) the dialog steps by itself:
 //   folders  win_wizard_folders: "Add your music" ("Where do you keep your music?" on phones), the storage locations
 //            with "Watch for music" (storageEnable / storageDisable), remove for added ones (storageRemove), "Add folder"
 //            (Settings > Storage's add dialog), "You can add a storage location at any time."
+//   services win_wizard_streaming: "Add a music service" / "Connect more services", a row per streaming service with "Log in".
 //   audio    win_wizard_audio_devices: "Set up your Audio devices", the devices per section ("This <device>",
 //            "Connected to Roon Server", each other Roon Bridge, "Other network devices") with their enable switch,
 //            "Show N more" / "Hide N", the Squeezebox switch, "Don't worry, you can add audio devices at any time.",
@@ -13,15 +15,34 @@ import Loom
 DDialog {
     id: root
     property string step: "folders"
+    property bool guided: false
+    readonly property string due: { const s = (Roon.onboarding || {}).step || ""; return s === "folders" || s === "services" || s === "audio" ? s : ""; }
+    onDueChanged: follow()
+    Component.onCompleted: follow()
+    function follow() {
+        if (Roon.arcMode) return;
+        if (due !== "") { guided = true; step = due; Roon.muse("coreLoad", {}); open(); }
+        else if (guided) { guided = false; close(); }
+    }
+    function go(where) {   // "next" | "back"
+        if (guided) { Roon.muse(where === "next" ? "onboardingNext" : "onboardingBack", {}); return; }
+        const steps = ["folders", "services", "audio"], i = steps.indexOf(step) + (where === "next" ? 1 : -1);
+        if (i >= steps.length) close(); else step = steps[Math.max(0, i)];
+    }
+    closePolicy: guided ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    readonly property var services: (Roon.serviceLogins || []).filter(s => ["tidal", "qobuz", "kkbox", "nugs"].indexOf(s.id) >= 0 && s.status !== "NotSupported")
+    readonly property bool anyService: services.some(s => s.signedIn)
     signal addFolder
+    signal signIn(string id)
     readonly property string device: Ui.compact ? "Phone" : "PC"
     readonly property var locations: Roon.storage.locations || []
     readonly property var groups: Roon.audioDevices || []
     readonly property var setup: Roon.serverSettings.setup || ({})
     property var expanded: ({})
-    function openAt(s) { step = s || "folders"; open(); }
+    function openAt(s) { guided = false; step = s || "folders"; Roon.muse("coreLoad", {}); open(); }
 
-    heading: step === "folders" ? (Ui.compact ? "Where do you keep your music?" : "Add your music") : "Set up your Audio devices"
+    heading: step === "folders" ? (Ui.compact ? "Where do you keep your music?" : "Add your music")
+           : step === "services" ? (anyService ? "Connect more services" : "Add a music service") : "Set up your Audio devices"
     dialogWidth: 560
 
     // Roon's names for the two built-in locations.
@@ -95,7 +116,7 @@ DDialog {
         }
         Row {
             spacing: Ui.spacingL
-            DButton { id: addBtn; variant: "tonal"; iconName: "create_new_folder"; text: "Add folder"; onClicked: { root.close(); root.addFolder(); } }
+            DButton { id: addBtn; variant: "tonal"; iconName: "create_new_folder"; text: "Add folder"; onClicked: root.addFolder() }
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.max(120, root.width - addBtn.width - Ui.spacingXL * 2 - Ui.spacingL)
@@ -105,6 +126,39 @@ DDialog {
             }
         }
         StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "You can add a storage location at any time."; color: Theme.onSurfaceVariant }
+    }
+
+    // ---- streaming services
+    Column {
+        visible: root.step === "services"
+        width: parent.width
+        spacing: Ui.spacingM
+        StyledText {
+            width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
+            text: "Expand your library with millions of lossless albums from the artists you love. Discover new favorites, and add them to your library with a single click."
+        }
+        Column {
+            width: parent.width
+            spacing: 2
+            Repeater {
+                model: root.step === "services" ? root.services : []
+                delegate: SettingRow {
+                    id: svc
+                    required property var modelData
+                    required property int index
+                    first: index === 0
+                    last: index === root.services.length - 1
+                    restColor: Theme.surfaceContainerLow
+                    title: modelData.name || ""
+                    detail: modelData.signedIn ? modelData.username || "" : modelData.status === "NoAccountConfigured" ? "" : modelData.statusText || ""
+                    trailing: [
+                        DIcon { visible: !!svc.modelData.signedIn; anchors.verticalCenter: parent.verticalCenter; name: "check_circle"; color: Theme.primary },
+                        DButton { visible: !!svc.modelData.canSignIn; anchors.verticalCenter: parent.verticalCenter; buttonHeight: Ui.buttonHeightXS; variant: "tonal"; text: "Log in"; onClicked: root.signIn(svc.modelData.id) }
+                    ]
+                }
+            }
+        }
+        StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "You can always add a music service later."; color: Theme.onSurfaceVariant }
     }
 
     // ---- audio devices
@@ -189,8 +243,8 @@ DDialog {
     }
 
     buttons: [
-        DButton { visible: root.step === "audio"; variant: "text"; text: "Go back"; onClicked: root.step = "folders" },
-        DButton { visible: root.step === "folders"; variant: "filled"; text: "Continue"; onClicked: root.step = "audio" },
-        DButton { visible: root.step === "audio"; variant: "filled"; text: "Done"; onClicked: root.close() }
+        DButton { visible: root.guided; variant: "text"; text: "Skip setup"; onClicked: Roon.muse("onboardingSkip", {}) },
+        DButton { visible: root.step !== "folders"; variant: "text"; text: "Go back"; onClicked: root.go("back") },
+        DButton { variant: "filled"; text: root.step === "audio" ? "Finish" : root.step === "services" && !root.anyService ? "Skip For Now" : "Continue"; onClicked: root.go("next") }
     ]
 }

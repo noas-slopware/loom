@@ -18,6 +18,7 @@ const std::vector<ExtVerb> &extVerbs()
         extRadio(v);
         extShelf(v);
         extMisc(v);
+        extAccount(v);
         return v;
     }();
     return all;

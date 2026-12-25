@@ -1065,6 +1065,14 @@ void LiveSource2::publishAlerts()
             }
         }
     }
+    // A service whose login failed or whose plan can't stream (the alert bar's tidal_login_failed ... nugs_subscription_invalid).
+    for (const Json &row : m_roon.serviceLogins()) {
+        const std::string status = jstr(row, "status"), name = jstr(row, "name");
+        const bool plan = status == "InvalidSubscription", scrobbler = jstr(row, "connectedTo") == "profile";
+        if ((plan && !scrobbler) || status == "LoginFailed" || status == "AttemptExpired")
+            add("service-" + jstr(row, "id"), "service", "warning", name, plan ? "Upgrade your " + name + " account" : name + " login failed", {}, Json::object(),
+                Json::object({{"label", plan ? name + " Settings" : std::string("Edit")}, {"target", "settings/services"}}));
+    }
     // Account.Nag (topbar_nag_alert): Severity, AlertText per language, Url.
     const RoonObject *accounts = broker ? g.object(broker->ref("Accounts")) : nullptr;
     const RoonObject *account = accounts ? g.object(accounts->ref("Account")) : nullptr;

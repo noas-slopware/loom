@@ -15,6 +15,7 @@
 #include "pages/settings.h"
 #include "player.h"
 #include "widgets.h"
+#include "wizards.h"
 
 #include <adwaita.h>
 
@@ -846,7 +847,7 @@ GtkWidget *wrapShellContent(GtkWidget *nav)
     gtk_widget_set_name(screen, "shell-screen");
     gtk_widget_set_visible(screen, FALSE);
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), screen);
-    S().watchMany(screen, {"libraryStatus", "coreVersionMismatch"}, [screen] {
+    S().watchMany(screen, {"libraryStatus", "coreVersionMismatch", "onboarding"}, [screen] {
         JsonObject *vm = S().propObj("coreVersionMismatch");
         const std::string state = jstr(S().propObj("libraryStatus"), "state");
         if (jbool(vm, "active")) {
@@ -854,6 +855,9 @@ GtkWidget *wrapShellContent(GtkWidget *nav)
             gtk_widget_set_visible(screen, TRUE);
         } else if (!state.empty() && state != "ready" && state != "loading") {
             fillLibraryScreen(screen);
+            gtk_widget_set_visible(screen, TRUE);
+        } else if (!arc::active() && accountScreenDue()) {
+            fillAccountScreen(screen);
             gtk_widget_set_visible(screen, TRUE);
         } else {
             gtk_widget_set_visible(screen, FALSE);

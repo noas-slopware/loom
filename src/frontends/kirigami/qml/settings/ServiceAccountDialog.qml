@@ -5,14 +5,16 @@ import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
 import LoomKirigami
 
-// What Roon's account dialog of a service shows once the login succeeded, without the sign-in part: the
+// What Roon's account dialog of a service shows once it has an account: the
 // last library sync and "Sync library now" (TIDAL, Qobuz, KKBOX), the "Streaming quality" dropdown
 // (TIDAL, Qobuz, KKBOX, nugs) and, for Last.fm and ListenBrainz, "Scrobble tracks from Live Radio".
-// Signing in and out stays in Roon. serviceLogins rows carry streamingQuality, librarySync and scrobbleRadio;
+// Then Enable, Retry, "Log in" again after a failed login, and "Log out". serviceLogins rows carry streamingQuality, librarySync and scrobbleRadio;
 // the calls are serviceSetStreamQuality {id, value}, serviceSyncLibrary {id} and profileScrobbleRadio {service, on}.
 SheetDialog {
     id: root
     property string serviceId: ""
+    signal signIn(string id)
+    readonly property bool onProfile: svc.connectedTo === "profile"
     readonly property var svc: (Roon.serviceLogins || []).find(s => s.id === root.serviceId) || ({})
     readonly property var quality: svc.streamingQuality || ({})
     readonly property var sync: svc.librarySync || ({})
@@ -82,6 +84,44 @@ SheetDialog {
                 checked: !!root.svc.scrobbleRadio
                 onToggled: Roon.muse("profileScrobbleRadio", { service: root.svc.id, on: checked })
             }
+            FormCard.FormDelegateSeparator {}
+            FormCard.FormSwitchDelegate {
+                visible: !!root.svc.canDisable
+                text: "Enable " + (root.svc.name || "")
+                checked: root.svc.status !== "Disabled"
+                onToggled: Roon.muse("serviceEnable", { id: root.svc.id, on: checked })
+            }
+            FormCard.FormButtonDelegate {
+                visible: !!root.svc.canRetry
+                text: "Retry"
+                icon.name: "view-refresh"
+                onClicked: Roon.muse("serviceRetry", { id: root.svc.id })
+            }
+            FormCard.FormButtonDelegate {
+                visible: !!root.svc.canSignIn
+                text: "Log in"
+                icon.name: "go-next"
+                onClicked: { const id = root.svc.id; root.close(); root.signIn(id); }
+            }
+            FormCard.FormButtonDelegate {
+                visible: !!root.svc.canSignOut
+                text: root.onProfile ? "Disconnect" : "Log out"
+                icon.name: "system-log-out"
+                onClicked: signOut.open()
+            }
         }
+    }
+    Kirigami.PromptDialog {
+        id: signOut
+        parent: Controls.Overlay.overlay
+        preferredWidth: Kirigami.Units.gridUnit * 26
+        maximumWidth: Kirigami.Units.gridUnit * 26
+        title: root.onProfile ? "Are you sure you want to disconnect " + (root.svc.name || "") + "?" : "Log out of " + (root.svc.name || "") + "?"
+        subtitle: root.onProfile ? "What you play in this profile isn't scrobbled any more." : "This logs your Roon Server out, for every app that uses it."
+        standardButtons: Kirigami.Dialog.NoButton
+        customFooterActions: [
+            Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: signOut.close() },
+            Kirigami.Action { text: root.onProfile ? "Disconnect" : "Log out"; icon.name: "system-log-out"; onTriggered: { Roon.muse("serviceSignOut", { id: root.svc.id }); signOut.close(); root.close(); } }
+        ]
     }
 }

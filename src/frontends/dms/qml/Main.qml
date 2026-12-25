@@ -426,7 +426,7 @@ ApplicationWindow {
         // displays-menu / displays-rename (volume popup dialog), settings-displays, browser filters (tracks-filter, genres-filter, history-filter, ...).
         case "alerts": case "alerts-open": case "share": case "export": case "queue-tags": case "stats-more-artists": case "stats-more-albums": case "stats-more-genres":
         case "displays-menu": case "displays-rename": case "tracks-filter": case "tracks-columns": case "artists-filter": case "composers-filter": case "compositions-filter": case "history-filter":
-        case "listenlater-menu": case "queue-menu-all": case "menu-mix": case "menu-queueall-scope": case "wizard-folders": case "wizard-audio": case "add-music":
+        case "listenlater-menu": case "queue-menu-all": case "menu-mix": case "menu-queueall-scope": case "wizard-folders": case "wizard-audio": case "wizard-services": case "signin-qobuz": case "signin-tidal": case "signin-listenbrainz": case "signin-dropbox": case "add-music":
             shot2c.what = name;
             if (name.startsWith("stats-more")) navigate("home", {});
             else if (name === "tracks-filter" || name === "tracks-columns") navigate("tracks", {});
@@ -1111,6 +1111,8 @@ ApplicationWindow {
             case "alerts": alertsDlg.open(); break;
             case "wizard-folders": shellA.openWizard("folders"); break;
             case "wizard-audio": shellA.openWizard("audio"); break;
+            case "wizard-services": shellA.openWizard("services"); break;
+            case "signin-qobuz": case "signin-tidal": case "signin-listenbrainz": case "signin-dropbox": shellA.signInTo(what.substring(7)); break;
             case "add-music": shellA.openAddMusic(); break;
             case "alerts-open": alertsDlg.open(); alertsDlg.shotExpand(); break;
             case "share": shareDlg.openFor("album", "14671", "Order the songs"); break;
@@ -1823,7 +1825,7 @@ ApplicationWindow {
     }
     Component { id: mixPage; MixPage { oid: win.current.args.oid || "" } }
     Component { id: viewAllPage; ViewAllPage { title: win.current.args.title || ""; rows: win.current.args.rows || []; onOpenAlbum: key => win.openAlbum(key); onOpenArtist: key => win.openArtist(key); onOpenPlaylist: oid => win.openPlaylist(oid) } }
-    Component { id: settingsPage; SettingsPage { target: win.current.args.tab || ""; onShowShortcuts: shortcutsDlg.open() } }
+    Component { id: settingsPage; SettingsPage { target: win.current.args.tab || ""; onShowShortcuts: shortcutsDlg.open(); onSignInTo: service => shellA.signInTo(service) } }
     Component { id: foldersPage; FoldersPage { onOpenFolder: (location, path) => win.openFolder(location, path) } }
     Component {
         id: folderPage

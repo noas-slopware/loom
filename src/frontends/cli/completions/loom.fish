@@ -123,7 +123,7 @@ complete -c loom -n "__fish_seen_subcommand_from muse" -a 'filters controls add-
 complete -c loom -n "__fish_seen_subcommand_from signal-path" -a 'stages'
 complete -c loom -n "__fish_seen_subcommand_from history" -a 'delete move list'
 complete -c loom -n "__fish_seen_subcommand_from listen-later" -a 'mark-unplayed clear-played remove threshold prefs played'
-complete -c loom -n "__fish_seen_subcommand_from core" -a 'settings name squeezebox remotes update-mode songcast-subnet hqplayer streaming-pref prefer-edited mqa arc arc-test arc-port updates update-install update-relaunch services service-quality service-sync list choose library roon-os-scan bridges mismatch version-check version-update'
+complete -c loom -n "__fish_seen_subcommand_from core" -a 'settings name squeezebox remotes update-mode songcast-subnet hqplayer streaming-pref prefer-edited mqa arc arc-test arc-port updates update-install update-relaunch services service-quality service-sync account login logout service-login service-logout service-retry service-enable list choose library roon-os-scan bridges mismatch version-check version-update'
 complete -c loom -n "__fish_seen_subcommand_from bookmark" -a 'list add rename delete move open'
 complete -c loom -n "__fish_seen_subcommand_from profile" -a 'list use new edit delete scrobble-radio'
 complete -c loom -n "__fish_seen_subcommand_from messages" -a 'list'

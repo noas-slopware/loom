@@ -6,9 +6,9 @@ import org.kde.kirigamiaddons.formcard as FormCard
 import LoomKirigami
 
 // Settings > Services: Roon's two lists, "Connected to your server" (TIDAL, Qobuz, KKBOX, nugs) and "Connected to
-// your profile" (Last.fm, ListenBrainz, headed by the profile's name), each row with Roon's status text. A signed-in
-// row opens its account dialog (last library sync, streaming quality, scrobbling from Live Radio). Signing in and
-// out stays in Roon: serviceLogins has no login or logout call.
+// your profile" (Last.fm, ListenBrainz, headed by the profile's name), each row with Roon's status text. A row with
+// an account opens its account dialog (last library sync, streaming quality, scrobbling from Live Radio, on / off, log
+// out); one without opens the sign-in (ServiceSignInDialog).
 ColumnLayout {
     id: root
     readonly property var logins: Roon.serviceLogins || []
@@ -35,7 +35,7 @@ ColumnLayout {
         return "";
     }
     function line(s) {
-        return [s.statusText || (s.signedIn ? "Signed in" : ""), s.username, s.upgradeText].filter(x => !!x).join(" · ");
+        return [s.statusText || (s.signedIn ? "Signed in" : ""), s.username, s.upgradeText, s.signInNote].filter(x => !!x).join(" · ");
     }
 
     Component {
@@ -46,16 +46,18 @@ ColumnLayout {
             required property int index
             Layout.fillWidth: true
             spacing: 0
+            readonly property bool hasAccount: !!modelData.canSignOut || !!modelData.signedIn
+            readonly property bool can: hasAccount || !!modelData.canSignIn
             FormCard.FormDelegateSeparator { visible: svc.index > 0 }
             FormCard.FormButtonDelegate {
-                visible: !!svc.modelData.signedIn
+                visible: svc.can
                 text: svc.modelData.name || svc.modelData.id
                 description: root.line(svc.modelData)
                 icon.name: root.icon(svc.modelData)
-                onClicked: account.openFor(svc.modelData.id)
+                onClicked: svc.hasAccount ? account.openFor(svc.modelData.id) : signIn.openFor(svc.modelData.id)
             }
             FormCard.FormTextDelegate {
-                visible: !svc.modelData.signedIn
+                visible: !svc.can
                 text: svc.modelData.name || svc.modelData.id
                 description: root.line(svc.modelData)
                 trailing: Kirigami.Icon {
@@ -91,5 +93,6 @@ ColumnLayout {
         Repeater { model: root.profileRows; delegate: serviceRow }
     }
 
-    ServiceAccountDialog { id: account }
+    ServiceAccountDialog { id: account; onSignIn: id => signIn.openFor(id) }
+    ServiceSignInDialog { id: signIn }
 }

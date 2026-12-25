@@ -6,6 +6,7 @@
 #include "base/Strings.h"
 
 #include <format>
+#include <set>
 
 namespace loom::intern2 {
 
@@ -40,6 +41,13 @@ bool allWord(std::string_view s) { return std::all_of(s.begin(), s.end(), isIden
 bool allLetters(std::string_view s)
 {
     return std::all_of(s.begin(), s.end(), [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); });
+}
+
+// What a dry run logs of a call's arguments: never a password, a sign-in code or a scrobbler token.
+std::string loggedArgs(const std::string &method, const Bytes &args)
+{
+    static const std::set<std::string> secret{"Login", "LoginSSOConfirm", "Authenticate", "Edit"};
+    return secret.contains(method) ? "(" + std::to_string(args.size()) + " bytes)" : toHex(args);
 }
 
 bool dryRun()
@@ -328,7 +336,7 @@ void Session::call(uint64_t oid, const std::string &service, const std::string &
                    const std::vector<std::string> &paramTypes, const Bytes &args, Remoting::Callback cb, int timeoutMs)
 {
     if (dryRun() && !isReadOnlyMethod(method)) {
-        logWarning("loom: dry-run: not sent {}::{} @{} args {}", service, method, oid, toHex(args));
+        logWarning("loom: dry-run: not sent {}::{} @{} args {}", service, method, oid, loggedArgs(method, args));
         m_loop.invokeLater([cb = std::move(cb)] {
             CallResult r;
             r.status = "DryRun";
@@ -343,7 +351,7 @@ void Session::callNoReply(uint64_t oid, const std::string &service, const std::s
                           const std::vector<std::string> &paramTypes, const Bytes &args)
 {
     if (dryRun() && !isReadOnlyMethod(method)) {
-        logWarning("duxroon: dry-run: not sent {}::{} @{} args {}", service, method, oid, toHex(args));
+        logWarning("loom: dry-run: not sent {}::{} @{} args {}", service, method, oid, loggedArgs(method, args));
         return;
     }
     m_remoting->callNoReply(oid, methodSignature(service, method, paramTypes), args);

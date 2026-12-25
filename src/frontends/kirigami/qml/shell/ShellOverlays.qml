@@ -304,21 +304,27 @@ Item {
     function openAddMusic() { addMusicLoader.active = true; addMusicLoader.item.open(); }
     Loader { id: addMusicLoader; active: false; sourceComponent: AddMusicDialog { parent: Controls.Overlay.overlay; window: shell.window } }
     function openWizard(step) { wizardLoader.active = true; wizardLoader.item.openAt(step); }
-    Loader { id: wizardLoader; active: false; sourceComponent: OnboardingWizard { parent: Controls.Overlay.overlay; window: shell.window } }
-    // Roon runs the wizards when a Core is set up; Loom offers them once per Core when it has no enabled music
-    // location at all (not in mock or screenshot runs).
-    Settings {
-        id: wizardStore
-        category: "onboarding"
-        property string doneCores: ""
+    Loader { id: wizardLoader; active: false; sourceComponent: OnboardingWizard { parent: Controls.Overlay.overlay; window: shell.window; onSignIn: id => shell.signInTo(id) } }
+    // loomd says when a server still needs its setup (prop `onboarding`): the wizard then opens and follows it by itself.
+    readonly property bool wizardDue: !Roon.arcMode && ["folders", "services", "audio"].indexOf((Roon.onboarding || {}).step || "") >= 0
+    onWizardDueChanged: if (wizardDue) wizardLoader.active = true
+    Component.onCompleted: if (wizardDue) wizardLoader.active = true
+
+    // ------------------------------------------------------------ signing in: the Roon account and license, one service
+    AccountScreen {
+        id: accountScreen
+        window: shell.window
+        aside: atBackups || connection.chooseAsked
+        property bool atBackups: false
+        onChooseCore: connection.chooseAsked = true
+        onOpenBackups: { shell.window.go("settings", { section: "backups" }); atBackups = true; }
     }
-    readonly property bool needsWizard: !Roon.mock && !!shell.window && !shell.window.shotRun && Roon.internalLink === "connected"
-        && !!Roon.coreId && (Roon.storage.locations || []).length > 0 && !(Roon.storage.locations || []).some(l => l.isEnabled)
-        && wizardStore.doneCores.split(",").indexOf(Roon.coreId) < 0
-    onNeedsWizardChanged: if (needsWizard) {
-        wizardStore.doneCores = (wizardStore.doneCores ? wizardStore.doneCores + "," : "") + Roon.coreId;
-        openWizard("folders");
+    Connections {
+        target: shell.window ? shell.window.pageStack : null
+        function onCurrentItemChanged() { if (accountScreen.atBackups && shell.window.current.page !== "settings") accountScreen.atBackups = false; }
     }
+    Loader { id: signInLoader; active: false; sourceComponent: ServiceSignInDialog { parent: Controls.Overlay.overlay } }
+    function signInTo(id) { signInLoader.active = true; signInLoader.item.openFor(id); }
 
     // ------------------------------------------------------------ support dialog (dialog_settings_help)
 

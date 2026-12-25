@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Loom links
+Comment=Opens roon:// links: the browser's answer when you sign in to Roon, and shared music
+Exec=loomd --open-url %u
+Icon=codes.noa.Loom
+Terminal=false
+NoDisplay=true
+MimeType=x-scheme-handler/roon;

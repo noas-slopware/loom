@@ -128,7 +128,7 @@ void App::drawPanel(const Rect &r)
     const int W = r.w;
     m_screen.text(2, r.y, p.title, Style{}.withFg(m_theme.accent).with(AttrBold), W - 4);
     const std::string back = "Esc: back";
-    if (displayWidth(p.title) + displayWidth(back) + 6 < W && !(m_arcSetup && m_panels.size() == 1))
+    if (displayWidth(p.title) + displayWidth(back) + 6 < W && !((m_arcSetup || m_setup) && m_panels.size() == 1))
         m_screen.text(W - displayWidth(back) - 2, r.y, back, dim);
     const Rect list{0, r.y + 1, W, r.h - 2};
     const int n = int(p.rows.size());
@@ -292,8 +292,9 @@ void App::copyText(const std::string &text)
 
 // --- one-line prompt ---------------------------------------------------------------------------------------
 
-void App::openPrompt(const std::string &title, const std::string &initial, std::function<void(const std::string &)> submit)
+void App::openPrompt(const std::string &title, const std::string &initial, std::function<void(const std::string &)> submit, bool secret)
 {
+    m_prompt.secret = secret;
     m_prompt.active = true;
     m_prompt.title = title;
     m_prompt.text = initial;
@@ -310,7 +311,7 @@ void App::drawPrompt()
     m_screen.fill(box, Style{});
     m_screen.box(box, Style{}.withFg(m_theme.rule));
     m_screen.text(box.x + 2, box.y, " " + m_prompt.title + " ", Style{}.with(AttrBold), w - 4);
-    const std::string shown = client2::truncateCols(m_prompt.text, w - 6);
+    const std::string shown = client2::truncateCols(m_prompt.secret ? std::string(size_t(client2::displayWidth(m_prompt.text)), '*') : m_prompt.text, w - 6);
     const int used = m_screen.text(box.x + 2, box.y + 1, shown, Style{});
     m_screen.text(box.x + 2 + used, box.y + 1, "▏", Style{}.withFg(m_theme.accent));
     m_screen.text(box.x + 2, box.y + 2, "Enter: OK   Esc: cancel", Style{}.withFg(m_theme.dim), w - 4);

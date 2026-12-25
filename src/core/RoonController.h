@@ -687,6 +687,14 @@ public:
     // title, text, canRetry}. docs/ipc-protocol.md "Year On Record". Calls: muse("yearOnRecordOpen" / "...Close" / ...).
     Q_PROPERTY(QVariantMap yearOnRecord READ yearOnRecord NOTIFY yearOnRecordChanged)
     QVariantMap yearOnRecord() const { return m_yearOnRecord; }
+    // Signing in and the first run (docs/ipc-protocol.md "Signing in and the first run"): {step: "" | "login" | "license" | "folders" |
+    // "services" | "audio", login, license} and the service sign-in going on {id, name, how, state, url, error}.
+    Q_PROPERTY(QVariantMap onboarding READ onboarding NOTIFY onboardingChanged)
+    QVariantMap onboarding() const { return m_onboarding; }
+    void setOnboarding(const QVariantMap &m) { if (m != m_onboarding) { m_onboarding = m; emit onboardingChanged(); } }
+    Q_PROPERTY(QVariantMap signIn READ signIn NOTIFY signInChanged)
+    QVariantMap signIn() const { return m_signIn; }
+    void setSignIn(const QVariantMap &m) { if (m != m_signIn) { m_signIn = m; emit signInChanged(); } }
     void setYearOnRecord(const QVariantMap &m) { if (m != m_yearOnRecord) { m_yearOnRecord = m; emit yearOnRecordChanged(); } }
     // Its music, played by loomd: {state: "" | "playing" | "paused", volume 0..1, muted}. Call: muse("yearOnRecordSoundtrack", {...}).
     Q_PROPERTY(QVariantMap yearOnRecordSound READ yearOnRecordSound NOTIFY yearOnRecordSoundChanged)
@@ -1331,6 +1339,8 @@ signals:
     void bookmarksChanged();
     void coreMessagesChanged();
     void libraryStatusChanged();
+    void onboardingChanged();
+    void signInChanged();
     void yearOnRecordChanged();
     void yearOnRecordSoundChanged();
     void importLocationsChanged();
@@ -1490,6 +1500,8 @@ private:
     QVariantMap m_bookmarks;
     QVariantMap m_coreMessages;
     QVariantMap m_libraryStatus;
+    QVariantMap m_onboarding;
+    QVariantMap m_signIn;
     QVariantMap m_yearOnRecord;
     QVariantMap m_yearOnRecordSound;
     QVariantMap m_importLocations;

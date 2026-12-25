@@ -554,21 +554,20 @@ Item {
     Connections { target: Ui; function onBigImage(key) { bigImage.show(key); } }
 
     // ---- Onboarding wizards (SH-80, SH-81) and Add Music (HM-53) -----------------------------------
-    OnboardingWizard { id: wizard; onAddFolder: root.win.navigate("settings", { tab: "storage", addFolder: true }) }
+    OnboardingWizard { id: wizard; onAddFolder: { wizardStorage.active = true; wizardStorage.item.addFolder(); } onSignIn: id => root.signInTo(id) }
+    Loader { id: wizardStorage; active: false; sourceComponent: StorageDialog {} }
+    // Signing in: the Roon account and the license (over everything), and one service at a time.
+    AccountScreen {
+        id: accountScreen
+        onChooseCore: root.chooseCore()
+        onOpenBackups: { aside = true; root.win.navigate("settings", { tab: "backups" }); }
+    }
+    Connections { target: root.win; function onCurrentChanged() { if (root.win.current.page !== "settings") accountScreen.aside = false; } }
+    ServiceSignInDialog { id: serviceSignIn }
+    function signInTo(id) { serviceSignIn.openFor(id); }
     function openWizard(step) { wizard.openAt(step); }
     AddMusicDialog { id: addMusic; onAddFolder: root.win.navigate("settings", { tab: "storage", addFolder: true }); onOpenWizard: root.openWizard("folders") }
     function openAddMusic() { addMusic.open(); }
-    // Roon runs the wizards when a Core is set up; Loom offers them once per Core that has no enabled music
-    // location at all (never in mock, screenshot or dry runs).
-    Settings { id: wizardStore; category: "onboarding"; property string doneCores: "" }
-    readonly property bool needsWizard: !Ui.sandboxed && Roon.internalLink === "connected" && !!Roon.coreId
-        && (Roon.storage.locations || []).length > 0 && !(Roon.storage.locations || []).some(l => l.isEnabled)
-        && wizardStore.doneCores.split(",").indexOf(Roon.coreId) < 0
-    onNeedsWizardChanged: if (needsWizard) {
-        wizardStore.doneCores = (wizardStore.doneCores ? wizardStore.doneCores + "," : "") + Roon.coreId;
-        openWizard("folders");
-    }
-
     // ---- Support, About, Help (SH-56, SH-89) -------------------------------------------------------
 
     // ---- Core chooser (SH-71) and "Select a different Roon Server" ----------------------------------

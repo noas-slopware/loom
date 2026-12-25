@@ -9,6 +9,7 @@ Flickable {
     id: root
     readonly property real margin: Ui.spacingXL
     signal showShortcuts
+    signal signInTo(string service)
     // Tabs (Roon's Settings tabs): General is the page as it was; the rest come from the Core.
     property string tab: Roon.arcMode ? "account" : "general"
     // Where an alert's action sent us (settings/<tab>): a tab, or the Storage section of General.
@@ -541,6 +542,19 @@ Flickable {
             SettingRow {
                 title: "Signed in as"
                 detail: root.account.status === "LoggedIn" ? ((root.account.firstName || "") + " " + (root.account.lastName || "")).trim() : "Not signed in"
+                trailing: DButton {
+                    visible: root.account.status === "LoggedIn"
+                    anchors.verticalCenter: parent.verticalCenter
+                    buttonHeight: Ui.buttonHeightXS; variant: "text"; text: "Log out"
+                    onClicked: logoutAsk.open()
+                }
+                ConfirmDialog {
+                    id: logoutAsk
+                    heading: "Log out of Roon?"
+                    message: "This signs your Roon Server out of its account, for every app that uses it. Nothing plays until someone logs in again."
+                    confirmText: "Log out"
+                    onConfirmed: Roon.muse("accountSignOut", {})
+                }
             }
             SettingRow {
                 title: "Account"
@@ -1882,13 +1896,13 @@ Flickable {
                                 id: loginRow
                                 required property var modelData
                                 required property int index
-                                readonly property bool hasOptions: modelData.status === "LoginSucceeded" && ((modelData.streamingQuality && modelData.streamingQuality.supported) || (modelData.librarySync && modelData.librarySync.supported) || modelData.scrobbleRadio !== undefined)
+                                readonly property bool hasOptions: !!modelData.canSignOut || (modelData.status === "LoginSucceeded" && modelData.scrobbleRadio !== undefined)
                                 first: index === 0
                                 last: index === grp.rows.length - 1
                                 interactive: hasOptions
                                 onClicked: if (hasOptions) serviceDlg.openFor(modelData.id)
                                 title: modelData.name
-                                detail: [modelData.username, modelData.upgradeText].filter(x => !!x).join("\n")
+                                detail: [modelData.username, modelData.upgradeText, modelData.signInNote].filter(x => !!x).join("\n")
                                 trailing: [
                                     Rectangle {
                                         anchors.verticalCenter: parent.verticalCenter
@@ -1905,13 +1919,14 @@ Flickable {
                                             color: loginRow.modelData.signedIn ? Theme.onSecondaryContainer : parent.color === Theme.errorContainer ? Theme.onErrorContainer : Theme.onSurfaceVariant
                                         }
                                     },
+                                    DButton { visible: !!loginRow.modelData.canSignIn; anchors.verticalCenter: parent.verticalCenter; buttonHeight: Ui.buttonHeightXS; variant: "tonal"; text: "Log in"; onClicked: root.signInTo(loginRow.modelData.id) },
                                     DIconButton { visible: loginRow.hasOptions; anchors.verticalCenter: parent.verticalCenter; icon: "tune"; tooltip: "Settings"; onClicked: serviceDlg.openFor(loginRow.modelData.id) }
                                 ]
                             }
                         }
                     }
                 }
-                // The account dialog's rows that are not sign-in: streaming quality, library sync, scrobbling Live Radio.
+                // The account dialog of a service that has one: quality, library sync, scrobbling Live Radio, on / off, retry, log out.
                 DDialog {
                     id: serviceDlg
                     property string sid: ""
@@ -1930,7 +1945,7 @@ Flickable {
                         LinkText { visible: !serviceDlg.sync.syncing; text: "Sync library now"; color: Theme.primary; onActivated: Roon.muse("serviceSyncLibrary", { id: serviceDlg.sid }) }
                     }
                     Column {
-                        visible: serviceDlg.q.supported !== undefined && serviceDlg.s.id !== "lastfm" && serviceDlg.s.id !== "listenbrainz"
+                        visible: !!serviceDlg.q.supported && serviceDlg.s.id !== "lastfm" && serviceDlg.s.id !== "listenbrainz"
                         width: parent.width
                         spacing: Ui.spacingXS
                         StyledText { text: "Streaming quality"; font.weight: Ui.fontWeightMedium }
@@ -1944,7 +1959,25 @@ Flickable {
                         checked: !!serviceDlg.s.scrobbleRadio
                         onToggled: on => Roon.muse("profileScrobbleRadio", { service: serviceDlg.sid, on: on })
                     }
-                    buttons: [ DButton { variant: "text"; text: "Done"; onClicked: serviceDlg.close() } ]
+                    DCheck {
+                        visible: !!serviceDlg.s.canDisable
+                        width: parent.width
+                        text: "Enable " + (serviceDlg.s.name || "")
+                        checked: serviceDlg.s.status !== "Disabled"
+                        onToggled: on => Roon.muse("serviceEnable", { id: serviceDlg.sid, on: on })
+                    }
+                    ConfirmDialog {
+                        id: serviceLogout
+                        heading: serviceDlg.s.connectedTo === "profile" ? "Are you sure you want to disconnect " + (serviceDlg.s.name || "") + "?" : "Log out of " + (serviceDlg.s.name || "") + "?"
+                        message: serviceDlg.s.connectedTo === "profile" ? "What you play in this profile isn't scrobbled any more." : "This logs your Roon Server out, for every app that uses it."
+                        confirmText: serviceDlg.s.connectedTo === "profile" ? "Disconnect" : "Log out"
+                        onConfirmed: { Roon.muse("serviceSignOut", { id: serviceDlg.sid }); serviceDlg.close(); }
+                    }
+                    buttons: [
+                        DButton { visible: !!serviceDlg.s.canRetry; variant: "text"; text: "Retry"; onClicked: Roon.muse("serviceRetry", { id: serviceDlg.sid }) },
+                        DButton { visible: !!serviceDlg.s.canSignOut; variant: "text"; text: serviceDlg.s.connectedTo === "profile" ? "Disconnect" : "Log out"; onClicked: serviceLogout.open() },
+                        DButton { variant: "text"; text: "Done"; onClicked: serviceDlg.close() }
+                    ]
                 }
             }
         }

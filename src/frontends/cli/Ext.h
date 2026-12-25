@@ -17,5 +17,6 @@ void extNow(std::vector<ExtVerb> &out);
 void extRadio(std::vector<ExtVerb> &out);
 void extShelf(std::vector<ExtVerb> &out);
 void extMisc(std::vector<ExtVerb> &out);
+void extAccount(std::vector<ExtVerb> &out);
 
 } // namespace loom::cli

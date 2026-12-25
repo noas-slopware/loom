@@ -225,6 +225,7 @@ the last one that was in ARC mode, with `--arc`.
 | `setMprisEnabled` | same | |
 | `connectManualCore` `pairExtension` | absent | `coreAdmin` |
 | `createProfile` `deleteProfile` `editProfile` `renameProfile` `profileScrobbleRadio` | absent | `profileEdit` |
+| `accountSignIn` `accountSignInCode` `accountSignInCancel` `accountSignOut` `accountRetry` `accountRefresh` `accountUseMachine` `accountLater` `onboardingNext` `onboardingBack` `onboardingSkip` `serviceSignIn` `serviceSignInCancel` `serviceSignInClear` `serviceLogin` `serviceSignOut` `serviceRetry` `serviceEnable` | absent | `coreAdmin`; ARC signs in to its own account (`arc:login`) and the services belong to the server |
 | `coreLoad` `corePref` `corePreferredStreamingService` `coreAddHqPlayer` `coreSetEnableServer` `coreSetEnableSqueezebox` `coreSetMachineName` `coreSetSongcastSubnet` `coreSetUpdateMode` `coreVersionCheck` `coreVersionUpdate` `arcSetPort` `arcTestConnectivity` | absent | `coreAdmin` |
 | `maintenanceLoad` `libraryCleanUp` `libraryMappingsLoad` `libraryMappingsClear` `genreMappingHide` `genreMappingReset` `genreMappingSet` `analysisSet` `rescan` `listenLaterThreshold` `serviceSetStreamQuality` `serviceSyncLibrary` | absent | `coreAdmin` |
 | `storageAdd` `storageAddShare` `storageCloseBrowse` `storageDisable` `storageDrives` `storageEdit` `storageEnable` `storageEntries` `storageNewFolder` `storageRefresh` `storageRemove` `storageRemoveShare` `storageRescan` `storageSetImportLocation` | absent | `coreAdmin` |
@@ -334,7 +335,7 @@ default. No next, previous or seek while one plays.
 | `composerCredits` `composersClassicalOnly` `showTrackNumbers` `showPlaylistLinks` `showTagLinks` `homeStatsPeriod` `listenLaterOnHome` | same | |
 | `nowPlayingPages` `nowPlayingLyrics` `nowPlayingFormat` `lyricsFromDms` `lyricsRoonFallback` `playlistsInRail` `railStartsExpanded` `radioPopups` | same | |
 | `mprisStatus` | translated | from `arcd`'s own MPRIS service |
-| `coreVersionMismatch` `corePrefs` `serverSettings` `storage` `storageBrowse` `backups` `libraryMaintenance` `libraryMappings` `listenLaterPrefs` `serviceLogins` `roonOs` `extensions` `extensionAuthorizations` `autoApproveExtensions` `manualCoreHost` `webDisplayUrl` | absent | `coreAdmin` |
+| `coreVersionMismatch` `corePrefs` `serverSettings` `storage` `storageBrowse` `backups` `libraryMaintenance` `libraryMappings` `listenLaterPrefs` `serviceLogins` `signIn` `onboarding` `roonOs` `extensions` `extensionAuthorizations` `autoApproveExtensions` `manualCoreHost` `webDisplayUrl` | absent | `coreAdmin` |
 | `updates` | absent | `loomUpdates` |
 | `alerts` `coreMessages` | absent | `coreMessages` |
 

@@ -677,6 +677,8 @@ Kirigami.ApplicationWindow {
         case "scrollback": showPage("albums"); hookTimer.run(() => { scrollPage(1400); Qt.callLater(() => { shotFirst("album"); backTimer.start(); }); }); return true;
         case "wizard-folders": hookTimer.run(() => shell.openWizard("folders")); return true;
         case "wizard-audio": hookTimer.run(() => shell.openWizard("audio")); return true;
+        case "wizard-services": hookTimer.run(() => shell.openWizard("services")); return true;
+        case "signin-qobuz": case "signin-tidal": case "signin-listenbrainz": case "signin-dropbox": hookTimer.run(() => shell.signInTo(name.substring(7))); return true;
         case "addedtoast": hookTimer.run(() => Roon.itemAction("album", "14129", "addLibrary", { title: "HAPPY ICECREAM BOX" })); return true;
         case "notifications": hookTimer.run(() => shell.openNotifications(null)); return true;
         case "busy": hookTimer.run(() => shell.busy("Loading...")); return true;

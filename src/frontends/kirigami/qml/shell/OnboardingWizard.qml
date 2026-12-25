@@ -4,10 +4,12 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import LoomKirigami
 
-// Roon's onboarding wizards (login.broo:2068-2349, 3582-3948) as one dialog with two steps:
+// Roon's onboarding wizards (login.broo:2068-2349, 3582-3948) as one dialog with three steps. loomd says when
+// they are due (prop `onboarding`: `guided`, the step follows it); opened by hand (Add Music) the dialog steps by itself:
 //   folders  win_wizard_folders: "Add your music" ("Where do you keep your music?" on phones), the storage locations
 //            with "Watch for music" (storageEnable / storageDisable), remove for added ones (storageRemove), "Add folder"
 //            (the add-folder dialog of Settings > Folders), "You can add a storage location at any time."
+//   services win_wizard_streaming: "Add a music service" / "Connect more services", a row per streaming service with "Log in".
 //   audio    win_wizard_audio_devices: "Set up your Audio devices", the devices per section ("This <device>",
 //            "Connected to Roon Server", each other Roon Bridge, "Other network devices") with their enable switch,
 //            "Show N more" / "Hide N", the Squeezebox switch, "Don't worry, you can add audio devices at any time.",
@@ -21,15 +23,39 @@ SheetDialog {
     readonly property var groups: Roon.audioDevices || []
     readonly property var setup: Roon.serverSettings.setup || ({})
     property var expanded: ({})
-    function openAt(s) { step = s || "folders"; open(); }
+    property bool guided: false
+    signal signIn(string id)
+    readonly property string due: { const s = (Roon.onboarding || {}).step || ""; return s === "folders" || s === "services" || s === "audio" ? s : ""; }
+    onDueChanged: follow()
+    Component.onCompleted: follow()
+    function follow() {
+        if (Roon.arcMode) return;
+        if (due !== "") { guided = true; step = due; Roon.muse("coreLoad", {}); open(); }
+        else if (guided) { guided = false; close(); }
+    }
+    function go(where) {   // "next" | "back"
+        if (guided) { Roon.muse(where === "next" ? "onboardingNext" : "onboardingBack", {}); return; }
+        const steps = ["folders", "services", "audio"], i = steps.indexOf(step) + (where === "next" ? 1 : -1);
+        if (i >= steps.length) close(); else step = steps[Math.max(0, i)];
+    }
+    closePolicy: guided ? Controls.Popup.NoAutoClose : Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
+    showCloseButton: !guided
+    readonly property var services: (Roon.serviceLogins || []).filter(s => ["tidal", "qobuz", "kkbox", "nugs"].indexOf(s.id) >= 0 && s.status !== "NotSupported")
+    readonly property bool anyService: services.some(s => s.signedIn)
+    function openAt(s) { guided = false; step = s || "folders"; Roon.muse("coreLoad", {}); open(); }
 
-    title: step === "folders" ? (window && window.compact ? "Where do you keep your music?" : "Add your music") : "Set up your Audio devices"
+    title: step === "folders" ? (window && window.compact ? "Where do you keep your music?" : "Add your music")
+         : step === "services" ? (anyService ? "Connect more services" : "Add a music service") : "Set up your Audio devices"
     preferredWidth: Kirigami.Units.gridUnit * 30
     standardButtons: Kirigami.Dialog.NoButton
-    footerActions: step === "folders" ? [continueAction] : [backAction, doneAction]
-    readonly property Kirigami.Action continueAction: Kirigami.Action { text: "Continue"; icon.name: "go-next"; onTriggered: wiz.step = "audio" }
-    readonly property Kirigami.Action backAction: Kirigami.Action { text: "Go back"; icon.name: "go-previous"; onTriggered: wiz.step = "folders" }
-    readonly property Kirigami.Action doneAction: Kirigami.Action { text: "Done"; icon.name: "dialog-ok"; onTriggered: wiz.close() }
+    footerActions: [skipAction, backAction, continueAction]
+    readonly property Kirigami.Action skipAction: Kirigami.Action { visible: wiz.guided; text: "Skip setup"; onTriggered: Roon.muse("onboardingSkip", {}) }
+    readonly property Kirigami.Action continueAction: Kirigami.Action {
+        text: wiz.step === "audio" ? "Finish" : wiz.step === "services" && !wiz.anyService ? "Skip For Now" : "Continue"
+        icon.name: wiz.step === "audio" ? "dialog-ok" : "go-next"
+        onTriggered: wiz.go("next")
+    }
+    readonly property Kirigami.Action backAction: Kirigami.Action { visible: wiz.step !== "folders"; text: "Go back"; icon.name: "go-previous"; onTriggered: wiz.go("back") }
 
     // Roon's names for the two built-in locations.
     function locName(l) {
@@ -99,7 +125,7 @@ SheetDialog {
                 Controls.Button {
                     text: "Add folder"
                     icon.name: "folder-new"
-                    onClicked: { wiz.close(); wiz.window.openAddFolder(); }
+                    onClicked: { if (!wiz.guided) wiz.close(); wiz.window.openAddFolder(); }
                 }
                 Controls.Label {
                     Layout.fillWidth: true
@@ -114,6 +140,40 @@ SheetDialog {
                 text: "You can add a storage location at any time."
                 color: Kirigami.Theme.disabledTextColor
             }
+        }
+
+        // ---- streaming services
+        ColumnLayout {
+            visible: wiz.step === "services"
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.largeSpacing
+            spacing: Kirigami.Units.largeSpacing
+            Controls.Label {
+                Layout.fillWidth: true
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 24
+                wrapMode: Text.Wrap
+                text: "Expand your library with millions of lossless albums from the artists you love. Discover new favorites, and add them to your library with a single click."
+            }
+            Repeater {
+                model: wiz.step === "services" ? wiz.services : []
+                delegate: RowLayout {
+                    id: svc
+                    required property var modelData
+                    readonly property string about: modelData.signedIn ? modelData.username || "" : modelData.status === "NoAccountConfigured" ? "" : modelData.statusText || ""
+                    Layout.fillWidth: true
+                    Layout.minimumHeight: Kirigami.Units.gridUnit * 2
+                    spacing: Kirigami.Units.largeSpacing
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Controls.Label { Layout.fillWidth: true; text: svc.modelData.name || ""; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                        Controls.Label { Layout.fillWidth: true; visible: svc.about !== ""; text: svc.about; elide: Text.ElideRight; color: Kirigami.Theme.disabledTextColor; font: Ui.smallFont }
+                    }
+                    Kirigami.Icon { visible: !!svc.modelData.signedIn; source: "emblem-ok-symbolic"; Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium; Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium }
+                    Controls.Button { visible: !!svc.modelData.canSignIn; text: "Log in"; onClicked: wiz.signIn(svc.modelData.id) }
+                }
+            }
+            Controls.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "You can always add a music service later."; color: Kirigami.Theme.disabledTextColor }
         }
 
         // ---- audio devices

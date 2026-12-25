@@ -639,6 +639,15 @@ void LiveSource2::openShareLink(const std::string &urlIn)
         m_state.requestOpen(Json{{"page", "settings/extensions"}, {"raise", true}});
         return;
     }
+    // The other two links Roon's website ends at: "login" after a sign-in, "refreshaccount" after a change to the account.
+    if (url.starts_with("login") || url.starts_with("refreshaccount")) {
+        if (url.starts_with("login"))
+            handleAccountCommand("accountSignInCode", Json{{"url", urlIn}});
+        else
+            handleAccountCommand("accountRefresh", Json::object());
+        m_state.requestOpen(Json{{"raise", true}});
+        return;
+    }
     if (!url.starts_with("open") || q == std::string::npos) {
         out["loading"] = false;
         out["failed"] = true;

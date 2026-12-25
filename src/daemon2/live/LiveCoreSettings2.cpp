@@ -274,6 +274,14 @@ void LiveSource2::publishServiceLogins()
         }
     }
     decorateServiceLogins(out);   // LiveSettingsMore2.cpp
+    // Dropbox, for backups (settings_service_row_dropbox).
+    if (const RoonObject *d = g.first("Dropbox"); d && d->loaded && d->field("LoginStatus").toInt() != 0) {
+        const int st = d->field("LoginStatus").toInt();
+        out.push_back(Json::object({{"id", "dropbox"}, {"name", "Dropbox"}, {"connectedTo", "server"},
+                                    {"status", loginStatusName(st)}, {"statusText", loginStatusText(st)},
+                                    {"signedIn", st == 4}, {"username", d->str("Username")}}));
+    }
+    decorateSignIns(out);   // LiveAccount2.cpp
     m_roon.setServiceLogins(out);
 }
 

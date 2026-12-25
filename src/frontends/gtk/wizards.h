@@ -5,6 +5,8 @@
 
 #include "json.h"
 
+#include <gtk/gtk.h>
+
 #include <string>
 #include <vector>
 
@@ -15,9 +17,16 @@ void openDiscIdentify(const std::string &albumOid, int mediaNumber, int discCoun
 // win_albumizer: albums (Missing or extra tracks, Merge albums) or tracks (Group tracks).
 void openAlbumizer(const std::vector<std::string> &albumOids, const std::vector<std::string> &trackOids);
 void openShareCard(const std::string &kind, const std::string &oid, const J &hint = J());                // dialog_share_album / _track / _artist
-// Roon's onboarding wizards (win_wizard_folders, win_wizard_audio_devices) as one dialog: step "folders" or "audio".
+// Roon's onboarding wizards (win_wizard_folders, win_wizard_streaming, win_wizard_audio) as one dialog: step "folders", "services"
+// or "audio".
 void openSetupWizard(const std::string &step);
-void offerSetupWizard();   // once per Core without an enabled music location
+void followOnboarding();   // opens the wizard when loomd says it is due (prop `onboarding`) and follows its step
+// signin.cpp
+bool accountScreenDue();                          // the server has no account or no license
+void fillAccountScreen(GtkWidget *holder);
+void openServiceSignIn(const std::string &id);
+void fillServiceLogins(GtkWidget *group);         // the streaming services with "Log in", for the wizard
+bool anyStreamingService();
 void showShareError(const std::string &error);                                        // dialog_share_error
 
 } // namespace loom::gtk

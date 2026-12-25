@@ -769,6 +769,8 @@ const std::set<std::string> &loomd2Additions()
                                              "prefs/radioNotifications",
                                              // Settings that need the Core (LiveSettingsMore2.cpp)
                                              "streaming", "serialNumber", "vendorVersion", "ipAddress", "testing", "testStatus",
+                                             // signing in and the first run (LiveAccount2.cpp)
+                                             "onboarding", "signIn", "signInHow", "signInNote", "canSignIn", "canSignOut", "canDisable",
                                              "connectedTo", "profileName", "scrobbleRadio", "upgradeText", "streamingQuality",
                                              "librarySync", "restoreSupported", "resultText", "deleting", "itunes", "importLocations",
                                              "importLocation", "importLocationMissingText", "supportsSettings", "birthDate",
@@ -1116,6 +1118,28 @@ void acceptSignalPathTexts(const Json &oracle, Json &mine)
     }
 }
 
+// The recording's KKBOX account failed to log in: loomd2 lists that as an alert, the Qt loomd did not.
+void acceptServiceAlerts(const Json &oracle, Json &mine)
+{
+    if (!mine.contains("props") || !mine["props"].contains("alerts") || !mine["props"]["alerts"].contains("items"))
+        return;
+    for (const Json &it : jget(jget(jget(oracle, "props"), "alerts"), "items"))
+        if (jstr(it, "kind") == "service")
+            return;
+    Json &a = mine["props"]["alerts"];
+    Json left = Json::array();
+    for (const Json &it : a["items"]) {
+        if (jstr(it, "kind") != "service") {
+            left.push_back(it);
+            continue;
+        }
+        CHECK_EQ(jstr(it, "text"), std::string("KKBOX login failed"));
+        a["count"] = a["count"].get<int>() - 1;
+        a["total"] = a["total"].get<int>() - 1;
+    }
+    a["items"] = left;
+}
+
 } // namespace
 
 TEST_CASE(loomd2AgainstRecording)
@@ -1186,6 +1210,7 @@ TEST_CASE(loomd2AgainstRecording)
         acceptReviewRefetch(oracle[i]["state"], mineCompared[i]["state"]);
         acceptListenLater(oracle[i]["state"], mineCompared[i]["state"]);
         dropAddedRoles(oracle[i]["state"], mineCompared[i]["state"]);
+        acceptServiceAlerts(oracle[i]["state"], mineCompared[i]["state"]);
         dropAdditions(oracle[i]["state"], mineCompared[i]["state"]);
         dropCallAdditions(oracle[i]["state"], mineCompared[i]["state"]);
         dropSortAdditions(oracle[i]["state"], mineCompared[i]["state"]);
@@ -2695,5 +2720,6 @@ TEST_CASE(loomd2Batches7_11_13Pages)
 
 // parity round 2, agent F: the artist and composition pages' browsers, nugs shows, the album page's nugs boxes, disc versions
 #include "tst_live2_F.inc"
+#include "tst_live2_account.inc"
 
 HARNESS_MAIN()

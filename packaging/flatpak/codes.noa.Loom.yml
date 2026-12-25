@@ -139,6 +139,8 @@ modules:
       - sed -e 's|^Exec=.*|Exec=loom-flatpak loom-gtk|' -e 's|^StartupWMClass=.*|StartupWMClass=codes.noa.Loom|' codes.noa.LoomGtk.desktop > /app/share/applications/codes.noa.Loom.desktop
       - rm -f /app/share/applications/codes.noa.LoomGtk.desktop
       - sed -e 's|^Exec=loom-gtk|Exec=loom-flatpak loom-gtk|' -e '/^TryExec=/d' -e 's|^Icon=.*|Icon=codes.noa.Loom|' -e 's|^StartupWMClass=.*|StartupWMClass=codes.noa.Loom.Arc|' codes.noa.LoomGtk.Arc.desktop > /app/share/applications/codes.noa.Loom.Arc.desktop
+      - sed -e 's|^Icon=.*|Icon=codes.noa.Loom|' packaging/loomd-open.desktop > /app/share/applications/codes.noa.Loom.Links.desktop
+      - rm -f /app/share/applications/loomd-open.desktop
       - sed -e 's|^Icon=.*|Icon=codes.noa.Loom|' packaging/arcd.desktop > /app/share/applications/codes.noa.Loom.SignIn.desktop
       - rm -f /app/share/applications/arcd.desktop /app/share/applications/codes.noa.LoomGtk.Arc.desktop
       - rm -rf /app/lib/systemd

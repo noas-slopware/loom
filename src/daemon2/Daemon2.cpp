@@ -59,6 +59,19 @@ Options parseOptions(const std::vector<std::string> &args)
                     value = args[++i];
                 }
                 o.socket = value;
+            } else if (name == "open-url") {
+                if (!hasValue) {
+                    if (i + 1 >= args.size()) {
+                        o.error = "Missing value after '--open-url'.";
+                        return o;
+                    }
+                    value = args[++i];
+                }
+                if (!value.starts_with("roon://")) {
+                    o.error = "--open-url takes a roon:// link.";
+                    return o;
+                }
+                o.openUrl = value;
             } else if (hasValue && (name == "help" || name == "help-all" || name == "version" || name == "dry-run" || name == "quit" || name == "replace")) {
                 o.error = std::format("Unexpected value after '--{}'.", name);
                 return o;
@@ -109,6 +122,8 @@ std::string helpText(const std::string &program, bool)
            "  --socket <name>  IPC socket name (default: codes.noa.Loomd-<uid>).\n"
            "  --dry-run        Read-only mode: log mutating Core calls instead of sending\n"
            "                   them.\n"
+           "  --open-url <url> Open a roon:// link (the end of a sign-in, a shared album) in\n"
+           "                   the running loomd, or start one for it.\n"
            "  --quit           Stop a running loomd instance.\n"
            "  --replace        Stop a running loomd instance, then start in its place.\n";
 }
@@ -194,6 +209,16 @@ int runDaemon(int argc, char **argv, const std::string &version, const SourceFac
     const std::string sockName = !opt.socket.empty() ? ipc::socketPath(opt.socket) : ipc::daemonSocketName();
 
     Loop &loop = Loop::instance();
+    if (!opt.openUrl.empty()) {
+        UnixConnection running(loop);
+        if (running.connectToPath(sockName)) {
+            running.write(dumpJsonQtCompact(Json{{"cmd", "open"}, {"shareLink", opt.openUrl}}) + "\n");
+            const int64_t until = Loop::nowMs() + 2000;
+            while (running.bytesToWrite() > 0 && Loop::nowMs() < until)
+                loop.processEvents(10);
+            return running.bytesToWrite() > 0 ? 1 : 0;
+        }
+    }
     InstanceLock instanceLock(sockName + ".lock");
     if (!claimSocket(loop, sockName, instanceLock, opt.quit, opt.replace))
         return 0;
@@ -246,6 +271,8 @@ int runDaemon(int argc, char **argv, const std::string &version, const SourceFac
     raat.startIfEnabled();
     if (source)
         source->start();
+    if (!opt.openUrl.empty())
+        state.command("openShareLink", Json{{"url", opt.openUrl}});   // kept until the Core is there
     const int rc = loop.run();
     if (!stopping) {
         raat.stop();

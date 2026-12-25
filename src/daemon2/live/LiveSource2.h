@@ -450,6 +450,26 @@ private:
     void publishBackups();
     void publishLibraryMaintenance();
     void publishServiceLogins();
+    // ---- LiveAccount2.cpp (signing in to Roon and the services, and the first run) ----
+    bool handleAccountCommand(const std::string &command, const Json &args);
+    const RoonObject *accounts() const;
+    std::string coreId() const;
+    std::string onboardingKey() const;
+    void publishOnboarding();
+    void resetAccountState();
+    void decorateSignIns(Json &rows) const;
+    void setSignIn(const std::string &state, const std::string &error);
+    void followSignIn();
+    void endSignIn(const std::string &state, const std::string &error);
+    std::string m_accountState, m_accountUrl, m_accountError;   // "" | starting | waiting | checking | failed
+    std::string m_licenseError, m_wizardStep;
+    bool m_licenseBusy = false, m_licenseLater = false, m_freshSignIn = false, m_profilesFollowed = false, m_sawPending = false;
+    Timer m_accountTimer;
+    Json m_signIn = Json::object();   // {id, name, how, state, error, url}
+    int m_signInSeq = 0, m_signInFrom = -1;
+    bool m_signInAccepted = false;
+    uint64_t m_signInFinisher = 0;    // the OauthTransactionFinisher, retained while waiting
+    ScopedConnection m_signInConn;
     void publishZoneSetup();
     void loadMaintenance();
     void loadSkippedFiles();

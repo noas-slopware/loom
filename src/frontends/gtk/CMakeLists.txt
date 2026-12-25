@@ -95,6 +95,7 @@ add_executable(loom-gtk
     pages/storage.cpp
     pages/arc_downloads.cpp pages/arc_muse.cpp
     setupwizard.cpp
+    signin.cpp
     pages/settings_audio.cpp
     pages/viewall.cpp
     pages/detail_more.h pages/artist_more.cpp pages/album_more.cpp pages/detail_more.cpp pages/focuspanel.cpp

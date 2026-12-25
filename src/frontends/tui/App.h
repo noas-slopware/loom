@@ -114,7 +114,8 @@ private:
     bool handlePanel(const InputEvent &e);
     std::vector<std::string> wrap(const std::string &text, int width) const;
     void addWrapped(std::vector<PRow> &rows, const std::string &text, bool dim = false, int indent = 0) const;
-    void openPrompt(const std::string &title, const std::string &initial, std::function<void(const std::string &)> submit);
+    // `secret`: stars instead of the text (a password).
+    void openPrompt(const std::string &title, const std::string &initial, std::function<void(const std::string &)> submit, bool secret = false);
     void drawPrompt();
     void openItemMenu(const std::string &kind, const std::string &oid, Json hint = Json::object());
     void openItemMenuFor(const std::string &kind, std::vector<std::string> oids, Json hint = Json::object());
@@ -429,6 +430,15 @@ private:
     std::string arcSetupStep() const;
     void arcPropChanged(const std::string &name);
     void openArcSetup();
+    // --- the first run and signing in (SignIn.cpp) ---
+    void onboardingChanged();
+    void openOnboarding();
+    void addAccountLogin(std::vector<PRow> &rows, const Json &login);
+    void addLicense(std::vector<PRow> &rows, const Json &lic);
+    void addSetupStep(std::vector<PRow> &rows, const std::string &step);
+    void addSignInAddress(std::vector<PRow> &rows, const std::string &url);
+    void openServiceSignIn(const std::string &id);
+    bool m_setup = false;   // the setup page is open: it closes when loomd says so
     void addArcLogin(std::vector<PRow> &rows);
     void addArcCores(std::vector<PRow> &rows);
     const Json &arcOutput() const;
@@ -514,6 +524,7 @@ private:
         bool active = false;
         std::string title, text;
         std::function<void(const std::string &)> submit;
+        bool secret = false;
     } m_prompt;
     bool m_menuWait = false;         // an itemMenu call is out: show trackMenu when it arrives
     std::string m_menuOid;

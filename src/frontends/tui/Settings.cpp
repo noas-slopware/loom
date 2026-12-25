@@ -429,7 +429,7 @@ void App::openAddShare()
             const std::string k = key, l = label;
             const std::string v = (*f)[k];
             rows.push_back(pField(l, k == "password" ? std::string(v.size(), '*') : sanitize(v), [this, f, k, l] {
-                openPrompt(l, (*f)[k], [f, k](const std::string &t) { (*f)[k] = t; });
+                openPrompt(l, (*f)[k], [f, k](const std::string &t) { (*f)[k] = t; }, k == "password");
             }));
         }
         rows.push_back(pItem("Add", "", [this, f] {
@@ -471,6 +471,21 @@ void App::openSettingsServices()
             if (jbool(ls, "supported")) {
                 rows.push_back(pItem(jbool(ls, "syncing") ? "Syncing library now" : "Sync library now", s(ls, "text"), [this, id] { m_ipc.call("serviceSyncLibrary", Json{{"id", id}}); }));
             }
+            const std::string name = s(sv, "name");
+            const bool onProfile = jstr(sv, "connectedTo") == "profile";
+            if (!s(sv, "signInNote").empty())
+                addWrapped(rows, jstr(sv, "signInNote"), true);
+            if (jbool(sv, "canSignIn"))
+                rows.push_back(pItem("Log in…", "", [this, id] { openServiceSignIn(id); }));
+            if (jbool(sv, "canDisable"))
+                rows.push_back(pToggle("Enable " + name, jstr(sv, "status") != "Disabled", [this, id, on = jstr(sv, "status") != "Disabled"] { m_ipc.call("serviceEnable", Json{{"id", id}, {"on", !on}}); }));
+            if (jbool(sv, "canRetry"))
+                rows.push_back(pItem("Retry", "", [this, id] { m_ipc.call("serviceRetry", Json{{"id", id}}); }));
+            if (jbool(sv, "canSignOut"))
+                rows.push_back(pItem(onProfile ? "Disconnect" : "Log out", "", [this, id, name, onProfile] {
+                    confirm((onProfile ? "Disconnect " + name + "? What you play in this profile isn't scrobbled any more." : "Log out of " + name + "? This logs your Roon Server out, for every app that uses it.") + " (y/n)",
+                            [this, id] { m_ipc.call("serviceSignOut", Json{{"id", id}}); });
+                }));
             if (jget(sv, "scrobbleRadio").is_boolean())
                 rows.push_back(pToggle("Scrobble tracks from Live Radio", jbool(sv, "scrobbleRadio"), [this, id, on = jbool(sv, "scrobbleRadio")] { m_ipc.call("profileScrobbleRadio", Json{{"service", id}, {"on", !on}}); }));
         }
@@ -483,6 +498,14 @@ void App::openSettingsSetup()
 {
     pushPanel("Settings: Setup", [this](std::vector<PRow> &rows) {
         const Json &set = jget(m_store.prop("serverSettings"), "setup");
+        const Json &acc = jget(m_store.prop("serverSettings"), "account");
+        const bool in = jstr(acc, "status") == "LoggedIn";
+        if (acc.is_object())
+            rows.push_back(pField("Signed in as", in ? s(acc, "email") : "Not signed in", nullptr));
+        if (in)
+            rows.push_back(pItem("Log out", "", [this] {
+                confirm("Log out of Roon? This signs your Roon Server out of its account, for every app that uses it. Nothing plays until someone logs in again. (y/n)", [this] { m_ipc.call("accountSignOut"); });
+            }));
         rows.push_back(pField("Server name", s(set, "name"), [this, n = jstr(set, "name")] {
             openPrompt("Server name", n, [this](const std::string &v) { m_ipc.call("coreSetMachineName", Json{{"name", base::trimmed(v)}}); });
         }));

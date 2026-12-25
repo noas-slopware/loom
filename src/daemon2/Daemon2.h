@@ -21,6 +21,7 @@ struct Options {
     bool dryRun = false;
     bool quit = false;
     bool replace = false;   // stop the loomd on this socket, wait for it to exit, then start (a frontend's upgrade restart)
+    std::string openUrl;    // a roon:// link: handed to the loomd on this socket, or opened by this one when none runs
     bool help = false, helpAll = false, version = false;
     std::string error;    // QCommandLineParser's message for a bad command line
 };

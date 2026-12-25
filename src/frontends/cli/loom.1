@@ -600,13 +600,35 @@ Install the available update.
 Relaunch to finish the update.
 .TP
 .B core services
-Show the streaming and scrobbling services (status only, no sign\-in).
+Show the streaming and scrobbling services and their status.
 .TP
 .B core service\-quality ID VALUE
 Streaming quality of a service (TIDAL: HiResLossless, Lossless, High, Low, ...).
 .TP
 .B core service\-sync ID
 Sync the library of a service now.
+.TP
+.B core account
+Show the Roon account the server is signed in to, and what is wrong with its license.
+.TP
+.B core login
+Sign the Roon Server in to a Roon account: prints the address to open in a browser and waits for it.
+.TP
+.B core logout
+Sign the Roon Server out of its Roon account, for every app that uses it.
+.TP
+.B core service\-login ID [EMAIL]
+Sign in to tidal, qobuz, kkbox, nugs, dropbox or listenbrainz. A password, token or code is asked for, or read from
+standard input; it can't be given as an argument.
+.TP
+.B core service\-logout ID
+Log out of a service.
+.TP
+.B core service\-retry ID
+Try a failed login of a service again.
+.TP
+.B core service\-enable ID on|off
+Turn a service on or off without logging out.
 .TP
 .B core list
 List the Roon Cores loomd can see.

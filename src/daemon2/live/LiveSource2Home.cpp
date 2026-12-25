@@ -1606,6 +1606,7 @@ void LiveSource2::onClosed(const std::string &reason)
     m_loop.deleteLater(std::move(m_session));
     dropZones();
     publishCorePrefs();
+    resetAccountState();
     m_coreSettingsTimer.start();
     scheduleRetry();
 }

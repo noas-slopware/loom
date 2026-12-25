@@ -27,7 +27,7 @@ constexpr bool kSecondProfile = true;
 constexpr uint64_t kBroker = 2000, kUpdates = 2001, kLocations = 2010, kLocationList = 2011, kSettings = 2030, kMobile = 2031,
                    kAccounts = 2032, kAccount = 2033, kBackups = 2040, kBackupList = 2041, kSubnets = 2050;
 constexpr uint64_t kRoonApi = 2060, kExtensionList = 2061, kAuthorizationList = 2070;
-constexpr uint64_t kTidal = 2100, kQobuz = 2101, kKKBox = 2102, kNugs = 2103, kProfile2 = 2110, kImageProfile2 = 2111, kImageProfile1 = 2112;
+constexpr uint64_t kTidal = 2100, kQobuz = 2101, kKKBox = 2102, kNugs = 2103, kDropbox = 2104, kProfile2 = 2110, kImageProfile2 = 2111, kImageProfile1 = 2112;
 constexpr uint64_t kDisplays = 2200, kAutoZones = 2204, kNoZones = 2205;
 constexpr uint64_t kRaatServers = 2300, kRaatDevices = 2303, kOtherLists = 2320;
 constexpr uint64_t kZoneSignalPath = 2400, kEndpointSignalPath = 2401, kElementList = 2402, kStageFirst = 2410, kDetailFirst = 2450;
@@ -1108,6 +1108,7 @@ void addCoreObjects(FakeCore &core, std::vector<uint64_t> &rootRefs)
                       {"Transport", PT::Object},
                       {"Mobile", PT::Object},
                       {"Accounts", PT::Object},
+                      {"Dropbox", PT::Object},
                       {"Backups", PT::Object},
                       {"HardwareVendor", PT::String},
                       {"HardwareModel", PT::String},
@@ -1197,7 +1198,7 @@ void addCoreObjects(FakeCore &core, std::vector<uint64_t> &rootRefs)
                       {"RouterSupportsUPnP", PT::Bool},
                       {"RouterSupportsNatPmp", PT::Bool},
                       {"RouterSupportsPCP", PT::Bool}});
-    s.type("Accounts", {{"AccountStatus", PT::Enum}, {"MachineStatus", PT::Enum}, {"Account", PT::Object}});
+    s.type("Accounts", {{"AccountStatus", PT::Enum}, {"MachineStatus", PT::Enum}, {"Account", PT::Object}, {"BumpMachines", PT::Object}, {"IsSSOSupported", PT::Bool}});
     s.type("Account", {{"Email", PT::String}, {"FirstName", PT::String}, {"LastName", PT::String}, {"Country2ISO", PT::String}});
     s.type("Backups", {{"AutomaticBackups", PT::Object}, {"ImmediateBackup", PT::Object}, {"RestoreProgress", PT::Object}});
     s.type("AutomaticBackupDestination", {{"SecondsAfterMidnightLocal", PT::Int},
@@ -1237,6 +1238,7 @@ void addCoreObjects(FakeCore &core, std::vector<uint64_t> &rootRefs)
                                     {"Extension", PT::Object}});
 
     // Streaming services.
+    s.type("Dropbox", {{"LoginStatus", PT::Enum}, {"Username", PT::String}});   // NotSupported unless a test says otherwise
     s.type("Tidal", {{"LoginStatus", PT::Enum}, {"Username", PT::String}});
     s.type("Qobuz", {{"LoginStatus", PT::Enum}, {"Username", PT::String}});
     s.type("KKBox", {{"LoginStatus", PT::Enum}, {"Username", PT::String}});
@@ -1338,6 +1340,7 @@ void addCoreObjects(FakeCore &core, std::vector<uint64_t> &rootRefs)
            {"Transport", ObjRef{11}},   // the Transport service itself: its songcast fields are in extraFields("Transport")
            {"Mobile", ObjRef{kMobile}},
            {"Accounts", ObjRef{kAccounts}},
+           {"Dropbox", ObjRef{kDropbox}},
            {"Backups", ObjRef{kBackups}},
            {"HardwareVendor", "Example Hardware"},
            {"HardwareModel", "Test Server 1"},
@@ -1558,6 +1561,7 @@ void addCoreObjects(FakeCore &core, std::vector<uint64_t> &rootRefs)
     });
 
     // ---- streaming services (updateServices, Settings > Services) ----
+    s.obj(kDropbox, "Dropbox", {{"LoginStatus", 0}}, true);
     s.obj(kTidal, "Tidal", {{"LoginStatus", 4}, {"Username", "tidal-user@example.com"}}, true);
     s.obj(kQobuz, "Qobuz", {{"LoginStatus", 2}, {"Username", ""}}, true);
     s.obj(kKKBox, "KKBox", {{"LoginStatus", 5}, {"Username", "kkbox-user@example.com"}}, true);

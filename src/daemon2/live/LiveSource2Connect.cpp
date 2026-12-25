@@ -161,6 +161,7 @@ void LiveSource2::connectTo(const roon2::CoreInfo &core)
     m_roon.setArtBase("http://" + core.host + ":" + std::to_string(core.httpPort));
     m_roon.setCoreName(core.name);
     m_roon.setInternalLink("connecting");
+    resetAccountState();
     m_session = std::make_unique<Session>(m_loop);
     Session *s = m_session.get();
     m_dspConfigOid = 0;
@@ -227,7 +228,7 @@ void LiveSource2::onReady()
             || type.ends_with(".Transport") || type.ends_with(".Backups") || type.ends_with(".AutomaticBackupDestination")
             || type.ends_with(".BackupStatus") || type.ends_with(".ImmediateBackupDestination") || type.ends_with(".RestoreStatus")
             || type.ends_with(".Tidal") || type.ends_with(".Qobuz") || type.ends_with(".KKBox") || type.ends_with(".Nugs")
-            || type.ends_with(".Profile") || type.ends_with(".Endpoint") || type.ends_with(".AudioDeviceSetup") || (oid && oid == m_setupOid)
+            || type.ends_with(".Dropbox") || loom::base::contains(type, "BumpMachine") || type.ends_with(".Profile") || type.ends_with(".Endpoint") || type.ends_with(".AudioDeviceSetup") || (oid && oid == m_setupOid)
             || type.ends_with(".BackgroundWork") || type.ends_with("Status") || type.ends_with(".Location"))
             m_coreSettingsTimer.start();
         // The waveform list itself changed (a new track's data): the zone's own once-a-second updates don't touch it.

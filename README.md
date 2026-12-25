@@ -172,8 +172,10 @@ systemctl --user enable --now loomd     # or arcd, for Loom ARC
 ```
 
 Loom finds your Core on the local network. If it can't (Tailscale, another subnet), set the Core's
-address in Settings, or set `LOOM_CORE_HOST`. If Roon asks, enable "Loom (your hostname)" under
-Settings → Extensions.
+address in Settings, or set `LOOM_CORE_HOST`.
+
+A new server is set up from Loom too: log it in to your Roon account, then add folders, streaming services and audio devices.
+Later, services are under Settings → Services. Last.fm is the one that still has to be connected in Roon itself.
 
 The [DMS Roon plugin](https://github.com/NoaHimesaka1873/dms-plugin-roon) knows about Loom too: its
 "Open" button and search results open in whichever Loom frontend you have.

@@ -99,7 +99,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
     if (handleViewCommand(command, args) || handleMoreCommand(command, args))
         return;
     if (handleEditCommand(command, args) || handleDeviceSetupCommand(command, args) || handleSettingsMoreCommand(command, args)
-        || handleCoreSettingsCommand(command, args)
+        || handleCoreSettingsCommand(command, args) || handleAccountCommand(command, args)
         || handleDiscoverCommand(command, args))
         return;
     if (command == "rescan") {

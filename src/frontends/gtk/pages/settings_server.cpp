@@ -5,6 +5,7 @@
 #include "settings.h"
 #include "../spacing.h"
 #include "../weblinks.h"
+#include "../wizards.h"
 
 #include <adwaita.h>
 
@@ -387,7 +388,7 @@ GtkWidget *arcPrefs()
 }
 
 // ============================================================================================
-// Services (the account dialog's quality, sync and scrobble rows; no sign-in)
+// Services (the account dialog's rows: quality, sync, scrobbling, enable, retry, log out; signin.cpp signs in)
 // ============================================================================================
 std::string syncText(JsonObject *ls)
 {
@@ -426,15 +427,22 @@ GtkWidget *servicesPrefs()
                     text += " · " + jstr(s, "username");
                 if (!jstr(s, "upgradeText").empty())
                     text += "\n" + jstr(s, "upgradeText");
+                if (!jstr(s, "signInNote").empty())
+                    text += "\n" + jstr(s, "signInNote");
                 GtkWidget *row = adw_expander_row_new();
                 adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
                 adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(s, "name").c_str());
-                adw_expander_row_set_subtitle(ADW_EXPANDER_ROW(row), esc(text).c_str());
+                adw_expander_row_set_subtitle(ADW_EXPANDER_ROW(row), text.c_str());   // no markup: see above
                 gtk_widget_set_name(row, ("service-" + id).c_str());
                 GtkWidget *dot = gtk_image_new_from_icon_name(jbool(s, "signedIn") ? "object-select-symbolic" : "window-close-symbolic");
                 gtk_widget_add_css_class(dot, jbool(s, "signedIn") ? "success" : "dim-label");
                 adw_expander_row_add_suffix(ADW_EXPANDER_ROW(row), dot);
                 int inner = 0;
+                if (jbool(s, "canSignIn")) {
+                    GtkWidget *b = rowButton("Log in", [id] { openServiceSignIn(id); }, {});
+                    gtk_widget_set_name(b, ("service-login-" + id).c_str());
+                    adw_expander_row_add_suffix(ADW_EXPANDER_ROW(row), b);
+                }
                 // Streaming quality (signed in only)
                 JsonObject *q = jobj(s, "streamingQuality");
                 if (jbool(s, "signedIn") && q) {
@@ -487,6 +495,30 @@ GtkWidget *servicesPrefs()
                         st().call("profileScrobbleRadio", J{{"service", id}, {"on", bool(adw_switch_row_get_active(ADW_SWITCH_ROW(sw)))}});
                     });
                     adw_expander_row_add_row(ADW_EXPANDER_ROW(row), sw);
+                    ++inner;
+                }
+                if (jbool(s, "canDisable")) {
+                    GtkWidget *sw = adw_switch_row_new();
+                    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(sw), ("Enable " + jstr(s, "name")).c_str());
+                    adw_switch_row_set_active(ADW_SWITCH_ROW(sw), status != "Disabled");
+                    gtk_widget_set_name(sw, ("service-enable-" + id).c_str());
+                    on(sw, "notify::active", [sw, id] { st().call("serviceEnable", J{{"id", id}, {"on", bool(adw_switch_row_get_active(ADW_SWITCH_ROW(sw)))}}); });
+                    adw_expander_row_add_row(ADW_EXPANDER_ROW(row), sw);
+                    ++inner;
+                }
+                if (jbool(s, "canSignOut")) {
+                    const bool onProfile = to == "profile";
+                    GtkWidget *acct = actionRow("Account", jstr(s, "username"));
+                    if (jbool(s, "canRetry"))
+                        adw_action_row_add_suffix(ADW_ACTION_ROW(acct), rowButton("Retry", [id] { st().call("serviceRetry", J{{"id", id}}); }, {"flat"}));
+                    GtkWidget *out = rowButton(onProfile ? "Disconnect" : "Log out", [id, onProfile, name = jstr(s, "name")] {
+                        confirm(onProfile ? "Are you sure you want to disconnect " + name + "?" : "Log out of " + name + "?",
+                                onProfile ? "What you play in this profile isn't scrobbled any more." : "This logs your Roon Server out, for every app that uses it.",
+                                onProfile ? "Disconnect" : "Log out", true, [id] { st().call("serviceSignOut", J{{"id", id}}); });
+                    }, {"flat"});
+                    gtk_widget_set_name(out, ("service-logout-" + id).c_str());
+                    adw_action_row_add_suffix(ADW_ACTION_ROW(acct), out);
+                    adw_expander_row_add_row(ADW_EXPANDER_ROW(row), acct);
                     ++inner;
                 }
                 adw_expander_row_set_enable_expansion(ADW_EXPANDER_ROW(row), inner > 0);

@@ -921,6 +921,8 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
             return;
         publishServerSettings();
         publishServiceLogins();
+        followSignIn();
+        publishOnboarding();
         publishBackups();
         publishLibraryMaintenance();
         publishZoneSetup();

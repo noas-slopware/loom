@@ -223,6 +223,8 @@ QVariantMap RoonController::exportProperties() const
         {QStringLiteral("alerts"), m_alerts},
         {QStringLiteral("discover"), m_discover},
         {QStringLiteral("homeStatsMore"), m_homeStatsMore},
+        {QStringLiteral("onboarding"), m_onboarding},
+        {QStringLiteral("signIn"), m_signIn},
         {QStringLiteral("yearOnRecord"), m_yearOnRecord},
         {QStringLiteral("yearOnRecordSound"), m_yearOnRecordSound},
         {QStringLiteral("exportInfo"), m_exportInfo},
@@ -341,6 +343,8 @@ void RoonController::applyRemoteProperty(const QString &name, const QVariant &va
     else if (name == QLatin1String("alerts")) setAlerts(value.toMap());
     else if (name == QLatin1String("discover")) setDiscover(value.toMap());
     else if (name == QLatin1String("homeStatsMore")) setHomeStatsMore(value.toMap());
+    else if (name == QLatin1String("onboarding")) setOnboarding(value.toMap());
+    else if (name == QLatin1String("signIn")) setSignIn(value.toMap());
     else if (name == QLatin1String("yearOnRecord")) setYearOnRecord(value.toMap());
     else if (name == QLatin1String("yearOnRecordSound")) setYearOnRecordSound(value.toMap());
     else if (name == QLatin1String("exportInfo")) setExportInfo(value.toMap());

@@ -111,6 +111,28 @@ void coreGroup(GtkWidget *page)
     });
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), core);
 
+    GtkWidget *acct = actionRow("Signed in as");
+    GtkWidget *out = rowButton("Log out", [] {
+        confirm("Log out of Roon?", "This signs your Roon Server out of its account, for every app that uses it. Nothing plays until someone logs in again.", "Log out", true,
+                [] { st().call("accountSignOut"); });
+    }, {"flat"});
+    gtk_widget_set_name(out, "core-logout");
+    adw_action_row_add_suffix(ADW_ACTION_ROW(acct), out);
+    st().watch(acct, "serverSettings", [acct, out] {
+        JsonObject *a = jobj(st().propObj("serverSettings"), "account");
+        const std::string status = jstr(a, "status");
+        const bool in = status == "LoggedIn";
+        std::string who = jstr(a, "firstName");
+        if (!jstr(a, "lastName").empty())
+            who += (who.empty() ? "" : " ") + jstr(a, "lastName");
+        if (!jstr(a, "email").empty())
+            who += who.empty() ? jstr(a, "email") : " (" + jstr(a, "email") + ")";
+        setSubtitle(acct, in ? who : status == "NoAccountConfigured" ? "No account configured" : status);
+        gtk_widget_set_visible(out, in);
+        gtk_widget_set_visible(acct, !status.empty());
+    });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), acct);
+
     GtkWidget *lib = actionRow("Connection", "Roon's own protocol, port 9332");
     chipInto(lib, "internalLink");
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), lib);

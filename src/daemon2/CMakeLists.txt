@@ -55,6 +55,7 @@ add_library(loom_daemon2 STATIC
     live/LiveCoreSettings2.cpp
     live/LiveDeviceSetup2.cpp
     live/LiveSettingsMore2.cpp
+    live/LiveAccount2.cpp
     live/LiveMore2.cpp
     live/LiveSelection2.cpp
     live/LiveUpdates2.cpp
@@ -133,6 +134,7 @@ target_compile_options(loomd2 PRIVATE -Wall -Wextra)
 set_target_properties(loomd2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF OUTPUT_NAME loomd)
 
 install(TARGETS loomd2 RUNTIME DESTINATION bin)
+install(FILES ${PROJECT_SOURCE_DIR}/packaging/loomd-open.desktop DESTINATION share/applications)   # roon: links, the sign-in
 install(FILES ${PROJECT_SOURCE_DIR}/assets/icons/codes.noa.Loom.svg DESTINATION share/icons/hicolor/scalable/apps)
 install(FILES ${PROJECT_SOURCE_DIR}/assets/icons/LICENSE.lucide DESTINATION share/licenses/loomd)
 install(FILES ${PROJECT_SOURCE_DIR}/packaging/systemd/loomd.service DESTINATION lib/systemd/user)

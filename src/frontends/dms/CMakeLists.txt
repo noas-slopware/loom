@@ -162,6 +162,8 @@ qt_add_qml_module(loom-dms
         qml/shell/BigImageDialog.qml
         qml/shell/FolderTree.qml
         qml/shell/OnboardingWizard.qml
+        qml/shell/AccountScreen.qml
+        qml/shell/ServiceSignInDialog.qml
         qml/shell/AddMusicDialog.qml
         qml/shell/NotificationsPopup.qml
         qml/shell/MessageHero.qml

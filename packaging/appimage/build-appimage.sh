@@ -218,7 +218,7 @@ if [ "$APP_ID" != "codes.noa.LoomKirigami" ]; then
 fi
 
 # An AppImage has one launcher entry. Loom ARC is the same file with --arc.
-rm -f "$APPDIR"/usr/share/applications/*.Arc.desktop "$APPDIR/usr/share/applications/arcd.desktop"
+rm -f "$APPDIR"/usr/share/applications/*.Arc.desktop "$APPDIR/usr/share/applications/arcd.desktop" "$APPDIR/usr/share/applications/loomd-open.desktop"
 rm -rf "$APPDIR/usr/lib/systemd"
 
 # Bundle AppRun launcher (starts bundled loomd if not already running)
@@ -257,26 +257,35 @@ if [ -z "\${SSL_CERT_FILE:-}" ]; then
     done
 fi
 
-# Loom ARC (--arc): the frontend starts the bundled arcd by itself, and loomd stays out of it. The browser ends the
-# sign-in at a roonarc: link, which needs a handler on the host: this file, unless a package brought one already.
+# The browser ends a sign-in at a link (roon: for Loom, roonarc: for Loom ARC), which needs a handler on the host: a small
+# desktop file, unless a package brought one already. link_handler <scheme> <name> <option>
+link_handler() {
+    [ -n "\${APPIMAGE:-}" ] && command -v xdg-mime >/dev/null 2>&1 || return 0
+    file="loom-\$1-appimage.desktop"
+    case "\$(xdg-mime query default "x-scheme-handler/\$1" 2>/dev/null)" in
+    ""|"\$file"|loom-arc-appimage.desktop)
+        apps="\${XDG_DATA_HOME:-\$HOME/.local/share}/applications"
+        mkdir -p "\$apps"
+        printf '[Desktop Entry]\nType=Application\nName=%s\nExec="%s" %s %%u\nNoDisplay=true\nMimeType=x-scheme-handler/%s;\n' "\$2" "\$APPIMAGE" "\$3" "\$1" > "\$apps/\$file"
+        xdg-mime default "\$file" "x-scheme-handler/\$1" || true
+        ;;
+    esac
+}
 if [ "\${1:-}" = "--arc-callback" ]; then
     exec "\$HERE/usr/bin/arcd" --callback "\${2:-}"
 fi
+if [ "\${1:-}" = "--open-url" ]; then
+    exec "\$HERE/usr/bin/loomd" --open-url "\${2:-}"
+fi
+
+# Loom ARC (--arc): the frontend starts the bundled arcd by itself, and loomd stays out of it.
 for a in "\$@"; do
     [ "\$a" = "--arc" ] || continue
     export ARC_DAEMON_BINARY="\$HERE/usr/bin/arcd"
-    if [ -n "\${APPIMAGE:-}" ] && command -v xdg-mime >/dev/null 2>&1; then
-        case "\$(xdg-mime query default x-scheme-handler/roonarc 2>/dev/null)" in
-        ""|loom-arc-appimage.desktop)
-            apps="\${XDG_DATA_HOME:-\$HOME/.local/share}/applications"
-            mkdir -p "\$apps"
-            printf '[Desktop Entry]\nType=Application\nName=Loom ARC sign-in\nExec="%s" --arc-callback %%u\nNoDisplay=true\nMimeType=x-scheme-handler/roonarc;\n' "\$APPIMAGE" > "\$apps/loom-arc-appimage.desktop"
-            xdg-mime default loom-arc-appimage.desktop x-scheme-handler/roonarc || true
-            ;;
-        esac
-    fi
+    link_handler roonarc "Loom ARC sign-in" --arc-callback
     exec "\$HERE/usr/bin/$BIN_NAME" "\$@"
 done
+link_handler roon "Loom links" --open-url
 
 SOCK="\${LOOM_DAEMON_SOCKET:-/tmp/codes.noa.Loomd-\$(id -u)}"
 export LOOM_DAEMON_SOCKET="\$SOCK"

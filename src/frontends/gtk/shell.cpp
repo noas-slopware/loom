@@ -977,7 +977,7 @@ void buildShell(App &a)
     if (S().feature("files"))
         installImportDrop(GTK_WIDGET(a.win));   // Roon's drag and drop import
     if (S().feature("coreAdmin"))
-        offerSetupWizard();                      // SH-80, SH-81
+        followOnboarding();                      // SH-80, SH-81, SH-100
 
     // events
     S().watchMany(a.win, {"internalLink", "manualCoreHost"}, [] { updateFallback(); });

@@ -140,6 +140,8 @@ modules:
       - install -Dm644 assets/icons/codes.noa.Loom.svg /app/share/icons/hicolor/scalable/apps/codes.noa.LoomKirigami.svg
       - sed -e 's|^Exec=loom-kirigami|Exec=loom-flatpak loom-kirigami|' -e 's|^Icon=.*|Icon=codes.noa.LoomKirigami|' codes.noa.LoomKirigami.desktop > /app/share/applications/codes.noa.LoomKirigami.desktop
       - sed -e 's|^Exec=loom-kirigami|Exec=loom-flatpak loom-kirigami|' -e '/^TryExec=/d' -e 's|^Icon=.*|Icon=codes.noa.LoomKirigami|' -e 's|^StartupWMClass=.*|StartupWMClass=codes.noa.LoomKirigami.Arc|' codes.noa.LoomKirigami.Arc.desktop > /app/share/applications/codes.noa.LoomKirigami.Arc.desktop
+      - sed -e 's|^Icon=.*|Icon=codes.noa.LoomKirigami|' packaging/loomd-open.desktop > /app/share/applications/codes.noa.LoomKirigami.Links.desktop
+      - rm -f /app/share/applications/loomd-open.desktop
       - sed -e 's|^Icon=.*|Icon=codes.noa.LoomKirigami|' packaging/arcd.desktop > /app/share/applications/codes.noa.LoomKirigami.SignIn.desktop
       - rm -f /app/share/applications/arcd.desktop
       - rm -rf /app/lib/systemd

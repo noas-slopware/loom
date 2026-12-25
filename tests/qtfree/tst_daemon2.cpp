@@ -779,7 +779,9 @@ TEST_CASE(commandLineLikeQCommandLineParser)
     CHECK_EQ(parseOptions({"--socket"}).error, std::string("Missing value after '--socket'."));
     CHECK_EQ(parseOptions({"--a", "--b"}).error, std::string("Unknown options: a, b."));
     CHECK(parseOptions({"positional", "--", "--bogus"}).error.empty());
-    // What Qt 6.12's loomd --help printed.
+    CHECK_EQ(parseOptions({"--open-url", "roon://login?code=x"}).openUrl, std::string("roon://login?code=x"));
+    CHECK_EQ(parseOptions({"--open-url", "https://example.com"}).error, std::string("--open-url takes a roon:// link."));
+    // What Qt 6.12's loomd --help printed, and --open-url.
     CHECK_EQ(helpText("loomd", false),
              std::string("Usage: loomd [options]\nLoom headless Roon backend daemon.\n\nOptions:\n"
                          "  -h, --help       Displays help on commandline options.\n"
@@ -788,6 +790,8 @@ TEST_CASE(commandLineLikeQCommandLineParser)
                          "  --socket <name>  IPC socket name (default: codes.noa.Loomd-<uid>).\n"
                          "  --dry-run        Read-only mode: log mutating Core calls instead of sending\n"
                          "                   them.\n"
+                         "  --open-url <url> Open a roon:// link (the end of a sign-in, a shared album) in\n"
+                         "                   the running loomd, or start one for it.\n"
                          "  --quit           Stop a running loomd instance.\n"
                          "  --replace        Stop a running loomd instance, then start in its place.\n"));
 }

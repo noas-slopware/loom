@@ -202,7 +202,7 @@ _loom() {
                 muse) (( CURRENT == 2 )) && _values 'action' show bypass restore on off preset set filters controls add-types save save-as revert apply auto-apply reset rename-preset delete-preset load-preset add-filter move-filter remove-filter enable-filter select-endpoint rename-endpoint convolution-load convolution-clear headphone-browse headphone-set headphone-clear headphone-export headphone-repo eq eq-band eq-gain eq-zoom eq-preset peq peq-add peq-op peq-set peq-mix control speaker src-rule headphone-search headphone-status ;;
                 listen-later) _values 'action' list add mark-unplayed clear-played remove threshold prefs played ;;
                 open) _values 'page' nowplaying queue home albums artists tracks playlists genres search settings ;;
-                core) _values 'action' status update-check settings name squeezebox remotes update-mode songcast-subnet hqplayer streaming-pref prefer-edited mqa arc arc-test arc-port updates update-install update-relaunch services service-quality service-sync list choose library roon-os-scan bridges mismatch version-check version-update ;;
+                core) _values 'action' status update-check settings name squeezebox remotes update-mode songcast-subnet hqplayer streaming-pref prefer-edited mqa arc arc-test arc-port updates update-install update-relaunch services service-quality service-sync account login logout service-login service-logout service-retry service-enable list choose library roon-os-scan bridges mismatch version-check version-update ;;
                 # generated verbs
                 signal-path) (( CURRENT == 2 )) && _values 'verb' stages ;;
                 bookmark) (( CURRENT == 2 )) && _values 'verb' list add rename delete move open ;;

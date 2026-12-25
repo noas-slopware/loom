@@ -25,7 +25,7 @@ _loom_verbs()
         signal-path) echo "stages" ;;
         history) echo "delete move list" ;;
         listen-later) echo "mark-unplayed clear-played remove threshold prefs played" ;;
-        core) echo "settings name squeezebox remotes update-mode songcast-subnet hqplayer streaming-pref prefer-edited mqa arc arc-test arc-port updates update-install update-relaunch services service-quality service-sync list choose library roon-os-scan bridges mismatch version-check version-update" ;;
+        core) echo "settings name squeezebox remotes update-mode songcast-subnet hqplayer streaming-pref prefer-edited mqa arc arc-test arc-port updates update-install update-relaunch services service-quality service-sync account login logout service-login service-logout service-retry service-enable list choose library roon-os-scan bridges mismatch version-check version-update" ;;
         bookmark) echo "list add rename delete move open" ;;
         profile) echo "list use new edit delete scrobble-radio" ;;
         messages) echo "list" ;;

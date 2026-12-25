@@ -24,6 +24,7 @@
 #include "roon2/intern/ProfileData.h"
 #include "roon2/intern/Remoting.h"
 #include "roon2/intern/SelectionCalls.h"
+#include "roon2/intern/AccountCalls.h"
 #include "roon2/intern/SettingsCalls.h"
 #include "roon2/intern/Session.h"
 #include "roon2/intern/TransportCalls.h"
@@ -2252,6 +2253,42 @@ TEST_CASE(settingsSignaturesMatchTypeDirectory)
     for (const Call &c : {backupsClearRestoreProgress(), backupsRestore2(1, "m", "b"), serviceSyncLibrary("Tidal"),
                           locationsSetImportLocation(1), extensionSettingsDestroy()})
         CHECK_MSG(!c.reply, c.signature());
+}
+
+// Signing in (AccountCalls.h), the same way.
+TEST_CASE(accountSignaturesMatchTypeDirectory)
+{
+    using namespace calls;
+    Connection conn;
+    Remoting rem(conn);
+    const std::string a = "Sooloos.Broker.Api.", cb = "Base.ResultCallback";
+    std::set<std::string> catalog{
+        a + "Accounts::LoginSSOGenerateUrl(" + cb + "<string>)", a + "Accounts::LoginSSOConfirm(string)", a + "Accounts::Logout()",
+        a + "Accounts::RefreshAccountData(" + cb + ")", a + "Accounts::RefreshMachineStatus(" + cb + ")", a + "Accounts::BumpMachine(string, " + cb + ")",
+        a + "Qobuz::Login(string, string, " + cb + ")", a + "Qobuz::RetryLogin(" + cb + ")", a + "Qobuz::ClearLogin()", a + "Qobuz::SetDisabled(bool, " + cb + ")",
+        a + "Dropbox::GetAuthenticationUrl(" + cb + "<string>)", a + "Dropbox::Authenticate(string, " + cb + ")", a + "Dropbox::ClearAuthentication()",
+        a + "Dropbox::RetryAuthentication()", a + "Profile::Edit(" + a + "ProfileEdit, " + cb + ")", a + "Profile::RetryLastFmConnection(" + cb + ")",
+        a + "Profile::RetryListenBrainzConnection(" + cb + ")",
+    };
+    std::vector<Call> mine{accountsLoginUrl(), accountsLoginConfirm("c"), accountsLogout(), accountsRefreshAccountData(), accountsRefreshMachineStatus(),
+                           accountsBumpMachine("m"), qobuzLogin("u", "p"), serviceRetryLogin("Qobuz"), serviceClearLogin("Qobuz"),
+                           serviceSetDisabled("Qobuz", true), dropboxAuthenticationUrl(), dropboxAuthenticate("c"), dropboxClear(), dropboxRetry(),
+                           profileSetScrobbler(rem, true, "t"), profileRetryScrobbler(false), profileRetryScrobbler(true)};
+    for (const char *s : {"Tidal", "KKBox", "Nugs"}) {
+        const std::string t = a + s;
+        catalog.insert({t + "::StartOauth(string, " + cb + "<" + a + "OauthTransactionFinisher>)", t + "::RetryOauth(" + cb + ")", t + "::ClearLogin()",
+                        t + "::SetDisabled(bool, " + cb + ")"});
+        for (const Call &c : {serviceStartOauth(s, "en"), serviceRetryLogin(s), serviceClearLogin(s), serviceSetDisabled(s, false)})
+            mine.push_back(c);
+    }
+    std::set<std::string> got;
+    for (const Call &c : mine) {
+        CHECK_MSG(catalog.contains(c.signature()), c.signature());
+        CHECK_EQ(c.reply, c.signature().find("ResultCallback") != std::string::npos);
+        got.insert(c.signature());
+    }
+    CHECK_EQ(got, catalog);
+    CHECK_EQ(toHex(qobuzLogin("u", "p").args), toHex(Args().str("u").str("p").data()));
 }
 
 TEST_CASE(settingsArgumentBytes)

@@ -33,6 +33,7 @@ add_executable(loom-tui
     Detail.cpp
     SettingsMore.cpp
     Arc.cpp
+    SignIn.cpp
     ArcMuse.cpp
 )
 set_target_properties(loom-tui PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

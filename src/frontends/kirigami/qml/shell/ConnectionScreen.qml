@@ -31,12 +31,12 @@ Controls.Popup {
             return shot.split(/[:-]/)[0];
         if (Roon.mock || Roon.arcMode)
             return "";
+        if (chooseAsked)
+            return "choose";
         if (mm.active)
             return "mismatch";
         if (connected)
             return badLib.indexOf(lib.state) >= 0 ? "library" : "";
-        if (chooseAsked)
-            return "choose";
         if (wasConnected)
             return "lost";
         if (!startupLate)
@@ -173,6 +173,7 @@ Controls.Popup {
             }
             Kirigami.LinkButton { Layout.alignment: Qt.AlignHCenter; text: "Find my Roon OS device (Nucleus, ROCK, etc.)"; onClicked: roonOs.openScan() }
             Kirigami.LinkButton { Layout.alignment: Qt.AlignHCenter; text: "Configure Roon OS devices"; onClicked: roonOs.openScan() }
+            Kirigami.LinkButton { Layout.alignment: Qt.AlignHCenter; visible: scr.chooseAsked; text: "Go back"; onClicked: scr.chooseAsked = false }
         }
     }
 

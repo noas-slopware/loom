@@ -263,6 +263,8 @@ int App::run()
     m_store.propChanged.connect([this](const std::string &name) {
         if (arcMode())
             arcPropChanged(name);
+        if (name == "onboarding")
+            onboardingChanged();
         if (name == "nowPlaying") {
             m_lyricIdx = -1;
         }
@@ -619,7 +621,7 @@ void App::confirm(const std::string &text, std::function<void()> yes)
 
 void App::go(View v)
 {
-    if (m_arcSetup)   // nothing to show before there is a library
+    if (m_arcSetup || m_setup)   // nothing to show before there is a library
         return;
     closePanels();
     if (v != m_view && (v == View::Queue || m_view == View::Queue)) {

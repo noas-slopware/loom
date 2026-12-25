@@ -69,6 +69,25 @@ ColumnLayout {
             text: "Signed in as"
             description: root.accountText()
         }
+        FormCard.FormButtonDelegate {
+            visible: root.account.status === "LoggedIn"
+            text: "Log out"
+            icon.name: "system-log-out"
+            onClicked: logOut.open()
+        }
+        Kirigami.PromptDialog {
+            id: logOut
+            parent: Controls.Overlay.overlay
+            preferredWidth: Kirigami.Units.gridUnit * 26
+            maximumWidth: Kirigami.Units.gridUnit * 26
+            title: "Log out of Roon?"
+            subtitle: "This signs your Roon Server out of its account, for every app that uses it. Nothing plays until someone logs in again."
+            standardButtons: Kirigami.Dialog.NoButton
+            customFooterActions: [
+                Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: logOut.close() },
+                Kirigami.Action { text: "Log out"; icon.name: "system-log-out"; onTriggered: { Roon.muse("accountSignOut", {}); logOut.close(); } }
+            ]
+        }
         FormCard.FormTextDelegate {
             visible: !!root.account.country
             text: "Account"

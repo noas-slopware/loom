@@ -295,6 +295,7 @@ qt_target_qml_sources(loom-kirigami QML_FILES
     qml/shell/RoonOsDialog.qml
     qml/shell/ImportFlow.qml
     qml/shell/OnboardingWizard.qml
+    qml/shell/AccountScreen.qml
     qml/shell/AddMusicDialog.qml
 )
 qt_target_qml_sources(loom-kirigami QML_FILES
@@ -395,6 +396,7 @@ qt_target_qml_sources(loom-kirigami QML_FILES
     qml/settings/ShortcutsTab.qml
     qml/settings/ClipHelper.qml
     qml/settings/ServiceAccountDialog.qml
+    qml/settings/ServiceSignInDialog.qml
     qml/settings/SettingsRoonOsDialog.qml
     qml/settings/ImportPreferRow.qml
     qml/settings/ImportSettingsPage.qml
