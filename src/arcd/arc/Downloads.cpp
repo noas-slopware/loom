@@ -96,6 +96,7 @@ bool EtdpParser::feed(std::string_view bytes, const std::function<bool(Kind, std
 
 struct Downloads::Active {
     std::string key, trackId, quality;
+    bool details = false;   // every track is here, the page or the TrackLites are not
     uint64_t httpId = 0;
     std::FILE *file = nullptr;
     std::string partPath, finalPath;
@@ -142,6 +143,7 @@ Downloads::Downloads(Config &config, Store &store, Session &session, Library &li
         cancelActive();
         m_smartTimer.stop();
         m_root.clear();
+        m_fetching.clear();
         m_index = Json::object();
         publish();
     });
@@ -204,6 +206,7 @@ void Downloads::start()
 void Downloads::load()
 {
     m_root = root();
+    m_fetching.clear();
     m_index = Json::object();
     if (!m_root.empty()) {
         mkpath(m_root + "/media", 0700);
@@ -488,6 +491,9 @@ void Downloads::pump()
         if (st != "completed" || jstr(t, "quality") != jstr(item, "quality"))
             return downloadTrack(key, jstr(tid));
     }
+    // Without its page and TrackLites an item can't be opened offline: it isn't complete before they are stored.
+    if (!jbool(item, "pageStored") || !jbool(item, "tracksStored"))
+        return waitForDetails(key);
     completeItem(key);
     schedulePump();
 }
@@ -527,27 +533,61 @@ void Downloads::prepare(const std::string &key)
                 tr["refs"].push_back(key);
         }
         item["trackIds"] = Json(ids);
-        // TrackLites for offline queues, then the page and the cover; the transfer does not wait for those.
-        m_library.fetchTracks(ids, [this, key, g](bool ok, const Json &lites) {
-            if (!g || !ok)
-                return;
-            for (const auto &t : lites)
-                if (Json &tr = m_index["tracks"][jstr(t, "trackId")]; tr.is_object())
-                    tr["track"] = t;
-            if (m_index["items"].contains(key)) {
-                Json &item = m_index["items"][key];
-                if (!jget(item, "object").is_object() && jstr(item, "objectType") == "album" && !lites.empty())
-                    item["object"] = jget(jat(lites, 0), "album");
-            }
-            saveIndex();
-            publish();
-        });
-        cachePage(key);
+        item["pageStored"] = item["tracksStored"] = false;
         item["prepared"] = true;
+        // The transfer does not wait for these, only the item's completion does.
+        fetchDetails(key);
         saveIndex();
         m_active.reset();
         schedulePump();
     });
+}
+
+void Downloads::fetchDetails(const std::string &key)
+{
+    const Json &item = m_index["items"][key];
+    if (!jbool(item, "tracksStored") && m_fetching.insert("tracks " + key).second)
+        m_library.fetchTracks(jstringList(jget(item, "trackIds")), [this, key, root = m_root, g = m_life.guard()](bool ok, const Json &lites) {
+            if (!g || root != m_root)
+                return;
+            m_fetching.erase("tracks " + key);
+            if (!m_index["items"].contains(key))
+                return;
+            if (!ok)
+                return detailDone(key, false, "tracks: " + jstr(lites));
+            for (const auto &t : lites)
+                if (Json &tr = m_index["tracks"][jstr(t, "trackId")]; tr.is_object())
+                    tr["track"] = t;
+            Json &item = m_index["items"][key];
+            if (!jget(item, "object").is_object() && jstr(item, "objectType") == "album" && !lites.empty())
+                item["object"] = jget(jat(lites, 0), "album");
+            item["tracksStored"] = true;
+            saveIndex();
+            publish();
+            detailDone(key, true, {});
+        });
+    if (!jbool(item, "pageStored") && m_fetching.insert("page " + key).second)
+        cachePage(key);
+}
+
+void Downloads::waitForDetails(const std::string &key)
+{
+    m_active = std::make_unique<Active>();
+    m_active->key = key;
+    m_active->details = true;
+    m_state = "active";
+    publish();
+    fetchDetails(key);
+}
+
+void Downloads::detailDone(const std::string &key, bool ok, const std::string &error)
+{
+    // Before the tracks are here nothing waits: what is missing then is fetched again.
+    if (!m_active || !m_active->details || m_active->key != key)
+        return;
+    const Json &item = m_index["items"][key];
+    if (!ok || (jbool(item, "pageStored") && jbool(item, "tracksStored")))
+        finishTrack(ok, false, error);
 }
 
 void Downloads::cachePage(const std::string &key)
@@ -561,11 +601,18 @@ void Downloads::cachePage(const std::string &key)
     h.onFragment = [frags](PageFragment &f) {
         frags->push_back({{"type", f.type}, {"id", f.id.empty() ? Json() : Json(f.id)}, {"value", f.value}});
     };
-    h.onDone = [this, key, type, id, frags, g = m_life.guard()](bool ok, const std::string &, long) {
-        if (!g || !ok || m_root.empty() || !m_index["items"].contains(key))
+    h.onDone = [this, key, type, id, frags, root = m_root, g = m_life.guard()](bool ok, const std::string &err, long) {
+        if (!g || root != m_root)
             return;
+        m_fetching.erase("page " + key);
+        if (!m_index["items"].contains(key))
+            return;
+        if (!ok)
+            return detailDone(key, false, "page: " + err);
         m_session.core().expandAll(*frags);
-        writeFileAtomic(m_root + "/pages/" + safeName(type + "-" + id) + ".json", dumpJson(*frags), mode_t(0600));
+        if (!writeFileAtomic(m_root + "/pages/" + safeName(type + "-" + id) + ".json", dumpJson(*frags), mode_t(0600)))
+            return detailDone(key, false, "cannot write the page");
+        m_index["items"][key]["pageStored"] = true;
         // The cover (and the page's own object, when the item has none yet).
         std::string cover;
         for (const auto &f : *frags) {
@@ -583,6 +630,7 @@ void Downloads::cachePage(const std::string &key)
         }
         saveIndex();
         publish();
+        detailDone(key, true, {});
         if (cover.empty())
             return;
         for (const char *scale : {"300sq", "600sq"})

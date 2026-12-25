@@ -1073,6 +1073,27 @@ def test_downloads():
         wait_model(c, "downloads", lambda rs: not rs)
 
 
+def test_downloads_wait_for_page():
+    """A download is complete once its page is stored too, not when its last track is: the page comes late here, and
+    fails the first time."""
+    with ui_env() as e:
+        e.login()
+        c = e.c
+        e.mock.hook("hold-album-pages")
+        e.mock.hook("fail-album-page")
+        c.call("download", {"objectType": "album", "objectId": ONE_TRACK_ALBUM})
+        wait_model(c, "downloads", lambda rs: any(r["objectId"] == ONE_TRACK_ALBUM and r["tracksDone"] == 1 for r in rs), 30)
+        c.drain(1)
+        assert downloads(c)[ONE_TRACK_ALBUM]["status"] != "completed", "complete without its page"
+        assert '"downloadCompleted"' not in e.mock.requests()
+        e.mock.hook("release-album-pages")
+        wait_download(c, ONE_TRACK_ALBUM, timeout=30)
+        root, idx = dl_index(e)
+        assert os.path.exists(os.path.join(root, "pages", "album-" + ONE_TRACK_ALBUM.replace(":", "_") + ".json"))
+        assert all(idx["tracks"][i]["track"]["trackId"] == i for i in idx["items"]["album:" + ONE_TRACK_ALBUM]["trackIds"])
+        assert sum(l.startswith("ETDP ") for l in e.mock.requests().splitlines()) == 1, "the track was fetched again"
+
+
 def test_downloads_network():
     """Download on Wi-Fi only with NetworkManager's metered state as "cellular": a manual download asks first
     ("Download anyway"), a running one stops off Wi-Fi and goes on when Wi-Fi is back; Remove all downloads."""

@@ -23,6 +23,7 @@
 #include <cstdio>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 
@@ -75,7 +76,10 @@ private:
     void pump();
     std::string blockedReason(const Json &item) const;   // why the queue waits ("" = it may run)
     void prepare(const std::string &key);
+    void fetchDetails(const std::string &key);   // the stored page, its cover, the tracks' TrackLites
     void cachePage(const std::string &key);
+    void waitForDetails(const std::string &key);
+    void detailDone(const std::string &key, bool ok, const std::string &error);
     void downloadTrack(const std::string &key, const std::string &trackId);
     void finishTrack(bool ok, bool permanent, const std::string &error);
     void completeItem(const std::string &key);
@@ -107,6 +111,7 @@ private:
     std::string m_root;
     Json m_index = Json::object();   // {items: {key: item}, tracks: {trackId: track}, order: [key...]}
     std::unique_ptr<Active> m_active;
+    std::set<std::string> m_fetching;   // "page <key>" | "tracks <key>": details on their way
     bool m_pumpQueued = false;
     bool m_paused = false;
     std::string m_state = "operational";

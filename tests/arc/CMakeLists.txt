@@ -22,7 +22,7 @@ add_test(NAME arc_unit_mock_vectors COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CUR
 set(ARC_INTEGRATION_TESTS login login_challenge home_page album_page play_flac integers play_hls play_tidal gapless seek seek_hls
     sync_history stale_keypair radio listen_later search_recents cl_dismiss cancelled_page login_opens_browser
     now_playing_meta browse_settings library_extras apk_constants apk_constants_rejected apk_constants_fallback
-    downloads downloads_network smart_downloads offline_mode muse_dsp muse_presets opra focus_genre browsers_r3 composition_r3 playlists_r3 offline_cache settings_r3 browser_rows tidal_landing search_recents_dedupe sync_state_version recent_activity artist_r4 queue_rows_from_bare_ids queue_restored hls_transcode_renewed
+    downloads downloads_wait_for_page downloads_network smart_downloads offline_mode muse_dsp muse_presets opra focus_genre browsers_r3 composition_r3 playlists_r3 offline_cache settings_r3 browser_rows tidal_landing search_recents_dedupe sync_state_version recent_activity artist_r4 queue_rows_from_bare_ids queue_restored hls_transcode_renewed
     stream_url_expired_while_paused stream_broken_off stream_goes_silent transcoded_signal_path play_recovers_after_error)
 foreach(t ${ARC_INTEGRATION_TESTS})
     add_test(NAME arc_${t} COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_arcd.py $<TARGET_FILE:arcd> ${t})

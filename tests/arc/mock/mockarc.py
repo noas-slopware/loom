@@ -54,6 +54,7 @@ class State:
         self.cdn_token = "t"; self.offline = ""; self.drop_after = None; self.stall_after = None; self.audio = {}   # the /_test/ hooks below
         self.sync_answers = threading.Event(); self.sync_answers.set()
         self.track_answers = threading.Event(); self.track_answers.set()
+        self.album_pages = threading.Event(); self.album_pages.set(); self.album_page_failures = 0
         self.services = base64.b64encode(os.urandom(64)).decode(); self.sync_seq = 1
         # openServerKeypair takes two constants; the real app's are (pk, sk) of different pairs. Here A = srv_pk, B = cli_sk:
         # box_open(c, n, pk=A, sk=B) succeeds for box(m, n, pk=cli_pk, sk=srv_sk).
@@ -219,6 +220,9 @@ class H(http.server.BaseHTTPRequestHandler):
         if p == "/_test/release-sync": S.sync_answers.set(); return self.send(200, b"{}", "application/json")
         # The Core's track lists (an album's, a playlist's...) wait between these two.
         if p == "/_test/hold-tracks": S.track_answers.clear(); return self.send(200, b"{}", "application/json")
+        if p == "/_test/hold-album-pages": S.album_pages.clear(); return self.send(200, b"{}", "application/json")
+        if p == "/_test/release-album-pages": S.album_pages.set(); return self.send(200, b"{}", "application/json")
+        if p == "/_test/fail-album-page": S.album_page_failures += 1; return self.send(200, b"{}", "application/json")
         if p == "/_test/release-tracks": S.track_answers.set(); return self.send(200, b"{}", "application/json")
         # The network is gone (media, playback info and playback URIs fail; or only the media) and comes back.
         if p in ("/_test/offline", "/_test/media-offline", "/_test/online"): S.offline = {"offline": "all", "media-offline": "media"}.get(p.split("/")[-1], ""); return self.send(200, b"{}", "application/json")
@@ -357,6 +361,11 @@ class H(http.server.BaseHTTPRequestHandler):
             extra = U.tidal_objects(req.get("trackIds", []))
             return self.sealed_json({"tracks": [U.tracks[t] if t in U.tracks else extra[t][1] for t in req.get("trackIds", []) if t in U.tracks or t in extra]})
         browse = req.get("browseSettings") or {}
+        if r == "/pages/album":
+            S.album_pages.wait(30)
+            if S.album_page_failures > 0:
+                S.album_page_failures -= 1
+                return self.send(500)
         if UI and r.startswith("/pages/"): return self.stream(UI.localized(U.page(r[len("/pages/"):], req), browse))
         if UI and r == "/metadata": return self.stream(UI.localized(U.objects_for(req.get("objectIds", [])) + [{"type": "object.unknown", "id": i, "value": None} for i in req.get("objectIds", []) if not U.obj(i)[0]], browse))
         if UI and r == "/tracks": return self.sealed_json({"tracks": UI.localized([U.tracks[t] for t in req.get("trackIds", []) if t in U.tracks], browse)})
