@@ -2,6 +2,7 @@
 // TIDAL collection, each a stack of shelves in Roon's order with Roon's titles. Other services in
 // the `services` prop get their entry in the sidebar and this page says what isn't built yet.
 #include "service-common.h"
+#include "settings.h"
 #include "../spacing.h"
 
 #include <memory>
@@ -355,6 +356,36 @@ AdwNavigationPage *pageService(const NavArgs &args)
             S().watchModel(none, id, [check](const ModelChange &) { check(); });
     };
     p.setContent(stack);
+    // Roon's Settings button (only where the tabs' names leave room: the sidebar leads to the same page), and a banner when the account
+    // went away or lost its plan while the page is open.
+    GtkWidget *account = iconButton("emblem-system-symbolic", (name + " Settings").c_str(), {});
+    gtk_widget_set_name(account, "svc-settings");
+    onClick(account, [] { openSettings("services"); });
+    gtk_widget_set_visible(account, FALSE);
+    adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), account);
+    GtkWidget *notice = adw_banner_new("");
+    gtk_widget_set_name(notice, "svc-account");
+    adw_banner_set_use_markup(ADW_BANNER(notice), FALSE);
+    adw_banner_set_button_label(ADW_BANNER(notice), "Settings");
+    on(notice, "button-clicked", [] { openSettings("services"); });
+    adw_toolbar_view_add_top_bar(p.toolbar, notice);
+    S().watch(notice, "serviceLogins", [notice, service] {
+        std::string text;
+        JsonArray *rows = S().propArr("serviceLogins");
+        for (guint i = 0; i < jlen(rows); ++i) {
+            JsonObject *s = jat(rows, i);
+            const std::string status = jstr(s, "status");
+            if (jstr(s, "id") != service)
+                continue;
+            if (status == "InvalidSubscription")
+                text = "Upgrade your " + jstr(s, "name") + " account.";
+            else if (!jbool(s, "signedIn") && status != "AttemptingLogin")
+                text = "You aren't currently signed into " + jstr(s, "name") + ".";
+        }
+        if (!text.empty())
+            adw_banner_set_title(ADW_BANNER(notice), text.c_str());
+        adw_banner_set_revealed(ADW_BANNER(notice), !text.empty());
+    });
     p.onLayout(stack, [stack](bool narrow) {
         svc::shelvesCompact(narrow);
         // Four tabs at the bottom of a phone: the long name gets a short one.
@@ -401,8 +432,12 @@ AdwNavigationPage *pageService(const NavArgs &args)
         adw_view_switcher_bar_set_reveal(ADW_VIEW_SWITCHER_BAR(bar), low);
     };
     AdwBreakpoint *bp = adw_breakpoint_new(adw_breakpoint_condition_parse("min-width: 601sp and max-width: 900sp"));
-    on(bp, "apply", [bottom, place] { bottom->first = true; place(); });
-    on(bp, "unapply", [bottom, place] { bottom->first = false; place(); });
+    on(bp, "apply", [bottom, place, account] { bottom->first = true; gtk_widget_set_visible(account, TRUE); place(); });
+    on(bp, "unapply", [bottom, place, account] { bottom->first = false; gtk_widget_set_visible(account, FALSE); place(); });
+    AdwBreakpoint *wide = adw_breakpoint_new(adw_breakpoint_condition_parse("min-width: 1150sp"));
+    on(wide, "apply", [account] { gtk_widget_set_visible(account, TRUE); });
+    on(wide, "unapply", [account] { gtk_widget_set_visible(account, FALSE); });
+    adw_breakpoint_bin_add_breakpoint(ADW_BREAKPOINT_BIN(p.bin), wide);
     p.onLayout(switcher, [bottom, place](bool narrow) { bottom->second = narrow; place(); });
     adw_breakpoint_bin_add_breakpoint(ADW_BREAKPOINT_BIN(p.bin), bp);
     return p.page;

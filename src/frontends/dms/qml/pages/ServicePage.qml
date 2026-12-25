@@ -11,6 +11,9 @@ Flickable {
     property string service: "tidal"
     property string serviceName: "TIDAL"
     property string section: "new"
+    readonly property var login: (Roon.serviceLogins || []).find(s => s.id === service) || ({})
+    readonly property string accountText: login.status === "InvalidSubscription" ? "Upgrade your " + login.name + " account."
+                                        : login.id && !login.signedIn && login.status !== "AttemptingLogin" ? "You aren't currently signed into " + login.name + "." : ""
     signal sectionSelected(string section)
     signal openAlbum(string key)
     signal openArtist(string key)
@@ -191,6 +194,14 @@ Flickable {
                 spacing: Ui.spacingL
                 TidalMark { visible: root.service === "tidal"; size: 42; anchors.verticalCenter: parent.verticalCenter }
                 PageHeader { title: root.serviceName }
+                DIconButton { visible: !Ui.compact; anchors.verticalCenter: parent.verticalCenter; icon: "settings"; tooltip: root.serviceName + " Settings"; onClicked: root.openPage("settings", { tab: "services" }) }
+            }
+            // The account went away or lost its plan while the page is open.
+            Row {
+                visible: root.accountText !== ""
+                spacing: Ui.spacingM
+                StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.accountText; color: Theme.onSurfaceVariant }
+                DButton { variant: "tonal"; text: "Settings"; onClicked: root.openPage("settings", { tab: "services" }) }
             }
             // On a phone the tabs wrap onto a second line (no chip is ever cut off); wider windows keep the connected group.
             Flow {
@@ -206,6 +217,8 @@ Flickable {
                         onClicked: root.sectionSelected(modelData.value)
                     }
                 }
+                // The title takes a phone's whole width: the button follows the tabs.
+                DIconButton { icon: "settings"; tooltip: root.serviceName + " Settings"; onClicked: root.openPage("settings", { tab: "services" }) }
             }
             // The tabs scroll sideways when the window is narrower than they are.
             Flickable {

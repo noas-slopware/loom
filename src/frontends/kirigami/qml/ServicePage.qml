@@ -280,15 +280,38 @@ Kirigami.ScrollablePage {
             text: "Refresh"
             tooltip: "Refresh (F5)"
             onTriggered: page.refreshNow()
+        },
+        Kirigami.Action {
+            icon.name: "configure"
+            text: page.serviceName + " Settings"
+            displayHint: Kirigami.DisplayHint.IconOnly
+            onTriggered: Router.window.go("settings", { section: "services" })
         }
     ]
 
-    header: Controls.ToolBar {
-        Kirigami.Theme.colorSet: Kirigami.Theme.Window
-        contentItem: PageTabs {
-            tabs: page.tabs
-            currentId: page.activeTab
-            onSelected: id => page.selectTab(id)
+    // The account went away or lost its plan while the page is open.
+    readonly property var login: (Roon.serviceLogins || []).find(s => s.id === serviceId) || ({})
+    readonly property string accountText: login.status === "InvalidSubscription" ? "Upgrade your " + login.name + " account."
+                                        : login.id && !login.signedIn && login.status !== "AttemptingLogin" ? "You aren't currently signed into " + login.name + "." : ""
+
+    header: ColumnLayout {
+        spacing: 0
+        Controls.ToolBar {
+            Layout.fillWidth: true
+            Kirigami.Theme.colorSet: Kirigami.Theme.Window
+            contentItem: PageTabs {
+                tabs: page.tabs
+                currentId: page.activeTab
+                onSelected: id => page.selectTab(id)
+            }
+        }
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            position: Kirigami.InlineMessage.Position.Header
+            type: Kirigami.MessageType.Warning
+            visible: page.accountText !== ""
+            text: page.accountText
+            actions: Kirigami.Action { text: "Settings"; icon.name: "configure"; onTriggered: Router.window.go("settings", { section: "services" }) }
         }
     }
 
