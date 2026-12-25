@@ -119,13 +119,25 @@ void App::closePanels()
 
 static bool selectable(const PRow &r) { return (r.kind == PRow::Item || r.kind == PRow::Toggle || r.kind == PRow::Field) && r.enabled; }
 
+int App::panelPictureCols(const Panel &p, int rows) const
+{
+    if (p.picture.empty() || m_screen.cols() < 76)
+        return 0;
+    return std::min(m_screen.cols() * 2 / 5, coverCols(std::clamp(rows - 9, 4, 18))) + 2;
+}
+
 void App::drawPanel(const Rect &r)
 {
     Panel &p = *m_panels.back();
     p.rows.clear();
     p.build(p.rows);
     const Style dim = Style{}.withFg(m_theme.dim);
-    const int W = r.w;
+    const int side = panelPictureCols(p, m_screen.rows());
+    const int W = r.w - side;
+    if (side) {
+        const int cw = m_caps.cellW > 0 ? m_caps.cellW : 8, ch = m_caps.cellH > 0 ? m_caps.cellH : 16;
+        drawCover({W, r.y + 1, side - 2, std::min(r.h - 3, std::max(1, (side - 2) * cw / ch))}, p.picture, 512);
+    }
     m_screen.text(2, r.y, p.title, Style{}.withFg(m_theme.accent).with(AttrBold), W - 4);
     const std::string back = "Esc: back";
     if (displayWidth(p.title) + displayWidth(back) + 6 < W && !((m_arcSetup || m_setup) && m_panels.size() == 1))
@@ -203,7 +215,7 @@ void App::drawPanel(const Rect &r)
     if (n > list.h)
         m_screen.text(W - 1, list.y + (list.h - 1) * st.top / std::max(1, n - list.h), "┃", dim);
     std::string hint = p.hint.empty() ? "j/k move  Enter / Space choose  M menu  Esc back" : p.hint;
-    m_screen.text(2, r.y + r.h - 1, hint, dim, W - 4);
+    m_screen.text(2, r.y + r.h - 1, hint, dim, r.w - 4);
 }
 
 bool App::handlePanel(const InputEvent &e)

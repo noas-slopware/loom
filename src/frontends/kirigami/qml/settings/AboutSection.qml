@@ -12,6 +12,8 @@ ColumnLayout {
     id: root
     spacing: 0
 
+    Component.onCompleted: if (Roon.appImageRelease !== "") Roon.muse("loomReleaseCheck", { current: Roon.appImageRelease })
+
     // Screenshot and deep-link hook: every dialog of this tab by name.
     function openDialog(which) {
         if (updates.item) updates.item.openDialog(which);
@@ -27,6 +29,17 @@ ColumnLayout {
             text: (Roon.arcMode ? "About Loom ARC " : "About Loom ") + Qt.application.version
             icon.name: "help-about"
             onClicked: if (Router.window) Router.window.showPage("about", "")
+        }
+        // AppImages only: nothing else tells their users about a new version.
+        FormCard.FormDelegateSeparator { visible: newVersion.visible }
+        FormCard.FormButtonDelegate {
+            id: newVersion
+            readonly property string newest: Roon.loomRelease.newest || ""
+            visible: Roon.appImageRelease !== "" && newest !== ""
+            text: "Loom " + newest.replace(/^v/, "") + " is available"
+            description: "You have " + Roon.appImageRelease.replace(/^v/, "") + ". Open the download page"
+            icon.name: "update-none"
+            onClicked: Qt.openUrlExternally(Roon.loomRelease.url)
         }
         FormCard.FormDelegateSeparator {}
         FormCard.FormTextDelegate {

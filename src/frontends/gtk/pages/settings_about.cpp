@@ -3,6 +3,7 @@
 #include "settings.h"
 #include "../shell.h"
 #include "../weblinks.h"
+#include "base/HostEnvironment.h"
 
 #include <adwaita.h>
 
@@ -84,6 +85,23 @@ GtkWidget *aboutTab()
     gtk_widget_set_name(row, "about-loom");
     on(row, "activated", [] { showAbout(); });
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(loom), row);
+    // AppImages only: nothing else tells their users about a new version.
+    if (const std::string release = base::appImageRelease(); !release.empty()) {
+        st().call("loomReleaseCheck", J{{"current", release}});
+        dynamicRows(loom, {"loomRelease"}, [release](std::vector<GtkWidget *> &rows) {
+            JsonObject *news = st().propObj("loomRelease");
+            const auto bare = [](const std::string &tag) { return tag.starts_with('v') ? tag.substr(1) : tag; };
+            const std::string newest = jstr(news, "newest"), url = jstr(news, "url");
+            if (newest.empty() || url.empty())
+                return;
+            GtkWidget *r = actionRow("Loom " + bare(newest) + " is available", "You have " + bare(release) + ". Open the download page");
+            adw_action_row_add_suffix(ADW_ACTION_ROW(r), gtk_image_new_from_icon_name("go-next-symbolic"));
+            gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(r), TRUE);
+            gtk_widget_set_name(r, "about-new-version");
+            on(r, "activated", [url] { app().openUri(url); });
+            rows.push_back(r);
+        });
+    }
     return page;
 }
 

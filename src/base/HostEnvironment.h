@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <fstream>
 #include <string>
 #include <unistd.h>
 #include <vector>
@@ -16,6 +17,16 @@ inline std::string appImageDir()
 {
     const char *dir = std::getenv("APPDIR");
     return dir ? dir : "";
+}
+
+// The release this AppImage is ("v1.0.0-beta.8"), "" outside one and in builds that are no release.
+inline std::string appImageRelease()
+{
+    const std::string dir = appImageDir();
+    std::string tag;
+    if (std::ifstream in(dir + "/usr/share/loom/release"); !dir.empty() && in)
+        std::getline(in, tag);
+    return tag;
 }
 
 // Our own environment without the entries of `appDir`, as "NAME=value".

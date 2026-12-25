@@ -520,7 +520,7 @@ Roon's yearly recap. The Core (2.76 build 1736 or later) computes it per profile
 
 Prop `libraryStatus.yearOnRecord` (bool): the Core offers it (`Library.SupportsYearInSound` and a non-empty `Library.YearInSoundUrl`, the test Roon's gift button uses). Frontends show the entry only then.
 
-Calls: `yearOnRecordOpen` (loads it with `Library::GetYearInSoundRecap(Profile)`; while the answer is `pending`, loomd asks again after the Core's `RetryAfterSeconds` until it is closed), `yearOnRecordClose` (stops asking, empties the prop), `yearOnRecordSavePlaylist`, `yearOnRecordPlay`, `yearOnRecordListenLater`, `yearOnRecordSoundtrack`. If the UI that opened it, or the client that started its music, disconnects, loomd closes it.
+Calls: `yearOnRecordOpen` (loads it with `Library::GetYearInSoundRecap(Profile)`; while the answer is `pending`, loomd asks again after the Core's `RetryAfterSeconds` until it is closed), `yearOnRecordClose` (stops asking, empties the prop), `yearOnRecordSavePlaylist`, `yearOnRecordPlay`, `yearOnRecordListenLater`, `yearOnRecordSoundtrack`. If the UI that opened it, a client that opened it with `{hold: true}`, or the client that started its music disconnects, loomd closes it.
 
 Prop `yearOnRecord`:
 
@@ -572,6 +572,10 @@ Every page has `kind`, `eyebrow` (its small heading) and `fact` (its one-line su
 - Album `versions` rows carry `primary` (the "Primary version" marker: a row of the version group that is not a duplicate of another; `show_is_primary` is not readable, so this is `AlbumLite.IsDuplicate` inverted: inferred) and `isDuplicate`.
 - `oid` (the PerformerLite object, what item menus take) is now on: the album page's `credited` tiles, the `performedBy` / `composedBy` / `lyricsBy` / `arrangedBy` / `mainPerformers` entries of track credits (now playing, album tracks, trackSheet, Home `featured.people`) and `album.artists` parts (only when the album's `MainPerformers` list has arrived; a part without an `oid` has only its `key`, the PerformerId, which is not an object id and must not be used for menus).
 - `saveDailyMix(oid, name?)`: Home daily mix menu "Save daily mix": `Mix::GetItems`, then `Playlists::CreatePlaylistFromMediaIds` named "Daily Mix: <genre>" (the client's `mix_name_for_playlist`; a performer mix uses the performer's name the same way: inferred, the script's own call isn't readable).
+
+## A newer Loom
+
+`loomReleaseCheck {current}` (`current` = a release tag, "v1.0.0-beta.8") reads the project's release list on GitHub and fills prop `loomRelease {current, newest, url}`; `newest` is empty while `current` is the newest, or when the list doesn't have it. Without an answer the prop stays as it was. Only the AppImages ask, when Settings > About opens: packages and Flatpaks are updated by their own tools. Works without a server, and in `arcd` too.
 
 ## Updates (Roon Server)
 

@@ -93,6 +93,14 @@ cmake "${CMAKE_ARGS[@]}"
 cmake --build "$WORKDIR/build" -j"$JOBS"
 DESTDIR="$APPDIR" cmake --install "$WORKDIR/build"
 
+# The release this is, for the "new version" note in Settings > About; a build of anything but a tag has none.
+case "${GITHUB_REF:-}" in
+refs/tags/v*)
+    mkdir -p "$APPDIR/usr/share/loom"
+    printf '%s\n' "$GITHUB_REF_NAME" > "$APPDIR/usr/share/loom/release"
+    ;;
+esac
+
 # Install libraat-endpoint.so into AppDir
 install -Dm755 "$RAAT_ENDPOINT_DIR/build/host/libraat-endpoint.so" "$APPDIR/usr/lib/libraat-endpoint.so"
 

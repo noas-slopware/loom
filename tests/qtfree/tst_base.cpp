@@ -10,6 +10,7 @@
 #include "base/Locale.h"
 #include "base/Loop.h"
 #include "base/Paths.h"
+#include "base/ReleaseCheck.h"
 #include "base/Signal.h"
 #include "base/Socket.h"
 #include "base/ShareTargets.h"
@@ -1324,6 +1325,18 @@ TEST_CASE(localeDateTimeMatchesQtUnderTz)
     CHECK_EQ(text(fromDotnetTicks(INT64_MIN | 638000000000000000LL)), "2022-9-29 7:13:20.0 off=32400 json=2022-09-29T07:13:20.000");
     CHECK(!DateTime().isValid());
     CHECK_EQ(dateTimeToJsonString(DateTime()), "");
+}
+
+TEST_CASE(newerRelease)
+{
+    const Json list = parseJson(R"([{"tag_name":"v1.0.0-beta.10","draft":true},{"tag_name":"v1.0.0-beta.9","draft":false,"html_url":"https://example.com/x"},
+        {"tag_name":"v1.0.0-beta.8","draft":false},{"tag_name":"v1.0.0-beta.7","draft":false}])");
+    CHECK_EQ(jstr(releaseNews(list, "v1.0.0-beta.7"), "newest"), std::string("v1.0.0-beta.9"));
+    CHECK_EQ(jstr(releaseNews(list, "v1.0.0-beta.7"), "url"), std::string("https://github.com/noas-slopware/loom/releases/tag/v1.0.0-beta.9"));
+    CHECK_EQ(jstr(releaseNews(list, "v1.0.0-beta.9"), "newest"), std::string());
+    CHECK_EQ(jstr(releaseNews(list, "v0.0.1"), "newest"), std::string());   // gone from the list: nothing to say
+    CHECK_EQ(jstr(releaseNews(list, ""), "newest"), std::string());
+    CHECK_EQ(jstr(releaseNews(parseJson(R"({"message":"rate limit"})"), "v1.0.0-beta.7"), "newest"), std::string());
 }
 
 TEST_CASE(shareComposePages)

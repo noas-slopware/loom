@@ -322,7 +322,7 @@ void DaemonServer2::handleMessage(uint64_t id, const Json &req)
     if (cmd == "call") {
         const std::string method = qjString(req, "method", {});
         const Json args = qjObject(member(req, "args"));
-        if ((method == "yearOnRecordOpen" && c.role == "ui") || (method == "yearOnRecordSoundtrack" && jstr(member(args, "action")) == "start"))
+        if ((method == "yearOnRecordOpen" && (c.role == "ui" || jbool(args, "hold"))) || (method == "yearOnRecordSoundtrack" && jstr(member(args, "action")) == "start"))
             c.yearOnRecord = true;   // a script may open it, read it and go; a window or the music may not outlive its client
         else if (method == "yearOnRecordClose")
             c.yearOnRecord = false;

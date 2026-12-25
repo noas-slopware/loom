@@ -265,6 +265,8 @@ int App::run()
             arcPropChanged(name);
         if (name == "onboarding")
             onboardingChanged();
+        if (name == "yearOnRecord")
+            yearOnRecordChanged();
         if (name == "nowPlaying") {
             m_lyricIdx = -1;
         }

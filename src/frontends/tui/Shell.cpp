@@ -75,6 +75,8 @@ void App::openShellMenu()
                 me = s(p, "name");
         rows.push_back(pItem("Profile", me, [this] { openProfileMenu(); }));
         rows.push_back(pItem("Roon Server", sanitize(m_store.propStr("coreName")), [this] { arcMode() ? openSettingsAccount() : openCores(); }));
+        if (yearOnRecordOffered())
+            rows.push_back(pItem("Your Year On Record", "", [this] { openYearOnRecord(); }));
         rows.push_back(pItem("Alerts and background work", jint(al, "count") ? std::to_string(jint(al, "count")) : std::string(), [this] { openAlerts(); }));
         if (feature("coreMessages"))
             rows.push_back(pItem("Messages", jbool(cm, "unread") ? "unread" : "", [this] { openMessages(); }));

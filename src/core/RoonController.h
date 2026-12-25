@@ -6,6 +6,7 @@
 #include "ListModels.h"
 #include "Lyrics.h"
 
+#include "base/HostEnvironment.h"
 #include "base/ShareTargets.h"
 
 #include <QAbstractListModel>
@@ -689,6 +690,12 @@ public:
     QVariantMap yearOnRecord() const { return m_yearOnRecord; }
     // Signing in and the first run (docs/ipc-protocol.md "Signing in and the first run"): {step: "" | "login" | "license" | "folders" |
     // "services" | "audio", login, license} and the service sign-in going on {id, name, how, state, url, error}.
+    // The AppImage's own release tag ("" elsewhere), and what loomReleaseCheck {current} found: {current, newest, url}.
+    Q_PROPERTY(QString appImageRelease READ appImageRelease CONSTANT)
+    QString appImageRelease() const { return QString::fromStdString(loom::base::appImageRelease()); }
+    Q_PROPERTY(QVariantMap loomRelease READ loomRelease NOTIFY loomReleaseChanged)
+    QVariantMap loomRelease() const { return m_loomRelease; }
+    void setLoomRelease(const QVariantMap &m) { if (m != m_loomRelease) { m_loomRelease = m; emit loomReleaseChanged(); } }
     Q_PROPERTY(QVariantMap onboarding READ onboarding NOTIFY onboardingChanged)
     QVariantMap onboarding() const { return m_onboarding; }
     void setOnboarding(const QVariantMap &m) { if (m != m_onboarding) { m_onboarding = m; emit onboardingChanged(); } }
@@ -1339,6 +1346,7 @@ signals:
     void bookmarksChanged();
     void coreMessagesChanged();
     void libraryStatusChanged();
+    void loomReleaseChanged();
     void onboardingChanged();
     void signInChanged();
     void yearOnRecordChanged();
@@ -1500,6 +1508,7 @@ private:
     QVariantMap m_bookmarks;
     QVariantMap m_coreMessages;
     QVariantMap m_libraryStatus;
+    QVariantMap m_loomRelease;
     QVariantMap m_onboarding;
     QVariantMap m_signIn;
     QVariantMap m_yearOnRecord;

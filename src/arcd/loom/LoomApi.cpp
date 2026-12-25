@@ -1,6 +1,8 @@
 #include "LoomApi.h"
 
+#include "arc/Http.h"
 #include "base/Log.h"
+#include "base/ReleaseCheck.h"
 
 #include <memory>
 #include <utility>
@@ -25,6 +27,20 @@ LoomApi::LoomApi(ipc::Server &server, loom::daemon2::DaemonState &state, loom::d
         for (const auto &[name, handler] : m_handlers)
             names.insert(name);
         reply(true, Json(names));
+    });
+    // Settings > About in an AppImage.
+    on("loomReleaseCheck", [this](const Json &args, Reply reply) {
+        const std::string current = jstr(args, "current");
+        reply(true, Json::object());
+        if (current.empty())
+            return;
+        http::Request r;
+        r.url = kReleasesUrl;
+        r.headers = {{"User-Agent", "Loom"}, {"Accept", "application/vnd.github+json"}};
+        http::Client::instance().send(std::move(r), [this, current, g = m_life.guard()](http::Response &answer) {
+            if (g && answer.ok())
+                m_state.props.set("loomRelease", releaseNews(parseJson(std::string(answer.body.begin(), answer.body.end())), current));
+        });
     });
     m_state.commandRequested.connect(m_life, [this](const std::string &method, const Json &args) {
         dispatch(method, args, [](bool, const Json &) {});

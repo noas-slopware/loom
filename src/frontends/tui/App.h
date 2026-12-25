@@ -98,7 +98,7 @@ private:
     void drawMenu();
     // --- panels, prompts, item menus (Panels.cpp, Menus.cpp) ---
     struct Panel {
-        std::string title, hint;
+        std::string title, hint, picture;   // picture: an image key shown beside the rows, when there is room
         std::function<void(std::vector<PRow> &)> build;   // rebuilt every frame from the live props
         ListState st;
         std::vector<PRow> rows;
@@ -111,6 +111,7 @@ private:
     void popPanel();
     void closePanels();
     void drawPanel(const Rect &r);
+    int panelPictureCols(const Panel &p, int rows) const;   // the columns its picture takes, 0 without one
     bool handlePanel(const InputEvent &e);
     std::vector<std::string> wrap(const std::string &text, int width) const;
     void addWrapped(std::vector<PRow> &rows, const std::string &text, bool dim = false, int indent = 0) const;
@@ -137,6 +138,7 @@ private:
     void openDeleteFlow();
     void openExportPanel();
     void openShareLink(const std::string &kind, const std::string &oid);
+    void openCompose(const char *service, const char *name, const std::string &text);   // a post on Mastodon or Bluesky
     void openEditor(const std::string &kind, const std::string &oid);
     void openWork(const std::string &key);
     void openMix(const std::string &oid);
@@ -439,6 +441,14 @@ private:
     void addSignInAddress(std::vector<PRow> &rows, const std::string &url);
     void openServiceSignIn(const std::string &id);
     bool m_setup = false;   // the setup page is open: it closes when loomd says so
+    // --- YearOnRecord.cpp ---
+    bool yearOnRecordOffered() const;
+    void openYearOnRecord();
+    void yearOnRecordChanged();
+    void drawYearOnRecord(std::vector<PRow> &rows);
+    void openYearOnRecordShare(const Json &page);
+    bool m_yor = false, m_yorMusic = false, m_yorSharing = false;
+    int m_yorPage = 0;
     void addArcLogin(std::vector<PRow> &rows);
     void addArcCores(std::vector<PRow> &rows);
     const Json &arcOutput() const;

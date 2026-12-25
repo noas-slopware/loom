@@ -5,6 +5,7 @@
 // (RootBase._ParseBackToAppUrl -> Sharing::TranslateShareLink), the streaming playlist sync and TIDAL favourites-limit
 // toasts (alerts.broo) and the import location picker (import.broo). See docs/ipc-protocol.md "Shell services".
 #include "LiveSource2.h"
+#include "HttpFetch2.h"
 #include "LiveBookmarks2.h"
 #include "LiveRows2.h"
 #include "RowExtras2.h"
@@ -14,12 +15,14 @@
 #include "roon2/intern/Wire.h"
 
 #include "base/IniSettings.h"
+#include "base/ReleaseCheck.h"
 #include "base/Strings.h"
 #include "base/System.h"
 
 #include <algorithm>
 #include <format>
 #include <random>
+#include <thread>
 
 namespace loom::daemon2 {
 
@@ -539,6 +542,23 @@ void LiveSource2::publishImportLocations()
 
 bool LiveSource2::handleShellCommand(const std::string &command, const Json &args)
 {
+    // Settings > About in an AppImage: needs no server.
+    if (command == "loomReleaseCheck") {
+        const std::string current = jstr(args, "current");
+        if (current.empty())
+            return true;
+        loom::base::Loop *loop = &m_loop;
+        std::thread([this, alive = m_life.guard(), loop, current] {
+            const auto r = net::httpFetch("GET", loom::base::kReleasesUrl, {{"User-Agent", "Loom"}, {"Accept", "application/vnd.github+json"}}, {}, 20000);
+            if (!r || r->status != 200)
+                return;
+            loop->post([this, alive, news = loom::base::releaseNews(loom::base::parseJson(r->body), current)] {
+                if (alive)
+                    m_roon.props().set("loomRelease", news);
+            });
+        }).detach();
+        return true;
+    }
     static const std::set<std::string> mine{"bookmarkAdd", "bookmarkRename", "bookmarkDelete", "bookmarkMove", "messageSeen",
                                             "messageEngaged", "messageDismiss", "messagesSeen", "openShareLink",
                                             "importLocationSet", "shellRefresh"};

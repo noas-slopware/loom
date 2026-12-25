@@ -174,6 +174,7 @@ the last one that was in ARC mode, with `--arc`.
 | `nowPlayingDetails` `nowPlayingFile` `nowPlayingBioIndex` | translated | album, composition and artist pages of the playing track, read while a frontend shows them. No file path, dates or file tags |
 | `languagesChanged` `editorialChanged` `prefsChanged` | same | the first two set ARC's `browseSettings`; open pages, lists, Now Playing and the queue are read again |
 | `discoverLoad` `discoverClear` | absent | `discover` |
+| `loomReleaseCheck` | translated | GitHub's release list; fills `loomRelease` |
 | `yearOnRecordOpen` `yearOnRecordClose` `yearOnRecordSavePlaylist` `yearOnRecordPlay` `yearOnRecordListenLater` `yearOnRecordSoundtrack` | absent | `yearOnRecord`; Roon doesn't offer it in ARC |
 | `artistExtrasLoad` `essentialsDeckLoad` `essentialsDeckClear` `essentialsHiddenCount` `essentialsHide` `essentialsListenLater` `essentialsShowAll` | absent | `essentials` |
 | `listeningDetails` `listeningDetailsClear` | absent | `listeningDetails` |
@@ -292,6 +293,7 @@ default. No next, previous or seek while one plays.
 |---|---|---|
 | `album` `artist` `work` `genre` `mix` | translated | see "Where page fields come from" |
 | `home` `homeStatsMore` | translated | no `stats` counts before the browsers are loaded |
+| `loomRelease` | same | the answer to `loomReleaseCheck` |
 | `yearOnRecord`, `yearOnRecordSound` | absent | `yearOnRecord` |
 | `playlistInfo` `playlistExtras` | translated | |
 | `tagInfo` `folderInfo` | translated | |

@@ -583,6 +583,21 @@ void App::openTextSheet()
 
 // --- share link ------------------------------------------------------------------------------------------------
 
+// The post is written on the service's own page. Without a desktop here (SSH) there is no browser to open: the page's address
+// is copied to open elsewhere.
+void App::openCompose(const char *service, const char *name, const std::string &text)
+{
+    const std::string page = share::composeUrl(service, text);
+    const bool desktop = std::getenv("WAYLAND_DISPLAY") || std::getenv("DISPLAY");
+    if (desktop && !std::getenv("LOOM_NO_EXTERNAL")
+        && base::spawnDetached("/bin/sh", {"-c", "exec xdg-open \"$1\" >/dev/null 2>&1", "sh", page})) {
+        showMessage(std::string("Opened ") + name + " in your browser.", 3000);
+    } else {
+        copyText(page);
+        showMessage(std::string("Copied the link that opens the post on ") + name + ".", 4000);
+    }
+}
+
 void App::openShareLink(const std::string &kind, const std::string &oid)
 {
     // What a post says before the link: the header of the menu this was chosen from.
@@ -606,16 +621,7 @@ void App::openShareLink(const std::string &kind, const std::string &oid)
             }));
             for (const auto &[service, name] : {std::pair{"mastodon", "Mastodon"}, std::pair{"bluesky", "Bluesky"}})
                 rows.push_back(pItem(std::string("Share on ") + name, "", [this, service, name, text = (about.empty() ? "" : about + "\n") + jstr(sl, "url")] {
-                    const std::string page = share::composeUrl(service, text);
-                    // Without a desktop here (SSH) there is no browser to open: the page's address is copied to open elsewhere.
-                    const bool desktop = std::getenv("WAYLAND_DISPLAY") || std::getenv("DISPLAY");
-                    if (desktop && !std::getenv("LOOM_NO_EXTERNAL")
-                        && base::spawnDetached("/bin/sh", {"-c", "exec xdg-open \"$1\" >/dev/null 2>&1", "sh", page})) {
-                        showMessage(std::string("Opened ") + name + " in your browser.", 3000);
-                    } else {
-                        copyText(page);
-                        showMessage(std::string("Copied the link that opens the post on ") + name + ".", 4000);
-                    }
+                    openCompose(service, name, text);
                 }));
         }
     });
