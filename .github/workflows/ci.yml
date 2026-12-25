@@ -199,7 +199,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: loom-appimage-${{ matrix.frontend }}-${{ matrix.arch }}
-          path: dist-appimage/*.AppImage
+          path: |
+            dist-appimage/*.AppImage
+            dist-appimage/*.AppImage.zsync
 
   # Loom ARC's own tests, on both architectures: the decoders, the player and the sample-exact outputs, against a fake
   # Core with a private PipeWire, buses and virtual cards. The Android app's build and tests are in the next job.

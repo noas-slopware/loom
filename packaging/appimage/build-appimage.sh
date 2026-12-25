@@ -329,5 +329,18 @@ OUTFILE="$OUTDIR/Loom-${FRONTEND}-${ARCH}.AppImage"
 # APPIMAGE_RUNTIME: a local type2 runtime file for offline builds (appimagetool downloads one otherwise).
 RUNTIME_ARGS=()
 [ -n "${APPIMAGE_RUNTIME:-}" ] && RUNTIME_ARGS=(--runtime-file "$APPIMAGE_RUNTIME")
-APPIMAGE_EXTRACT_AND_RUN=1 ARCH="$ARCH" "$APPIMAGETOOL" "${RUNTIME_ARGS[@]}" "$APPDIR" "$OUTFILE"
+# Update information for AppImageUpdate, Gear Lever and the like: they fetch only the changed parts through the .zsync file
+# next to the AppImage in the release. latest-all: the newest release, a beta or not. appimagetool writes the .zsync into the
+# directory it runs in.
+UPDATE_INFORMATION="${UPDATE_INFORMATION-gh-releases-zsync|noas-slopware|loom|latest-all|Loom-${FRONTEND}-${ARCH}.AppImage.zsync}"
+UPDATE_ARGS=()
+[ -n "$UPDATE_INFORMATION" ] && UPDATE_ARGS=(--updateinformation "$UPDATE_INFORMATION")
+APPDIR="$(realpath "$APPDIR")"
+OUTFILE="$(realpath -m "$OUTFILE")"
+[ -e "$APPIMAGETOOL" ] && APPIMAGETOOL="$(realpath "$APPIMAGETOOL")"
+(cd "$(dirname "$OUTFILE")" && APPIMAGE_EXTRACT_AND_RUN=1 ARCH="$ARCH" "$APPIMAGETOOL" "${UPDATE_ARGS[@]}" "${RUNTIME_ARGS[@]}" "$APPDIR" "$OUTFILE")
 ls -lh "$OUTFILE"
+if [ -n "$UPDATE_INFORMATION" ] && [ ! -s "$OUTFILE.zsync" ]; then
+    echo "error: no $OUTFILE.zsync: the AppImage could not be updated" >&2
+    exit 1
+fi
