@@ -718,8 +718,8 @@ std::string peopleMarkup(JsonArray *people, const std::string &label, const std:
         return {};
     bool verbatim = false;
     for (guint i = 0; i < n; ++i)
-        if (jstr(jat(people, i), "key").empty() && jstr(jat(people, i), "oid").empty())
-            verbatim = true;
+        if (jstr(jat(people, i), "key").empty() && jstr(jat(people, i), "oid").empty() && !jbool(jat(people, i), "nameOnly"))
+            verbatim = true;   // text between names (" feat. "): the line has its own separators
     std::string out = label.empty() ? std::string() : esc(label) + " ";
     for (guint i = 0; i < n; ++i) {
         JsonObject *p = jat(people, i);

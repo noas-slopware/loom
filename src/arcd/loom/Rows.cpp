@@ -81,7 +81,10 @@ std::string imageUriOf(const std::string &key)
 Json person(const Json &a)
 {
     const std::string id = jbool(a, "isNameOnly") ? std::string() : jstr(a, "artistId");
-    return {{"key", id}, {"oid", id}, {"name", jstr(a, "name")}};
+    Json out{{"key", id}, {"oid", id}, {"name", jstr(a, "name")}};
+    if (id.empty())
+        out["nameOnly"] = true;   // a person without a page; a part without an id is otherwise text between names (" feat. ")
+    return out;
 }
 
 Json creditsOf(const Json &track)

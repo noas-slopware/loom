@@ -31,9 +31,9 @@ StyledText {
         // already gone ("root.esc is not a function").
         const esc = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
         const cut = chars !== undefined && chars >= 0;
-        // Key-less parts in links (e.g. "&", ", ", " feat. " from Roon's LocalizedPerformedBy) are
+        // Parts without a key or oid that aren't nameOnly people (e.g. "&", ", ", " feat. " from Roon's LocalizedPerformedBy) are
         // verbatim joiners between links and are kept as is without inserting root.separator.
-        const verbatim = root.links.some(p => !p.key);
+        const verbatim = root.links.some(p => !p.key && !p.oid && !p.nameOnly);
         const names = root.links.slice(0, count).map((p, i) => {
             const lit = hot !== "" && hot === String(p.key);
             const c = lit ? Theme.primary : root.nameColor;

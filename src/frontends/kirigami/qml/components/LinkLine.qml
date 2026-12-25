@@ -4,8 +4,8 @@ import org.kde.kirigami as Kirigami
 import LoomKirigami
 
 // "Performed by A, B", "On <album>", "Playlists: X": a label and links in ONE text layout (CJK
-// and Latin runs share a baseline). links: [{ key, name, kind? }]; a part without a key is a
-// verbatim joiner (Roon's "&", " feat. "), so then no separator is inserted.
+// and Latin runs share a baseline). links: [{ key, name, kind? }]; a part without a key or oid that
+// isn't a nameOnly person is a verbatim joiner (Roon's "&", " feat. "), so then no separator is inserted.
 // A click routes loom://<kind>/<key> through Router (unless routed is false) and emits activated.
 // Rich text ignores elide: with elide set, the line keeps as many whole links as fit in
 // maximumLineCount lines (one when it doesn't wrap) and ends in "…" (port of DMS LinkLine).
@@ -27,7 +27,7 @@ Controls.Label {
     function esc(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
     function compose(count, hot, chars) {
         const cut = chars !== undefined && chars >= 0;
-        const verbatim = root.links.some(p => p.key === undefined || p.key === "");
+        const verbatim = root.links.some(p => !p.key && !p.oid && !p.nameOnly);
         const names = root.links.slice(0, count).map((p, i) => {
             const shown = cut && i === count - 1 ? Array.from(String(p.name)).slice(0, chars).join("") : p.name;
             if (p.key === undefined || p.key === "")

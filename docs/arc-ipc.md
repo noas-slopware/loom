@@ -366,6 +366,7 @@ ARC names in the right column are fragments and object fields of docs/arc-protoc
 | any row | `listenLater` | `/sync` Listen Later items |
 | album row | `rating` | `albumRatings` of `/sync`, `page.album.info` |
 | track row | `artist` `composedBy` `performedBy` `mainPerformers` | `TrackLite.credits` by `type` and `role` |
+| people | `nameOnly` | `isNameOnly`: a person without a page (`key` and `oid` are empty). Parts without an id and without this are text between names, such as " feat. " |
 | `album` | header | `object.album`, `page.album.info`; the artist line and its links are `albumArtistWithLinks`, never put together from names |
 | `album` | `tracks` `discs` `discHeaders` | `page.album.tracks`, `page.album.discs`, `page.show.tracks` |
 | `album` | `credited` | `page.album.credits` |

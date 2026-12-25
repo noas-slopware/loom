@@ -492,6 +492,10 @@ static void testLoomRows()
     CHECK(linkParts(line) == Json::parse(R"([{"key":"94:9:1014","oid":"94:9:1014","name":"Mina Alder"},{"name":" feat. "},
                                              {"key":"122:9:565363","oid":"122:9:565363","name":"Juno"},{"name":" & [[x|y]]"}])"));
     CHECK(linkParts("Various Artists") == Json::parse(R"([{"name":"Various Artists"}])"));
+    // A person without a page is still a person, not text between names: the frontends put commas around them.
+    const Json by = jget(creditsOf(Json::parse(R"({"credits":[{"type":"MainPerformer","artist":{"artistId":"94:9:1","name":"Mina Alder"}},
+        {"type":"MainPerformer","artist":{"artistId":"94:9:2","isNameOnly":true,"name":"Juno"}}]})")), "performedBy");
+    CHECK(by == Json::parse(R"([{"key":"94:9:1","oid":"94:9:1","name":"Mina Alder"},{"key":"","oid":"","name":"Juno","nameOnly":true}])"));
     CHECK(withoutLinks("[[94:9:1014|open") == "[[94:9:1014|open");
     const std::string text = "[[94:9:1|A]] wrote [[116:9:2|B]] on [[47:9:3|C]], says [[94:9:1|A]].";
     CHECK(mentions(text, false) == Json::parse(R"([{"kind":"artist","key":"94:9:1","name":"A"},{"kind":"album","key":"47:9:3","name":"C"}])"));
