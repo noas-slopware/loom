@@ -29,10 +29,12 @@
 
 #include <fcntl.h>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <map>
 #include <set>
 #include <signal.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -519,7 +521,7 @@ pid_t spawnDaemon(const std::string &binary, const std::string &dir, const std::
     std::vector<std::string> env = {"XDG_CONFIG_HOME=" + dir + "/config", "XDG_STATE_HOME=" + dir + "/state",
                                     "XDG_DATA_HOME=" + dir + "/data", "XDG_CACHE_HOME=" + dir + "/cache",
                                     "XDG_RUNTIME_DIR=" + dir + "/run", "DBUS_SESSION_BUS_ADDRESS=unix:path=" + dir + "/no-bus",
-                                    "HOME=" + dir + "/home", "PATH=/usr/bin", "LANG=en_US.UTF-8", "LC_ALL=en_US.UTF-8", "TZ=" + tz(),
+                                    "HOME=" + dir + "/home", "PATH=" + dir + "/bin:/usr/bin", "LANG=en_US.UTF-8", "LC_ALL=en_US.UTF-8", "TZ=" + tz(),
                                     "QT_HASH_SEED=0", "QT_LOGGING_RULES=*.debug=false", "QT_FORCE_STDERR_LOGGING=1",
                                     // Roon's internet discovery goes to the fake Core's HTTP port, never to discovery.roonlabs.net.
                                     "LOOM_DISCOVERY_URL=http://127.0.0.1:9330/discovery"};
@@ -552,8 +554,12 @@ Json record(const std::string &binary, std::string *log, const std::vector<Step>
     const std::string dir = makeDir();
     if (dir.empty())
         return nullptr;
-    for (const char *sub : {"/config/noa.codes", "/state", "/data", "/cache", "/run", "/home"})
+    for (const char *sub : {"/config/noa.codes", "/state", "/data", "/cache", "/run", "/home", "/bin"})
         mkpath(dir + sub, 0700);
+    {   // what an `open` starts: a stand-in, never the Loom installed on this machine
+        std::ofstream(dir + "/bin/loom-dms") << "#!/bin/sh\n";
+        ::chmod((dir + "/bin/loom-dms").c_str(), 0700);
+    }
     {
         IniSettings s(dir + "/config/noa.codes/Loom.conf");
         s.setValue("core/manualHost", "127.0.0.1");
