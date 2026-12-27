@@ -790,9 +790,9 @@ void LiveSource2::refreshArtistFlags()
     const RoonObject *p = m_artistOid ? m_session->graph().object(m_artistOid) : nullptr;
     if (!p || !p->loaded)
         return;
-    Json a = m_roon.artist();
-    if (a.empty())
+    if (m_roon.artist().empty())
         return;
+    Json a = Json::object();
     a["favorite"] = profileFlag(p->field("IsFavorite"), m_session->profileId());
     a["listenLater"] = profileFlag(p->field("IsListenLater"), m_session->profileId());
     a["banned"] = profileFlag(p->field("IsBanned"), m_session->profileId());
@@ -800,9 +800,8 @@ void LiveSource2::refreshArtistFlags()
     // the flag the client's menu reads (brooexposure_BROKERPerformerLite.cs:337).
     const bool essentialsHidden = profileFlag(p->field("IsDiscoveryStripHidden"), m_session->profileId());
     a["essentialsHidden"] = essentialsHidden;
-    if (a != m_roon.artist())
-        m_roon.setArtist(a);
-    if (loom::base::jstr(m_extras, "key") == loom::base::jstr(a, "key")
+    m_roon.props().merge("artist", std::move(a));
+    if (loom::base::jstr(m_extras, "key") == loom::base::jstr(m_roon.artist(), "key")
         && loom::base::jbool(m_extras, "essentialsHidden") != essentialsHidden) {
         m_extras["essentialsHidden"] = essentialsHidden;
         m_roon.setArtistExtras(m_extras);
@@ -814,17 +813,16 @@ void LiveSource2::refreshAlbumFlags()
     const RoonObject *al = m_albumOid ? m_session->graph().object(m_albumOid) : nullptr;
     if (!al || !al->loaded)
         return;
-    Json a = m_roon.album();
-    if (a.empty())
+    if (m_roon.album().empty())
         return;
+    Json a = Json::object();
     a["favorite"] = profileFlag(al->field("IsFavorite"), m_session->profileId());
     a["hidden"] = al->field("IsHidden").toBool();
     a["isDuplicate"] = al->field("IsDuplicate").toBool();
     a["isPick"] = al->field("IsPick").toBool();
     a["rating"] = al->field("Rating").isValid() ? al->field("Rating").toInt() : -1;
     a["profileRating"] = profileRatingFor(al->field("ProfileRating").toByteArray(), m_session->profileId());
-    if (a != m_roon.album())
-        m_roon.setAlbum(a);
+    m_roon.props().merge("album", std::move(a));
 }
 
 LiveSource2::LiveSource2(DaemonState &state, Controller &roon)

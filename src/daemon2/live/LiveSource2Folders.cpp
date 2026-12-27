@@ -1158,13 +1158,9 @@ void LiveSource2::itemAction(const std::string &kind, uint64_t oid, const std::s
                 return;
             }
             if (k == "artist") {
-                Json a = asObject(m_roon.artist());
-                a["favorite"] = on;
-                m_roon.setArtist(a);
+                m_roon.props().merge("artist", Json{{"favorite", on}});
             } else if (k == "work") {
-                Json w = asObject(m_roon.work());
-                w["favorite"] = on;
-                m_roon.setWork(w);
+                m_roon.props().merge("work", Json{{"favorite", on}});
             }
             m_roon.notify(on ? std::format("Added {} to favourites.", title) : std::format("Removed {} from favourites.", title));
         }, 15000);

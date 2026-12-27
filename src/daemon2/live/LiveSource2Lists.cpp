@@ -343,7 +343,7 @@ void LiveSource2::loadWorkBrowser()
     m_workLoaded = 0;
     const int seq = m_workSeq;
     const int bseq = ++m_workBrowserSeq;
-    const Json work = m_roon.work();
+    const Json &work = m_roon.work();
     const Json view = asObject(jget(work, "view"));
     const bool albums = jstr(view, "view") == "albums";
     mergeWork(seq, Json{{"rows", Json::array()}, {"albums", Json::array()},
@@ -434,7 +434,7 @@ void LiveSource2::moreWork()
         return;
     const int seq = m_workSeq, bseq = m_workBrowserSeq;
     const uint64_t browser = m_workBrowser;
-    const Json work = m_roon.work();
+    const Json &work = m_roon.work();
     const bool albums = jstr(asObject(jget(work, "view")), "view") == "albums";
     const ObjectGraph &g = m_session->graph();
     const RoonObject *b = g.object(browser);
@@ -472,7 +472,7 @@ void LiveSource2::moreWork()
         if (!list)
             return false;
         const std::vector<const RoonObject *> items = g.resolveItems(list);
-        const Json workNow = m_roon.work();
+        const Json &workNow = m_roon.work();
         const std::string workTitle = jstr(workNow, "title");
         bool complete = true;
         Json rows = Json::array();
@@ -525,7 +525,7 @@ void LiveSource2::loadArtistWorks()
     m_artistWorksBrowser = 0;
     m_artistWorksLoaded = 0;
     const int seq = ++m_artistWorksSeq;
-    const Json artistNow = m_roon.artist();
+    const Json &artistNow = m_roon.artist();
     const std::string key = jstr(artistNow, "key");
     const Json view = asObject(jget(artistNow, "worksView"));
     Remoting &rem = m_session->remoting();

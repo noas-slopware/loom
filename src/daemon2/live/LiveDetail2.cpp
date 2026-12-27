@@ -453,11 +453,10 @@ bool LiveSource2::handleDetailCommand(const std::string &command, const Json &ar
         auto patch = [this, life, key](const char *field, bool value) {
             if (!life || jstr(m_roon.album(), "key") != key)
                 return;
-            Json a = m_roon.album();
-            a[field] = value;
+            Json add{{field, value}};
             if (std::string(field) == "banned" && value)
-                a["favorite"] = false;
-            m_roon.setAlbum(a);
+                add["favorite"] = false;
+            m_roon.props().merge("album", std::move(add));
         };
         if (action == "ban" || action == "unban") {
             const bool on = action == "ban";

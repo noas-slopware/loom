@@ -198,7 +198,7 @@ bool LiveSource2::handleEditCommand(const std::string &command, const Json &args
         }
         std::vector<uint64_t> set = oidsOf(args, "set", "none");
         if (set.empty()) {   // the open album's version group (Versions tab rows with grouped: true), never its other library versions
-            const Json album = m_roon.album();
+            const Json &album = m_roon.album();
             for (const Json &v : asArray(jget(album, "versions")))
                 if (jbool(v, "grouped"))
                     set.push_back(juint64(v, "oid"));

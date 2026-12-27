@@ -667,10 +667,7 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
             auto apply = [this, life, albumKey](const Json &add) {
                 if (!life || !albumKeyIs(m_roon.album(), albumKey))
                     return;
-                Json a = m_roon.album();
-                for (const auto &[k, val] : add.items())
-                    a[k] = val;
-                m_roon.setAlbum(std::move(a));
+                m_roon.props().merge("album", add);
             };
             const std::string lite = "AlbumLite";
             oneBox("GetOneBoxSimilarAlbums", lite, m_albumOid, "ResultCallback<OneBox_SimilarAlbums>",
@@ -812,13 +809,11 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
             if (m_reviewFor != albumKey && albumReview(*al, [this, life, albumKey](const Json &texts) {
                     if (!life || !albumKeyIs(m_roon.album(), albumKey))
                         return;
-                    Json a = m_roon.album();
-                    a["reviews"] = texts;
-                    m_roon.setAlbum(std::move(a));
+                    m_roon.props().merge("album", Json{{"reviews", texts}});
                 }))
                 m_reviewFor = albumKey;
             {
-                const Json cur = m_roon.album();
+                const Json &cur = m_roon.album();
                 album["reviews"] = albumKeyIs(cur, albumKey) ? jget(cur, "reviews") : Json(nullptr);
             }
             // VERSIONS tab (deep-roon library.ts versions(): AlternateAlbumVersions groups, items {Album, TrackCount})

@@ -695,10 +695,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
                 return;
             }
             {
-                Json info = m_roon.playlistInfo();
-                info["status"] = "Loaded";
-                info["statusText"] = "";
-                m_roon.setPlaylistInfo(info);
+                m_roon.props().merge("playlistInfo", Json{{"status", "Loaded"}, {"statusText", ""}});
             }
             const uint64_t q = v.refOid();
             const Bytes profile = m_session->profileId();
@@ -1507,9 +1504,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
                     m_roon.notify(std::format("Roon didn't change the heart ({}).", r.status));
                     return;
                 }
-                Json a = m_roon.album();
-                a["favorite"] = on;
-                m_roon.setAlbum(a);
+                m_roon.props().merge("album", Json{{"favorite", on}});
                 m_roon.notify(on ? std::format("Added {} to favourites.", title) : std::format("Removed {} from favourites.", title));
             }, 15000);
             return;
@@ -1665,9 +1660,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         return;
     }
     if (command == "workView") {
-        Json w = m_roon.work();
-        w["view"] = args;
-        m_roon.setWork(w);
+        m_roon.props().merge("work", Json{{"view", args}});
         loadWorkBrowser();
         return;
     }
@@ -1706,9 +1699,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         return;
     }
     if (command == "artistWorksView") {
-        Json a = m_roon.artist();
-        a["worksView"] = args;
-        m_roon.setArtist(a);
+        m_roon.props().merge("artist", Json{{"worksView", args}});
         loadArtistWorks();
         return;
     }

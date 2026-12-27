@@ -406,13 +406,7 @@ void LiveSource2::openGenre(const std::string &name)
     std::function<void(const Json &)> merge = [this, life, name](const Json &add) {
         if (!life || m_genreName != name)
             return;
-        Json gj = m_roon.genre();
-        if (!gj.is_object())
-            gj = Json::object();
-        if (add.is_object())
-            for (auto it = add.begin(); it != add.end(); ++it)
-                gj[it.key()] = it.value();
-        m_roon.setGenre(gj);
+        m_roon.props().merge("genre", add);
     };
     const Bytes params = buildStruct(m_session->remoting(), "Sooloos.Broker.Api.GetGenreParameters",
                                      {{"IncludeHidden", Value(showHidden())}});

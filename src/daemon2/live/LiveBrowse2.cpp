@@ -548,12 +548,7 @@ bool LiveSource2::handleBrowseCommand(const std::string &command, const Json &ar
         auto merge = [this, life, name](const Json &add) {
             if (!life || m_genreName != name)
                 return;
-            Json gj = m_roon.genre();
-            if (!gj.is_object())
-                gj = Json::object();
-            for (auto it = add.begin(); it != add.end(); ++it)
-                gj[it.key()] = it.value();
-            m_roon.setGenre(gj);
+            m_roon.props().merge("genre", add);
         };
         const Bytes boxArgs = Args().str(name).sooid(m_session->profileId()).data();
         oneBoxCall("GetOneBoxGenreTopComposers", {"string", "Sooid", "ResultCallback<DataList<PerformerWithExtras>>"}, boxArgs,

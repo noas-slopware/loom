@@ -287,7 +287,7 @@ void LiveSource2::detailFocusInto(const std::string &panel, uint64_t browser, st
     const bool classical = detailClassical(panel);
     const auto life = m_life.guard();
     auto filtersNow = [this, panel] {
-        const Json a = m_roon.artist();
+        const Json &a = m_roon.artist();
         if (panel == "discography")
             return asObject(jget(a, "discographyView"));
         if (panel == "recordings")
@@ -363,7 +363,7 @@ void LiveSource2::loadDiscography()
     if (p.browser)
         m_session->release(std::exchange(p.browser, 0));
     const int seq = ++p.seq;
-    const Json artistNow = m_roon.artist();
+    const Json &artistNow = m_roon.artist();
     const std::string key = jstr(artistNow, "key");
     const Json view = asObject(jget(artistNow, "discographyView"));
     const std::string sort = jstrOr(view, "sort", "Popularity");
@@ -512,7 +512,7 @@ void LiveSource2::loadRecordings()
         m_session->release(std::exchange(p.browser, 0));
     p.loaded = 0;
     const int seq = ++p.seq;
-    const Json artistNow = m_roon.artist();
+    const Json &artistNow = m_roon.artist();
     const std::string key = jstr(artistNow, "key");
     p.key = key;
     const Json view = asObject(jget(artistNow, "recordingsView"));
@@ -1060,17 +1060,14 @@ void LiveSource2::loadDiscVersions(int disc, const std::string &memberKey)
     const int seq = ++d.discSeq;
     if (d.discAlbum)
         m_session->release(std::exchange(d.discAlbum, 0));
-    const Json albumNow = m_roon.album();
+    const Json &albumNow = m_roon.album();
     const std::string albumKey = jstr(albumNow, "key");
     std::string key = memberKey;
     if (key.empty())
         key = jstr(jget(asObject(jget(albumNow, "discHeaders")), std::to_string(disc)), "memberAlbumKey");
     auto set = [this, albumKey](const Json &dv) {
-        Json a = m_roon.album();
-        if (jstr(a, "key") != albumKey)
-            return;
-        a["discVersions"] = dv;
-        m_roon.setAlbum(a);
+        if (jstr(m_roon.album(), "key") == albumKey)
+            m_roon.props().merge("album", Json{{"discVersions", dv}});
     };
     Json base{{"disc", disc}, {"memberAlbumKey", key}, {"title", "Other versions"}, {"loading", true}, {"rows", Json::array()}};
     const uint64_t id = loom::base::parseUInt64(key).value_or(0);
