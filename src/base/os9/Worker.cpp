@@ -48,9 +48,17 @@ struct Worker::Task {
     }
     void drain()
     {
+        // The task may well have the next message done before we are back here, so this could go on for as long as there is
+        // work: after a while the rest waits for the loop's next round.
+        const uint64_t until = Loop::nowUsec() + 15000;
         void *message, *b, *c;
-        while (!quitting && MPWaitOnQueue(out, &message, &b, &c, kDurationImmediate) == noErr)
+        while (!quitting && MPWaitOnQueue(out, &message, &b, &c, kDurationImmediate) == noErr) {
             reply(message);
+            if (Loop::nowUsec() >= until) {
+                wake->signal();
+                return;
+            }
+        }
     }
 };
 
