@@ -321,9 +321,9 @@ void LiveSource2::loadFocusMore(const std::string &column, const std::string &fi
             return;
         }
         // IList<HistogramItem<T>>: flexInt(bodyLen) + flexInt(n) + inline items (seen on the wire, 2026-11-26).
-        const ValueList items = session->graph().decodeListReturn(r.payload);
+        const auto items = std::make_shared<const ValueList>(session->graph().decodeListReturn(r.payload));
         std::vector<uint64_t> held;
-        for (const Value &it : items) {
+        for (const Value &it : *items) {
             const Value &val = it.get("Value");
             if (val.isRef())
                 held.push_back(val.refOid());
@@ -332,11 +332,13 @@ void LiveSource2::loadFocusMore(const std::string &column, const std::string &fi
             session->retain(o);
         for (uint64_t o : std::exchange(m_focusMoreHeld, held))
             session->release(o);
-        auto fill = [this, session, seq, column, items] {
-            if (seq != m_focusMoreSeq)
+        const auto reads = std::make_shared<std::vector<ObjectGraph::Read>>();   // what the rows were made from
+        auto fill = [this, session, seq, column, items, reads] {
+            if (!session || seq != m_focusMoreSeq)
                 return true;
             bool complete = true;
-            Json rows = focusMoreRows(session->graph(), column, items, &LiveSource2::displayName, &complete);
+            const ObjectGraph::ReadLog log(session->graph(), reads.get());
+            Json rows = focusMoreRows(session->graph(), column, *items, &LiveSource2::displayName, &complete);
             if (column == "tags" && rows.is_array()) {
                 // The TagLite's owner (TagLite.Profile; none = a shared tag), and the drop-down's choice.
                 Json kept = Json::array();
@@ -351,27 +353,32 @@ void LiveSource2::loadFocusMore(const std::string &column, const std::string &fi
                     const bool wantProfile = m_focusTagProfile.empty() || ownerId == m_focusTagProfile;
                     const bool keep = shared ? m_focusSharedTags.value_or(true) : wantProfile;
                     if (keep)
-                        kept.push_back(row);
+                        kept.push_back(std::move(row));
                 }
-                rows = kept;
+                rows = std::move(kept);
             }
-            m_roon.setFocusMore(Json{{"column", column}, {"rows", rows}, {"loading", !complete}});
+            Json more{{"column", column}, {"loading", !complete}};
+            more["rows"] = std::move(rows);
+            m_roon.setFocusMore(std::move(more));
             return complete;
         };
-        if (!fill()) {
+        // A turn of its own: reading the answer was work enough.
+        m_loop.invokeLater([this, alive, session, fill = std::move(fill), reads, column, seq] {
+            if (fill())
+                return;
             auto conn = std::make_shared<loom::base::ScopedConnection>();
             auto tries = std::make_shared<int>(0);
-            *conn = session->graph().flushed.scoped([this, alive, fill, conn, tries, column, seq] {
-                if (fill() || ++*tries > 20) {
+            *conn = session->graph().flushed.scoped([this, alive, session, fill, reads, conn, tries, column, seq] {
+                if (!alive || !session || (!session->graph().current(*reads) && fill()) || ++*tries > 20) {
                     conn->disconnect();
                     if (alive && seq == m_focusMoreSeq) {   // stop the spinner even if some names never came
                         Json m = asObject(m_roon.focusMore());
                         m["loading"] = false;
-                        m_roon.setFocusMore(m);
+                        m_roon.setFocusMore(std::move(m));
                     }
                 }
             });
-        }
+        }, alive);
     }, 30000);
 }
 

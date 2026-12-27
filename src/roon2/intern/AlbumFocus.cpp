@@ -339,7 +339,11 @@ std::string sampleRateName(int hz)
 
 Json value(const std::string &id, const std::string &text, int count)
 {
-    return Json{{"id", id}, {"text", text}, {"count", count}};
+    Json v = Json::object();
+    v["id"] = id;
+    v["text"] = text;
+    v["count"] = count;
+    return v;
 }
 
 // A label row. "[no label]" is shown with its count but can't be picked: the Core matches
@@ -384,8 +388,9 @@ Json byCount(std::vector<Row> &rows)
         return localeAwareCompare(jstr(a.first, "text"), jstr(b.first, "text")) < 0;
     });
     Json out = Json::array();
-    for (const auto &r : rows)
-        out.push_back(r.first);
+    for (auto &r : rows)
+        out.push_back(std::move(r.first));
+    rows.clear();
     return out;
 }
 
