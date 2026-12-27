@@ -25,6 +25,7 @@ src/daemon2/DaemonState.cpp
 src/daemon2/Ipc.cpp
 src/daemon2/Models.cpp
 src/daemon2/PropStore.cpp
+src/daemon2/LateFree.cpp
 src/daemon2/live/AlertTexts2.cpp
 src/daemon2/live/ExportCover2.cpp
 src/daemon2/live/ExportNaming2.cpp
