@@ -22,7 +22,6 @@
 #include <format>
 #include <map>
 #include <set>
-#include <thread>
 
 namespace loom::daemon2 {
 
@@ -551,25 +550,21 @@ bool LiveSource2::handleAccountCommand(const std::string &command, const Json &a
                 setSignIn("failed", "Please enter your user token.");
                 return true;
             }
-            loom::base::Loop *loop = &m_loop;
-            std::thread([this, alive, seq, token, oid, loop, name] {
-                const auto r = net::httpFetch("GET", std::string("https://api.listenbrainz.org/1/validate-token"), {{"Authorization", "Token " + token}}, {}, 20000);
-                const bool good = r && r->status == 200 && jbool(loom::base::parseJson(r->body), "valid");
-                loop->post([this, alive, seq, token, oid, good, reached = r.has_value(), name] {
-                    if (!alive || !m_session || seq != m_signInSeq)
-                        return;
-                    if (!good) {
-                        endSignIn("failed", reached ? "Failed to connect to ListenBrainz. Please check your user token."
-                                                    : "ListenBrainz can't be reached. Check your internet connection.");
-                        return;
-                    }
-                    const Call c = calls::profileSetScrobbler(m_session->remoting(), true, token);
-                    m_session->call(oid, c.service, c.method, c.types, c.args, [this, alive, seq, name](const CallResult &res) {
-                        if (alive && seq == m_signInSeq)
-                            endSignIn(res.success ? "done" : "failed", res.success ? std::string() : std::format("Couldn't sign in to {} ({}).", name, res.status));
-                    }, 30000);
-                });
-            }).detach();
+            net::HttpRequest ask{.url = "https://api.listenbrainz.org/1/validate-token", .headers = {{"Authorization", "Token " + token}}, .timeoutMs = 20000};
+            net::httpFetchAsync(m_loop, std::move(ask), [this, alive, seq, token, oid, name](std::optional<net::HttpResponse> r) {
+                if (!alive || !m_session || seq != m_signInSeq)
+                    return;
+                if (!r || r->status != 200 || !jbool(loom::base::parseJson(r->body), "valid")) {
+                    endSignIn("failed", r ? "Failed to connect to ListenBrainz. Please check your user token."
+                                          : "ListenBrainz can't be reached. Check your internet connection.");
+                    return;
+                }
+                const Call c = calls::profileSetScrobbler(m_session->remoting(), true, token);
+                m_session->call(oid, c.service, c.method, c.types, c.args, [this, alive, seq, name](const CallResult &res) {
+                    if (alive && seq == m_signInSeq)
+                        endSignIn(res.success ? "done" : "failed", res.success ? std::string() : std::format("Couldn't sign in to {} ({}).", name, res.status));
+                }, 30000);
+            });
         } else if (command == "serviceSignOut") {
             if (scrobbler)
                 send(calls::profileSetScrobbler(m_session->remoting(), std::string(s->id) == "listenbrainz", {}), "Roon couldn't disconnect " + name);

@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <arpa/inet.h>
 #include <cstdlib>
-#include <thread>
 
 namespace loom::daemon2::discovery {
 
@@ -169,34 +168,27 @@ void Query::query()
 
 void Query::send()
 {
-    const std::string url = queryUrl(), body = queryBody(m_serviceIds, m_domains);
-    std::weak_ptr<char> alive = m_alive;
-    loom::base::Loop *loop = &m_loop;
-    std::thread([this, alive, loop, url, body] {
-        const auto r = net::httpFetch("POST", url, {{"Content-Type", "application/json"}}, body, kRequestTimeoutMs);
+    net::HttpRequest ask{.method = "POST", .url = queryUrl(), .headers = {{"Content-Type", "application/json"}},
+                         .body = queryBody(m_serviceIds, m_domains), .timeoutMs = kRequestTimeoutMs};
+    net::httpFetchAsync(m_loop, std::move(ask), [this, alive = std::weak_ptr<char>(m_alive)](std::optional<net::HttpResponse> r) {
+        if (alive.expired())
+            return;
         std::optional<std::vector<Device>> devices;
-        std::string text;
-        if (r && r->status >= 200 && r->status < 300) {
+        if (r && r->status >= 200 && r->status < 300)
             devices = parseResponse(r->body);
-            text = r->body;
+        loom::base::IniSettings settings(m_settingsFile);
+        const std::string key = "internetDiscovery/inetqr_" + cacheId(m_serviceIds, m_domains);
+        if (devices) {
+            settings.setValue(key, r->body);   // CacheResult
+            finish(*devices);
+            return;
         }
-        loop->post([this, alive, devices, text, status = r ? r->status : 0] {
-            if (alive.expired())
-                return;
-            loom::base::IniSettings settings(m_settingsFile);
-            const std::string key = "internetDiscovery/inetqr_" + cacheId(m_serviceIds, m_domains);
-            if (devices) {
-                settings.setValue(key, text);   // CacheResult
-                finish(*devices);
-                return;
-            }
-            loom::base::logWarning("internet discovery: query failed ({})", status);
-            // TryLoadCacheResult
-            if (const std::string cached = settings.stringValue(key); !cached.empty())
-                if (const auto c = parseResponse(cached))
-                    finish(*c);
-        });
-    }).detach();
+        loom::base::logWarning("internet discovery: query failed ({})", r ? r->status : 0);
+        // TryLoadCacheResult
+        if (const std::string cached = settings.stringValue(key); !cached.empty())
+            if (const auto c = parseResponse(cached))
+                finish(*c);
+    });
 }
 
 void Query::finish(const std::vector<Device> &devices)

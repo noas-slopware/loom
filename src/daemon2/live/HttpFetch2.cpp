@@ -1,12 +1,15 @@
 #include "HttpFetch2.h"
 
+#include "Http1.h"
+#include "base/Loop.h"
+
 #include <cerrno>
 #include <cstring>
-#include <format>
 #include <memory>
 #include <netdb.h>
 #include <poll.h>
 #include <sys/socket.h>
+#include <thread>
 #include <unistd.h>
 
 #include <openssl/err.h>
@@ -16,45 +19,6 @@
 namespace loom::daemon2::net {
 
 namespace {
-
-struct Url {
-    bool tls = false;
-    std::string host, port, target, hostHeader;
-};
-
-std::optional<Url> parseUrl(const std::string &url)
-{
-    Url u;
-    size_t at;
-    if (url.starts_with("http://")) {
-        at = 7;
-    } else if (url.starts_with("https://")) {
-        u.tls = true;
-        at = 8;
-    } else {
-        return std::nullopt;
-    }
-    const size_t slash = url.find('/', at);
-    u.hostHeader = url.substr(at, slash == std::string::npos ? std::string::npos : slash - at);
-    u.target = slash == std::string::npos ? "/" : url.substr(slash);
-    std::string hp = u.hostHeader;
-    if (hp.starts_with('[')) {   // [v6]:port
-        const size_t close = hp.find(']');
-        if (close == std::string::npos)
-            return std::nullopt;
-        u.host = hp.substr(1, close - 1);
-        u.port = close + 1 < hp.size() && hp[close + 1] == ':' ? hp.substr(close + 2) : std::string();
-    } else {
-        const size_t colon = hp.rfind(':');
-        u.host = colon == std::string::npos ? hp : hp.substr(0, colon);
-        u.port = colon == std::string::npos ? std::string() : hp.substr(colon + 1);
-    }
-    if (u.port.empty())
-        u.port = u.tls ? "443" : "80";
-    if (u.host.empty())
-        return std::nullopt;
-    return u;
-}
 
 int connectTo(const Url &u, int timeoutMs)
 {
@@ -188,37 +152,6 @@ private:
     SSL *m_ssl = nullptr;
 };
 
-std::string lower(std::string s)
-{
-    for (char &c : s)
-        if (c >= 'A' && c <= 'Z')
-            c = char(c - 'A' + 'a');
-    return s;
-}
-
-std::optional<std::string> dechunk(std::string_view in)
-{
-    std::string out;
-    for (;;) {
-        const size_t eol = in.find("\r\n");
-        if (eol == std::string_view::npos)
-            return std::nullopt;
-        size_t n = 0;
-        try {
-            n = std::stoul(std::string(in.substr(0, eol)), nullptr, 16);
-        } catch (...) {
-            return std::nullopt;
-        }
-        in.remove_prefix(eol + 2);
-        if (n == 0)
-            return out;
-        if (in.size() < n + 2)
-            return std::nullopt;
-        out.append(in.substr(0, n));
-        in.remove_prefix(n + 2);
-    }
-}
-
 } // namespace
 
 std::optional<HttpResponse> httpFetch(const std::string &method, const std::string &url,
@@ -233,76 +166,26 @@ std::optional<HttpResponse> httpFetch(const std::string &method, const std::stri
     Conn c(fd, timeoutMs);
     if (u->tls && !c.startTls(u->host))
         return std::nullopt;
-    std::string req = std::format("{} {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n", method, u->target, u->hostHeader);
-    for (const auto &[k, v] : headers)
-        req += k + ": " + v + "\r\n";
-    if (!body.empty() || method == "POST" || method == "PUT")
-        req += std::format("Content-Length: {}\r\n", body.size());
-    req += "\r\n";
-    req += body;
-    // Read until the answer is complete (Content-Length reached, the last chunk seen, or the peer closed): a server
-    // that keeps the connection open despite "Connection: close" doesn't cost the timeout.
-    std::string raw;
-    if (!c.sendAll(req))
+    if (!c.sendAll(requestText(method, *u, headers, body)))
         return std::nullopt;
+    ResponseReader answer(method);
+    std::string in;
     for (;;) {
-        const int r = c.readSome(raw);
+        in.clear();
+        const int r = c.readSome(in);
         if (r < 0)
             return std::nullopt;
-        if (r == 0)
-            break;
-        const size_t end = raw.find("\r\n\r\n");
-        if (end == std::string::npos)
-            continue;
-        const std::string head = lower(raw.substr(0, end));
-        if (head.find("\r\ntransfer-encoding:") != std::string::npos && head.find("chunked") != std::string::npos) {
-            if (dechunk(std::string_view(raw).substr(end + 4)))
-                break;
-            continue;
-        }
-        if (const size_t cl = head.find("\r\ncontent-length:"); cl != std::string::npos) {
-            const size_t n = size_t(std::strtoull(head.c_str() + cl + 17, nullptr, 10));
-            if (raw.size() >= end + 4 + n)
-                break;
-            continue;
-        }
-        if (head.starts_with("http/1.1 204") || head.starts_with("http/1.1 304") || method == "HEAD")
-            break;
+        if (r == 0 || answer.add(in))
+            return answer.take();
     }
-    const size_t sep = raw.find("\r\n\r\n");
-    if (sep == std::string::npos || !raw.starts_with("HTTP/"))
-        return std::nullopt;
-    HttpResponse r;
-    const size_t sp = raw.find(' ');
-    if (sp == std::string::npos || sp > sep)
-        return std::nullopt;
-    r.status = std::atoi(raw.c_str() + sp + 1);
-    size_t line = raw.find("\r\n") + 2;
-    while (line < sep) {
-        const size_t end = raw.find("\r\n", line);
-        const std::string h = raw.substr(line, end - line);
-        const size_t colon = h.find(':');
-        if (colon != std::string::npos) {
-            std::string v = h.substr(colon + 1);
-            while (!v.empty() && (v.front() == ' ' || v.front() == '\t'))
-                v.erase(0, 1);
-            r.headers[lower(h.substr(0, colon))] = v;
-        }
-        line = end + 2;
-    }
-    r.body = raw.substr(sep + 4);
-    if (const auto te = r.headers.find("transfer-encoding"); te != r.headers.end() && lower(te->second).find("chunked") != std::string::npos) {
-        const auto d = dechunk(r.body);
-        if (!d)
-            return std::nullopt;
-        r.body = *d;
-    } else if (const auto cl = r.headers.find("content-length"); cl != r.headers.end()) {
-        const size_t n = size_t(std::strtoull(cl->second.c_str(), nullptr, 10));
-        if (r.body.size() < n)
-            return std::nullopt;   // cut short
-        r.body.resize(n);
-    }
-    return r;
+}
+
+void httpFetchAsync(base::Loop &loop, HttpRequest request, std::function<void(std::optional<HttpResponse>)> done)
+{
+    std::thread([&loop, request = std::move(request), done = std::move(done)]() mutable {
+        auto r = httpFetch(request.method, request.url, request.headers, request.body, request.timeoutMs);
+        loop.post([r = std::move(r), done = std::move(done)]() mutable { done(std::move(r)); });
+    }).detach();
 }
 
 } // namespace loom::daemon2::net

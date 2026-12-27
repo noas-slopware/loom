@@ -22,7 +22,6 @@
 #include <algorithm>
 #include <format>
 #include <random>
-#include <thread>
 
 namespace loom::daemon2 {
 
@@ -547,16 +546,11 @@ bool LiveSource2::handleShellCommand(const std::string &command, const Json &arg
         const std::string current = jstr(args, "current");
         if (current.empty())
             return true;
-        loom::base::Loop *loop = &m_loop;
-        std::thread([this, alive = m_life.guard(), loop, current] {
-            const auto r = net::httpFetch("GET", loom::base::kReleasesUrl, {{"User-Agent", "Loom"}, {"Accept", "application/vnd.github+json"}}, {}, 20000);
-            if (!r || r->status != 200)
-                return;
-            loop->post([this, alive, news = loom::base::releaseNews(loom::base::parseJson(r->body), current)] {
-                if (alive)
-                    m_roon.props().set("loomRelease", news);
-            });
-        }).detach();
+        net::HttpRequest ask{.url = loom::base::kReleasesUrl, .headers = {{"User-Agent", "Loom"}, {"Accept", "application/vnd.github+json"}}, .timeoutMs = 20000};
+        net::httpFetchAsync(m_loop, std::move(ask), [this, alive = m_life.guard(), current](std::optional<net::HttpResponse> r) {
+            if (alive && r && r->status == 200)
+                m_roon.props().set("loomRelease", loom::base::releaseNews(loom::base::parseJson(r->body), current));
+        });
         return true;
     }
     static const std::set<std::string> mine{"bookmarkAdd", "bookmarkRename", "bookmarkDelete", "bookmarkMove", "messageSeen",

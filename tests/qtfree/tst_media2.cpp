@@ -5,6 +5,8 @@
 
 #include "daemon2/live/ExportCover2.h"
 #include "daemon2/live/ExportNaming2.h"
+#include "base/Loop.h"
+#include "daemon2/live/Http1.h"
 #include "daemon2/live/HttpFetch2.h"
 #include "daemon2/live/RoonDiscovery2.h"
 #include "daemon2/live/RoonMedia2.h"
@@ -292,6 +294,67 @@ struct LocalServer {
 
 } // namespace
 
+TEST_CASE(httpUrlAndRequest)
+{
+    using namespace loom::daemon2::net;
+    const auto u = parseUrl("https://example.org/a?b=c");
+    REQUIRE(u);
+    CHECK(u->tls && u->host == "example.org" && u->port == "443" && u->target == "/a?b=c" && u->hostHeader == "example.org");
+    const auto v6 = parseUrl("http://[::1]:9330");
+    REQUIRE(v6);
+    CHECK(!v6->tls && v6->host == "::1" && v6->port == "9330" && v6->target == "/" && v6->hostHeader == "[::1]:9330");
+    CHECK(!parseUrl("ftp://example.org/") && !parseUrl("https://") && !parseUrl("http://[::1"));
+    CHECK_EQ(requestText("GET", *u, {{"Accept", "x"}}, {}),
+             std::string("GET /a?b=c HTTP/1.1\r\nHost: example.org\r\nConnection: close\r\nAccept: x\r\n\r\n"));
+    CHECK_EQ(requestText("POST", *u, {}, {}), std::string("POST /a?b=c HTTP/1.1\r\nHost: example.org\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"));
+    CHECK(requestText("POST", *u, {}, "body").ends_with("Content-Length: 4\r\n\r\nbody"));
+}
+
+// The same answer whatever pieces it comes in, and `whole` says whether the reader knew the end without a closed connection.
+TEST_CASE(httpAnswersInPieces)
+{
+    using namespace loom::daemon2::net;
+    struct Case {
+        const char *method;
+        std::string raw;
+        bool whole;
+        int status;   // 0: no answer
+        std::string body;
+    };
+    const std::string ok = "HTTP/1.1 200 OK\r\n", chunked = ok + "Transfer-Encoding: Chunked\r\n\r\n";
+    const std::vector<Case> cases = {
+        {"GET", ok + "Content-Length: 5\r\n\r\nhello", true, 200, "hello"},
+        {"GET", ok + "Content-Length: 5\r\n\r\nhello, and more", true, 200, "hello"},
+        {"GET", ok + "Content-Length: 0\r\n\r\n", true, 200, ""},
+        {"GET", ok + "Content-Length: 5\r\n\r\nhell", false, 0, ""},   // cut short
+        {"GET", ok + "\r\nuntil it closes", false, 200, "until it closes"},
+        {"GET", chunked + "5\r\nhello\r\nA;x=y\r\n, \r\nworld!\r\n0\r\n\r\n", true, 200, "hello, \r\nworld!"},
+        {"GET", chunked + "5\r\nhello\r\n", false, 0, ""},
+        {"GET", chunked + "hello\r\n", true, 0, ""},
+        {"HEAD", ok + "Content-Length: 5\r\n\r\n", true, 200, ""},
+        {"GET", "HTTP/1.1 304 Not Modified\r\n\r\n", true, 304, ""},
+        {"GET", "HTTP/1.1 404 Not Found\r\nX-Empty:\r\nContent-Length: 1\r\n\r\n!", true, 404, "!"},
+        {"GET", "SSH-2.0-OpenSSH\r\n\r\n", true, 0, ""},
+        {"GET", "HTTP/1.1 200", false, 0, ""},
+    };
+    for (const Case &c : cases)
+        for (size_t piece = 1; piece <= c.raw.size(); ++piece) {
+            ResponseReader reader(c.method);
+            bool whole = false;
+            for (size_t at = 0; at < c.raw.size() && !whole; at += piece)
+                whole = reader.add(std::string_view(c.raw).substr(at, piece));
+            const auto r = reader.take();
+            if (whole != c.whole || (r ? r->status : 0) != c.status || (r && r->body != c.body)) {
+                std::fprintf(stderr, "    pieces of %zu: %s\n", piece, c.raw.c_str());
+                CHECK(false);
+                break;
+            }
+        }
+    ResponseReader reader("GET");
+    CHECK(reader.add("HTTP/1.1 200 OK\r\nOriginal-Size: \t3x4\r\nCONTENT-LENGTH: 0\r\n\r\n"));
+    CHECK_EQ(reader.take()->headers.at("original-size"), std::string("3x4"));
+}
+
 // HttpFetch2: an answer ends at its Content-Length even when the server keeps the connection open, and https checks the
 // certificate against the CA store (SSL_CERT_FILE here) and the host name.
 TEST_CASE(httpFetchPlainAndTls)
@@ -316,6 +379,22 @@ TEST_CASE(httpFetchPlainAndTls)
     {
         LocalServer tls(true);   // the certificate names localhost, not 127.0.0.1: refused
         CHECK(!httpFetch("GET", std::format("https://127.0.0.1:{}/", tls.port), {}, {}, 5000).has_value());
+    }
+    {
+        LocalServer tls(true);
+        loom::base::Loop &loop = loom::base::Loop::instance();
+        std::string log;
+        loom::daemon2::net::httpFetchAsync(loop, {.url = std::format("https://localhost:{}/", tls.port), .timeoutMs = 5000}, [&](auto r) {
+            log += r ? r->body : "failed";
+            loom::daemon2::net::httpFetchAsync(loop, {.url = "nonsense"}, [&](auto r) {
+                log += r ? r->body : ", failed";
+                loop.quit();
+            });
+            log += ", waiting";
+        });
+        log += "waiting, ";   // the answer never comes before the call returns
+        loop.run();
+        CHECK_EQ(log, std::string("waiting, ok, waiting, failed"));
     }
     ::unsetenv("SSL_CERT_FILE");
     {
