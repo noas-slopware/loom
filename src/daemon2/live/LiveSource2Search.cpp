@@ -741,12 +741,15 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
             std::vector<ObjectGraph::Read> reads;
         };
         struct Page {
-            std::map<uint64_t, TrackRow> rows;
+            std::unordered_map<uint64_t, TrackRow> rows;
             std::vector<ObjectGraph::Read> reads;   // what the rest was made from
+            size_t at = 0;                          // the next row to look at; a FLUSH starts over
+            bool made = false;                      // a row since the page was last shown
             bool shown = false;
         };
-        auto fill = [this, life, base, page = std::make_shared<Page>()] {
-            if (!life)
+        const auto page = std::make_shared<Page>();
+        auto fill = [this, life, base, page, session = m_session.get()] {
+            if (!life || !m_session || m_session.get() != session)   // the Core may have gone since the last turn
                 return true;
             const ObjectGraph &g = m_session->graph();
             const RoonObject *al = g.object(m_albumOid);
@@ -780,13 +783,15 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
             }
             const bool multiDisc = discs.size() > 1 || !discTitles.empty();
             const uint64_t until = loom::base::Loop::nowUsec() + 30000;
-            bool made = false;
-            for (const RoonObject *t : tracks) {
+            bool first = true;
+            for (; page->at < tracks.size(); ++page->at) {
+                const RoonObject *t = tracks[page->at];
                 TrackRow &tr = page->rows[t->oid];
-                if (tr.row.is_object() && (tr.complete || page->shown) && g.current(tr.reads))
+                if (tr.row.is_object() && g.current(tr.reads))   // an incomplete one too: what it lacks isn't here yet
                     continue;
-                if (std::exchange(made, true) && loom::base::Loop::nowUsec() >= until)
+                if (!std::exchange(first, false) && loom::base::Loop::nowUsec() >= until)
                     return false;
+                page->made = true;
                 const ObjectGraph::ReadLog log(g, &tr.reads);
                 g.object(t->oid);
                 tr.complete = true;
@@ -843,12 +848,12 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                     }
                 tr.row = std::move(row);
             }
-            if (made && loom::base::Loop::nowUsec() >= until)
+            if (!first && loom::base::Loop::nowUsec() >= until)
                 return false;
             bool complete = true;
             for (const RoonObject *t : tracks)
                 complete = complete && page->rows[t->oid].complete;
-            if (page->shown && !made && g.current(page->reads))
+            if (page->shown && !page->made && g.current(page->reads))
                 return true;   // what came was about something else
             const ObjectGraph::ReadLog log(g, &page->reads);
             g.object(m_albumOid);
@@ -1050,6 +1055,7 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
             // Into the page: the sections that have come by now stay.
             m_roon.props().merge("album", std::move(album));
             page->shown = true;
+            page->made = false;
             if (complete)   // credits' people stream in a batch later; refill then
                 m_albumConn.disconnect();
             return true;
@@ -1070,7 +1076,10 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                     again->soon();
             }, life);
         };
-        m_albumConn = m_session->graph().flushed.scoped([again] { again->soon(); });
+        m_albumConn = m_session->graph().flushed.scoped([again, page] {
+            page->at = 0;
+            again->soon();
+        });
         again->soon();
     });
 }

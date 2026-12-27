@@ -1616,6 +1616,64 @@ TEST_CASE(loomd2PageCalls)
     CHECK(jget(again, "reviews").is_array() && !jget(again, "reviews").empty());
 }
 
+// An album so long that its rows need many turns, and somebody credited on every track whose name never comes: the page has to
+// be there all the same (it began again with the first row in every turn, for good).
+TEST_CASE(loomd2LongAlbum)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    using PT = PropType;
+    const std::string api = "Sooloos.Broker.Api.";
+    constexpr int kLong = 4000;
+    auto extend = [api](FakeCore &core) {
+        core.simpleType(api + "LongAlbum", {{"Title", PT::String}, {"Tracks", PT::Object}});
+        core.simpleType(api + "LongTrack", {{"TrackId", PT::Long}, {"Title", PT::String}, {"LengthSeconds", PT::Int}, {"Credits", PT::Object}});
+        core.dataListType(api + "LongTrack");
+        InlineType credit;
+        credit.members = {{"Performer", PT::Object}, {"Role", PT::String}, {"Type", PT::Int}};
+        credit.id = core.simpleType(api + "LongCredit", credit.members);
+        const int credits = core.dataListType(api + "LongCredit");
+        core.onFirst("Library::GetAlbum(", [api, credit, credits, &core](const FakeCore::Call &) {
+            FakeCore::Reply r;
+            BinaryWriter w;
+            w.flexLong(500001).flexInt(credits).integer(1).raw(inlineValue(credit, {{"Performer", ObjRef{500002}}, {"Role", "Vocals"}, {"Type", 3}}));
+            r.before += loom::intern2::encodeRequest(loom::intern2::SrvPushObj, w.data(), std::nullopt);
+            std::vector<uint64_t> tracks;
+            for (int i = 0; i < kLong; ++i) {
+                tracks.push_back(uint64_t(510000 + i));
+                r.before += core.pushObject(tracks.back(), api + "LongTrack", {{"TrackId", Value(uint64_t(i + 1))}, {"Title", std::format("Part {}", i + 1)},
+                                                                               {"LengthSeconds", 60}, {"Credits", ObjRef{500001}}});
+            }
+            r.before += core.pushList(500003, api + "DataList<" + api + "LongTrack>", tracks);
+            r.before += core.pushObject(500004, api + "LongAlbum", {{"Title", "Blue Train"}, {"Tracks", ObjRef{500003}}});
+            r.payload = BinaryWriter().flexLong(500004).data();
+            r.after = FakeCore::flush();
+            return r;
+        });
+    };
+    const std::vector<Step> steps = {
+        {"connected", nullptr},
+        {"fetch albums", Json{{"cmd", "fetchRows"}, {"id", "albums"}, {"start", 0}, {"count", 50}}},
+        {"open album", Json{{"cmd", "call"}, {"method", "openAlbum"}, {"args", Json{{"key", "7001"}}}}},
+    };
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps, extend);
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    CHECK(g_cleanExit);
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    const Json &album = jget(jget(jget(rec[2], "state"), "props"), "album");
+    CHECK_EQ(jstr(album, "status"), std::string("Loaded"));
+    const Json &tracks = jget(album, "tracks");
+    REQUIRE(tracks.is_array());
+    CHECK_EQ(tracks.size(), size_t(kLong));
+    CHECK_EQ(jstr(tracks.back(), "title"), std::format("Part {}", kLong));
+}
+
 TEST_CASE(loomd2QueueRows)
 {
     if (!privateNetwork()) {
