@@ -5,6 +5,7 @@ add_library(loom_daemon_server STATIC
     PropStore.h PropStore.cpp
     Models.h Models.cpp
     DaemonState.h DaemonState.cpp
+    Calls2.h Calls2.cpp
     DaemonServer2.h DaemonServer2.cpp
     Controller.h Controller.cpp
     Instance.h Instance.cpp

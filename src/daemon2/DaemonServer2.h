@@ -86,7 +86,6 @@ private:
     void onClientData(uint64_t id, const std::string &data);
     void onClientDisconnected(uint64_t id);
     void handleMessage(uint64_t id, const Json &req);
-    void handleCall(uint64_t id, const std::string &method, const Json &args);
     void handleOpen(const std::string &cmd, const Json &req);
     std::string frontendToLaunch() const;
 

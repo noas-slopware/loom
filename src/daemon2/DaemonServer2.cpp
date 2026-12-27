@@ -1,6 +1,8 @@
 #include "base/ApiLevel.h"
 #include "DaemonServer2.h"
 
+#include "Calls2.h"
+
 #include "Ipc.h"
 
 #include "base/IniSettings.h"
@@ -330,11 +332,11 @@ void DaemonServer2::handleMessage(uint64_t id, const Json &req)
             const ServerExtension::Reply reply = replyTo(id, member(req, "id"), method);
             if (m_ext.call(method, args, reply))
                 return;
-            handleCall(id, method, args);
+            callMethod(m_state, m_commands, method, args);
             reply(true, Json::object());
             return;
         }
-        handleCall(id, method, args);
+        callMethod(m_state, m_commands, method, args);
         return;
     }
 
@@ -440,58 +442,6 @@ void DaemonServer2::handleMessage(uint64_t id, const Json &req)
     }
 
     handleOpen(cmd, req);
-}
-
-void DaemonServer2::handleCall(uint64_t, const std::string &method, const Json &args)
-{
-    if (method == "chooseSort") {
-        m_commands.chooseSort(jstr(args, "page"), jstr(args, "key"));
-        return;
-    }
-    // View state the daemon's own queries read: applied here so the source sees it.
-    if (method == "albumsView") {
-        m_state.setAlbumsView(args);
-        return;
-    }
-    if (method == "browserView") {
-        m_state.setBrowserView(jstr(args, "page"), asObject(member(args, "view")));
-        return;
-    }
-    if (method == "loadList" && jstr(args, "name") == "tags") {
-        Json view = args;
-        view.erase("name");
-        m_commands.setTagsView(view);
-        return;
-    }
-    if (method == "refreshShelves") {
-        m_commands.refreshShelves();
-        return;
-    }
-    if (method == "setPref") {
-        m_commands.setPref(jstr(args, "key"), member(args, "value"));
-        return;
-    }
-    if (method == "setSetting") {
-        const std::string key = jstr(args, "key");
-        if (!m_commands.applySetting(key, member(args, "value")))
-            logWarning("loomd: setSetting rejected: {}", key);
-        // Re-send the prop even when nothing changed, so a client that guessed ahead is corrected.
-        m_state.props.resend(key.substr(0, key.find('.')));
-        return;
-    }
-    // The sheet / preview maps live here too: a client that closes one clears this copy, or
-    // opening the same one again would not change the prop and never reach the frontends.
-    if (method == "clearTrackSheet") {
-        m_state.setTrackSheet(Json::object());
-        return;
-    }
-    if (method == "clearDeletePreview") {
-        m_state.setDeletePreview(Json::object());
-        m_state.command(method, args);   // the source drops the pending delete list too
-        return;
-    }
-    if (!method.empty())
-        m_state.command(method, args);
 }
 
 // Open / deep-link request: update the zone if asked, forward to the connected UI frontends or
