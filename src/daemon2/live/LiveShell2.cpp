@@ -21,7 +21,6 @@
 
 #include <algorithm>
 #include <format>
-#include <random>
 
 namespace loom::daemon2 {
 
@@ -46,22 +45,7 @@ const Value &vget(const ValueMap &m, const std::string &key)
 // Guid.NewGuid().ToString(): 8-4-4-4-12 lower-case hex, version 4.
 std::string newGuid()
 {
-    static std::mt19937_64 rng{std::random_device{}()};
-    uint8_t b[16];
-    for (int i = 0; i < 16; i += 8) {
-        const uint64_t r = rng();
-        for (int j = 0; j < 8; ++j)
-            b[i + j] = uint8_t(r >> (8 * j));
-    }
-    b[6] = uint8_t((b[6] & 0x0f) | 0x40);
-    b[8] = uint8_t((b[8] & 0x3f) | 0x80);
-    std::string out;
-    for (int i = 0; i < 16; ++i) {
-        if (i == 4 || i == 6 || i == 8 || i == 10)
-            out += '-';
-        out += std::format("{:02x}", b[i]);
-    }
-    return out;
+    return loom::base::uuidV4();
 }
 
 // A .NET DateTime as the graph holds it (DateTime.ToBinary): ms since the epoch, 0 for none.
