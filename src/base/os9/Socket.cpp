@@ -17,7 +17,10 @@ namespace loom::base {
 namespace {
 
 constexpr size_t kReadBlock = 32 * 1024;
-constexpr size_t kReadPerTurn = 256 * 1024;   // then the windows get a turn
+// What came is handed over in parts, and after this long the windows get a turn: a part is a few of the Core's objects, and
+// a reply can bring thousands.
+constexpr size_t kReadPerTurn = 64 * 1024, kPart = 2048;
+constexpr uint64_t kTurnUsec = 25000;
 
 OSStatus openTransport()
 {
@@ -108,6 +111,9 @@ void TcpClient::drop()
     m_source.reset();
     m_out.clear();
     m_outPos = 0;
+    m_in.clear();
+    m_inPos = 0;
+    m_ended.clear();
 }
 
 void TcpClient::abort()
@@ -230,6 +236,12 @@ void TcpClient::established()
 void TcpClient::onEvent()
 {
     const Guard g = m_life.guard();
+    // The rest of the last read first; a disconnect waits in Open Transport until it is asked for.
+    if (m_ep && !deliver()) {
+        if (g && isConnected())
+            flush();
+        return;
+    }
     // Events are told once, so take them until nothing is left.
     while (g && m_ep) {
         // A connect that OTConnect finished by itself (or that was taken with another call) leaves no event.
@@ -288,9 +300,42 @@ void TcpClient::onEvent()
     }
 }
 
+// Hands over what was read, for one turn at most, and then that nothing more comes. False: some is left (we are called
+// again), or the connection is gone.
+bool TcpClient::deliver()
+{
+    const Guard g = m_life.guard();
+    const uint64_t until = Loop::nowUsec() + kTurnUsec;
+    while (m_inPos < m_in.size()) {
+        const Bytes part = m_in.substr(m_inPos, kPart);
+        m_inPos += part.size();
+        if (m_inPos == m_in.size()) {
+            m_in.clear();
+            m_inPos = 0;
+        }
+        if (onData && !m_closing) {
+            const auto cb = onData;
+            cb(part);
+            if (!g || !m_ep)
+                return false;
+        }
+        if (m_inPos < m_in.size() && Loop::nowUsec() >= until) {
+            m_source->signal();
+            return false;
+        }
+    }
+    if (m_ended.empty())
+        return true;
+    if (m_closing)
+        finishClose();
+    else
+        fail(std::string(m_ended));
+    return false;
+}
+
 void TcpClient::receive()
 {
-    Bytes chunk;
+    Bytes &chunk = m_in;   // empty: deliver() came first
     bool more = false, ended = false;
     std::string error;
     static char block[kReadBlock];
@@ -319,21 +364,8 @@ void TcpClient::receive()
         }
         break;
     }
-    const Guard g = m_life.guard();
-    if (!chunk.empty() && onData && !m_closing) {
-        const auto cb = onData;
-        cb(chunk);
-        if (!g || !m_ep)
-            return;
-    }
-    if (ended || !error.empty()) {
-        if (m_closing)
-            finishClose();
-        else
-            fail(ended ? "The remote host closed the connection" : error);
-        return;
-    }
-    if (more)
+    m_ended = ended ? "The remote host closed the connection" : error;
+    if (deliver() && more)
         m_source->signal();
 }
 

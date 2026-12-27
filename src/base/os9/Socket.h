@@ -49,6 +49,7 @@ private:
     void established();
     void onEvent();
     void receive();
+    bool deliver();
     void flush();
     void finishClose();
     void fail(const std::string &error);
@@ -62,6 +63,9 @@ private:
     std::vector<std::string> m_candidates;
     std::string m_peer, m_error, m_out;
     size_t m_outPos = 0;
+    Bytes m_in;   // received, not handed over yet
+    size_t m_inPos = 0;
+    std::string m_ended;   // why nothing comes after m_in
     bool m_noDelay = false, m_keepAlive = false, m_closing = false;
     Timer m_timeout;
     Lifetime m_life;

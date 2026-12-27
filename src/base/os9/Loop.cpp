@@ -21,13 +21,14 @@ constexpr long kRewakeMs = 5;
 ProcessSerialNumber g_psn;
 
 #ifdef LOOM_STEP_TRACE   // ms: test builds report every callback that keeps the Mac waiting longer
+const char *g_what = "";   // the last callback that started
 struct Step {
     const char *kind;
     uint64_t start = Loop::nowUsec();
     ~Step()
     {
         if (const uint64_t us = Loop::nowUsec() - start; us > LOOM_STEP_TRACE * 1000)
-            logWarning("step: {} took {} ms", kind, us / 1000);
+            logWarning("step: {} took {} ms ({})", kind, us / 1000, g_what);
     }
 };
 #else
@@ -238,6 +239,9 @@ void Timer::fire()
         arm(next <= now ? now + step : next);
     }
     const std::function<void()> cb = m_cb;   // the Timer may die inside cb
+#ifdef LOOM_STEP_TRACE
+    g_what = cb.target_type().name();
+#endif
     if (cb)
         cb();
 }
