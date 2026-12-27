@@ -431,7 +431,9 @@ private:
 
     // ---- LiveEdit.cpp ----
     bool handleEditCommand(const std::string &command, const Json &args);
-    void sendLibraryCalls(const std::vector<intern2::Call> &calls, const std::string &failed, std::function<void()> after = {});
+    // `after` runs when all are through; `ok` is said then, if none failed.
+    void sendLibraryCalls(const std::vector<intern2::Call> &calls, const std::string &failed, std::function<void()> after = {},
+                          const std::string &ok = {});
     void loadEditInfo(const std::string &kind, uint64_t oid);
     void saveEditInfo(const Json &args);
     void clearEditInfo();

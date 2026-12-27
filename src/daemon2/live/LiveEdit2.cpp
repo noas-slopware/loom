@@ -70,31 +70,41 @@ bool isTrack(const RoonObject *o) { return o && (o->typeName.ends_with(".TrackLi
 
 } // namespace
 
-void LiveSource2::sendLibraryCalls(const std::vector<Call> &list, const std::string &failed, std::function<void()> after)
+void LiveSource2::sendLibraryCalls(const std::vector<Call> &list, const std::string &failed, std::function<void()> after,
+                                   const std::string &ok)
 {
     const uint64_t library = m_session->serviceOid("Library");
     if (!library || list.empty())
         return;
     const auto life = m_life.guard();
     auto left = std::make_shared<int>(0);
+    auto good = std::make_shared<bool>(true);
     for (const Call &c : list)
         *left += c.reply ? 1 : 0;
+    const auto through = [this, good, after, ok] {
+        if (*good && !ok.empty())
+            m_roon.notify(ok);
+        if (after)
+            after();
+    };
     for (const Call &c : list) {
         if (!c.reply) {
             m_session->callNoReply(library, c.service, c.method, c.types, c.args);
             continue;
         }
-        m_session->call(library, c.service, c.method, c.types, c.args, [this, life, failed, left, after](const CallResult &r) {
+        m_session->call(library, c.service, c.method, c.types, c.args, [this, life, failed, left, good, through](const CallResult &r) {
             if (!life)
                 return;
-            if (!r.success)
+            if (!r.success) {
+                *good = false;
                 m_roon.notify(withStatus(failed, r.status));
-            if (--*left == 0 && after)
-                after();
+            }
+            if (--*left == 0)
+                through();
         }, 30000);
     }
-    if (*left == 0 && after)
-        after();
+    if (*left == 0)
+        through();
 }
 
 bool LiveSource2::handleEditCommand(const std::string &command, const Json &args)

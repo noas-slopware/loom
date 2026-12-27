@@ -633,20 +633,19 @@ void LiveSource2::selectionAction(const std::string &kind, const std::vector<uin
                     links.push_back(linkFor(*x, k));
             return calls::favoriteOrBan(profile, base, links, state);
         });
-        for (const Call &c : cs)
-            sendCall(library, c, std::string(), "Roon didn't change them (%1).");
-        m_roon.notify(action == "favorite" ? std::format("Added {} to favourites.", what)
-                      : action == "unfavorite" ? std::format("Removed {} from favourites.", what)
-                      : action == "ban" ? std::format("Banned {}.", what) : std::format("Unbanned {}.", what));
+        sendLibraryCalls(cs, "Roon didn't change them (%1).", {},
+                         action == "favorite" ? std::format("Added {} to favourites.", what)
+                         : action == "unfavorite" ? std::format("Removed {} from favourites.", what)
+                         : action == "ban" ? std::format("Banned {}.", what) : std::format("Unbanned {}.", what));
         return;
     }
     if (action == "listenLater" || action == "removeListenLater") {
         if (k != "track" && k != "album" && k != "artist")
             return;
         const int state = action == "listenLater" ? 1 : 0;   // ListenLaterState Pending / None
-        for (const Call &c : batches([&](const std::vector<uint64_t> &part) { return calls::setListenLaterList(profile, base, part, state); }))
-            sendCall(library, c, std::string(), "Roon didn't change Listen Later (%1).");
-        m_roon.notify(state ? std::format("Added {} to Listen Later.", what) : std::format("Removed {} from Listen Later.", what));
+        sendLibraryCalls(batches([&](const std::vector<uint64_t> &part) { return calls::setListenLaterList(profile, base, part, state); }),
+                         "Roon didn't change Listen Later (%1).", {},
+                         state ? std::format("Added {} to Listen Later.", what) : std::format("Removed {} from Listen Later.", what));
         return;
     }
     if (action == "addLibrary") {
