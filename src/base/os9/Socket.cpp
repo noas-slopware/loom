@@ -58,14 +58,15 @@ std::string reasonString(OTReason r)
 
 std::string dotted(InetHost h) { return std::format("{}.{}.{}.{}", h >> 24, h >> 16 & 255, h >> 8 & 255, h & 255); }
 
-void setOption(EndpointRef ep, OTXTILevel level, OTXTIName name, const UInt32 *value, size_t words)
+// `bytes` is part of the option: the IP multicast ones are a single byte and refuse anything longer.
+void setOption(EndpointRef ep, OTXTILevel level, OTXTIName name, const void *value, size_t bytes)
 {
     UInt32 buf[8] = {};
     auto *o = reinterpret_cast<TOption *>(buf);
-    o->len = kOTOptionHeaderSize + words * 4;
+    o->len = kOTOptionHeaderSize + bytes;
     o->level = level;
     o->name = name;
-    std::memcpy(o->value, value, words * 4);
+    std::memcpy(o->value, value, bytes);
     TOptMgmt m{};
     m.opt.buf = reinterpret_cast<UInt8 *>(buf);
     m.opt.len = o->len;
@@ -171,11 +172,11 @@ void TcpClient::tryNext()
         OTSetBlocking(m_ep);   // these two only touch this Mac
         if (m_noDelay) {
             const UInt32 on = T_YES;
-            setOption(m_ep, INET_TCP, TCP_NODELAY, &on, 1);
+            setOption(m_ep, INET_TCP, TCP_NODELAY, &on, sizeof on);
         }
         if (m_keepAlive) {
             const UInt32 v[2] = {T_YES, 120};   // t_kpalive: on, minutes
-            setOption(m_ep, INET_TCP, TCP_KEEPALIVE, v, 2);
+            setOption(m_ep, INET_TCP, TCP_KEEPALIVE, v, sizeof v);
         }
         e = OTBind(m_ep, nullptr, nullptr);
         if (e != noErr) {
@@ -266,6 +267,8 @@ void TcpClient::onEvent()
         case T_DATA:
         case T_EXDATA:
             receive();
+            if (g && isConnected())
+                flush();   // "you may send again" can come with the data and is told only once
             return;
         case T_GODATA:
             break;
@@ -446,8 +449,8 @@ bool UdpSocket::bind(uint16_t port)
     OTSetSynchronous(m_ep);
     OTSetBlocking(m_ep);
     const UInt32 on = T_YES;
-    setOption(m_ep, INET_IP, IP_REUSEADDR, &on, 1);
-    setOption(m_ep, INET_IP, IP_BROADCAST, &on, 1);
+    setOption(m_ep, INET_IP, IP_REUSEADDR, &on, sizeof on);
+    setOption(m_ep, INET_IP, IP_BROADCAST, &on, sizeof on);
     InetAddress want, got{};
     OTInitInetAddress(&want, port, kOTAnyInetAddress);
     TBind req{}, ret{};
@@ -473,8 +476,8 @@ void UdpSocket::setMulticastTtl(int ttl)
 {
     if (!m_ep)
         return;
-    const UInt32 v = UInt32(ttl);
-    setOption(m_ep, INET_IP, IP_MULTICAST_TTL, &v, 1);
+    const auto v = UInt8(ttl);
+    setOption(m_ep, INET_IP, IP_MULTICAST_TTL, &v, sizeof v);
 }
 
 bool UdpSocket::writeDatagram(std::string_view data, const std::string &ipv4, uint16_t port)

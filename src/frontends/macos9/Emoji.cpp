@@ -38,6 +38,9 @@ const Emoji *findEmoji(const UniChar *text, CFIndex length, CFIndex at, bool any
     // Plain text leaves here: nothing below U+203C but digits, #, *, © and ® is an emoji.
     if (!any && text[at] < 0x203c && (at + 1 >= length || (text[at + 1] != 0xfe0f && text[at + 1] != 0x20e3)))
         return nullptr;
+    // Kana, Han and Hangul neither.
+    if (text[at] >= 0x3040 && text[at] < 0xd800 && text[at] != 0x3297 && text[at] != 0x3299)
+        return nullptr;
     char32_t c[kLongest];
     CFIndex ends[kLongest];
     int n = 0;

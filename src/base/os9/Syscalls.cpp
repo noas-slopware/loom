@@ -5,6 +5,7 @@
 #include "Syscalls.h"
 
 #include <Carbon.h>
+#include <UTCUtils.h>
 
 #include <cerrno>
 #include <cstdio>
@@ -20,6 +21,11 @@ namespace {
 
 constexpr int kFirstFd = 10;   // below: the console
 constexpr uint32_t kMacToUnix = 2082844800u;   // 1904 to 1970, seconds
+
+// File dates follow the system's own UTC clock, and that one keeps the time zone it found at startup. When the zone was
+// changed since, it is off by this many seconds from ours.
+SInt32 g_fileSkew;
+SInt32 gmtDelta();
 SInt16 g_log;
 
 int toErrno(OSErr e)
@@ -143,7 +149,8 @@ void fillStat(const FSCatalogInfo &c, struct stat *st)
     st->st_dev = static_cast<dev_t>(c.volume);
     st->st_nlink = 1;
     st->st_size = dir ? 0 : off_t(c.dataLogicalSize);
-    st->st_mtime = time_t(c.contentModDate.lowSeconds - kMacToUnix);
+    gmtDelta();   // keeps g_fileSkew fresh
+    st->st_mtime = time_t(c.contentModDate.lowSeconds - kMacToUnix) - g_fileSkew;
     st->st_ctime = st->st_atime = st->st_mtime;
 }
 
@@ -170,6 +177,13 @@ SInt32 gmtDelta()
         }
         delta = d;
         known = true;
+        UInt32 local;
+        UTCDateTime utc;
+        GetDateTime(&local);
+        if (GetUTCDateTime(&utc, kUTCDefaultOptions) == noErr) {
+            const SInt32 off = SInt32(utc.lowSeconds - (local - UInt32(d)));
+            g_fileSkew = (off + (off < 0 ? -450 : 450)) / 900 * 900;   // zones are quarters of an hour; the two reads may straddle a second
+        }
     }
     return delta;
 }
