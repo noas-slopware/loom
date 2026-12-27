@@ -71,9 +71,9 @@ uint32_t distance(uint32_t a, uint32_t b) { return int32_t(a - b) < 0 ? b - a : 
 
 } // namespace
 
-// What a moment is worth, as Linux reckons it (add_timer_randomness): events that come at an even pace, or ever faster or
-// slower at an even pace, tell little. Counted in steps of 64 ticks of the time base, 2 to 4 microseconds, and at
-// most 6 bits.
+// What a moment is worth: nothing when events come at an even pace, or ever faster or slower at an even pace. The three
+// distances are those of Linux's add_timer_randomness, but in steps of 64 ticks of the time base (2 to 4 microseconds)
+// where Linux takes milliseconds, so a moment never counts for more than 3 bits here.
 void entropyNote(uint32_t what)
 {
     const uint32_t now = stir(what);
@@ -83,7 +83,7 @@ void entropyNote(uint32_t what)
     g_delta2 = delta2;
     const uint32_t least = std::min({delta, delta2, delta3}) >> 6;
     if (least > 1 && g_credit < kEnough * 16)
-        g_credit = g_credit + std::min(31 - __builtin_clz(least), 6);
+        g_credit = g_credit + std::min(31 - __builtin_clz(least), 3);
 }
 
 bool entropyReady()
