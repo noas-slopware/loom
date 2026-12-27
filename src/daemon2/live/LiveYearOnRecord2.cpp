@@ -254,7 +254,7 @@ void LiveSource2::yearOnRecordSoundtrack(const Json &args)
                                        Args().str(handle).int64(uint64_t(heard)).data());
         };
         m_yorSound = std::make_unique<Soundtrack>(std::move(source), [](int rate, int channels, int readFrames) {
-            return SoundOutput::pipeWire(rate, channels, readFrames);
+            return SoundOutput::open(rate, channels, readFrames);
         }, m_yorVolume->slider);
         m_yorSound->onChanged = [this] { publishYearOnRecordSound(); };
         m_yorSound->onTakesOutput = [this] {

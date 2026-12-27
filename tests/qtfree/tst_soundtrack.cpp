@@ -304,7 +304,7 @@ TEST_CASE(throughPipeWire)
         Loop::instance().invokeLater([=] { cb("", b); });
     };
     s.close = [](const std::string &, int64_t) {};
-    Soundtrack player(std::move(s), [](int r, int ch, int n) { return SoundOutput::pipeWire(r, ch, n); }, 1.0);
+    Soundtrack player(std::move(s), [](int r, int ch, int n) { return SoundOutput::open(r, ch, n); }, 1.0);
     player.start();
     const int64_t t0 = Loop::nowMs();
     loom::base::Timer pause, resume, end;

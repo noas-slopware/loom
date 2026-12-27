@@ -51,7 +51,8 @@ public:
     std::function<void()> onRoom;   // a read fits again; both on the main loop
     std::function<void()> onLost;   // no output, or it went away
 
-    static std::unique_ptr<SoundOutput> pipeWire(int rate, int channels, int readFrames, base::Loop &loop = base::Loop::instance());
+    // The system's: SoundPipeWire2.cpp. Null when there is none.
+    static std::unique_ptr<SoundOutput> open(int rate, int channels, int readFrames, base::Loop &loop = base::Loop::instance());
 };
 
 class Soundtrack {
