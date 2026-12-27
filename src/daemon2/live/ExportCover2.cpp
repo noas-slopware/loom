@@ -1,11 +1,14 @@
 #include "ExportCover2.h"
 
+#include "base/Job.h"
+
 #include <algorithm>
 #include <bit>
 #include <cmath>
 #include <csetjmp>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 
 #include <gif_lib.h>
 #include <jpeglib.h>
@@ -28,6 +31,7 @@ struct JpegError {
 void jpegFail(j_common_ptr c) { std::longjmp(reinterpret_cast<JpegError *>(c->err)->jump, 1); }
 void jpegQuiet(j_common_ptr, int) {}
 void jpegNoMessage(j_common_ptr) {}
+void jpegProgress(j_common_ptr) { loom::base::jobBreathe(); }   // every few rows, on every pass
 
 // JpegDecoder.Decode with 3 channels wanted (Bitmap.__FromData: preferRGBA false): RGB rows.
 std::optional<Bitmap> decodeJpeg(std::string_view data)
@@ -38,12 +42,14 @@ std::optional<Bitmap> decodeJpeg(std::string_view data)
     err.mgr.error_exit = jpegFail;
     err.mgr.emit_message = jpegQuiet;
     err.mgr.output_message = jpegNoMessage;
+    jpeg_progress_mgr progress{};
+    progress.progress_monitor = jpegProgress;
+    const std::unique_ptr<jpeg_decompress_struct, void (*)(j_decompress_ptr)> done(&c, jpeg_destroy_decompress);
     Bitmap b;
-    if (setjmp(err.jump)) {
-        jpeg_destroy_decompress(&c);
+    if (setjmp(err.jump))
         return std::nullopt;
-    }
     jpeg_create_decompress(&c);
+    c.progress = &progress;
     jpeg_mem_src(&c, reinterpret_cast<const unsigned char *>(data.data()), static_cast<unsigned long>(data.size()));
     jpeg_read_header(&c, TRUE);
     c.out_color_space = JCS_RGB;
@@ -57,7 +63,6 @@ std::optional<Bitmap> decodeJpeg(std::string_view data)
         jpeg_read_scanlines(&c, &row, 1);
     }
     jpeg_finish_decompress(&c);
-    jpeg_destroy_decompress(&c);
     return b;
 }
 
@@ -67,6 +72,7 @@ struct PngReader {
 };
 void pngRead(png_structp p, png_bytep out, png_size_t n)
 {
+    loom::base::jobBreathe();
     auto *r = static_cast<PngReader *>(png_get_io_ptr(p));
     if (r->at + n > r->data.size())
         png_error(p, "short");
@@ -121,6 +127,7 @@ struct GifReader {
 };
 int gifRead(GifFileType *g, GifByteType *out, int n)
 {
+    loom::base::jobBreathe();
     auto *r = static_cast<GifReader *>(g->UserData);
     const size_t take = std::min(size_t(std::max(n, 0)), r->data.size() - r->at);
     std::memcpy(out, r->data.data() + r->at, take);
@@ -180,6 +187,7 @@ struct TiffMem {
 };
 tmsize_t tiffRead(thandle_t h, void *buf, tmsize_t n)
 {
+    loom::base::jobBreathe();
     auto *m = static_cast<TiffMem *>(h);
     const toff_t left = m->at < m->data.size() ? m->data.size() - m->at : 0;
     const tmsize_t take = tmsize_t(std::min<toff_t>(toff_t(n), left));
@@ -334,16 +342,21 @@ std::optional<Bitmap> decodeBmp(std::string_view d)
 
 std::optional<Bitmap> decodeWebp(std::string_view data)
 {
-    int w = 0, h = 0;
-    uint8_t *rgba = WebPDecodeRGBA(reinterpret_cast<const uint8_t *>(data.data()), data.size(), &w, &h);
-    if (!rgba)
-        return std::nullopt;
+    const auto *const bytes = reinterpret_cast<const uint8_t *>(data.data());
     Bitmap b;
-    b.width = w;
-    b.height = h;
+    if (!WebPGetInfo(bytes, data.size(), &b.width, &b.height))
+        return std::nullopt;
     b.channels = 4;
-    b.px.assign(rgba, rgba + size_t(w) * size_t(h) * 4);
-    WebPFree(rgba);
+    b.px.resize(size_t(b.width) * size_t(b.height) * 4);
+    const std::unique_ptr<WebPIDecoder, void (*)(WebPIDecoder *)> decoder(WebPINewRGB(MODE_RGBA, b.px.data(), b.px.size(), b.width * 4), WebPIDelete);
+    VP8StatusCode status = decoder ? VP8_STATUS_SUSPENDED : VP8_STATUS_OUT_OF_MEMORY;
+    for (size_t have = 0; status == VP8_STATUS_SUSPENDED && have < data.size();) {
+        have = std::min(have + 8192, data.size());
+        status = WebPIUpdate(decoder.get(), bytes, have);
+        loom::base::jobBreathe();
+    }
+    if (status != VP8_STATUS_OK)
+        return std::nullopt;
     return b;
 }
 
@@ -456,6 +469,7 @@ Bitmap resample(Bitmap in, int xsize, int ysize)
         t.px.resize(size_t(t.width) * size_t(t.height) * 4);
         std::vector<uint8_t> wide(rgb ? size_t(in.width) * 4 : 0);
         for (int yy = 0; yy < t.height; ++yy) {
+            loom::base::jobBreathe();
             const uint8_t *row = in.px.data() + size_t(yy + yfirst) * size_t(in.width) * size_t(in.channels);
             uint8_t *o = t.px.data() + size_t(yy) * size_t(xsize) * 4;
             if (rgb) {
@@ -505,6 +519,7 @@ Bitmap resample(Bitmap in, int xsize, int ysize)
     std::vector<uint32_t> sums(needV ? stride : 0);
     std::vector<uint8_t> line(rgb && needV ? stride : 0);
     for (int yy = 0; yy < ysize; ++yy) {
+        loom::base::jobBreathe();
         uint8_t *o = out.px.data() + size_t(yy) * size_t(xsize) * size_t(out.channels);
         const uint8_t *from = t.px.data() + size_t(yy) * stride;
         if (needV) {
@@ -546,7 +561,10 @@ std::optional<Bytes> writeJpegRgb(const uint8_t *pixels, int width, int height)
         std::free(mem);
         return std::nullopt;
     }
+    jpeg_progress_mgr progress{};
+    progress.progress_monitor = jpegProgress;
     jpeg_create_compress(&c);
+    c.progress = &progress;
     jpeg_mem_dest(&c, &mem, &memSize);
     // libjpegdds write_jpeg: 3 components, JCS_RGB, jpeg_set_defaults, jpeg_set_quality(95, TRUE).
     c.image_width = JDIMENSION(width);
