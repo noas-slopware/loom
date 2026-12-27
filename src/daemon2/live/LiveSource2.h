@@ -622,6 +622,7 @@ private:
     std::map<uint64_t, Json> m_workCounts;
     std::string m_workCountsFor;
     void loadWorkCounts(const std::string &albumKey);
+    void addWorkCounts(Json &row) const;   // to a track row of the open album, by its workId
     ScopedConnection m_serviceConn;
     ScopedConnection m_folderConn;   // onReady's second objectChanged watch (the open folder)
     ScopedConnection m_npFlushConn;  // onReady's FLUSH watch (now playing still incomplete)

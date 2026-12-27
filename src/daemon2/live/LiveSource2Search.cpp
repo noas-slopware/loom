@@ -9,6 +9,7 @@
 #include "base/Strings.h"
 #include "base/System.h"
 
+#include <unordered_map>
 #include <algorithm>
 #include <format>
 #include <iterator>
@@ -292,9 +293,9 @@ void LiveSource2::evaluateSearch()
     // SearchResultState: Complete 0 (the default, not sent), Timeout 1, Error 2, Cancelled 3.
     const int state = root->field("SearchResultState").toInt();
     Json view = Json::object();
-    // A section that is still right is taken as it is; the others are made, for some 30 ms a turn, and the page is shown
+    // A section that is still right is taken as it is; the others are made, for some 15 ms a turn, and the page is shown
     // when all of them are there.
-    const uint64_t until = loom::base::Loop::nowUsec() + 30000;
+    const uint64_t until = loom::base::Loop::nowUsec() + 15000;
     bool made = false, rest = false;
     auto part = [&](const std::string &name, auto make) {
         const auto [it, isNew] = m_searchParts.try_emplace(name);
@@ -628,19 +629,13 @@ void LiveSource2::loadWorkCounts(const std::string &albumKey)
             m_workCountsFor = albumKey;
             m_session->release(list);
             // Patch the rows already on the page; later refills read m_workCounts themselves.
-            Json a = m_roon.album();
-            if (jstr(a, "key") == albumKey) {
-                Json rows = asArray(jget(a, "tracks"));
-                for (Json &rv : rows) {
-                    Json row = asObject(rv);
-                    const auto found = counts.find(juint64(row, "workId"));
-                    if (found != counts.end())
-                        for (const auto &[k, val] : found->second.items())
-                            row[k] = val;
-                    rv = row;
-                }
-                a["tracks"] = rows;
-                m_roon.setAlbum(a);
+            if (jstr(m_roon.album(), "key") == albumKey && jhas(m_roon.album(), "tracks")) {
+                Json rows = asArray(jget(m_roon.album(), "tracks"));
+                for (Json &row : rows)
+                    addWorkCounts(row);
+                Json add = Json::object();
+                add["tracks"] = std::move(rows);
+                m_roon.props().merge("album", std::move(add));
             }
             return true;
         };
@@ -655,6 +650,15 @@ void LiveSource2::loadWorkCounts(const std::string &albumKey)
             });
         }
     }, 20000);
+}
+
+void LiveSource2::addWorkCounts(Json &row) const
+{
+    if (!row.is_object())
+        return;
+    if (const auto found = m_workCounts.find(juint64(row, "workId")); found != m_workCounts.end())
+        for (const auto &[k, val] : found->second.items())
+            row[k] = val;
 }
 
 void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
@@ -729,18 +733,29 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
             }, apply);
             loadAlbumMore(m_albumOid, apply);   // collaborators, similar performers (LiveDetail2.cpp)
         }
-        auto fill = [this, life, base] {
+        // The track rows are made once each and in turns, the rest of the page when all of them are there. False: it needs
+        // another turn.
+        struct TrackRow {
+            Json row;
+            bool complete = false;
+            std::vector<ObjectGraph::Read> reads;
+        };
+        struct Page {
+            std::map<uint64_t, TrackRow> rows;
+            std::vector<ObjectGraph::Read> reads;   // what the rest was made from
+            bool shown = false;
+        };
+        auto fill = [this, life, base, page = std::make_shared<Page>()] {
             if (!life)
-                return;
+                return true;
             const ObjectGraph &g = m_session->graph();
             const RoonObject *al = g.object(m_albumOid);
             if (!al)
-                return;
+                return true;
             const RoonObject *list = g.object(al->ref("Tracks"));
             const auto tracks = g.resolveItems(list);
             if (!list || int(tracks.size()) != list->count)
-                return;   // not all here yet; the next FLUSH tries again
-            Json rows = Json::array();
+                return true;   // not all here yet; the next FLUSH tries again
             std::set<int> discs;
             std::map<int, std::string> discTitles;
             if (const RoonObject *discList = g.object(al->ref("Discs"))) {
@@ -752,7 +767,6 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                 }
             }
             std::map<int, int> discTrackCounts, discLengths;
-            bool complete = true;
             for (const RoonObject *t : tracks) {
                 const int dn = std::max(1, t->field("MediaNumber").toInt());
                 discs.insert(dn);
@@ -765,8 +779,18 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                 }
             }
             const bool multiDisc = discs.size() > 1 || !discTitles.empty();
+            const uint64_t until = loom::base::Loop::nowUsec() + 30000;
+            bool made = false;
             for (const RoonObject *t : tracks) {
-                Json row = creditsOf(g, *t, &complete);
+                TrackRow &tr = page->rows[t->oid];
+                if (tr.row.is_object() && (tr.complete || page->shown) && g.current(tr.reads))
+                    continue;
+                if (std::exchange(made, true) && loom::base::Loop::nowUsec() >= until)
+                    return false;
+                const ObjectGraph::ReadLog log(g, &tr.reads);
+                g.object(t->oid);
+                tr.complete = true;
+                Json row = creditsOf(g, *t, &tr.complete);
                 row["oid"] = std::to_string(t->oid);
                 row["favorite"] = profileFlag(t->field("IsFavorite"), m_session->profileId());
                 row["hidden"] = t->field("IsHidden").toBool();
@@ -807,23 +831,33 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                 row["plays"] = playCountFor(t->field("PlayInfo").toByteArray(), m_session->profileId());
                 {
                     // album_detail.track_actions: "Last played " + when, from the same PlayInfo (as the My Tracks column).
-                    const Json cols = liveTrackColumns(g, *t, m_session->profileId(), true);
-                    row["lastPlayed"] = jget(cols, "lastPlayed");
-                    row["lastPlayedMs"] = jget(cols, "lastPlayedMs");
+                    Json cols = liveTrackColumns(g, *t, m_session->profileId(), true);
+                    row["lastPlayed"] = std::move(cols["lastPlayed"]);
+                    row["lastPlayedMs"] = std::move(cols["lastPlayedMs"]);
                 }
                 // Roon's ◉N: recordings of this track's composition, from Album::GetWorkCounts (loadWorkCounts);
                 // the page picks library-only or library + streaming by the libraryCounts pref.
                 if (const RoonObject *perf = g.object(t->ref("Performance")))
                     if (const RoonObject *w = g.object(perf->ref("Work"))) {
-                        const uint64_t workId = w->field("WorkId").toULongLong();
-                        row["workId"] = std::to_string(workId);
-                        if (m_workCountsFor == jstr(base, "key") && m_workCounts.contains(workId)) {
-                            const Json c = m_workCounts.at(workId);
-                            for (const auto &[k, val] : c.items())
-                                row[k] = val;
-                        }
+                        row["workId"] = std::to_string(w->field("WorkId").toULongLong());   // its counts: addWorkCounts()
                     }
-                rows.push_back(std::move(row));
+                tr.row = std::move(row);
+            }
+            if (made && loom::base::Loop::nowUsec() >= until)
+                return false;
+            bool complete = true;
+            for (const RoonObject *t : tracks)
+                complete = complete && page->rows[t->oid].complete;
+            if (page->shown && !made && g.current(page->reads))
+                return true;   // what came was about something else
+            const ObjectGraph::ReadLog log(g, &page->reads);
+            g.object(m_albumOid);
+            g.object(al->ref("Tracks"));
+            Json rows = Json::array();
+            for (const RoonObject *t : tracks) {
+                rows.push_back(page->rows[t->oid].row);
+                if (m_workCountsFor == jstr(base, "key"))
+                    addWorkCounts(rows.back());
             }
             Json album = base;
             album["favorite"] = profileFlag(al->field("IsFavorite"), m_session->profileId());
@@ -842,10 +876,8 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                     m_roon.props().merge("album", Json{{"reviews", texts}});
                 }))
                 m_reviewFor = albumKey;
-            {
-                const Json &cur = m_roon.album();
-                album["reviews"] = albumKeyIs(cur, albumKey) ? jget(cur, "reviews") : Json(nullptr);
-            }
+            if (!albumKeyIs(m_roon.album(), albumKey) || !jhas(m_roon.album(), "reviews"))
+                album["reviews"] = nullptr;
             // VERSIONS tab (deep-roon library.ts versions(): AlternateAlbumVersions groups, items {Album, TrackCount})
             // and Similar Albums (Album.SimilarAlbums), both on the full Album.
             {
@@ -946,7 +978,14 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                 album["discHeaders"] = std::move(discHeaders);
                 // CREDITS tab: everyone credited on the album, their roles and track count, ordered
                 // main performers first (Roon's "Credited on <album>").
-                std::map<uint64_t, Json> people;
+                struct Person {
+                    Json row;
+                    int rank = 9;
+                    std::vector<std::string> roles;
+                    Json tracks = Json::array();
+                    uint64_t last = 0;   // the track added last: a track's credits come together
+                };
+                std::unordered_map<uint64_t, Person> people;
                 std::vector<uint64_t> order;
                 for (const RoonObject *t : tracks)
                     if (const RoonObject *clist = g.object(t->ref("Credits")))
@@ -955,37 +994,33 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                             const RoonObject *p = g.object(poid);
                             if (!p || p->str("Name").empty())
                                 continue;
-                            Json &e = people[poid];
-                            if (e.empty()) {
+                            const auto [it, isNew] = people.try_emplace(poid);
+                            Person &e = it->second;
+                            if (isNew) {
                                 order.push_back(poid);
-                                std::string image = imageKeyOf(g, *p, "Avatar");
-                                e = Json::object();
-                                e["key"] = std::to_string(p->field("PerformerId").toULongLong());
-                                e["oid"] = std::to_string(p->oid);
-                                e["name"] = performerName(*p);
-                                e["image"] = image;
-                                e["rank"] = 9;
-                                e["tracks"] = Json::array();
+                                e.row = Json::object();
+                                e.row["key"] = std::to_string(p->field("PerformerId").toULongLong());
+                                e.row["oid"] = std::to_string(p->oid);
+                                e.row["name"] = performerName(*p);
+                                e.row["image"] = imageKeyOf(g, *p, "Avatar");
                             }
-                            std::vector<std::string> roles = loom::base::jstringList(jget(e, "roles"));
                             const std::string role = c.get("Role").toString();
-                            if (!role.empty() && std::find(roles.begin(), roles.end(), role) == roles.end())
-                                roles.push_back(role);
-                            e["roles"] = roles;
+                            if (!role.empty() && std::find(e.roles.begin(), e.roles.end(), role) == e.roles.end())
+                                e.roles.push_back(role);
                             const int ctype = c.get("Type").toInt();
-                            e["rank"] = std::min(jint(e, "rank"), ctype == 3 ? 0 : ctype == 5 ? 1 : ctype == 1 ? 2 : 5);
-                            Json ts = asArray(jget(e, "tracks"));
-                            const Json oidText = std::to_string(t->oid);
-                            if (std::find(ts.begin(), ts.end(), oidText) == ts.end())
-                                ts.push_back(oidText);
-                            e["tracks"] = std::move(ts);
+                            e.rank = std::min(e.rank, ctype == 3 ? 0 : ctype == 5 ? 1 : ctype == 1 ? 2 : 5);
+                            if (std::exchange(e.last, t->oid) != t->oid)
+                                e.tracks.push_back(std::to_string(t->oid));
                         }
                 std::vector<Json> credited;
                 for (uint64_t poid : order) {
-                    Json e = std::move(people[poid]);
-                    e["trackCount"] = int(asArray(jget(e, "tracks")).size());
-                    e["role"] = loom::base::join(loom::base::jstringList(jget(e, "roles")), ", ");
-                    credited.push_back(std::move(e));
+                    Person &e = people[poid];
+                    e.row["rank"] = e.rank;
+                    e.row["trackCount"] = int(e.tracks.size());
+                    e.row["tracks"] = std::move(e.tracks);
+                    e.row["role"] = loom::base::join(e.roles, ", ");
+                    e.row["roles"] = e.roles;
+                    credited.push_back(std::move(e.row));
                 }
                 std::stable_sort(credited.begin(), credited.end(), [](const Json &a, const Json &b) {
                     return jint(a, "rank") < jint(b, "rank");
@@ -1012,22 +1047,31 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
             albumDetailExtras(*al, tracks, album);
             album["status"] = "Loaded";
             album["statusText"] = "";
-            m_roon.setAlbum(std::move(album));
+            // Into the page: the sections that have come by now stay.
+            m_roon.props().merge("album", std::move(album));
+            page->shown = true;
             if (complete)   // credits' people stream in a batch later; refill then
                 m_albumConn.disconnect();
+            return true;
         };
         // In a turn of its own, since all of the above is work enough for one, and once for all the FLUSHes that came by then.
-        const auto fillSoon = [this, life, fill, oid = m_albumOid, waiting = std::make_shared<bool>(false)] {
-            if (std::exchange(*waiting, true))
+        struct Again {
+            bool waiting = false;
+            std::function<void()> soon;
+        };
+        const auto again = std::make_shared<Again>();
+        again->soon = [this, life, fill, oid = m_albumOid, weak = std::weak_ptr(again)] {
+            const auto again = weak.lock();
+            if (!again || std::exchange(again->waiting, true))
                 return;
-            m_loop.invokeLater([this, fill, oid, waiting] {
-                *waiting = false;
-                if (m_albumOid == oid)
-                    fill();
+            m_loop.invokeLater([this, fill, oid, again] {
+                again->waiting = false;
+                if (m_albumOid == oid && !fill())
+                    again->soon();
             }, life);
         };
-        m_albumConn = m_session->graph().flushed.scoped(fillSoon);
-        fillSoon();
+        m_albumConn = m_session->graph().flushed.scoped([again] { again->soon(); });
+        again->soon();
     });
 }
 

@@ -667,9 +667,10 @@ Json creditsOf(const ObjectGraph &g, const RoonObject &t, bool *complete)
             *complete = false;
             continue;
         }
-        const Json person = Json::object({{"key", std::to_string(p->field("PerformerId").toULongLong())},
-                                          {"oid", std::to_string(p->oid)},
-                                          {"name", performerName(*p)}});
+        Json person = Json::object();
+        person["key"] = std::to_string(p->field("PerformerId").toULongLong());
+        person["oid"] = std::to_string(p->oid);
+        person["name"] = performerName(*p);
         const std::string role = c.get("Role").toString();
         const int type = c.get("Type").toInt();
         // One person can hold several credits of a kind (Composer + Arranger...): list them once.
@@ -688,8 +689,13 @@ Json creditsOf(const ObjectGraph &g, const RoonObject &t, bool *complete)
         if (type == 3)
             add(mainPerformers);
     }
-    return Json::object({{"composedBy", composed}, {"performedBy", performed}, {"lyricsBy", lyrics},
-                         {"arrangedBy", arranged}, {"mainPerformers", mainPerformers}});
+    Json out = Json::object();
+    out["composedBy"] = std::move(composed);
+    out["performedBy"] = std::move(performed);
+    out["lyricsBy"] = std::move(lyrics);
+    out["arrangedBy"] = std::move(arranged);
+    out["mainPerformers"] = std::move(mainPerformers);
+    return out;
 }
 
 // History: a play is a track at a time.
