@@ -28,6 +28,7 @@
 #include <optional>
 #include <regex>
 #include <set>
+#include <unordered_map>
 #include <string>
 #include <vector>
 
@@ -1532,25 +1533,43 @@ void EditorsImpl::picker(LiveSource2 &s, const Json &args)
                     for (const RoonObject *p = gen; p && keep.insert(p->oid).second; p = g.object(p->ref("Parent"))) {
                     }
                 }
-                std::vector<const RoonObject *> list, deeper;
+                struct Genre {
+                    const RoonObject *o;
+                    std::string name;
+                    uint64_t parent;
+                    int level;
+                };
+                std::vector<Genre> top, deeper;
                 for (uint64_t o : keep)
-                    if (const RoonObject *gen = g.object(o))
-                        (gen->field("Level").toInt() == 0 ? list : deeper).push_back(gen);
-                std::sort(list.begin(), list.end(), [](const RoonObject *a, const RoonObject *b) { return a->str("Name") < b->str("Name"); });
-                std::stable_sort(deeper.begin(), deeper.end(), [](const RoonObject *a, const RoonObject *b) {
-                    if (a->field("Level").toInt() != b->field("Level").toInt())
-                        return a->field("Level").toInt() < b->field("Level").toInt();
-                    return loom::base::compareCaseInsensitive(a->str("Name"), b->str("Name")) > 0;
+                    if (const RoonObject *gen = g.object(o)) {
+                        const int level = gen->field("Level").toInt();
+                        (level == 0 ? top : deeper).push_back({gen, gen->str("Name"), gen->ref("Parent"), level});
+                    }
+                std::sort(top.begin(), top.end(), [](const Genre &a, const Genre &b) { return a.name < b.name; });
+                std::stable_sort(deeper.begin(), deeper.end(), [](const Genre &a, const Genre &b) {
+                    return a.level != b.level ? a.level < b.level : loom::base::compareCaseInsensitive(a.name, b.name) > 0;
                 });
-                for (const RoonObject *gen : deeper) {
-                    const auto at = std::find_if(list.begin(), list.end(), [&](const RoonObject *x) { return x->oid == gen->ref("Parent"); });
-                    if (at != list.end())
-                        list.insert(at + 1, gen);
+                std::unordered_map<uint64_t, std::vector<const Genre *>> under;   // the last one comes first
+                for (const Genre &gen : deeper)
+                    under[gen.parent].push_back(&gen);
+                std::vector<const Genre *> open;   // still to come, the next one at the end
+                for (auto it = top.rbegin(); it != top.rend(); ++it)
+                    open.push_back(&*it);
+                while (!open.empty()) {
+                    const Genre &gen = *open.back();
+                    open.pop_back();
+                    Json row = Json::object();
+                    row["oid"] = std::to_string(gen.o->oid);
+                    row["name"] = gen.name;
+                    row["level"] = gen.level;
+                    row["isDefault"] = gen.o->field("IsDefaultGenre").toBool();
+                    row["parent"] = gen.parent ? Json(std::to_string(gen.parent)) : Json(nullptr);
+                    items.push_back(std::move(row));
+                    if (const auto it = under.find(gen.o->oid); it != under.end()) {
+                        open.insert(open.end(), it->second.begin(), it->second.end());
+                        under.erase(it);
+                    }
                 }
-                for (const RoonObject *gen : list)
-                    items.push_back(Json{{"oid", std::to_string(gen->oid)}, {"name", gen->str("Name")}, {"level", gen->field("Level").toInt()},
-                                         {"isDefault", gen->field("IsDefaultGenre").toBool()},
-                                         {"parent", gen->ref("Parent") ? Json(std::to_string(gen->ref("Parent"))) : Json(nullptr)}});
             } else {
                 for (const RoonObject *o : rows) {
                     if (items.size() >= kMax)
@@ -1568,8 +1587,9 @@ void EditorsImpl::picker(LiveSource2 &s, const Json &args)
                         items.push_back(Json{{"name", o->str("Name")}});
                 }
             }
-            s.m_roon.setEditPicker(Json{{"kind", kind}, {"filter", filter}, {"loading", !complete}, {"items", items},
-                                        {"total", int(rows.size())}});
+            Json picker{{"kind", kind}, {"filter", filter}, {"loading", !complete}, {"total", int(rows.size())}};
+            picker["items"] = std::move(items);
+            s.m_roon.setEditPicker(std::move(picker));
             return complete;
         }, 20);
     }, 20000);

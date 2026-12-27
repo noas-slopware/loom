@@ -267,7 +267,6 @@ void LiveSource2::onReady()
     // can't rerun any query, so every (re)connect starts the library with what is set now.
     g_nameLanguages = m_roon.enabledNameLanguages();
     applyPrefs();
-    restartLibrary();
     updateServices();
     // LoginStatus changes (sign in/out in Roon's settings) arrive as UPDATEOBJ;
     // zone updates move the track and position that lyrics follow.
@@ -328,6 +327,22 @@ void LiveSource2::onReady()
         if (oid && oid == m_folderOid)
             publishFolder();
     });
+    m_npFlushConn = m_session->graph().flushed.scoped([this] {
+        if (m_npIncomplete)
+            followZone();
+    });
+    followZone();
+    // The library and the pages have a turn of their own.
+    m_loop.invokeLater([this] {
+        if (m_session && m_session->state() == Session::State::Ready)
+            loadPages();
+    }, m_life.guard());
+}
+
+// The other half of onReady(): what the open pages show.
+void LiveSource2::loadPages()
+{
+    restartLibrary();
     publishPlaylists();
     loadHome();   // Home asks on open too, but at startup it opens before the Core answers
     if (!m_artistOid && !jstr(m_roon.artist(), "key").empty())
@@ -345,11 +360,6 @@ void LiveSource2::onReady()
         loadRecentSearches();
     if (!m_pendingSearch.empty())
         search(std::exchange(m_pendingSearch, std::string()));
-    m_npFlushConn = m_session->graph().flushed.scoped([this] {
-        if (m_npIncomplete)
-            followZone();
-    });
-    followZone();
 }
 
 // The zone DuxRoon controls, in the internal graph: public zone_id is the hex of

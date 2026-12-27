@@ -1066,6 +1066,19 @@ void acceptListenLater(const Json &oracle, Json &mine)
     CHECK_EQ(reloads, calls);
 }
 
+// Changed on purpose: once connected, loomd2 asks for what the zone needs first and for the library and the open pages one turn
+// later. The calls have to be the same ones, only their order may differ.
+void acceptConnectOrder(const Json &oracle, Json &mine)
+{
+    if (!jget(oracle, "calls").is_array() || !jget(mine, "calls").is_array())
+        return;
+    auto theirs = jget(oracle, "calls").get<std::vector<std::string>>(), ours = jget(mine, "calls").get<std::vector<std::string>>();
+    std::ranges::sort(theirs);
+    std::ranges::sort(ours);
+    if (theirs == ours)
+        mine["calls"] = jget(oracle, "calls");
+}
+
 // One value that changed on purpose: props.displays[*].type. ZoneDisplay::Type is a string ("cast", "rock", "roonapi");
 // the Qt loomd read it as an int, so every display was "Display" there. loomd2 sends Roon's names (settings.broo:2608-2610).
 // Checked here against typeRaw, then the oracle's value is put back so the rest of the row is compared as usual.
@@ -1231,6 +1244,8 @@ TEST_CASE(loomd2AgainstRecording)
         acceptDisplayTypes(oracle[i]["state"], mineCompared[i]["state"]);
         acceptSignalPathTexts(oracle[i]["state"], mineCompared[i]["state"]);
         acceptArtistFollowed(oracle[i]["state"], mineCompared[i]["state"]);
+        if (const std::string label = jstr(mine[i], "label"); label == "connected" || label == "reconnect")
+            acceptConnectOrder(oracle[i]["state"], mineCompared[i]["state"]);
     }
     for (size_t i = 0; i < mine.size(); ++i) {
         std::vector<std::string> d;

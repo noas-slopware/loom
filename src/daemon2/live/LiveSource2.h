@@ -92,6 +92,7 @@ private:
     void discover();
     void connectTo(const roon2::CoreInfo &core);
     void onReady();
+    void loadPages();
     void onClosed(const std::string &reason);
     void scheduleRetry();
     void handleCommand(const std::string &command, const Json &args);
