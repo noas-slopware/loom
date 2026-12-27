@@ -1,5 +1,6 @@
 #include "Strings.h"
 
+#include <cstdint>
 #include <charconv>
 #include <clocale>
 #include <cmath>
@@ -123,6 +124,14 @@ bool isValidUtf8(std::string_view s)
 {
     size_t i = 0;
     while (i < s.size()) {
+        if (uint64_t eight; s.size() - i >= sizeof eight && (std::memcpy(&eight, s.data() + i, sizeof eight), !(eight & 0x8080808080808080u))) {
+            i += sizeof eight;
+            continue;
+        }
+        if (static_cast<unsigned char>(s[i]) < 0x80) {
+            ++i;
+            continue;
+        }
         const size_t before = i;
         const char32_t cp = utf8Next(s, i);
         if (cp == 0xfffd && !(i - before == 3 && s.substr(before, 3) == "\xef\xbf\xbd"))

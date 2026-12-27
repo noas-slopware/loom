@@ -1,11 +1,10 @@
 #include "Localization.h"
 #include "Wire.h"
 
-#include "base/Strings.h"
-
 #include <algorithm>
 #include <string_view>
-#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace loom::intern2 {
 
@@ -38,10 +37,8 @@ bool contains(const std::vector<std::string> &list, std::string_view s)
 bool hasScript(const std::string &tag, std::string_view script)
 {
     for (const auto &l : kSupportedLanguages) {
-        if (l.tag == tag) {
-            const auto scripts = loom::base::split(l.scripts, ' ');
-            return contains(scripts, script);
-        }
+        if (l.tag == tag)
+            return l.scripts.find(script) != std::string_view::npos;   // all of them have four letters
     }
     return false;
 }
@@ -74,8 +71,8 @@ public:
         for (const std::string &l : selected) {
             if (l.starts_with('>'))
                 continue;   // UI language marker, only used by the dictionary rewrite
-            if (!m_scores.contains(l))
-                m_scores.emplace(l, --num);
+            if (!scoreOf(l))
+                m_scores.emplace_back(l, --num);
         }
     }
 
@@ -83,15 +80,15 @@ public:
     {
         if (lang == "*")
             return 1;
-        const auto it = m_scores.find(lang);
-        if (it == m_scores.end())
+        const int *score = scoreOf(lang);
+        if (!score)
             return 0;
         const bool scriptTag = lang == "latn" || lang == "cyrl";
         if (isNative && type == "artistName" && !scriptTag)
             return kNativeScore;
         if (isNative && type != "artistName")
             return kNativeScore;
-        return it->second;
+        return *score;
     }
 
     int textScore(const LocalizedText &t, const std::string &type) const
@@ -106,9 +103,31 @@ public:
         return best;
     }
 
+    // The best one; the first when nothing scores above 0.
+    LocalizedText *pick(std::vector<LocalizedText> &items, const std::string &type) const
+    {
+        int best = 0;
+        LocalizedText *pick = &items.front();
+        for (LocalizedText &t : items) {
+            const int score = textScore(t, type);
+            if (score > best) {
+                best = score;
+                pick = &t;
+            }
+        }
+        return pick;
+    }
+
 private:
+    const int *scoreOf(const std::string &lang) const
+    {
+        for (const auto &[l, score] : m_scores)
+            if (l == lang)
+                return &score;
+        return nullptr;
+    }
     static constexpr int kNativeScore = 1000;
-    std::unordered_map<std::string, int> m_scores;
+    std::vector<std::pair<std::string, int>> m_scores;   // a handful
 };
 
 } // namespace
@@ -152,20 +171,20 @@ std::vector<LocalizedText> decodeLocalizedList(const Bytes &listBytes)
                 const int32_t n = lr.integer();
                 std::vector<std::string> langs;
                 for (int32_t k = 0; k < n && lr.ok(); ++k) {
-                    const auto str = lr.string();
+                    auto str = lr.string();
                     if (!str)
                         break;
-                    langs.push_back(*str);
+                    langs.push_back(std::move(*str));
                 }
                 if (int64_t(blen) > int64_t(sub.size()))
                     s.bytes(-1);   // the member itself was cut: poison, keep what we got
-                t.languages = langs;
+                t.languages = std::move(langs);
                 parsed = true;
             } else if (idx == 2) {
-                const auto str = s.string();
+                auto str = s.string();
                 if (!str)
                     break;
-                t.text = *str;
+                t.text = std::move(*str);
                 parsed = true;
             } else if (idx == 3) {
                 const auto str = s.string();
@@ -185,7 +204,7 @@ std::vector<LocalizedText> decodeLocalizedList(const Bytes &listBytes)
             any = any || parsed;
         }
         if (any)
-            out.push_back(t);
+            out.push_back(std::move(t));
         if (truncated)
             break;
     }
@@ -197,17 +216,8 @@ LocalizedText pickLocalization(const std::vector<LocalizedText> &items, const st
 {
     if (items.empty())
         return {};
-    const Scorer scorer(effectiveLanguages(selectedLanguages));
-    int best = 0;
-    const LocalizedText *pick = &items.front();   // First() when nothing scores above 0
-    for (const LocalizedText &t : items) {
-        const int score = scorer.textScore(t, type);
-        if (score > best) {
-            best = score;
-            pick = &t;
-        }
-    }
-    return *pick;
+    std::vector<LocalizedText> all = items;
+    return std::move(*Scorer(effectiveLanguages(selectedLanguages)).pick(all, type));
 }
 
 std::string localizedName(const Value &lookupField, const std::vector<std::string> &selectedLanguages,
@@ -218,10 +228,10 @@ std::string localizedName(const Value &lookupField, const std::vector<std::strin
     const Value &list = lookupField.get("List");
     if (!list.isBytes())
         return fallback;
-    const std::vector<LocalizedText> items = decodeLocalizedList(list.toByteArray());
+    std::vector<LocalizedText> items = decodeLocalizedList(list.toByteArray());
     if (items.empty() || selectedLanguages.empty())
         return fallback;
-    const std::string text = pickLocalization(items, selectedLanguages, lookupField.get("Type").toString()).text;
+    std::string text = std::move(Scorer(effectiveLanguages(selectedLanguages)).pick(items, lookupField.get("Type").toString())->text);
     return text.empty() ? fallback : text;
 }
 

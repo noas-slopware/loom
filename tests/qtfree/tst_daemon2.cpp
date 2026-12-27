@@ -464,6 +464,35 @@ TEST_CASE(propStoreBatchesAndDiffs)
     CHECK(batches[2] == (Json{{"b", Json{{"x", 2}, {"y", 3}}}, {"d", Json{{"z", 1}}}}));
 }
 
+// A big value is freed in turns, whichever way it is replaced; what the store has and sends is the same.
+TEST_CASE(propStoreBigValues)
+{
+    const auto page = [](int seed) {
+        Json albums = Json::array();
+        for (int i = 0; i < 5000; ++i)
+            albums.push_back(Json{{"key", std::to_string(seed + i)}, {"tags", Json::array({"a", Json{{"b", i}}})}});
+        return Json{{"key", seed}, {"albums", std::move(albums)}};
+    };
+    PropStore p;
+    p.seed(Json{{"page", page(1)}});
+    std::vector<Json> batches;
+    p.flushed.connect([&](const std::vector<std::string> &names) { batches.push_back(p.some(names)); });
+    p.set("page", page(2));
+    p.set("page", page(3));                                  // the one between, never sent
+    p.merge("page", Json{{"albums", page(4).at("albums")}});   // a member, and the one last sent
+    spin(200);
+    Json want = page(4);
+    want["key"] = 3;
+    REQUIRE(batches.size() == 1);
+    CHECK(batches[0].at("page") == want);
+    p.set("page", Json{{"key", 5}});
+    spin(200);
+    REQUIRE(batches.size() == 2);
+    CHECK(batches[1] == (Json{{"page", Json{{"key", 5}}}}));
+    p.set("page", page(6));
+    p.set("page", page(7));   // the store goes away while there is something left to free
+}
+
 // ---- RowModel ------------------------------------------------------------------------------------
 
 TEST_CASE(rowsMadeOnDemand)

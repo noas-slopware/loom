@@ -201,6 +201,16 @@ TEST_CASE(stringHelpers)
     CHECK_EQ(codePointMid(s, 1, 1), "\xf0\x9f\x98\x80");
     CHECK_EQ(utf8Sanitized("a\xc3"), "a\xef\xbf\xbd");
     CHECK(isValidUtf8("한국어"));
+    // Eight plain characters are taken in one go: what isn't plain has to be seen wherever it is.
+    for (size_t n = 0; n < 20; ++n)
+        for (size_t at = 0; at <= n; ++at) {
+            std::string t(n, 'a');
+            CHECK(isValidUtf8(t));
+            t.insert(at, "\xed\x95\x9c");
+            CHECK(isValidUtf8(t));
+            t.erase(at + 2, 1);
+            CHECK(!isValidUtf8(t));
+        }
     CHECK(compareUtf16("\xef\xbc\xa1", "\xf0\x9f\x98\x80") > 0);   // U+FF21 sorts after U+1F600 in UTF-16
     CHECK(compareUtf16("a", "b") < 0);
 }

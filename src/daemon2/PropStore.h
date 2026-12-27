@@ -63,10 +63,16 @@ private:
     void schedule();
     void announce(const std::string &name, bool change);
     void flush();
+    void sendAnyway(const std::string &name);
+    // A value that isn't needed any more: a big one is freed in turns (a composer's page has some 100,000 pieces).
+    void drop(Json value);
+    void dropSome();
 
     std::map<std::string, Json, std::less<>> m_values;
     std::map<std::string, std::optional<Json>> m_dirty;   // since the last flush, with the value sent then; none: send in any case
     loom::base::Timer m_timer;
+    std::vector<Json> m_dropped;
+    loom::base::Timer m_dropTimer;
     loom::base::Lifetime m_life;
 };
 
