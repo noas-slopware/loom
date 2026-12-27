@@ -225,7 +225,6 @@ void LiveSource2::releaseFocus()
         for (uint64_t o : std::exchange(m_focusMoreHeld, {}))
             m_session->release(o);
     }
-    m_focusConn.disconnect();
     m_focusInfo = 0;
     m_focusMoreHeld.clear();
     ++m_focusSeq;   // an answer still in flight belongs to the page we left
@@ -234,7 +233,6 @@ void LiveSource2::releaseFocus()
 // The session went away with its objects: just forget them.
 void LiveSource2::dropFocus()
 {
-    m_focusConn.disconnect();
     m_focusInfo = 0;
     m_focusHeld.clear();
     m_focusMoreHeld.clear();
@@ -275,9 +273,8 @@ void LiveSource2::queryFocus()
             session->release(old);
         }
         m_focusInfoKind = kind;
-        m_focusConn.disconnect();
-        auto fill = [this, session, oid, page] {
-            if (oid != m_focusInfo)
+        untilComplete([this, session, oid, page] {
+            if (!session || oid != m_focusInfo)
                 return true;   // replaced by a newer view
             const RoonObject *info = session->graph().object(oid);
             if (!info || !info->loaded)
@@ -297,14 +294,7 @@ void LiveSource2::queryFocus()
             m_roon.setFocusPage(page);
             m_roon.setFocusColumns(cols);
             return complete;
-        };
-        if (!fill()) {
-            auto tries = std::make_shared<int>(0);
-            m_focusConn = session->graph().flushed.scoped([this, fill, tries] {
-                if (fill() || ++*tries > 20)
-                    m_focusConn.disconnect();
-            });
-        }
+        }, 20);
     }, 30000);
 }
 

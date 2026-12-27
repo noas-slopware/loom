@@ -187,11 +187,11 @@ Json tagListRow(const std::string &id, const std::string &name, bool smart, bool
 
 } // namespace
 
-void LiveSource2::mergeWork(int seq, const Json &add)
+void LiveSource2::mergeWork(int seq, Json add)
 {
     if (seq != m_workSeq)
         return;
-    m_roon.props().merge("work", add);
+    m_roon.props().merge("work", std::move(add));
 }
 
 void LiveSource2::openWork(const std::string &key)
@@ -394,7 +394,12 @@ void LiveSource2::loadWorkBrowser()
         m_session->retain(browser);
         detailFocusInto(albums ? "workAlbums" : "workRecordings", browser,
                         [this, life, seq, bseq] { return life && seq == m_workSeq && bseq == m_workBrowserSeq; },
-                        [this, seq](const Json &cols, const Json &counts) { mergeWork(seq, Json{{"focus", cols}, {"focusCounts", counts}}); });
+                        [this, seq](Json cols, Json counts) {
+            Json add = Json::object();
+            add["focus"] = std::move(cols);
+            add["focusCounts"] = std::move(counts);
+            mergeWork(seq, std::move(add));
+        });
         untilComplete([this, life, seq, bseq, browser, albums] {
             if (!life || seq != m_workSeq || bseq != m_workBrowserSeq)
                 return true;
@@ -560,7 +565,12 @@ void LiveSource2::loadArtistWorks()
         m_artistWorksBrowser = browser;
         m_session->retain(browser);
         detailFocusInto("compositions", browser, [this, life, seq] { return life && seq == m_artistWorksSeq; },
-                        [merge](const Json &cols, const Json &counts) { merge(Json{{"worksFocus", cols}, {"worksFocusCounts", counts}}); });
+                        [merge](Json cols, Json counts) {
+            Json add = Json::object();
+            add["worksFocus"] = std::move(cols);
+            add["worksFocusCounts"] = std::move(counts);
+            merge(std::move(add));
+        });
         untilComplete([this, life, seq, browser, merge] {
             if (!life || seq != m_artistWorksSeq)
                 return true;

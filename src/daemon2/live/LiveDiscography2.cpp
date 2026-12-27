@@ -22,6 +22,7 @@
 
 #include "base/Strings.h"
 
+#include <unordered_map>
 #include <algorithm>
 #include <format>
 #include <map>
@@ -275,10 +276,10 @@ bool LiveSource2::detailClassical(const std::string &panel) const
     return p && p->field("IsClassicalComposer").toBool();   // compositions: .is_classical_composer
 }
 
-// A browser's FilterInfo -> its Focus panel: the histogram browsers (people, works) are asked to Load once, then the columns
-// are built when every value has arrived. apply(columns, counts) is called as they fill; still() says the page still wants it.
+// A browser's FilterInfo -> its Focus panel: the histogram browsers (people, works) are asked to Load once, and each value is
+// made once, in turns. apply(columns, counts) is called as they fill; still() says the page still wants it.
 void LiveSource2::detailFocusInto(const std::string &panel, uint64_t browser, std::function<bool()> still,
-                                  std::function<void(const Json &, const Json &)> apply)
+                                  std::function<void(Json, Json)> apply)
 {
     const auto f = detailFocusOf(panel);
     if (!f || !m_session || !browser)
@@ -295,32 +296,55 @@ void LiveSource2::detailFocusInto(const std::string &panel, uint64_t browser, st
             return asObject(jget(a, "worksView"));
         return asObject(jget(m_roon.work(), "view"));
     };
-    auto asked = std::make_shared<std::set<uint64_t>>();   // this browser's histogram browsers already asked to Load
-    untilComplete([this, life, f, classical, browser, still, apply, filtersNow, asked] {
-        if (!life || !still())
-            return true;
+    struct State {
+        std::set<uint64_t> asked;   // this browser's histogram browsers already asked to Load
+        std::vector<DetailNeed> needs;
+        bool none = false;          // a browser without a FilterInfo has no panel
+    };
+    const auto st = std::make_shared<State>();
+    const auto infoOf = [this, browser]() -> const RoonObject * {
+        const RoonObject *b = m_session->graph().object(browser);
+        return b ? m_session->graph().object(b->ref("FilterInfo")) : nullptr;
+    };
+    RowFill fill;
+    fill.wanted = [life, still, st] { return life && !st->none && still(); };
+    fill.list = [this, f, classical, browser, infoOf, st](std::vector<uint64_t> &ids) {
         const ObjectGraph &g = m_session->graph();
-        const RoonObject *b = g.object(browser);
-        const RoonObject *info = b ? g.object(b->ref("FilterInfo")) : nullptr;
-        if (!info)
-            return b && !b->ref("FilterInfo") && b->loaded;   // a browser without a FilterInfo has no panel
+        const RoonObject *info = infoOf();
+        if (!info) {
+            const RoonObject *b = g.object(browser);
+            st->none = b && !b->ref("FilterInfo") && b->loaded;
+            return false;
+        }
         for (const auto &[member, type] : detailHistogramBrowsers(*f, classical)) {
             const uint64_t hb = info->ref(member);
             const RoonObject *h = g.object(hb);
-            if (!hb || !h || asked->contains(hb))
+            if (!hb || !h || !st->asked.insert(hb).second)
                 continue;
-            asked->insert(hb);
             const RoonObject *items = g.object(h->ref("Items"));
             const Call c = calls::browserLoad(type, 0, items ? std::max<int>(int(items->items.size()), 1) : 200);
             m_session->call(hb, c.service, c.method, c.types, c.args, [](const CallResult &) {}, 20000);
         }
-        bool complete = true;
+        st->needs = detailFocusNeeds(*f, classical, m_session->graph(), *info);
+        for (const DetailNeed &n : st->needs)
+            ids.push_back(n.oid);
+        return true;
+    };
+    fill.row = [this, st](size_t at, uint64_t) { return detailFocusNeed(m_session->graph(), st->needs[at], &LiveSource2::displayName); };
+    fill.show = [this, f, classical, infoOf, filtersNow, apply, st](std::vector<Json> rows, bool) {
+        const RoonObject *info = infoOf();
+        if (!info)
+            return;
+        std::unordered_map<uint64_t, Json> made;
+        made.reserve(rows.size());
+        for (size_t i = 0; i < rows.size(); ++i)
+            if (rows[i].is_object())
+                made.emplace(st->needs[i].oid, std::move(rows[i]));
         const Json view = filtersNow();
-        const Json cols = detailFocusColumns(*f, classical, g, *info, jget(view, "focus"), jget(view, "modes"), &LiveSource2::displayName,
-                                             &complete);
-        apply(cols, detailFocusCounts(*info));
-        return complete;
-    }, 40);
+        apply(detailFocusColumns(*f, classical, m_session->graph(), *info, jget(view, "focus"), jget(view, "modes"), std::move(made)),
+              detailFocusCounts(*info));
+    };
+    fillRows(std::move(fill));
 }
 
 // ---- Discography: albums view (DT-68) ------------------------------------------------------------------------------------
@@ -465,8 +489,11 @@ void LiveSource2::loadDiscography()
             merge(std::move(add));
         };
         groups->again = fillRows(std::move(fill));
-        detailFocusInto("discography", browser, wanted, [merge](const Json &cols, const Json &counts) {
-            merge(Json{{"discographyFocus", cols}, {"discographyFocusCounts", counts}});
+        detailFocusInto("discography", browser, wanted, [merge](Json cols, Json counts) {
+            Json add = Json::object();
+            add["discographyFocus"] = std::move(cols);
+            add["discographyFocusCounts"] = std::move(counts);
+            merge(std::move(add));
         });
     }, 20000);
 }
@@ -541,8 +568,11 @@ void LiveSource2::loadRecordings()
             moreRecordings();
             return true;
         });
-        detailFocusInto("recordings", browser, wanted, [merge](const Json &cols, const Json &counts) {
-            merge(Json{{"recordingsFocus", cols}, {"recordingsFocusCounts", counts}});
+        detailFocusInto("recordings", browser, wanted, [merge](Json cols, Json counts) {
+            Json add = Json::object();
+            add["recordingsFocus"] = std::move(cols);
+            add["recordingsFocusCounts"] = std::move(counts);
+            merge(std::move(add));
         });
     }, 20000);
 }

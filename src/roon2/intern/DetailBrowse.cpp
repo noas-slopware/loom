@@ -156,18 +156,37 @@ using Row = std::pair<Json, bool>;   // value row, IsPriority
 
 Json byCount(std::vector<Row> &rows)
 {
-    std::stable_sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) {
-        const int ca = jint(a.first, "count"), cb = jint(b.first, "count");
-        if (ca != cb)
-            return ca > cb;
-        if (a.second != b.second)
-            return a.second;
-        return localeAwareCompare(jstr(a.first, "text"), jstr(b.first, "text")) < 0;
+    struct Key {
+        int count;
+        bool priority;
+        const std::string *text;
+        Json *row;
+    };
+    std::vector<Key> keys;
+    keys.reserve(rows.size());
+    for (Row &r : rows)
+        keys.push_back({jint(r.first, "count"), r.second, r.first["text"].get_ptr<const std::string *>(), &r.first});
+    std::stable_sort(keys.begin(), keys.end(), [](const Key &a, const Key &b) {
+        if (a.count != b.count)
+            return a.count > b.count;
+        if (a.priority != b.priority)
+            return a.priority;
+        return localeAwareCompare(*a.text, *b.text) < 0;
     });
     Json out = Json::array();
-    for (const Row &r : rows)
-        out.push_back(r.first);
+    out.get_ref<Json::array_t &>().reserve(keys.size());
+    for (const Key &k : keys)
+        out.push_back(std::move(*k.row));
     return out;
+}
+
+Json valueRow(std::string id, std::string text, int count)
+{
+    Json r = Json::object();
+    r["id"] = std::move(id);
+    r["text"] = std::move(text);
+    r["count"] = count;
+    return r;
 }
 
 std::string iconOf(int source)
@@ -275,74 +294,115 @@ Json detailFocusCounts(const RoonObject &info)
                 {"complete", n("IsCompletePerformanceCount")}, {"notComplete", n("IsNotCompletePerformanceCount")}};
 }
 
-Json detailFocusColumns(DetailFocus f, bool classical, const ObjectGraph &g, const RoonObject &info, const Json &filters,
-                        const Json &modes, const NameFn &name, bool *complete)
+std::vector<DetailNeed> detailFocusNeeds(DetailFocus f, bool classical, const ObjectGraph &g, const RoonObject &info)
 {
-    std::unordered_map<std::string, Json> applied;   // "column/id" -> filter row
+    using What = DetailNeed::What;
+    std::vector<DetailNeed> out;
+    for (const DetailColumn &d : detailFocusDefaults(f, classical)) {
+        const ColumnInfo *c = columnInfo(d.id);
+        uint64_t oid = info.ref(c->member);
+        if (c->kind == Kind::Browser) {
+            // PerformerHistogramBrowser / WorkHistogramBrowser {Items: DataList<HistogramBrowserItem<T>> {Value, Count}}.
+            const RoonObject *browser = g.object(oid);
+            if (browser)
+                oid = browser->ref("Items");
+            const RoonObject *items = browser ? g.object(oid) : nullptr;
+            if (!items && info.ref(c->member))
+                out.push_back({What::List, oid});
+            for (const RoonObject *it : g.resolveItems(items))
+                out.push_back({d.id == "works" ? What::Work : What::Person, it->oid});
+            continue;
+        }
+        const RoonObject *list = g.object(oid);
+        if (oid && !list)
+            out.push_back({What::List, oid});
+        if (list && c->kind == Kind::Objects)
+            for (const Value &h : list->items)
+                if (const Value v = h.get("Value"); v.isRef())
+                    out.push_back({What::Named, v.refOid()});
+    }
+    return out;
+}
+
+std::optional<Json> detailFocusNeed(const ObjectGraph &g, const DetailNeed &need, const NameFn &name)
+{
+    using What = DetailNeed::What;
+    const RoonObject *it = g.object(need.oid);
+    if (!it)
+        return std::nullopt;
+    if (need.what == What::List)
+        return Json();
+    if (need.what == What::Named)
+        return it->str("Name").empty() ? std::nullopt : std::optional<Json>(Json());
+    const RoonObject *o = g.object(it->ref("Value"));
+    if (!o || (o->str("Name").empty() && o->str("Title").empty()))
+        return std::nullopt;
+    return valueRow(std::to_string(o->oid), need.what == What::Work ? o->str("Title") : name(*o), it->field("Count").toInt());
+}
+
+Json detailFocusColumns(DetailFocus f, bool classical, const ObjectGraph &g, const RoonObject &info, const Json &filters,
+                        const Json &modes, std::unordered_map<uint64_t, Json> made)
+{
+    std::map<std::string, std::unordered_map<std::string, bool>> applied;   // column -> id -> exclude
     if (filters.is_array())
         for (const Json &r : filters)
-            applied[jstr(r, "column") + '/' + jstr(r, "id")] = r;
+            applied[jstr(r, "column")][jstr(r, "id")] = jbool(r, "exclude");
     Json cols = Json::array();
     for (const DetailColumn &d : detailFocusDefaults(f, classical)) {
         const ColumnInfo *c = columnInfo(d.id);
         std::vector<Row> rows;
         if (c->kind == Kind::Browser) {
-            // PerformerHistogramBrowser / WorkHistogramBrowser {Items: DataList<HistogramBrowserItem<T>> {Value, Count}}.
             const RoonObject *browser = g.object(info.ref(c->member));
-            const RoonObject *items = browser ? g.object(browser->ref("Items")) : nullptr;
-            if (info.ref(c->member) && !items)
-                *complete = false;
-            for (const RoonObject *it : g.resolveItems(items)) {
-                const RoonObject *o = g.object(it->ref("Value"));
-                const int count = it->field("Count").toInt();
-                if (!o || (o->str("Name").empty() && o->str("Title").empty())) {
-                    *complete = false;
-                    continue;
-                }
-                const std::string text = d.id == "works" ? o->str("Title") : name(*o);
-                rows.push_back({Json{{"id", std::to_string(o->oid)}, {"text", text}, {"count", count}}, false});
-            }
-        } else {
-            const RoonObject *list = g.object(info.ref(c->member));
-            if (info.ref(c->member) && !list)
-                *complete = false;
-            for (const Value &h : list ? list->items : ValueList{}) {
+            for (const RoonObject *it : g.resolveItems(browser ? g.object(browser->ref("Items")) : nullptr))
+                if (const auto m = made.find(it->oid); m != made.end() && m->second.is_object())
+                    rows.push_back({std::move(m->second), false});
+        } else if (const RoonObject *list = g.object(info.ref(c->member))) {
+            for (const Value &h : list->items) {
                 const Value v = h.get("Value");
                 const int count = h.get("Count").toInt();
                 const bool prio = h.get("IsPriority").toBool();
                 if (c->kind == Kind::Objects) {
                     const RoonObject *o = v.isRef() ? g.object(v.refOid()) : nullptr;
-                    if (!o || o->str("Name").empty()) {
-                        *complete = false;
-                        continue;
-                    }
-                    rows.push_back({Json{{"id", std::to_string(o->oid)}, {"text", o->str("Name")}, {"count", count}}, prio});
+                    if (o && !o->str("Name").empty())
+                        rows.push_back({valueRow(std::to_string(o->oid), o->str("Name"), count), prio});
                 } else if (c->kind == Kind::Sources) {
                     const int s = v.toInt();
-                    rows.push_back({Json{{"id", std::to_string(s)}, {"text", mediaSourceText(s)}, {"icon", iconOf(s)}, {"count", count}},
-                                    prio});
+                    Json row = valueRow(std::to_string(s), mediaSourceText(s), count);
+                    row["icon"] = iconOf(s);
+                    rows.push_back({std::move(row), prio});
                 } else {
                     const std::string s = v.toString();
-                    const std::string text = d.id == "format" ? qualityText(s) : d.id == "type" ? discographyGroupText(s) : s;
-                    rows.push_back({Json{{"id", s}, {"text", text}, {"count", count}}, prio});
+                    rows.push_back({valueRow(s, d.id == "format" ? qualityText(s) : d.id == "type" ? discographyGroupText(s) : s, count),
+                                    prio});
                 }
             }
         }
         Json all = byCount(rows);
-        for (Json &m : all) {
-            const auto a = applied.find(d.id + '/' + jstr(m, "id"));
-            m["selected"] = a != applied.end();
-            m["exclude"] = a != applied.end() && jbool(a->second, "exclude");
-        }
+        const auto on = applied.find(d.id);
         Json shown = Json::array();
-        for (size_t i = 0; i < all.size(); ++i)
-            if (i < 6 || jbool(all[i], "selected"))
-                shown.push_back(all[i]);
-        Json col{{"id", d.id}, {"title", d.title}, {"multi", true}, {"values", shown}, {"all", all},
-                 {"more", all.size() > 6 ? "local" : ""}};
+        for (size_t i = 0; i < all.size(); ++i) {
+            Json &m = all[i];
+            bool selected = false, exclude = false;
+            if (on != applied.end())
+                if (const auto a = on->second.find(jstr(m, "id")); a != on->second.end()) {
+                    selected = true;
+                    exclude = a->second;
+                }
+            m["selected"] = selected;
+            m["exclude"] = exclude;
+            if (i < 6 || selected)
+                shown.push_back(m);
+        }
+        Json col = Json::object();
+        col["id"] = d.id;
+        col["title"] = d.title;
+        col["multi"] = true;
+        col["more"] = all.size() > 6 ? "local" : "";
+        col["values"] = std::move(shown);
+        col["all"] = std::move(all);
         if (!d.mode.empty())
             col["mode"] = modeOf(modes, d.id, d.mode);
-        cols.push_back(col);
+        cols.push_back(std::move(col));
     }
     return cols;
 }

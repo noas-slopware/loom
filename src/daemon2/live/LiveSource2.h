@@ -239,7 +239,6 @@ private:
     int m_focusMoreSeq = 0;
     std::string m_focusTagProfile;           // focusMore {tagProfile}: the Tags picker's profile ("" = any)
     std::optional<bool> m_focusSharedTags;   // focusMore {sharedTags}: include shared tags (unset = yes)
-    ScopedConnection m_focusConn;
     // Settings > General browsing/sort prefs, sent with every library query.
     intern2::BrowsePrefs m_browse;
     void applyPrefs();
@@ -342,7 +341,7 @@ private:
     // Some keys of the artist page, if `key` is still the one shown.
     void mergeArtist(const std::string &key, Json add);
     void openWork(const std::string &key);
-    void mergeWork(int seq, const Json &add);
+    void mergeWork(int seq, Json add);
     void loadWorkBrowser();
     void moreWork();
     uint64_t m_workOid = 0;
@@ -756,7 +755,7 @@ private:
     Fields detailFocusFields(const std::string &panel, const Json &view);
     bool detailClassical(const std::string &panel) const;
     void detailFocusInto(const std::string &panel, uint64_t browser, std::function<bool()> still,
-                         std::function<void(const Json &, const Json &)> apply);
+                         std::function<void(Json, Json)> apply);
     struct DiscographyState;
     std::shared_ptr<DiscographyState> m_discography;
     DiscographyState &discography();

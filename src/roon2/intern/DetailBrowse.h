@@ -17,6 +17,7 @@
 
 #include "base/Json.h"
 
+#include <unordered_map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -50,10 +51,20 @@ std::vector<std::pair<std::string, std::string>> detailHistogramBrowsers(DetailF
 // The panel: [{id, title, mode, multi, values [{id, text, count, selected, exclude, icon?}], all, more}] in Roon's order
 // (values: the first six plus every applied one, all: everything by count, more: "local" when there are more than six),
 // and `counts` {inLibrary, notInLibrary, favorite, notFavorite, played, notPlayed, live, notLive, complete,
-// notComplete} from the FilterInfo's Is*Count members. complete is false while a referenced object is still missing.
+// notComplete} from the FilterInfo's Is*Count members.
+// A composer's panel has thousands of values, so it is made in two steps: detailFocusNeeds() says which objects it is made
+// from, detailFocusNeed() makes one of them (nothing while something of it is missing, null when it is here but no value
+// row), and detailFocusColumns() puts together what there is, by object.
+struct DetailNeed {
+    enum class What { Person, Work, List, Named };   // Person, Work: a HistogramBrowserItem with one; List, Named: only has to be here
+    What what;
+    uint64_t oid;
+};
+std::vector<DetailNeed> detailFocusNeeds(DetailFocus f, bool classical, const ObjectGraph &g, const RoonObject &info);
+std::optional<loom::base::Json> detailFocusNeed(const ObjectGraph &g, const DetailNeed &need, const NameFn &name);
 loom::base::Json detailFocusColumns(DetailFocus f, bool classical, const ObjectGraph &g, const RoonObject &info,
-                                    const loom::base::Json &filters, const loom::base::Json &modes, const NameFn &name,
-                                    bool *complete);
+                                    const loom::base::Json &filters, const loom::base::Json &modes,
+                                    std::unordered_map<uint64_t, loom::base::Json> made);
 loom::base::Json detailFocusCounts(const RoonObject &info);
 
 // Roon's words for histogram values: label__quality_text (cd "CD Quality", lossy "Lossy", mqa "MQA", dsd "DSD", high

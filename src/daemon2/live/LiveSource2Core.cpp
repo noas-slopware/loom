@@ -1020,7 +1020,6 @@ void LiveSource2::shutdown()
         m_recentsConn.disconnect();
         m_recentsObjConn.disconnect();
         m_homeConn.disconnect();
-        m_focusConn.disconnect();
         m_genreAlbumsConn.disconnect();
         m_alertConn.disconnect();
         m_folderConn.disconnect();
