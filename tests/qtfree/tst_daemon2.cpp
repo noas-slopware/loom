@@ -457,6 +457,72 @@ TEST_CASE(propStoreBatchesAndDiffs)
 
 // ---- RowModel ------------------------------------------------------------------------------------
 
+TEST_CASE(rowsMadeOnDemand)
+{
+    RowModel m({"id", "title"});
+    std::vector<std::string> titles{"a", "b", "c", "d"};
+    int made = 0;
+    bool able = true;
+    m.setMaker([&](size_t i) {
+        ++made;
+        return able ? Json{{"id", int(i)}, {"title", titles.at(i)}} : Json::object();
+    });
+    int inserted = 0, removed = 0, counts = 0, totals = 0;
+    std::vector<int> data;
+    m.rowsInserted.connect([&] { ++inserted; });
+    m.rowsRemoved.connect([&] { ++removed; });
+    m.countChanged.connect([&] { ++counts; });
+    m.totalChanged.connect([&] { ++totals; });
+    m.dataChanged.connect([&](int a, int b) {
+        CHECK_EQ(a, b);
+        data.push_back(a);
+    });
+    CHECK(m.loading());
+    m.update(0, 0, std::vector<Json>(4), {});
+    CHECK(!m.loading());
+    CHECK_EQ(m.count(), 4);
+    CHECK_EQ(made, 0);   // nobody asked
+    CHECK_EQ(inserted, 1);
+    CHECK_EQ(jstr(m.get(1), "title"), std::string("b"));
+    m.get(1);
+    CHECK_EQ(made, 1);   // once
+    CHECK(m.get(4).empty());
+
+    // Changed rows: 1 was seen and differs, 2 was never seen, 0 was seen and turns out the same.
+    m.get(0);
+    made = 0;
+    titles = {"a", "B", "C", "d"};
+    m.update(0, 0, {}, [] { std::vector<std::pair<size_t, Json>> c; for (size_t i : {0, 1, 2}) c.emplace_back(i, Json()); return c; }());
+    CHECK_EQ(made, 2);
+    CHECK(data == std::vector<int>{1});
+    CHECK_EQ(totals, 2);
+    CHECK_EQ(counts, 1);
+    CHECK_EQ(jstr(m.get(2), "title"), std::string("C"));
+
+    // Nothing changed: nobody is told.
+    m.update(0, 0, {}, {});
+    CHECK_EQ(totals, 2);
+
+    // One goes, two come in its place; the others keep what was made of them.
+    titles = {"a", "x", "y", "C", "d"};
+    made = 0;
+    m.update(1, 1, std::vector<Json>(2), {});
+    CHECK_EQ(removed, 1);
+    CHECK_EQ(m.count(), 5);
+    CHECK_EQ(jstr(m.get(3), "title"), std::string("C"));
+    CHECK_EQ(made, 0);
+    CHECK_EQ(jstr(m.get(1), "title"), std::string("x"));
+
+    // A row that can't be made now is {} and asked for again.
+    able = false;
+    CHECK(m.get(4).empty());
+    able = true;
+    CHECK_EQ(jstr(m.get(4), "title"), std::string("d"));
+    m.update(0, 5, std::vector<Json>(3), {});
+    CHECK_EQ(m.rows().size(), size_t(3));   // whoever reads them all gets them all
+    CHECK_EQ(jstr(m.rows()[2], "title"), std::string("y"));
+}
+
 TEST_CASE(rowModelDiffsLikeQt)
 {
     RowModel m({"id", "title"});

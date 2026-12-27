@@ -92,6 +92,8 @@ public:
     using Handler = std::function<Reply(const Call &)>;
     // The first handler whose key is a substring of the signature answers ("Library::VirtualAlbumQuery(").
     void on(const std::string &signaturePart, Handler h) { m_handlers.emplace_back(signaturePart, std::move(h)); }
+    // The same, before the ones already there (a test that answers something of the scenario's itself).
+    void onFirst(const std::string &signaturePart, Handler h) { m_handlers.insert(m_handlers.begin(), {signaturePart, std::move(h)}); }
     // Every call the client made, in order (signatures), for assertions.
     const std::vector<Call> &calls() const { return m_calls; }
     // The struct types the client defined (DEFTYPE), in order: their ids are the order of first use.

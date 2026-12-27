@@ -757,6 +757,7 @@ void LiveSource2::loadQueue()
             m_session->release(o);
         m_queueOid = q;
         m_roon.rowQueue()->setRows(Json::array());
+        m_queueRows.clear();
     }
     if (!q)
         return;
@@ -773,14 +774,141 @@ void LiveSource2::loadQueue()
             for (uint32_t i = 0; i < n && rd.ok(); ++i)
                 items.push_back(rd.flexLong());
         }
-        for (uint64_t o : items)
-            m_session->retain(o);
-        for (uint64_t o : std::exchange(m_queueItems, items))
-            m_session->release(o);
+        if (items != m_queueItems) {
+            for (uint64_t o : items)
+                m_session->retain(o);
+            for (uint64_t o : std::exchange(m_queueItems, items))
+                m_session->release(o);
+        }
         m_queueFillTries = 0;
         fillQueue();
     }, 15000);
 }
+
+// Row `row` of the queue model.
+Json LiveSource2::queueRow(size_t row) const
+{
+    if (row >= m_queueRows.size() || !m_session)
+        return Json::object();
+    const uint64_t itemOid = m_queueRows[row].item;
+    const int index = m_queueRows[row].index, current = m_queueCurrent;
+    const ObjectGraph &g = m_session->graph();
+    const RoonObject *item = g.object(itemOid);
+    const auto tracks = g.resolveItems(item ? g.object(item->ref("Tracks")) : nullptr);
+    const RoonObject *t = tracks.empty() ? nullptr : g.object(tracks.front()->ref("Track"));
+    if (!t)
+        return Json::object();
+    const RoonObject *album = g.object(t->ref("Album"));
+    std::string image = album ? imageKeyOf(g, *album) : std::string();
+    if (image.empty())
+        image = imageKeyOf(g, *t);
+    const Bytes trackProfId = tracks.front()->field("ProfileId").toByteArray();
+    // Roon's QueueItemBrowser: before the current item, "played" when any track has LastPlayed,
+    // otherwise "skipped" (shown grouped); the current one "now"; after it "upcoming".
+    bool anyPlayed = false;
+    for (const RoonObject *tt : tracks)
+        if (tt->field("LastPlayed").isValid())
+            anyPlayed = true;
+    const std::string kind = current < 0 ? "played"
+                           : index == current ? "now"
+                           : index > current ? "upcoming"
+                           : anyPlayed ? "played" : "skipped";
+    // Roon's "View parts..." (menu_queue_row): a recording of an interesting work queued as one item of several tracks.
+    const QueueParts parts = queueParts(g, *item);
+    std::string addedBy;
+    if (!trackProfId.empty()) {
+        const auto pn = m_queueProfiles.find(trackProfId);
+        if (pn != m_queueProfiles.end())
+            addedBy = pn->second;
+    }
+    Json out{
+        {"id", std::to_string(itemOid)},
+        {"trackOid", std::to_string(t->oid)},
+        {"title", t->str("Title")},
+        {"artist", plainCredits(album ? album->str("PerformedBy") : t->str("PerformedBy"))},
+        {"album", album ? albumTitle(*album) : std::string()},
+        {"image", image},
+        {"length", t->field("LengthSeconds").toInt()},
+        {"played", current < 0 || index < current},
+        {"current", index == current},
+        {"fromRadio", item->field("IsFromSwim").toBool()},
+        {"addedBy", addedBy},
+        {"kind", kind},
+        {"thumbsUp", item->field("IsThumbsUp").toBool()},
+        {"partCount", parts.count},
+        {"viewParts", parts.viewParts},
+    };
+    // queue_row (queue.broo): "Played <percent> by <profile> <when>", "Unavailable" / "Corrupt" after the title, the heart,
+    // "View lyrics" and the artist line's links. loomd2 only.
+    const RoonObject *tt0 = tracks.front();
+    const int length = t->field("LengthSeconds").toInt();
+    const int secondsPlayed = tt0->field("SecondsPlayed").toInt();
+    out["secondsPlayed"] = secondsPlayed;
+    out["playedPercent"] = length > 0 ? std::min(100, int(std::lround(100.0 * secondsPlayed / length))) : 0;
+    const Value lastPlayed = tt0->field("LastPlayed");
+    out["lastPlayed"] = lastPlayed.isValid() && lastPlayed.toLongLong() ? loom::base::dateTimeToJsonString(fromTicks(lastPlayed.toLongLong()))
+                                                                        : std::string();
+    out["playedBy"] = addedBy;
+    out["available"] = !t->field("IsAvailable").isValid() || t->field("IsAvailable").toBool();
+    out["corrupt"] = t->field("IsCorrupt").toBool();
+    out["favorite"] = profileFlag(t->field("IsFavorite"), m_session->profileId());
+    out["banned"] = profileFlag(t->field("IsBanned"), m_session->profileId());   // the heart's ban state (TrackBase.IsBanned)
+    out["hasLyrics"] = t->field("HasLyrics").toBool() || t->field("HasLRC").toBool();
+    // [[performerId|Name]] links of the artist line, in order.
+    Json links = Json::array();
+    const std::string credits = album ? album->str("PerformedBy") : t->str("PerformedBy");
+    for (size_t at = credits.find("[["); at != std::string::npos; at = credits.find("[[", at + 2)) {
+        const size_t bar = credits.find('|', at), end = credits.find("]]", at);
+        if (bar == std::string::npos || end == std::string::npos || bar > end)
+            break;
+        links.push_back(Json{{"key", credits.substr(at + 2, bar - at - 2)}, {"name", credits.substr(bar + 1, end - bar - 1)}});
+    }
+    out["artists"] = links;
+    // fullscreen_now_playing.work_parts "Part <x> of <y>": the playing track of a multi-track item (1-based, 0 = none).
+    int currentPart = 0;
+    for (size_t k = 0; k < tracks.size(); ++k)
+        if (tracks[k]->field("IsCurrent").toBool())
+            currentPart = int(k) + 1;
+    out["currentPart"] = currentPart;
+    return out;
+}
+
+namespace {
+
+// The revisions of every object queueRow() reads for an item, and `where` it is in the queue, as one number.
+// `there`: the row can be shown. `complete`: nothing in it is still on its way.
+uint64_t queueRowState(const ObjectGraph &g, uint64_t itemOid, uint64_t where, bool *there, bool *complete)
+{
+    *there = *complete = false;
+    uint64_t state = where;
+    const auto mix = [&](uint64_t v) { state = (state ^ v) * 0x9e3779b97f4a7c15ull, state ^= state >> 29; };
+    const auto use = [&](uint64_t oid) {
+        const RoonObject *o = g.object(oid);
+        mix(o ? o->revision : 0);
+        return o;
+    };
+    const RoonObject *item = use(itemOid);
+    const RoonObject *tracks = item ? use(item->ref("Tracks")) : nullptr;
+    if (!tracks)
+        return state;
+    const RoonObject *first = nullptr;
+    for (const Value &v : tracks->items)
+        if (const RoonObject *tt = use(v.refOid()); tt && !first)
+            first = tt;
+    const RoonObject *t = first ? use(first->ref("Track")) : nullptr;
+    if (!t)
+        return state;
+    use(t->ref("Image"));
+    if (const RoonObject *album = use(t->ref("Album")))
+        use(album->ref("Image"));
+    if (const RoonObject *performance = use(t->ref("Performance")))
+        use(performance->ref("Work"));
+    *there = !t->field("Title").toString().empty();
+    *complete = *there && queueParts(g, *item).complete;
+    return state;
+}
+
+} // namespace
 
 void LiveSource2::fillQueue()
 {
@@ -794,93 +922,51 @@ void LiveSource2::fillQueue()
     std::unordered_map<std::string, std::string> profileNames;
     for (const RoonObject *p : g.byType("Profile"))
         profileNames[p->field("ProfileId").toByteArray()] = p->str("Name");
-    Json rows = Json::array();
+    // What every row depends on besides its own objects.
+    uint64_t common = 0;
+    const auto add = [&](std::string_view text) { common = common * 31 + std::hash<std::string_view>{}(text) + 1; };
+    std::map<std::string_view, std::string_view> sorted(profileNames.begin(), profileNames.end());
+    for (const auto &[id, name] : sorted) {
+        add(id);
+        add(name);
+    }
+    add(m_session->profileId());
+    for (const std::string &language : g_nameLanguages)
+        add(language);
+
+    // The model makes a row when somebody asks for it, and only rows made from something that changed since the last
+    // time are made again: a queue can have thousands, a frontend shows a few, and a track change touches two.
+    RowModel *model = m_roon.rowQueue();
+    model->setMaker([this](size_t row) { return queueRow(row); });
+    const std::vector<QueueRow> old = std::exchange(m_queueRows, {});
+    m_queueCurrent = current;
+    m_queueProfiles = std::move(profileNames);
+    m_queueRows.reserve(m_queueItems.size());
     bool complete = true;
     for (int i = 0; i < int(m_queueItems.size()); ++i) {
-        const RoonObject *item = g.object(m_queueItems.at(i));
-        const auto tracks = g.resolveItems(item ? g.object(item->ref("Tracks")) : nullptr);
-        const RoonObject *t = tracks.empty() ? nullptr : g.object(tracks.front()->ref("Track"));
-        if (!t || t->str("Title").empty()) {
-            complete = false;
-            continue;
-        }
-        const RoonObject *album = g.object(t->ref("Album"));
-        std::string image = album ? imageKeyOf(g, *album) : std::string();
-        if (image.empty())
-            image = imageKeyOf(g, *t);
-        const Bytes trackProfId = tracks.front()->field("ProfileId").toByteArray();
-        // Roon's QueueItemBrowser: before the current item, "played" when any track has LastPlayed,
-        // otherwise "skipped" (shown grouped); the current one "now"; after it "upcoming".
-        bool anyPlayed = false;
-        for (const RoonObject *tt : tracks)
-            if (tt->field("LastPlayed").isValid())
-                anyPlayed = true;
-        const std::string kind = current < 0 ? "played"
-                               : i == current ? "now"
-                               : i > current ? "upcoming"
-                               : anyPlayed ? "played" : "skipped";
-        // Roon's "View parts..." (menu_queue_row): a recording of an interesting work queued as one item of several tracks.
-        const QueueParts parts = queueParts(g, *item);
-        if (!parts.complete)
-            complete = false;   // keep the row; refill once the Performance / Work land
-        std::string addedBy;
-        if (!trackProfId.empty()) {
-            const auto pn = profileNames.find(trackProfId);
-            if (pn != profileNames.end())
-                addedBy = pn->second;
-        }
-        rows.push_back(Json{
-            {"id", std::to_string(m_queueItems.at(i))},
-            {"trackOid", std::to_string(t->oid)},
-            {"title", t->str("Title")},
-            {"artist", plainCredits(album ? album->str("PerformedBy") : t->str("PerformedBy"))},
-            {"album", album ? albumTitle(*album) : std::string()},
-            {"image", image},
-            {"length", t->field("LengthSeconds").toInt()},
-            {"played", current < 0 || i < current},
-            {"current", i == current},
-            {"fromRadio", item->field("IsFromSwim").toBool()},
-            {"addedBy", addedBy},
-            {"kind", kind},
-            {"thumbsUp", item->field("IsThumbsUp").toBool()},
-            {"partCount", parts.count},
-            {"viewParts", parts.viewParts},
-        });
-        // queue_row (queue.broo): "Played <percent> by <profile> <when>", "Unavailable" / "Corrupt" after the title, the heart,
-        // "View lyrics" and the artist line's links. loomd2 only.
-        Json &row = rows.back();
-        const RoonObject *tt0 = tracks.front();
-        const int length = t->field("LengthSeconds").toInt();
-        const int secondsPlayed = tt0->field("SecondsPlayed").toInt();
-        row["secondsPlayed"] = secondsPlayed;
-        row["playedPercent"] = length > 0 ? std::min(100, int(std::lround(100.0 * secondsPlayed / length))) : 0;
-        const Value lastPlayed = tt0->field("LastPlayed");
-        row["lastPlayed"] = lastPlayed.isValid() && lastPlayed.toLongLong() ? loom::base::dateTimeToJsonString(fromTicks(lastPlayed.toLongLong()))
-                                                                            : std::string();
-        row["playedBy"] = addedBy;
-        row["available"] = !t->field("IsAvailable").isValid() || t->field("IsAvailable").toBool();
-        row["corrupt"] = t->field("IsCorrupt").toBool();
-        row["favorite"] = profileFlag(t->field("IsFavorite"), m_session->profileId());
-        row["banned"] = profileFlag(t->field("IsBanned"), m_session->profileId());   // the heart's ban state (TrackBase.IsBanned)
-        row["hasLyrics"] = t->field("HasLyrics").toBool() || t->field("HasLRC").toBool();
-        // [[performerId|Name]] links of the artist line, in order.
-        Json links = Json::array();
-        const std::string credits = album ? album->str("PerformedBy") : t->str("PerformedBy");
-        for (size_t at = credits.find("[["); at != std::string::npos; at = credits.find("[[", at + 2)) {
-            const size_t bar = credits.find('|', at), end = credits.find("]]", at);
-            if (bar == std::string::npos || end == std::string::npos || bar > end)
-                break;
-            links.push_back(Json{{"key", credits.substr(at + 2, bar - at - 2)}, {"name", credits.substr(bar + 1, end - bar - 1)}});
-        }
-        row["artists"] = links;
-        // fullscreen_now_playing.work_parts "Part <x> of <y>": the playing track of a multi-track item (1-based, 0 = none).
-        int currentPart = 0;
-        for (size_t k = 0; k < tracks.size(); ++k)
-            if (tracks[k]->field("IsCurrent").toBool())
-                currentPart = int(k) + 1;
-        row["currentPart"] = currentPart;
+        const uint64_t place = current < 0 ? 0 : i < current ? 1 : i == current ? 2 : 3;
+        QueueRow row{m_queueItems[size_t(i)], 0, i};
+        bool there = false, whole = false;
+        row.state = queueRowState(g, row.item, common * 4 + place, &there, &whole);
+        complete = complete && whole;
+        if (there)
+            m_queueRows.push_back(row);
     }
-    m_roon.rowQueue()->setRows(rows);
+    const std::vector<QueueRow> &now = m_queueRows;
+    const size_t oldN = old.size() == size_t(model->count()) ? old.size() : 0;   // 0: somebody else filled it
+    size_t pre = 0, suf = 0;
+    while (pre < oldN && pre < now.size() && old[pre].item == now[pre].item)
+        ++pre;
+    while (suf < oldN - pre && suf < now.size() - pre && old[oldN - 1 - suf].item == now[now.size() - 1 - suf].item)
+        ++suf;
+    std::vector<std::pair<size_t, Json>> changed;
+    for (size_t i = 0; i < pre; ++i)
+        if (old[i].state != now[i].state)
+            changed.emplace_back(i, Json());
+    for (size_t i = now.size() - suf; i < now.size(); ++i)
+        if (old[oldN - now.size() + i].state != now[i].state)
+            changed.emplace_back(i, Json());
+    model->update(pre, size_t(model->count()) - pre - suf, std::vector<Json>(now.size() - pre - suf), std::move(changed));
     publishRadio();   // the Clear label depends on the rows
     // An open "View parts..." dialog follows the queue (the playing part, the item leaving the queue).
     if (const std::string open = jstr(m_roon.queueParts(), "id"); !open.empty() && !jbool(m_roon.queueParts(), "gone"))

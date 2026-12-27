@@ -1586,6 +1586,147 @@ TEST_CASE(loomd2PageCalls)
     CHECK(jget(again, "reviews").is_array() && !jget(again, "reviews").empty());
 }
 
+TEST_CASE(loomd2QueueRows)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    // Rows a frontend already has while what they are made from changes. loomd makes only those again, so every way a row
+    // can change has a step of its own.
+    using PT = PropType;
+    const std::string api = "Sooloos.Broker.Api.";
+    auto items = std::make_shared<std::vector<uint64_t>>(std::vector<uint64_t>{2610, 2615, 2620, 2625, 2630});
+    auto extend = [api, items](FakeCore &core) {
+        core.simpleType(api + "PartWorkLite", {{"Title", PT::String}, {"IsWorkInteresting", PT::Bool}});
+        core.simpleType(api + "PartTrackLite", {{"Title", PT::String}, {"LengthSeconds", PT::Int}, {"Album", PT::Object},
+                                                {"Performance", PT::Object}});
+        core.onFirst("Queue::GetItems(", [items](const FakeCore::Call &) {
+            BinaryWriter inner;
+            inner.flexInt(int64_t(items->size()));
+            for (uint64_t o : *items)
+                inner.flexLong(o);
+            FakeCore::Reply r;
+            r.payload = BinaryWriter().integer(int64_t(inner.size())).raw(inner.data()).data();
+            return r;
+        });
+    };
+    auto step = [](const std::string &label, std::function<Bytes(FakeCore &)> frames) {
+        return Step{label, nullptr, [frames = std::move(frames)](FakeCore &core, const View &) { core.send(frames(core) + FakeCore::flush()); }};
+    };
+    auto queue = [api](FakeCore &core, int current, int count) {
+        return core.updateObject(2600, api + "Queue", {{"CurrentItemIndex", current}, {"Count", count}});
+    };
+    const std::vector<Step> steps = {
+        {"connected", nullptr},
+        {"fetch", Json{{"cmd", "fetchRows"}, {"id", "queue"}, {"start", 0}, {"count", 50}}},
+        // Track Three is over: played, by profile 1.
+        step("next track", [=](FakeCore &core) {
+            return core.updateObject(2622, api + "TransportTrack", {{"Track", ObjRef{2623}}, {"LastPlayed", Value((int64_t(1796050000) * 10000000 + 621355968000000000) | (int64_t(1) << 62))}, {"SecondsPlayed", 301}})
+                 + queue(core, 3, 5);
+        }),
+        // A title changes; the Queue only says that something did.
+        step("album renamed", [=](FakeCore &core) {
+            return core.updateObject(2651, api + "QueueAlbum", {{"Title", "Test Album Two (Deluxe)"}, {"PerformedBy", "[[12|Other Artist]] & Friends"},
+                                                               {"Image", ObjRef{2653}}}) + queue(core, 3, 5);
+        }),
+        step("one removed", [=](FakeCore &core) {
+            items->erase(items->begin() + 1);
+            return queue(core, 2, 4);
+        }),
+        step("one moved", [=](FakeCore &core) {
+            std::swap((*items)[0], (*items)[3]);
+            return queue(core, 2, 4);
+        }),
+        // Track Five becomes a recording of two tracks whose Work isn't here yet, ...
+        step("parts begin", [=](FakeCore &core) {
+            return core.pushObject(9713, api + "PartTrackLite", {{"Title", "Suite in D: I. Prelude"}, {"LengthSeconds", 120},
+                                                                 {"Album", ObjRef{2650}}, {"Performance", ObjRef{9703}}})
+                 + core.pushObject(9703, api + "PerformanceLite", {{"Work", ObjRef{9704}}})
+                 + core.pushObject(9723, api + "PartTrackLite", {{"Title", "Suite in D: II. Finale"}, {"LengthSeconds", 180}})
+                 + core.pushObject(9712, api + "TransportTrack", {{"Track", ObjRef{9713}}})
+                 + core.pushObject(9722, api + "TransportTrack", {{"Track", ObjRef{9723}}})
+                 + core.pushList(9711, api + "DataList<" + api + "TransportTrack>", {9712, 9722})
+                 + core.pushObject(2630, api + "TransportItem", {{"Tracks", ObjRef{9711}}}) + queue(core, 2, 4);
+        }),
+        // ... and then is. Nothing says so on the Queue: loomd looks again by itself.
+        step("parts land", [=](FakeCore &core) {
+            return core.pushObject(9704, api + "PartWorkLite", {{"Title", "Suite in D"}, {"IsWorkInteresting", true}});
+        }),
+        // The second part plays.
+        step("second part", [=](FakeCore &core) {
+            return core.updateObject(9722, api + "TransportTrack", {{"Track", ObjRef{9723}}, {"IsCurrent", true}}) + queue(core, 0, 4);
+        }),
+        step("nothing new", [=](FakeCore &core) { return queue(core, 0, 4); }),
+        // Only the item changes, then only an item's tracks.
+        step("thumbs up", [=](FakeCore &core) {
+            return core.updateObject(2620, api + "TransportItem", {{"Tracks", ObjRef{2621}}, {"IsThumbsUp", true}}) + queue(core, 0, 4);
+        }),
+        step("first part", [=](FakeCore &core) {
+            return core.updateObject(9722, api + "TransportTrack", {{"Track", ObjRef{9723}}})
+                 + core.updateObject(9712, api + "TransportTrack", {{"Track", ObjRef{9713}}, {"IsCurrent", true}}) + queue(core, 0, 4);
+        }),
+        step("cleared", [=](FakeCore &core) {
+            items->clear();
+            return queue(core, 0, 0);
+        }),
+    };
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps, extend);
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    auto rows = [&](size_t i) {
+        std::vector<Json> out;
+        for (const auto &[at, row] : jget(jget(jget(jget(rec[i], "state"), "models"), "queue"), "rows").items())
+            out.push_back(row);
+        return out;
+    };
+    auto column = [&](size_t i, const std::string &role) {
+        std::string out;
+        for (const Json &row : rows(i))
+            out += (out.empty() ? "" : " | ") + (jget(row, role).is_string() ? jstr(row, role) : jget(row, role).dump());
+        return out;
+    };
+    if (const char *path = std::getenv("LOOM_DUMP_QUEUE")) {
+        Json all = Json::array();
+        for (size_t i = 0; i < steps.size(); ++i)
+            all.push_back(Json{{"label", steps[i].label}, {"rows", rows(i)}});
+        std::ofstream(path) << all.dump(1);
+    }
+
+    CHECK_EQ(column(1, "id"), std::string("2610 | 2615 | 2620 | 2625 | 2630"));
+    CHECK_EQ(column(1, "kind"), std::string("played | skipped | now | upcoming | upcoming"));
+    CHECK_EQ(column(1, "secondsPlayed"), std::string("0 | 0 | 0 | 0 | 0"));
+
+    CHECK_EQ(column(2, "kind"), std::string("played | skipped | played | now | upcoming"));
+    CHECK_EQ(column(2, "current"), std::string("false | false | false | true | false"));
+    CHECK_EQ(column(2, "played"), std::string("true | true | true | false | false"));
+    CHECK_EQ(column(2, "playedPercent"), std::string("0 | 0 | 100 | 0 | 0"));
+
+    CHECK_EQ(column(3, "album"), std::string("Test Album One | Test Album One | Test Album Two (Deluxe) | Test Album Two (Deluxe) | "));
+
+    CHECK_EQ(column(4, "id"), std::string("2610 | 2620 | 2625 | 2630"));
+    CHECK_EQ(column(4, "kind"), std::string("played | played | now | upcoming"));
+
+    CHECK_EQ(column(5, "id"), std::string("2630 | 2620 | 2625 | 2610"));
+    CHECK_EQ(column(5, "kind"), std::string("skipped | played | now | upcoming"));
+
+    CHECK_EQ(column(6, "title"), std::string("Suite in D: I. Prelude | Test Track Three | Test Track Four | Test Track One"));
+    CHECK_EQ(column(6, "partCount"), std::string("2 | 1 | 1 | 1"));
+    CHECK_EQ(column(6, "viewParts"), std::string("false | false | false | false"));
+    CHECK_EQ(column(7, "viewParts"), std::string("true | false | false | false"));
+
+    CHECK_EQ(column(8, "kind"), std::string("now | upcoming | upcoming | upcoming"));
+    CHECK_EQ(column(8, "currentPart"), std::string("2 | 0 | 0 | 0"));
+    CHECK(rows(9) == rows(8));
+    CHECK_EQ(column(10, "thumbsUp"), std::string("false | true | true | false"));
+    CHECK_EQ(column(11, "currentPart"), std::string("1 | 0 | 0 | 0"));
+    CHECK_EQ(rows(12).size(), size_t(0));
+}
+
 // ---- loomd2 only: item menu calls by object (docs "Item menus": openArtist {oid}, tags and genres by oid / key / name,
 // the queue ⋮ menu, "View parts..." on a queue row, recordings by Performance) ---------------------------------------------
 //

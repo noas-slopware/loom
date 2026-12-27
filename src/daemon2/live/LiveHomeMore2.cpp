@@ -148,7 +148,7 @@ void LiveSource2::loadHomeMore()
                 m_session->release(old->second);
             hm.roots[section] = v.refOid();
             m_session->retain(v.refOid());
-            untilComplete([this, life] { return !life || buildHome(); }, 30);
+            homeChanged();
         };
     };
     std::vector<std::string> languages = m_roon.enabledNameLanguages();

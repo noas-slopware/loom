@@ -27,6 +27,7 @@ add_library(loom_roon2 STATIC
     intern/Connection.h intern/Connection.cpp
     intern/Remoting.h intern/Remoting.cpp
     intern/FseMessage.h intern/FseMessage.cpp
+    intern/Fields.h intern/Fields.cpp
     intern/ObjectGraph.h intern/ObjectGraph.cpp
     intern/Args.h intern/Args.cpp
     intern/SchemaData.h ${_schema_cpp}

@@ -21,7 +21,16 @@ RowModel::RowModel(std::vector<std::string> roles)
 
 Json RowModel::get(int row) const
 {
-    return row >= 0 && row < int(m_rows.size()) ? m_rows[size_t(row)] : Json::object();
+    if (row < 0 || row >= int(m_rows.size()))
+        return Json::object();
+    Json &r = m_rows[size_t(row)];
+    if (r.is_null()) {
+        Json made = m_make ? m_make(size_t(row)) : Json();
+        if (!made.is_object() || made.empty())
+            return Json::object();
+        r = std::move(made);
+    }
+    return r;
 }
 
 void RowModel::setLoading(bool on)
@@ -42,25 +51,36 @@ void RowModel::setTotal(int total)
     totalChanged.emit();
 }
 
-void RowModel::setRows(const Json &rows)
+const std::vector<Json> &RowModel::rows() const
+{
+    if (m_make)
+        for (size_t i = 0; i < m_rows.size(); ++i)
+            if (m_rows[i].is_null())
+                get(int(i));
+    return m_rows;
+}
+
+void RowModel::filled()
+{
+    if (m_filled)
+        return;
+    m_filled = true;
+    loadingChanged.emit();
+}
+
+void RowModel::setRows(Json rows)
 {
     std::vector<Json> next;
-    if (rows.is_array()) {
-        next.reserve(rows.size());
-        for (const Json &v : rows)
-            next.push_back(v.is_object() ? v : Json::object());   // QVariant::toMap()
-    }
-    if (!m_filled) {
-        m_filled = true;
-        loadingChanged.emit();
-    }
-    if (next == m_rows)
-        return;
+    if (rows.is_array())
+        next = std::move(rows.get_ref<Json::array_t &>());
+    for (Json &v : next)
+        if (!v.is_object())
+            v = Json::object();   // QVariant::toMap()
     auto ident = [](const Json &m) -> const Json & {
-        if (m.contains("id"))
-            return m["id"];
-        if (m.contains("key"))
-            return m["key"];
+        if (const auto it = m.find("id"); it != m.end())
+            return *it;
+        if (const auto it = m.find("key"); it != m.end())
+            return *it;
         return m;
     };
     const size_t oldN = m_rows.size(), newN = next.size();
@@ -70,20 +90,46 @@ void RowModel::setRows(const Json &rows)
     size_t suf = 0;
     while (suf < oldN - pre && suf < newN - pre && ident(m_rows[oldN - 1 - suf]) == ident(next[newN - 1 - suf]))
         ++suf;
-    if (oldN - pre - suf > 0) {
-        m_rows.erase(m_rows.begin() + long(pre), m_rows.begin() + long(oldN - suf));
+    const size_t midEnd = newN - suf;
+    std::vector<Json> inserted(std::make_move_iterator(next.begin() + long(pre)), std::make_move_iterator(next.begin() + long(midEnd)));
+    std::vector<std::pair<size_t, Json>> changed;
+    for (size_t i = 0; i < newN; ++i)
+        if ((i < pre && m_rows[i] != next[i]) || (i >= midEnd && m_rows[oldN - newN + i] != next[i]))
+            changed.emplace_back(i, std::move(next[i]));
+    update(pre, oldN - pre - suf, std::move(inserted), std::move(changed));
+}
+
+void RowModel::update(size_t at, size_t removed, std::vector<Json> inserted, std::vector<std::pair<size_t, Json>> changed)
+{
+    filled();
+    const size_t oldN = m_rows.size();
+    bool any = removed > 0 || !inserted.empty();
+    if (removed > 0) {
+        m_rows.erase(m_rows.begin() + long(at), m_rows.begin() + long(at + removed));
         rowsRemoved.emit();
     }
-    if (newN - pre - suf > 0) {
-        m_rows.insert(m_rows.begin() + long(pre), next.begin() + long(pre), next.begin() + long(newN - suf));
+    if (!inserted.empty()) {
+        m_rows.insert(m_rows.begin() + long(at), std::make_move_iterator(inserted.begin()), std::make_move_iterator(inserted.end()));
         rowsInserted.emit();
     }
-    for (size_t i = 0; i < newN; ++i)
-        if (m_rows[i] != next[i]) {
-            m_rows[i] = next[i];
-            dataChanged.emit(int(i), int(i));
+    for (auto &[i, row] : changed) {
+        if (row.is_null()) {
+            if (m_rows[i].is_null())
+                continue;
+            if (m_make)
+                row = m_make(i);
+            if (!row.is_object() || row.empty())
+                row = Json();   // not now: the next get() asks again
         }
-    if (oldN != newN)
+        if (m_rows[i] == row)
+            continue;
+        m_rows[i] = std::move(row);
+        any = true;
+        dataChanged.emit(int(i), int(i));
+    }
+    if (!any)
+        return;
+    if (oldN != m_rows.size())
         countChanged.emit();
     totalChanged.emit();
 }

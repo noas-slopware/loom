@@ -1329,7 +1329,8 @@ void addCoreObjects(FakeCore &core, std::vector<uint64_t> &rootRefs)
                      {"LengthSecondsRemaining", PT::Double},
                      {"LengthSeconds", PT::Double}});
     s.type("TransportItem", {{"Tracks", PT::Object}, {"IsFromSwim", PT::Bool}, {"IsThumbsUp", PT::Bool}});
-    s.type("TransportTrack", {{"Track", PT::Object}, {"ProfileId", PT::Sooid}, {"LastPlayed", PT::NullableDateTime}});
+    s.type("TransportTrack", {{"Track", PT::Object}, {"ProfileId", PT::Sooid}, {"LastPlayed", PT::NullableDateTime},
+                              {"SecondsPlayed", PT::Int}, {"IsCurrent", PT::Bool}});
     s.type("TrackLite", {{"Title", PT::String}, {"LengthSeconds", PT::Int}, {"Album", PT::Object}, {"PerformedBy", PT::String}, {"Image", PT::Object},
                          {"TrackId", PT::Long}, {"Source", PT::Int}, {"TrackNumber", PT::Int}, {"Performance", PT::Object}});
     s.type("QueueAlbum", {{"Title", PT::String}, {"PerformedBy", PT::String}, {"Image", PT::Object}});

@@ -155,6 +155,7 @@ void LiveSource2::resetHome()
     ++m_homeGen;
     ++m_statsSeq;
     m_homeConn.disconnect();
+    m_homeBuild.stop();
     m_homeWatching = false;
     m_homeTries = 0;
     if (m_session) {
@@ -196,16 +197,29 @@ void LiveSource2::homeAnswer(const std::string &section, const CallResult &r)
                 m_session->retain(val.refOid());
         m_homeInline[section] = v;
     }
+    homeChanged();
+}
+
+// Something Home shows has come: build it, and again as its objects land, until everything is there.
+void LiveSource2::homeChanged()
+{
     m_homeTries = 0;
-    if (!buildHome() && !m_homeWatching) {
+    if (!m_homeBuild.isActive())
+        m_homeBuild.start();
+}
+
+void LiveSource2::homeDue()
+{
+    if (!m_session || m_session->state() != Session::State::Ready)
+        return;
+    if (buildHome() || ++m_homeTries > 30) {
+        m_homeConn.disconnect();
+        m_homeWatching = false;
+    } else if (!m_homeWatching) {
         m_homeWatching = true;
-        m_homeConn = m_session->graph().flushed.scoped([this, life] {
-            if (!life)
-                return;
-            if (buildHome() || ++m_homeTries > 30) {
-                m_homeConn.disconnect();
-                m_homeWatching = false;
-            }
+        m_homeConn = m_session->graph().flushed.scoped([this] {
+            if (!m_homeBuild.isActive())
+                m_homeBuild.start();
         });
     }
 }

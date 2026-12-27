@@ -86,7 +86,7 @@ public:
     uint64_t connect(Slot fn)
     {
         const uint64_t id = ++m_nextId;
-        m_slots.push_back({id, std::make_shared<Entry>(Entry{std::move(fn), true})});
+        ownSlots().push_back({id, std::make_shared<Entry>(Entry{std::move(fn), true})});
         return id;
     }
     // Skipped (and dropped) once `receiver` is gone.
@@ -104,29 +104,31 @@ public:
     }
     void disconnect(uint64_t id)
     {
-        for (auto it = m_slots.begin(); it != m_slots.end(); ++it) {
-            if (it->id == id) {
-                it->entry->connected = false;
-                m_slots.erase(it);
+        for (size_t i = 0; i < size(); ++i) {
+            if ((*m_slots)[i].id == id) {
+                (*m_slots)[i].entry->connected = false;
+                std::vector<Item> &slots = ownSlots();
+                slots.erase(slots.begin() + std::ptrdiff_t(i));
                 return;
             }
         }
     }
     void disconnectAll()
     {
-        for (auto &s : m_slots)
-            s.entry->connected = false;
-        m_slots.clear();
+        if (m_slots)
+            for (const Item &s : *m_slots)
+                s.entry->connected = false;
+        m_slots.reset();
     }
-    size_t size() const { return m_slots.size(); }
+    size_t size() const { return m_slots ? m_slots->size() : 0; }
 
     void emit(Args... args)
     {
-        if (m_slots.empty())
+        if (size() == 0)
             return;
         const Guard self = m_life.guard();
         const auto snapshot = m_slots;   // slots connected while emitting wait for the next emit
-        for (const auto &s : snapshot) {
+        for (const Item &s : *snapshot) {
             if (!s.entry->connected)
                 continue;
             s.entry->fn(args...);
@@ -145,7 +147,17 @@ private:
         uint64_t id;
         std::shared_ptr<Entry> entry;
     };
-    std::vector<Item> m_slots;
+    // The list to change: a copy of its own when an emit is walking the current one. Emitting is what happens all the
+    // time (once per object of the library), connecting isn't, so emitting copies nothing.
+    std::vector<Item> &ownSlots()
+    {
+        if (!m_slots)
+            m_slots = std::make_shared<std::vector<Item>>();
+        else if (m_slots.use_count() > 1)
+            m_slots = std::make_shared<std::vector<Item>>(*m_slots);
+        return *m_slots;
+    }
+    std::shared_ptr<std::vector<Item>> m_slots;
     uint64_t m_nextId = 0;
     Lifetime m_life;
 };

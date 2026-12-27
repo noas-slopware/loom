@@ -16,6 +16,7 @@
 
 #include "daemon2/Ipc.h"
 
+#include <unordered_map>
 #include <algorithm>
 #include <cstdlib>
 #include <format>
@@ -183,6 +184,60 @@ void LiveSource2::connectTo(const roon2::CoreInfo &core)
     s->open(core.host, core.uniqueId);
 }
 
+namespace {
+
+// What onReady() follows by type. Every object of the library passes there once, so a type name is read once and its
+// answer kept by the name's address (the graph's names are never freed).
+enum Followed : uint32_t {
+    FollowServices = 1, FollowCoreSettings = 2, FollowLibrary = 4, FollowZone = 8, FollowDisplays = 16, FollowAudioDevices = 32,
+    FollowExtensions = 64, FollowMuse = 128, FollowUpdates = 256, FollowStorage = 512, FollowQueue = 1024, FollowPlaylists = 2048,
+};
+
+uint32_t followedKinds(const std::string &type)
+{
+    static std::unordered_map<const std::string *, uint32_t> known;
+    const auto [it, fresh] = known.try_emplace(&type, 0);
+    if (!fresh)
+        return it->second;
+    const auto ends = [&](std::initializer_list<std::string_view> names) {
+        return std::ranges::any_of(names, [&](std::string_view n) { return type.ends_with(n); });
+    };
+    const auto has = [&](std::string_view text) { return type.find(text) != std::string::npos; };
+    uint32_t k = 0;
+    if (ends({".Tidal", ".Qobuz", ".KKBox", ".Nugs"}))
+        k |= FollowServices;
+    // Settings tabs, service logins, backups, device setup (LiveCoreSettings.cpp).
+    if (ends({".Settings", ".Mobile", ".Accounts", ".Account", ".Transport", ".Backups", ".AutomaticBackupDestination", ".BackupStatus",
+              ".ImmediateBackupDestination", ".RestoreStatus", ".Tidal", ".Qobuz", ".KKBox", ".Nugs", ".Dropbox", ".Profile", ".Endpoint",
+              ".AudioDeviceSetup", ".BackgroundWork", "Status", ".Location"})
+        || has("BumpMachine"))
+        k |= FollowCoreSettings;
+    if (ends({".Library"}))
+        k |= FollowLibrary;
+    if (ends({".Zone", ".TransportItem", ".TransportTrack"}))
+        k |= FollowZone;
+    if (ends({".ZoneDisplay", ".Transport"}))
+        k |= FollowDisplays;
+    if (has("AudioDevice") || ends({".RaatServer", ".Endpoint", ".Zone", ".Transport"}))
+        k |= FollowAudioDevices;
+    if (ends({".RoonApi", ".RoonApiExtension", ".RoonApiAuthorization"}) || has("RoonApiExtension>") || has("RoonApiAuthorization>"))
+        k |= FollowExtensions;
+    if (ends({".Swim", ".Queue", ".DspConfig", ".SignalPath"}) || has("SignalPathElement"))   // museObjectChanged()
+        k |= FollowMuse;
+    if (ends({".Updates"}))
+        k |= FollowUpdates;
+    if (ends({".Location", ".StorageConfig"}) || has("DataList<Sooloos.Broker.Api.Location>"))
+        k |= FollowStorage;
+    if (ends({".Queue"}))
+        k |= FollowQueue;
+    if (ends({".Playlists", ".Playlist"}) || has("DataList<Sooloos.Broker.Api.Playlist>"))
+        k |= FollowPlaylists;
+    it->second = k;
+    return k;
+}
+
+} // namespace
+
 void LiveSource2::onReady()
 {
     m_attempt = 0;
@@ -217,61 +272,54 @@ void LiveSource2::onReady()
     // LoginStatus changes (sign in/out in Roon's settings) arrive as UPDATEOBJ;
     // zone updates move the track and position that lyrics follow.
     m_serviceConn = m_session->graph().objectChanged.scoped([this](uint64_t oid, const std::string &type, bool) {
+        const uint32_t kind = followedKinds(type);
         // The playing track itself changed (its heart, its credits).
         if (oid && oid == m_lyricsTrack) {
             if (!m_followZoneTimer.isActive())
                 m_followZoneTimer.start();
         }
-        if (type.ends_with(".Tidal") || type.ends_with(".Qobuz") || type.ends_with(".KKBox") || type.ends_with(".Nugs"))
+        if (kind & FollowServices)
             updateServices();
         // Settings tabs, service logins, backups, device setup (LiveCoreSettings.cpp).
-        if (type.ends_with(".Settings") || type.ends_with(".Mobile") || type.ends_with(".Accounts") || type.ends_with(".Account")
-            || type.ends_with(".Transport") || type.ends_with(".Backups") || type.ends_with(".AutomaticBackupDestination")
-            || type.ends_with(".BackupStatus") || type.ends_with(".ImmediateBackupDestination") || type.ends_with(".RestoreStatus")
-            || type.ends_with(".Tidal") || type.ends_with(".Qobuz") || type.ends_with(".KKBox") || type.ends_with(".Nugs")
-            || type.ends_with(".Dropbox") || loom::base::contains(type, "BumpMachine") || type.ends_with(".Profile") || type.ends_with(".Endpoint") || type.ends_with(".AudioDeviceSetup") || (oid && oid == m_setupOid)
-            || type.ends_with(".BackgroundWork") || type.ends_with("Status") || type.ends_with(".Location"))
+        if ((kind & FollowCoreSettings) || (oid && oid == m_setupOid))
             m_coreSettingsTimer.start();
         // The waveform list itself changed (a new track's data): the zone's own once-a-second updates don't touch it.
         if (oid && oid == m_waveList) {
             m_waveCount = -1;
             publishWaveform();
         }
-        if (type.ends_with(".Library"))
+        if (kind & FollowLibrary)
             publishCorePrefs();
-        if (type.ends_with(".Zone") || type.ends_with(".TransportItem") || type.ends_with(".TransportTrack")) {
+        if (kind & FollowZone) {
             if (!m_followZoneTimer.isActive())
                 m_followZoneTimer.start();
         }
-        if (type.ends_with(".ZoneDisplay") || type.ends_with(".Transport"))
+        if (kind & FollowDisplays)
             publishDisplays();
-        if (loom::base::contains(type, "AudioDevice") || type.ends_with(".RaatServer") || type.ends_with(".Endpoint") || type.ends_with(".Zone")
-            || type.ends_with(".Transport")) {
+        if (kind & FollowAudioDevices) {
             if (!m_audioDevicesTimer.isActive())
                 m_audioDevicesTimer.start();
         }
-        if (type.ends_with(".RoonApi") || type.ends_with(".RoonApiExtension") || type.ends_with(".RoonApiAuthorization")
-            || loom::base::contains(type, "RoonApiExtension>") || loom::base::contains(type, "RoonApiAuthorization>"))
+        if (kind & FollowExtensions)
             publishExtensions();
-        museObjectChanged(oid, type);
+        if ((kind & FollowMuse) || m_dspSubtree.contains(oid))
+            museObjectChanged(oid, type);
         if (oid && oid == m_extSettingsObject)
             publishExtensionSettings();   // the extension changed its settings layout
         if (oid && oid == m_albumOid)
             refreshAlbumFlags();
         if (oid && oid == m_artistOid)
             refreshArtistFlags();   // hide / pick / rating / heart edits arrive as updates of the open Album
-        if (type.ends_with(".Updates"))
+        if (kind & FollowUpdates)
             publishUpdates();
-        if (type.ends_with(".Location") || type.ends_with(".StorageConfig")
-            || loom::base::contains(type, "DataList<Sooloos.Broker.Api.Location>"))
+        if (kind & FollowStorage)
             m_storageTimer.start();
         // Only the Queue: the playing Zone updates every second (position), and refetching the
         // queue on each of those kept the queue view moving on its own.
-        if (type.ends_with(".Queue"))
+        if (kind & FollowQueue)
             m_queueRefresh.start();   // a burst of updates -> one GetItems
         // The list itself, or one playlist's fields (a rename, tracks added, ModificationTime).
-        if (type.ends_with(".Playlists") || type.ends_with(".Playlist")
-            || loom::base::contains(type, "DataList<Sooloos.Broker.Api.Playlist>"))
+        if (kind & FollowPlaylists)
             publishPlaylists();
     });
     // A folder's heart and counts change by UPDATEOBJ on the Folder itself.

@@ -13,6 +13,7 @@
 #include "base/Json.h"
 #include "base/Signal.h"
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -67,13 +68,22 @@ public:
 
     // Rows matched by identity ("id", else "key", else the whole row): changed rows are updated in
     // place (dataChanged), the differing middle block is removed and inserted. Exactly RowModel::setRows.
-    void setRows(const Json &rows);
+    void setRows(Json rows);
+    // The same for a caller that knows what changed: from `at`, `removed` rows go and `inserted` come, then the rows at
+    // `changed` (positions after that, ascending) are replaced. Rows that turn out equal are left alone.
+    // With a maker, an inserted row may be null: it is made when somebody first asks for it. A null changed row is made
+    // again if it had been made; nobody has seen the others.
+    void update(size_t at, size_t removed, std::vector<Json> inserted, std::vector<std::pair<size_t, Json>> changed);
     void setTotal(int total);
     void setLoading(bool on);
-    const std::vector<Json> &rows() const { return m_rows; }
+    const std::vector<Json> &rows() const;   // all of them, made
+    // Makes row `i` for update()'s null rows; {} when it can't (then it is asked again).
+    void setMaker(std::function<Json(size_t i)> make) { m_make = std::move(make); }
 
 private:
-    std::vector<Json> m_rows;
+    void filled();
+    mutable std::vector<Json> m_rows;   // null: not made yet
+    std::function<Json(size_t)> m_make;
     int m_total = -1;
     bool m_loading = false;
     bool m_filled = false;

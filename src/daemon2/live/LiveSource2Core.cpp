@@ -827,6 +827,7 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
     , m_history(std::make_unique<PagedQuery2>("History", kListRoles, historyRow, m_loop))
     , m_queueRefresh(m_loop)
     , m_queueFill(m_loop)
+    , m_homeBuild(m_loop)
     , m_followZoneTimer(m_loop)
     , m_audioDevicesTimer(m_loop)
     , m_museTimer(m_loop)
@@ -952,6 +953,9 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
         if (m_session && m_session->state() == Session::State::Ready)
             loadQueue();
     });
+    m_homeBuild.setSingleShot(true);
+    m_homeBuild.setInterval(40);
+    m_homeBuild.setCallback([this] { homeDue(); });
     m_queueFill.setSingleShot(true);
     m_queueFill.setCallback([this] {
         if (m_session && m_session->state() == Session::State::Ready)
@@ -961,6 +965,7 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
 
 LiveSource2::~LiveSource2()
 {
+    m_roon.rowQueue()->setMaker({});   // the model outlives us
     shutdown();
 }
 

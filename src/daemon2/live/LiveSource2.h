@@ -162,6 +162,16 @@ private:
     // Re-fills the queue rows while track objects are still arriving (no new GetItems), a few times at most.
     Timer m_queueFill;
     int m_queueFillTries = 0;
+    // The queue model's rows, one by one: whose they are, the state of everything they are made from, and where in the
+    // queue they are (rows whose track isn't here yet are left out).
+    struct QueueRow {
+        uint64_t item = 0, state = 0;
+        int index = 0;
+    };
+    std::vector<QueueRow> m_queueRows;
+    int m_queueCurrent = 0;
+    std::unordered_map<std::string, std::string> m_queueProfiles;   // ProfileId -> name
+    Json queueRow(size_t row) const;
     Timer m_followZoneTimer;
     Timer m_audioDevicesTimer;
     void loadQueue();
@@ -293,6 +303,9 @@ private:
     bool buildHome();
     ScopedConnection m_homeConn;
     int m_homeTries = 0;
+    Timer m_homeBuild;           // answers and their objects come in bursts: one build for each
+    void homeChanged();
+    void homeDue();
     std::unique_ptr<PagedQuery2> m_genreAlbums;
     void openArtist(const std::string &key);
     // Run fill() now and on every FLUSH until it reports complete (at most maxTries flushes).

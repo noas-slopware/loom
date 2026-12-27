@@ -9,6 +9,8 @@ namespace loom::intern2 {
 
 namespace {
 
+uint32_t g_revision;   // of the last push
+
 const Value &invalid()
 {
     static const Value v;
@@ -61,13 +63,13 @@ bool isQueryType(const std::string &name)
 
 } // namespace
 
-const Value &RoonObject::field(const std::string &name) const
+const Value &RoonObject::field(std::string_view name) const
 {
-    if (const auto it = fields.find(name); it != fields.end())
-        return it->second;
+    if (const Value *v = fields.get(name))
+        return *v;
     if (type)
-        if (const auto it = type->defaults.find(name); it != type->defaults.end())
-            return it->second;
+        if (const Value *v = type->defaults.get(name))
+            return *v;
     return invalid();
 }
 
@@ -111,6 +113,7 @@ void ObjectGraph::defineType(BinaryReader &r)
         const std::string full = r.string().value_or(std::string());
         def.memberFullNames.push_back(full);
         def.memberNames.push_back(shortMemberName(full));
+        def.memberKeys.emplace_back(def.memberNames.back());
         def.memberTypes.push_back(PropType(r.integer()));
         switch (def.memberTypes.back()) {
         case PropType::Bool: def.defaults[def.memberNames.back()] = Value(false); break;
@@ -165,7 +168,8 @@ void ObjectGraph::pushObj(BinaryReader &r, bool populate)
     RoonObject incoming;
     incoming.oid = oid;
     incoming.typeId = typeId;
-    incoming.typeName = def ? def->name : std::format("#{}", typeId);
+    incoming.typeName = Name(def ? def->name : std::format("#{}", typeId));
+    incoming.revision = ++g_revision;
     incoming.isCollection = def && (def->isDataList || def->isQuery || def->isStringDictionary);
 
     if (populate && def) {
@@ -175,6 +179,8 @@ void ObjectGraph::pushObj(BinaryReader &r, bool populate)
             const int32_t count = r.integer();
             // A missing count must not look like a complete empty list.
             incoming.count = r.ok() ? count : -1;
+            if (r.ok() && count > 0)   // the count is only a claim: no more than a page's worth up front
+                incoming.items.reserve(size_t(std::min(count, 1024)));
             for (int32_t i = 0; i < count && !r.atEnd(); ++i) {
                 Value v = readValue(r, def->elementCodec);
                 if (!r.ok())
@@ -213,6 +219,7 @@ void ObjectGraph::pushObj(BinaryReader &r, bool populate)
             incoming.count = count;
         } else {
             // Sparse fields: 1-based member index (0 terminates), then the value.
+            uint32_t last = 0;
             for (;;) {
                 const uint32_t idx = r.flexInt();
                 if (!r.ok() || idx == 0)
@@ -222,17 +229,21 @@ void ObjectGraph::pushObj(BinaryReader &r, bool populate)
                 Value v = readValue(r, def->memberTypes[idx - 1]);
                 if (!r.ok())
                     break;
-                incoming.fields[def->memberNames[idx - 1]] = std::move(v);
+                if (idx > last)   // they come in order
+                    m_reading.append(def->memberKeys[idx - 1], std::move(v));
+                else
+                    m_reading[def->memberNames[idx - 1]] = std::move(v);
+                last = std::max(last, idx);
             }
+            incoming.fields.take(m_reading);
         }
     }
 
     auto it = m_objects.find(oid);
     const bool created = it == m_objects.end();
-    std::string typeName;
+    const Name typeName = incoming.typeName;
     if (created) {
-        typeName = incoming.typeName;
-        m_oidsByType[typeName].insert(oid);
+        addToType(typeName, oid);
         m_objects.emplace(oid, std::move(incoming));
     } else if (populate) {
         // A later populate replaces the object: the official proxies' Populate(initial: false)
@@ -241,13 +252,10 @@ void ObjectGraph::pushObj(BinaryReader &r, bool populate)
         // stale values (MUSE AutoApply/IsBypassFilters stayed true after the Core turned them off).
         RoonObject &o = it->second;
         if (o.typeName != incoming.typeName) {
-            if (auto t = m_oidsByType.find(o.typeName); t != m_oidsByType.end()) {
-                t->second.erase(oid);
-                if (t->second.empty())
-                    m_oidsByType.erase(t);
-            }
-            m_oidsByType[incoming.typeName].insert(oid);
+            removeFromType(o.typeName, oid);
+            addToType(typeName, oid);
         }
+        o.revision = incoming.revision;
         o.typeId = incoming.typeId;
         o.type = incoming.type;
         o.typeName = incoming.typeName;
@@ -258,11 +266,34 @@ void ObjectGraph::pushObj(BinaryReader &r, bool populate)
             o.count = incoming.count;
             o.items = std::move(incoming.items);
         }
-        typeName = o.typeName;
     } else {
         return;   // PUSHSTUB on a known object adds a reference, nothing else
     }
-    objectChanged.emit(oid, typeName, created);
+    objectChanged.emit(oid, typeName.str(), created);
+}
+
+void ObjectGraph::addToType(Name type, uint64_t oid)
+{
+    std::vector<uint64_t> &oids = m_oidsByType[type.id()];
+    if (oids.empty())
+        m_typeNames[type.id()] = type;
+    if (oids.empty() || oids.back() < oid)
+        oids.push_back(oid);   // the Core counts up
+    else if (const auto at = std::ranges::lower_bound(oids, oid); *at != oid)
+        oids.insert(at, oid);
+}
+
+void ObjectGraph::removeFromType(Name type, uint64_t oid)
+{
+    const auto t = m_oidsByType.find(type.id());
+    if (t == m_oidsByType.end())
+        return;
+    if (const auto at = std::ranges::lower_bound(t->second, oid); at != t->second.end() && *at == oid)
+        t->second.erase(at);
+    if (t->second.empty()) {
+        m_oidsByType.erase(t);
+        m_typeNames.erase(type.id());
+    }
 }
 
 Value ObjectGraph::readValue(BinaryReader &r, PropType t) const
@@ -384,7 +415,7 @@ std::vector<const RoonObject *> ObjectGraph::byType(const std::string &shortName
 {
     std::vector<const RoonObject *> out;
     for (const auto &[type, oids] : m_oidsByType)
-        if (typeEndsWith(type, shortName))
+        if (typeEndsWith(m_typeNames.at(type), shortName))
             for (uint64_t oid : oids)
                 if (const RoonObject *o = object(oid))
                     out.push_back(o);
@@ -397,7 +428,7 @@ std::vector<const RoonObject *> ObjectGraph::objectsOfType(const std::string &sh
 {
     std::vector<const RoonObject *> out;
     for (const auto &[type, oids] : m_oidsByType)
-        if (typeEndsWith(type, shortName))
+        if (typeEndsWith(m_typeNames.at(type), shortName))
             for (uint64_t oid : oids)
                 if (const RoonObject *o = object(oid))
                     out.push_back(o);
@@ -409,8 +440,8 @@ const RoonObject *ObjectGraph::first(const std::string &shortName) const
     uint64_t best = 0;
     bool found = false;
     for (const auto &[type, oids] : m_oidsByType)
-        if (!oids.empty() && typeEndsWith(type, shortName) && (!found || *oids.begin() < best)) {
-            best = *oids.begin();
+        if (!oids.empty() && typeEndsWith(m_typeNames.at(type), shortName) && (!found || oids.front() < best)) {
+            best = oids.front();
             found = true;
         }
     return found ? object(best) : nullptr;
@@ -506,16 +537,26 @@ ValueList ObjectGraph::decodeListReturn(const Bytes &payload) const
 
 void ObjectGraph::forget(const std::vector<uint64_t> &oids)
 {
+    std::unordered_map<uint32_t, size_t> gone;   // a sweep drops thousands of one type: those lists are cleaned once
     for (uint64_t oid : oids) {
         const auto it = m_objects.find(oid);
         if (it == m_objects.end())
             continue;
-        if (auto t = m_oidsByType.find(it->second.typeName); t != m_oidsByType.end()) {
-            t->second.erase(oid);
-            if (t->second.empty())
-                m_oidsByType.erase(t);
-        }
+        ++gone[it->second.typeName.id()];
         m_objects.erase(it);
+    }
+    for (const auto &[type, n] : gone) {
+        const auto t = m_oidsByType.find(type);
+        if (t == m_oidsByType.end())
+            continue;
+        if (n < t->second.size())
+            std::erase_if(t->second, [this](uint64_t oid) { return !m_objects.contains(oid); });
+        else
+            t->second.clear();
+        if (t->second.empty()) {
+            m_oidsByType.erase(t);
+            m_typeNames.erase(type);
+        }
     }
 }
 
