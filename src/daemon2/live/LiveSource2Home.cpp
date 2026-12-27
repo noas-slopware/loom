@@ -701,7 +701,8 @@ bool LiveSource2::buildHome()
         const auto it = m_homeRoots.find(section);
         return it == m_homeRoots.end() ? 0 : it->second;
     };
-    auto keyOf = [&](const std::string &section) { return common * 31 + rootOf(section); };
+    // With the root's revision: some parts look their root up before they start, where homePart() doesn't see it.
+    auto keyOf = [&](const std::string &section) { return (common * 31 + rootOf(section)) * 31 + g.revision(rootOf(section)); };
     auto list = [&](const std::string &section) { return g.resolveItems(g.object(rootOf(section))); };
     auto items = [&](const std::string &section) -> const ValueList & {
         static const ValueList none;

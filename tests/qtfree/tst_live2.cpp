@@ -1727,6 +1727,69 @@ TEST_CASE(loomd2QueueRows)
     CHECK_EQ(rows(12).size(), size_t(0));
 }
 
+// ---- loomd2 only: Home keeps the parts whose objects are the same ---------------------------------------------------------
+TEST_CASE(loomd2HomeParts)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    const std::string api = "Sooloos.Broker.Api.";
+    // From here on an answer is the object the Core gave before, with only `frames` pushed: the rest of the part's objects
+    // stay as they are.
+    auto answer = [](FakeCore &core, const std::string &call, uint64_t oid, Bytes frames) {
+        core.onFirst(call, [oid, frames](const FakeCore::Call &) {
+            FakeCore::Reply r;
+            r.before = frames;
+            r.payload = BinaryWriter().flexLong(int64_t(oid)).data();
+            r.after = FakeCore::flush();
+            return r;
+        });
+    };
+    const Json load{{"cmd", "call"}, {"method", "loadHome"}, {"args", Json::object()}};
+    const std::vector<Step> steps = {
+        {"connected", nullptr},
+        // Only the two root objects change.
+        {"new totals", nullptr, [=](FakeCore &core, const View &) {
+            answer(core, "Library::GetProfileListening(", 5450, core.updateObject(5450, api + "ProfileListening",
+                   {{"DailyPlayTimeMinutes", ObjRef{5451}}, {"WeeklyPlayTimeMinutes", ObjRef{5452}}, {"TotalPlayTimeMinutes", 4599},
+                    {"MaxWeeklyPlayTimeMinutes", 310}, {"MaxDailyPlayTimeMinutes", 84}}));
+            answer(core, "Library::GetProfileStats(", 5460, core.updateObject(5460, api + "ProfileStats",
+                   {{"Period", "week"}, {"ValidPeriods", ObjRef{5461}}, {"Genres", ObjRef{5465}}, {"TopPerformers", ObjRef{5467}},
+                    {"TopAlbums", ObjRef{5469}}, {"MaxPerformerPlayTimeMinutes", 133}, {"MaxAlbumPlayTimeMinutes", 95}}));
+        }},
+        {"loaded", load},
+        // Only an object deep inside changes.
+        {"new title", nullptr, [=](FakeCore &core, const View &) {
+            answer(core, "Library::GetProfileListening(", 5450, {});
+            answer(core, "Library::GetProfileStats(", 5460, core.updateObject(5468, api + "AlbumLite",
+                   {{"AlbumId", Value(uint64_t(7468))}, {"Title", "Slow Tide (Remastered)"}, {"PerformedBy", "Marlow Quintet"}, {"Source", 1}}));
+        }},
+        {"loaded again", load},
+    };
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps, {});
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    auto home = [&](size_t i) { return Json(jget(jget(jget(rec[i], "state"), "props"), "home")); };
+    const Json first = home(0), totals = home(2), title = home(4);
+    CHECK_EQ(jget(jget(first, "listening"), "total").dump(), "4520");
+    CHECK_EQ(jget(jget(first, "stats7"), "maxArtist").dump(), "120");
+    CHECK_EQ(jget(jget(totals, "listening"), "total").dump(), "4599");
+    CHECK_EQ(jget(jget(totals, "stats7"), "maxArtist").dump(), "133");
+    CHECK_EQ(jstr(jget(jget(totals, "stats7"), "albums")[0], "title"), "Slow Tide");
+    CHECK_EQ(jstr(jget(jget(title, "stats7"), "albums")[0], "title"), "Slow Tide (Remastered)");
+    CHECK_EQ(jget(jget(title, "listening"), "total").dump(), "4599");
+    // Everything else is what it was.
+    for (const auto &[key, value] : first.items())
+        if (key != "listening" && key != "stats7")
+            CHECK(jget(title, key) == value);
+    CHECK_EQ(title.size(), first.size());
+}
+
 // ---- loomd2 only: item menu calls by object (docs "Item menus": openArtist {oid}, tags and genres by oid / key / name,
 // the queue ⋮ menu, "View parts..." on a queue row, recordings by Performance) ---------------------------------------------
 //

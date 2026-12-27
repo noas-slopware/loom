@@ -199,7 +199,7 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
         const auto it = m_homeRoots.find(section);
         return it == m_homeRoots.end() ? 0 : it->second;
     };
-    auto keyOf = [&](const std::string &section) { return common * 31 + rootOf(section); };
+    auto keyOf = [&](const std::string &section) { return (common * 31 + rootOf(section)) * 31 + g.revision(rootOf(section)); };
     // A key of Home: as it was just made, or as it is.
     auto homeValue = [&](const char *key) -> const Json & { return home.contains(key) ? home[key] : jget(m_roon.props().get("home"), key); };
     auto rootItems = [&](const std::string &section) -> const ValueList & {
