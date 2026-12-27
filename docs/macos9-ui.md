@@ -1,0 +1,195 @@
+# Loom for Mac OS 9: the interface
+
+What exists comes from the DMS frontend: features, menu entries, texts, conditions. How it looks and how it is used comes
+from Mac OS 9. Where the two disagree on how something is used, Mac OS 9 wins. The rows of `roon-parity.md` and where each
+one lives here are in `roon-parity-macos9.md`.
+
+References: Apple's "Mac OS 8 Human Interface Guidelines" (1997) for controls, layout and menus, Technical Note TN2009 for
+the Data Browser, and the Finder and Sherlock 2 of 9.2.2 themselves.
+
+## Ground rules
+
+- System controls, system fonts, system colours. Nothing is drawn by hand that the Appearance Manager can draw.
+- Sizes come from `GetThemeMetric`, fonts from `GetThemeFont`. The numbers below are spacing only.
+- Every command is in the menu bar. A contextual menu is a shortcut to some of them and never has one of its own.
+- No animation, no hover-only button, no tooltip that isn't Balloon Help, no dimmed window behind a dialog.
+- Nothing runs while nothing changes. The seek bar moves once a second, only while music plays and the window is open.
+- 640 x 480 works. Windows open no larger than the screen they are on and remember where they were.
+- Only what can be seen is read from the backend, drawn and fetched.
+
+## Fonts
+
+| Where | Theme font |
+|---|---|
+| Buttons, checkboxes, menus, window titles, dialog text | `kThemeSystemFont` |
+| Lists, grids, page text | `kThemeViewsFont`, so the Views font of the Appearance control panel applies |
+| Labels under bevel buttons, status line, small print | `kThemeSmallSystemFont` |
+| Section headings, column titles | `kThemeSmallEmphasizedSystemFont` |
+
+Text from the Core is drawn by `Text.cpp`: a line with Korean, Japanese or Chinese in it is wholly in that script's own
+font, emoji are pixel pictures. Text the system draws itself (window titles, menu items, pop-up buttons) can only be in one
+script. A menu item gets the font of its script. A window whose title can't be shown is called by its kind ("Album") and
+shows the real title in its header.
+
+## Text entry
+
+MLTE (`TXN…`), one line or many. `CreateEditUnicodeTextControl` isn't in CarbonLib. Tested in QEMU: U.S., Russian, the
+Korean Power Input Method and Kotoeri, with conversion inside the field. MLTE doesn't find a font for text it is given, so
+`TextField` sets the font of each script run itself. Open: the "direct Hangul" method (한글 직접 입력) puts an "a" for
+every key.
+
+## Windows
+
+| Window | Kind | Contents |
+|---|---|---|
+| Loom | document window, any number | the browser: header, source list, page, status line |
+| Player | document window without grow box | cover, title and artist, transport, seek slider, volume, zone pop-up |
+| Now Playing | document window | large cover, credits, reviews, "on tour", waveform, signal path, lyrics |
+| Queue | document window | the queue as a list, Roon Radio below it |
+| Zones | document window | zones and their outputs, play and pause for each, volume for each output |
+| MUSE | document window | the chain on the left, the selected filter on the right |
+| Activity | document window | alerts, background work with progress bars, exports |
+| Messages | document window | the Core's messages |
+| Signal Path | utility window | the steps of the current signal |
+| Bookmarks | document window | the list, to rename, reorder and delete |
+| Your Year On Record | document window | the recap |
+| Preferences | movable modal | a list of panels on the left, the panel on the right |
+
+Everything else is a movable modal dialog with its default button at the lower right. A question with one answer and
+Cancel is `StandardAlert`: a caution alert before something is lost, a note alert otherwise. The button says what it does
+("Delete"), never "OK" for a deletion, and Cancel is the default there.
+
+### The browser window
+
+- **Header** (`DrawThemeWindowHeader`): back and forward bevel buttons, the page's title, the search field at the right.
+  Below it, on pages that have them, a second row: view pop-up, sort pop-up, Focus button, filter field, the play button.
+- **Source list**: Home, Genres, the streaming services, Live Radio, Listen Later, Tags, History; My Library with its seven
+  entries; Playlists with folders. Small icons, disclosure triangles, one click opens. Drop tracks on a playlist to add
+  them. View > Hide Source List hides it.
+- **Page**: one of the four views below.
+- **Status line** at the bottom, as in the Finder's header: "776 albums, 3 selected". What the other frontends show as a
+  toast ("Added to library") shows here for a few seconds, and Undo is in the Edit menu.
+
+### Opening things
+
+- Double-click, Return or File > Open opens in the same window. With the Command key, or File > Open in New Window, in a
+  new one.
+- Every browser window has its own Back and Forward. The windows, their pages and their places on the screen come back at
+  the next launch, for each Core.
+- The backend has one open album, artist, composition, playlist, tag, genre and search at a time. The frontmost browser
+  window owns them. Another window keeps showing what it had, and when it comes to the front and something else of its kind
+  was opened since, it asks for its page again. Nothing in it is clickable until that page is there.
+
+### Views
+
+- **Table** (Data Browser list view, custom cells): track lists, folders, history, queue, skipped files. Sort by clicking
+  a title, resize and move columns, View > Columns… to choose them. Discs, works and folders are containers with a
+  disclosure triangle.
+- **Grid**: covers of 100 pixels with two lines of text, as the Finder's icon view. Arrow keys, Shift and Command click,
+  a selection rectangle. Albums, artists, playlists, genres, tags, stations.
+- **Page**: a scrolling column of blocks (heading, text with links, row of covers, short table, facts, chart), each with a
+  disclosure triangle where Roon has "show more". Home, album, artist, composition, genre, streaming, search and radio pages
+  are lists of such blocks. Only visible blocks are drawn and only their covers fetched.
+- **Form**: system controls laid out by the distances below. Preferences, zone settings, device setup, MUSE's filters, the
+  editors and all dialogs.
+
+Typing selects by name in tables and grids. Space plays and pauses, unless a name is being typed (within the system's
+own delay) or a text field has the focus.
+
+Covers are fetched at the size they're shown in, for what is visible, and dropped from the queue when scrolled away. The
+cache takes at most a quarter of the memory free at launch.
+
+### Layout numbers
+
+From the guidelines: push button 20 high and at least 58 wide, 8 beside its text, 12 between buttons and to the window's
+edge; checkbox and radio button 18 high, no gap; pop-up button 20 (small 18), 6 apart; text field 22, 6 apart; label 16 high,
+5 before its control; list title 6 above the list; group box 10 at the sides and bottom, 12 at the top; 16 between groups;
+progress bar 12.
+
+## Menu bar
+
+`…` as in Mac OS 9: only where a dialog asks something first.
+
+### File
+
+New Playlist ⌘N, New Smart Playlist…, New Playlist Folder, New Browser Window ⌥⌘N, Open ⌘O, Open in New Window ⇧⌘O, Close
+⌘W, Edit… ⌘I (the editor of the selection, "Get Info" in its place in the menu), File Info, Import…, Export…, Share…,
+Delete… ⌘⌫, Quit ⌘Q.
+
+### Edit
+
+Undo ⌘Z (typing, the last play, the last queue change), Cut ⌘X, Copy ⌘C, Paste ⌘V, Clear, Select All ⌘A, Select None ⇧⌘A,
+Find… ⌘F (the search field), Filter This Page ⇧⌘F, Preferences….
+
+### View
+
+as Icons, as List, Sort By ▸, Columns…, Focus… ⌘J, Show Only Favorites, Hide Source List, Refresh ⌘R, and the page's own
+switches.
+
+### Go
+
+Back ⌘[, Forward ⌘], Now Playing ⌘L, every entry of the source list, Bookmarks ▸, Add Bookmark… ⌘D, Edit Bookmarks….
+
+### Item
+
+The item menu of what is selected, as the backend builds it (`trackMenu.menu`): favorite, the play actions, library,
+playlist, Listen Later, tags, then its entries. It is asked for when a selection has stood still for a moment, and its
+title is dimmed until it is there. The contextual menu is the same list with Help at the top, opened when the answer
+arrives. When nothing is selected it is about the open page's object.
+
+### Controls
+
+Play or Pause (Space), Stop ⌘., Next ⌘→, Previous ⌘←, Volume Up ⌘↑, Volume Down ⌘↓, Mute ⌥⌘↓, Shuffle, Repeat ▸, Roon
+Radio, Clear Queue, Sleep Timer…, and for what is playing: favorite, ban, thumbs down.
+
+### Zone
+
+The zones with a check mark at the current one, Group Zones…, Transfer to Zone…, Pause All Zones, Zone Settings…, Device
+Setup…, MUSE, Displays….
+
+### Window
+
+Player ⌘1, Browser ⌘2, Now Playing ⌘3, Queue ⌘4, Zones ⌘5, MUSE ⌘6, Activity ⌘7, Messages ⌘8, Signal Path, Your Year On
+Record, then the open windows.
+
+### Help
+
+Loom Help, Keyboard Shortcuts. Balloon Help covers every control. About Loom… is in the Apple menu.
+
+### Keys that differ from the other frontends
+
+The Mac's own meanings stay: ⌘S, ⌘P, ⌘E, ⌘Y, ⌘M and ⌘T do nothing here, where Roon has Now Playing, History, Queue, Mute
+and Stop.
+
+## What Mac OS 9 does instead
+
+| Elsewhere | Here |
+|---|---|
+| Theme, text size, tooltips setting | Appearance control panel, Show Balloons |
+| Media keys over MPRIS, tray icon | none on Mac OS 9 |
+| Notification of the desktop | Notification Manager: a blinking icon while Loom is in the background |
+| Full screen | the zoom box |
+| Files dropped on the window | also on Loom's icon (`odoc`) |
+| A link | the browser set in the Internet control panel |
+| Loom's own RAAT output | a later stage |
+| Loom ARC | not in this port. Settings > Roon ARC stays, it belongs to the Core |
+
+**Sharing.** The dialog shows the card or the text, with Copy, Save…, Mastodon and Bluesky. The last two open the same page
+as everywhere else in the browser of the Internet control panel. Browsers of the time may not get through to either site,
+so the dialog also shows that page's address as a QR code for a phone.
+
+**Lyrics** are Roon's. The current line is highlighted and the text scrolls by lines.
+
+## Code (`src/frontends/macos9/`)
+
+| File | |
+|---|---|
+| `App` | launch, menus, events, windows, Apple events |
+| `Backend` | props, rows and calls, in this process: `callMethod`, `PropStore`, `Models` |
+| `Window` | a window: its events, its place on the screen, its controls |
+| `Table`, `Grid`, `Page`, `Form`, `TextField` | the views |
+| `Covers`, `Images` | decoding, fetching, cache |
+| `Text`, `Emoji` | drawing text |
+| `Browser`, `Player`, `Queue`, … | the windows and their pages |
+
+Limits: no step over 80 ms on the G3 in QEMU, drawing included.
