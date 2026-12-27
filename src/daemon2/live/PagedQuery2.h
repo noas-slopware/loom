@@ -89,10 +89,10 @@ private:
     void onEvent(uint64_t oid, const std::string &name, const loom::base::Bytes &args);
     void releasePage(int page);
     void setLoading(bool on);
-    void remap(int page);
-    // An object a loaded row was mapped from changed (UPDATEOBJ, e.g. a rating or pick edit): that row is mapped
-    // again at the batch's FLUSH and sent when it differs.
+    // A row is mapped when somebody first reads it. An object a mapped row was made from changed (UPDATEOBJ, e.g. a rating
+    // or pick edit), or one it needs has come: that row is mapped again at the batch's FLUSH and sent when it differs.
     void refreshRow(int row);
+    Json mapRow(int row) const;
     void forgetRows(int first, int last);
     bool sessionAlive() const { return m_session && m_sessionAlive; }
     std::string liteType() const { return m_liteType.empty() ? "Virtual" + m_kind + "LiteQuery" : m_liteType; }
@@ -110,13 +110,12 @@ private:
     uint64_t m_generation = 0;   // bumped by every start(): answers to an earlier start are stale
     int m_total = 0;
     bool m_loading = false;
-    std::vector<Json> m_rows;                           // m_total entries; empty object = not loaded
+    mutable std::vector<Json> m_rows;                   // m_total entries; empty object = not loaded, null = nobody has read it
     std::map<int, std::vector<uint64_t>> m_pageElements;   // retained element oids per page
     mutable std::set<int> m_wanted;                     // asked for, not yet sent
     std::set<int> m_retained;
-    std::set<int> m_dirtyPages;                         // mapped before all rows' objects arrived
-    std::map<uint64_t, int> m_rowOf;                    // element and Data oids of mapped rows -> row
-    std::set<int> m_changedRows;                        // rows whose objects changed, mapped again at FLUSH
+    mutable std::map<uint64_t, int> m_rowOf;            // element and Data oids of loaded rows -> row
+    mutable std::set<int> m_changedRows;                // rows whose objects changed or weren't all here, mapped again at FLUSH
     mutable std::map<int, uint64_t> m_lastUse;   // page -> m_useTick when last asked for
     mutable uint64_t m_useTick = 0;
     loom::base::ScopedConnection m_eventConn;

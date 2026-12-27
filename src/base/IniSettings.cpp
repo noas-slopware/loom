@@ -807,7 +807,7 @@ struct CachedFile {
     ino_t ino = 0;
     off_t size = 0;
     timespec mtime{};
-    IniSettings::Map map;
+    std::shared_ptr<const IniSettings::Map> map;
 };
 std::mutex g_cacheMutex;
 std::map<std::string, CachedFile> g_cache;
@@ -818,10 +818,10 @@ bool sameStat(const CachedFile &c, const struct stat &st)
         && c.mtime.tv_nsec == st.st_mtim.tv_nsec;
 }
 
-void remember(const std::string &path, const struct stat &st, const IniSettings::Map &map)
+void remember(const std::string &path, const struct stat &st, std::shared_ptr<const IniSettings::Map> map)
 {
     std::lock_guard lock(g_cacheMutex);
-    g_cache[path] = CachedFile{st.st_dev, st.st_ino, st.st_size, st.st_mtim, map};
+    g_cache[path] = CachedFile{st.st_dev, st.st_ino, st.st_size, st.st_mtim, std::move(map)};
 }
 } // namespace
 
@@ -856,11 +856,11 @@ bool IniSettings::reload()
             m_error = std::format("cannot read {}: {}", m_path, std::strerror(errno));
             return false;
         }
-        m_original.clear();
+        m_original = std::make_shared<Map>();
         return true;
     }
     bool ok = true;
-    m_original = parse(*data, &ok);
+    m_original = std::make_shared<const Map>(parse(*data, &ok));
     if (!ok)
         logWarning("loom: {}: format errors, read what could be read", m_path);
     // Cache only when the file didn't change while it was read.
@@ -873,7 +873,7 @@ bool IniSettings::reload()
 
 IniSettings::Map IniSettings::merged() const
 {
-    Map m = m_original;
+    Map m = *m_original;
     for (const U16 &k : m_removed)
         m.erase(k);
     for (const auto &[k, v] : m_added)
@@ -888,7 +888,7 @@ std::optional<IniValue> IniSettings::rawValue(std::string_view key) const
         return a->second;
     if (std::find(m_removed.begin(), m_removed.end(), k) != m_removed.end())
         return std::nullopt;
-    if (const auto o = m_original.find(k); o != m_original.end())
+    if (const auto o = m_original->find(k); o != m_original->end())
         return o->second;
     return std::nullopt;
 }
@@ -977,7 +977,7 @@ void IniSettings::remove(std::string_view key)
     auto matches = [&](const U16 &x) { return k.empty() || x == k || startsWith(x, prefix); };
     for (auto it = m_added.begin(); it != m_added.end();)
         it = matches(it->first) ? m_added.erase(it) : std::next(it);
-    for (const auto &[x, _] : m_original)
+    for (const auto &[x, _] : *m_original)
         if (matches(x) && std::find(m_removed.begin(), m_removed.end(), x) == m_removed.end())
             m_removed.push_back(x);
 }
@@ -1051,12 +1051,12 @@ bool IniSettings::sync()
         m_error = m_path + ": " + err;
         return false;
     }
-    m_original = next;
+    m_original = std::make_shared<const Map>(next);
     m_added.clear();
     m_removed.clear();
     // Cache what a fresh read of the file gives (Qt reads a one-item list back as a string, ...).
     if (struct stat st {}; ::stat(m_path.c_str(), &st) == 0)
-        remember(m_path, st, parse(text));
+        remember(m_path, st, std::make_shared<const Map>(parse(text)));
     return true;
 }
 

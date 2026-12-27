@@ -239,7 +239,9 @@ public:
     Json folderView() const;
 
     // ---- settings (Loom.conf) ---------------------------------------------------------------------
-    Json prefs() const;
+    // As the prop has them, which every change goes through (refreshSettingsProps()): list rows ask for them.
+    const Json &prefs() const { return get("prefs"); }
+    Json readPrefs() const;
     bool lyricsFromDms() const;
     bool lyricsRoonFallback() const;
     bool playlistsInRail() const;

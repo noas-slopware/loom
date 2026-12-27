@@ -864,7 +864,7 @@ void Controller::setBoolSetting(const std::string &name, bool on)
     prefsChanged();
 }
 
-Json Controller::prefs() const
+Json Controller::readPrefs() const
 {
     // Seeds: her Roon's own files (ui.brooxgz keys, values verified 2026-11-26).
     using Seed = std::pair<std::string, std::function<Json()>>;
@@ -1390,7 +1390,7 @@ const std::vector<std::string> &Controller::settingKeys()
 Json Controller::exportSettings() const
 {
     Json o = Json::object();
-    o["prefs"] = prefs();
+    o["prefs"] = readPrefs();
     o["lyricsFromDms"] = lyricsFromDms();
     o["lyricsRoonFallback"] = lyricsRoonFallback();
     o["playlistsInRail"] = playlistsInRail();

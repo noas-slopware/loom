@@ -168,7 +168,6 @@ void PagedQuery2::clear()
     m_changeConn.disconnect();
     m_rowOf.clear();
     m_changedRows.clear();
-    m_dirtyPages.clear();
     m_lastUse.clear();
     m_pageElements.clear();
     m_retained.clear();
@@ -251,13 +250,9 @@ void PagedQuery2::start(Session *session, const Fields &criteria)
             onEvent(oid, name, a);
         });
         m_flushConn = session->graph().flushed.scoped([this] {
-            const std::set<int> dirty = std::exchange(m_dirtyPages, {});
-            for (int page : dirty)
-                remap(page);
             // At the end of the batch, so objects an update points at (a new Image, AlbumFormat) are in.
             for (int row : std::exchange(m_changedRows, {}))
-                if (!dirty.contains(row / kPageSize))
-                    refreshRow(row);
+                refreshRow(row);
         });
         m_changeConn = session->graph().objectChanged.scoped([this](uint64_t oid, const std::string &, bool created) {
             if (created)
@@ -277,7 +272,36 @@ Json PagedQuery2::get(int row) const
 {
     if (row < 0 || row >= int(m_rows.size()))
         return Json::object();
-    return m_rows[size_t(row)];
+    Json &r = m_rows[size_t(row)];
+    if (r.is_null())
+        r = mapRow(row);
+    return r;
+}
+
+// {} while its object isn't here. A row that lacks something is looked at again at the next FLUSH.
+Json PagedQuery2::mapRow(int row) const
+{
+    const int page = row / kPageSize;
+    const auto it = m_pageElements.find(page);
+    const size_t at = size_t(row - page * kPageSize);
+    if (!sessionAlive() || it == m_pageElements.end() || at >= it->second.size())
+        return Json::object();
+    const ObjectGraph &g = m_session->graph();
+    const RoonObject *el = g.object(it->second[at]);
+    const RoonObject *data = m_directElements ? el : el ? g.object(el->ref("Data")) : nullptr;
+    if (data)
+        m_rowOf[data->oid] = row;   // the element may point at another object than before
+    if (!data || !data->loaded) {
+        m_changedRows.insert(row);
+        return Json::object();
+    }
+    Json mapped = m_mapper(g, *data);
+    if (mapped.is_object() && mapped.contains("_incomplete")) {
+        if (loom::base::jbool(mapped["_incomplete"]))
+            m_changedRows.insert(row);
+        mapped.erase("_incomplete");
+    }
+    return mapped;
 }
 
 void PagedQuery2::ensureRange(int start, int count)
@@ -365,25 +389,11 @@ void PagedQuery2::forgetRows(int first, int last)
 
 void PagedQuery2::refreshRow(int row)
 {
-    if (!sessionAlive() || row < 0 || row >= int(m_rows.size()))
+    if (!sessionAlive() || row < 0 || row >= int(m_rows.size()) || m_rows[size_t(row)].is_null() || !m_pageElements.contains(row / kPageSize))
         return;
-    const int page = row / kPageSize;
-    const auto it = m_pageElements.find(page);
-    if (it == m_pageElements.end() || size_t(row - page * kPageSize) >= it->second.size())
-        return;
-    const ObjectGraph &g = m_session->graph();
-    const RoonObject *el = g.object(it->second[size_t(row - page * kPageSize)]);
-    const RoonObject *data = m_directElements ? el : el ? g.object(el->ref("Data")) : nullptr;
-    if (!data || !data->loaded)
-        return;
-    if (!m_directElements && el)
-        m_rowOf[data->oid] = row;   // the element may point at another object now
-    Json mapped = m_mapper(g, *data);
-    if (mapped.is_object() && mapped.contains("_incomplete")) {
-        if (loom::base::jbool(mapped["_incomplete"]))
-            m_dirtyPages.insert(page);
-        mapped.erase("_incomplete");
-    }
+    Json mapped = mapRow(row);
+    if (mapped.empty())
+        return;   // keep what there is until its object is here
     if (mapped == m_rows[size_t(row)])
         return;
     m_rows[size_t(row)] = std::move(mapped);
@@ -411,45 +421,19 @@ void PagedQuery2::onEvent(uint64_t oid, const std::string &name, const Bytes &ar
             m_session->release(e);
     m_pageElements[page] = elements;
 
-    remap(page);
-}
-
-void PagedQuery2::remap(int page)
-{
-    if (!sessionAlive())
-        return;
-    const auto it = m_pageElements.find(page);
-    const std::vector<uint64_t> elements = it != m_pageElements.end() ? it->second : std::vector<uint64_t>();
-    const ObjectGraph &g = m_session->graph();
-    const int first = page * kPageSize;
+    const int first = page * kPageSize, end = std::min(first + int(elements.size()), int(m_rows.size()));
     forgetRows(first, first + kPageSize - 1);
-    bool complete = true;
-    for (size_t i = 0; i < elements.size(); ++i) {
-        const int row = first + int(i);
-        if (row >= int(m_rows.size()))
-            break;
-        const RoonObject *el = g.object(elements[i]);
-        const RoonObject *data = m_directElements ? el : el ? g.object(el->ref("Data")) : nullptr;
-        m_rowOf[elements[i]] = row;
-        if (data)
-            m_rowOf[data->oid] = row;
-        if (data && data->loaded) {
-            Json mapped = m_mapper(g, *data);
-            // QVariantMap::take("_incomplete").toBool()
-            if (mapped.is_object() && mapped.contains("_incomplete")) {
-                if (loom::base::jbool(mapped["_incomplete"]))
-                    complete = false;
-                mapped.erase("_incomplete");
-            }
-            m_rows[size_t(row)] = std::move(mapped);
-        } else {
-            complete = false;
-        }
+    const ObjectGraph &g = m_session->graph();
+    for (int row = first; row < end; ++row) {
+        const uint64_t element = elements[size_t(row - first)];
+        m_rowOf[element] = row;
+        const RoonObject *el = m_directElements ? nullptr : g.object(element);
+        if (const uint64_t data = el ? el->ref("Data") : 0)
+            m_rowOf[data] = row;
+        m_rows[size_t(row)] = nullptr;
     }
-    if (!complete)
-        m_dirtyPages.insert(page);
-    if (!elements.empty())
-        dataChanged.emit(first, std::min(first + int(elements.size()), int(m_rows.size())) - 1);
+    if (end > first)
+        dataChanged.emit(first, end - 1);
 }
 
 } // namespace loom::daemon2

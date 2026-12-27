@@ -22,6 +22,7 @@
 #include "Json.h"
 
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -101,7 +102,7 @@ private:
     bool reload();
 
     std::string m_path;
-    Map m_original;                    // as last read from disk
+    std::shared_ptr<const Map> m_original = std::make_shared<Map>();   // as last read from disk; shared with the cache
     Map m_added;                       // set since the last sync
     std::vector<std::u16string> m_removed;
     std::string m_error;

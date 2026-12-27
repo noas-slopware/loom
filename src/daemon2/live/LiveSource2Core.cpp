@@ -102,6 +102,29 @@ std::string brokerImageKey(const std::string &url)
     return url.substr(prefix.size(), dot - prefix.size());
 }
 
+// "FLAC 44.1kHz 16bit" -> "FLAC 44/16", anything else as it is.
+std::string shortFormat(const std::string &f)
+{
+    const auto digits = [&f](size_t at) {
+        while (at < f.size() && f[at] >= '0' && f[at] <= '9')
+            ++at;
+        return at;
+    };
+    const size_t name = f.find_first_of(" \t\n\v\f\r");
+    if (name == std::string::npos || name == 0 || f[name] != ' ')
+        return f;
+    const size_t rate = digits(name + 1);
+    size_t unit = rate;
+    if (rate < f.size() && f[rate] == '.' && (unit = digits(rate + 1)) == rate + 1)
+        return f;
+    if (rate == name + 1 || f.compare(unit, 4, "kHz ") != 0)
+        return f;
+    const size_t bits = digits(unit + 4);
+    if (bits == unit + 4 || f.compare(bits, std::string::npos, "bit") != 0)
+        return f;
+    return f.substr(0, rate) + "/" + f.substr(unit + 4, bits - unit - 4);
+}
+
 } // namespace
 
 const std::vector<std::string> kAlbumRoles = {"key", "oid", "title", "artist", "format", "image", "subtitle", "badge", "compilation",
@@ -242,10 +265,7 @@ Json albumRow(const ObjectGraph &g, const RoonObject &a)
         if (g_albumShowFormat && fmt && !fmt->str("FormatString").empty()) {
             // Streaming albums come as "FLAC 48kHz 24bit"; Roon shows them like library
             // ones, "FLAC 48/24" (44.1 kHz as 44).
-            static const std::regex longForm(R"(^(\S+) (\d+)(?:\.\d+)?kHz (\d+)bit$)");
-            const std::string f = fmt->str("FormatString");
-            std::smatch m;
-            parts.push_back(std::regex_match(f, m, longForm) ? m[1].str() + " " + m[2].str() + "/" + m[3].str() : f);
+            parts.push_back(shortFormat(fmt->str("FormatString")));
         }
         const Value lr = a.field("LoudnessRange");
         if (g_albumShowLoudness && lr.isValid() && lr.toDouble() > 0)
