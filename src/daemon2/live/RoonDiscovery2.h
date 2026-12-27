@@ -48,7 +48,6 @@ std::optional<std::vector<Device>> parseResponse(const std::string &json);
 std::string cacheId(const std::vector<std::string> &serviceIds, const std::vector<std::string> &domains);
 // new Uri(endpoint).Host / .Port ("http://192.168.1.20:9100/" -> host, port; the scheme's default port when none).
 bool endpointHostPort(const std::string &endpoint, std::string &host, int &port);
-bool isIpv4(const std::string &host);
 
 // One ServiceInternetDiscoveryQuery: query() asks (throttled), every device of an answer comes out of deviceFound on the
 // loop. `settingsFile` keeps the cache. Destroying it drops answers still on their way (Dispose).

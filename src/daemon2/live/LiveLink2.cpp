@@ -26,6 +26,7 @@
 
 #include "base/Log.h"
 #include "base/Strings.h"
+#include "base/Socket.h"
 
 #include <algorithm>
 #include <cmath>
@@ -389,7 +390,7 @@ bool LiveSource2::handleLinkCommand(const std::string &command, const Json &args
             for (const std::string &ep : svc->localEndpoints) {
                 std::string host;
                 int port = 0;
-                if (!discovery::endpointHostPort(ep, host, port) || !discovery::isIpv4(host))
+                if (!discovery::endpointHostPort(ep, host, port) || !loom::base::isIpv4Literal(host))
                     continue;   // EnsureIPv4Address
                 Json box{{"ip", host},
                          {"webPort", webPort},
@@ -525,7 +526,7 @@ bool LiveSource2::handleLinkCommand(const std::string &command, const Json &args
                     for (const std::string &ep : svc.localEndpoints) {
                         std::string host;
                         int port = 0;
-                        if (discovery::endpointHostPort(ep, host, port) && discovery::isIpv4(host) && L.userIps.insert(host).second)
+                        if (discovery::endpointHostPort(ep, host, port) && loom::base::isIpv4Literal(host) && L.userIps.insert(host).second)
                             L.bridgeDebounce->start(kBridgeDebounceMs);
                     }
                 if (!d.deviceId.starts_with("roonbridge/"))
@@ -545,7 +546,7 @@ bool LiveSource2::handleLinkCommand(const std::string &command, const Json &args
                 for (const std::string &ep : tcp->localEndpoints) {
                     std::string host;
                     int port = 0;
-                    if (!discovery::endpointHostPort(ep, host, port) || !discovery::isIpv4(host))
+                    if (!discovery::endpointHostPort(ep, host, port) || !loom::base::isIpv4Literal(host))
                         continue;
                     L.bridgeFound(Json{{"uniqueId", d.deviceId.substr(std::string_view("roonbridge/").size())},
                                        {"machineName", jstr(dp, "machineName")},

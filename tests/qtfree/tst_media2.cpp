@@ -13,6 +13,7 @@
 
 #include "base/IniSettings.h"
 #include "base/Strings.h"
+#include "base/Socket.h"
 
 #include <taglib/attachedpictureframe.h>
 #include <taglib/flacfile.h>
@@ -232,8 +233,8 @@ TEST_CASE(internetDiscoveryWire)
     CHECK_EQ(port, 80);
     CHECK(endpointHostPort("http://[fe80::1]:81/", host, port));
     CHECK_EQ(host, std::string("fe80::1"));
-    CHECK(!isIpv4(host));
-    CHECK(isIpv4("10.0.0.6"));
+    CHECK(!loom::base::isIpv4Literal(host));
+    CHECK(loom::base::isIpv4Literal("10.0.0.6"));
     CHECK(!endpointHostPort("10.0.0.6:80", host, port));
     // The cache key: sorted ids and domains, SHA-1 in hex.
     CHECK_EQ(cacheId({"b", "a"}, {"d"}), cacheId({"a", "b"}, {"d"}));
