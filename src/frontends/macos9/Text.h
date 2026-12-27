@@ -10,13 +10,16 @@
 
 namespace loom::macos9 {
 
+struct Emoji;
+
 struct TextRun {
     ScriptCode script;
     std::string bytes;   // in that script's Mac encoding
+    const Emoji *emoji = nullptr;   // this picture instead of the bytes
 };
 
 // A text with Korean, Japanese or Chinese in it is one run in that script's font whenever that font has all of it.
-// Scripts the system has no fonts for come out as '?'.
+// Emoji are pictures and don't change the font around them. What neither fonts nor pictures have comes out as '?'.
 std::vector<TextRun> textRuns(std::string_view utf8);
 
 // One line in `box` in the current port and its colours, centred vertically, cut with "…" when too long.

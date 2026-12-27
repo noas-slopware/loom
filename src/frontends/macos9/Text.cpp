@@ -1,5 +1,7 @@
 #include "Text.h"
 
+#include "Emoji.h"
+
 #include <algorithm>
 #include <cstdint>
 
@@ -80,37 +82,71 @@ std::vector<TextRun> textRuns(std::string_view utf8)
     if (!s)
         return runs;
     const CFIndex n = CFStringGetLength(s);
+    std::vector<UniChar> u(static_cast<size_t>(n));
+    CFStringGetCharacters(s, CFRangeMake(0, n), u.data());
+
+    // The text between the emoji.
+    struct Piece {
+        CFIndex at, length;
+        const Emoji *emoji;
+    };
+    std::vector<Piece> pieces;
+    for (CFIndex i = 0, used = 0; i < n; i += used) {
+        const Emoji *e = findEmoji(u.data(), n, i, false, used);
+        if (!e)
+            used = 1;
+        if (e || pieces.empty() || pieces.back().emoji)
+            pieces.push_back({i, used, e});
+        else
+            pieces.back().length += used;
+    }
+
     const std::vector<ScriptCode> scripts = candidates(s);
     std::string bytes;
-    for (const ScriptCode c : scripts) {
-        if (encode(s, CFRangeMake(0, n), c, bytes) == n) {
-            runs.push_back({c, bytes});
-            CFRelease(s);
-            return runs;
-        }
-    }
-    // No one font has it all: as much as possible with the best one, and on from there.
-    for (CFIndex at = 0; at < n;) {
-        CFIndex best = 0;
-        TextRun run{smRoman, {}};
-        for (const ScriptCode c : scripts) {
-            const CFIndex done = encode(s, CFRangeMake(at, n - at), c, bytes);
-            if (done > best) {
-                best = done;
-                run = {c, bytes};
-                break;   // the first script that has this character keeps it
-            }
-        }
-        if (best == 0) {
-            const UniChar u = CFStringGetCharacterAtIndex(s, at);
-            best = u >= 0xd800 && u < 0xdc00 && at + 1 < n ? 2 : 1;
-            run.bytes = "?";
-        }
-        if (!runs.empty() && runs.back().script == run.script)
-            runs.back().bytes += run.bytes;
+    const auto has = [&](ScriptCode c) {
+        return std::all_of(pieces.begin(), pieces.end(), [&](const Piece &p) {
+            return p.emoji || encode(s, CFRangeMake(p.at, p.length), c, bytes) == p.length;
+        });
+    };
+    const auto whole = std::find_if(scripts.begin(), scripts.end(), has);
+
+    const auto addText = [&](ScriptCode script, std::string text) {
+        if (!runs.empty() && !runs.back().emoji && runs.back().script == script)
+            runs.back().bytes += text;
         else
-            runs.push_back(std::move(run));
-        at += best;
+            runs.push_back({script, std::move(text)});
+    };
+    for (const Piece &p : pieces) {
+        if (p.emoji) {
+            runs.push_back({smRoman, {}, p.emoji});
+            continue;
+        }
+        if (whole != scripts.end()) {
+            encode(s, CFRangeMake(p.at, p.length), *whole, bytes);
+            addText(*whole, bytes);
+            continue;
+        }
+        // No one font has it all: as much as possible with the first that has the next character, and on from there.
+        const CFIndex end = p.at + p.length;
+        for (CFIndex at = p.at, used = 0; at < end; at += used) {
+            used = 0;
+            for (const ScriptCode c : scripts) {
+                used = encode(s, CFRangeMake(at, end - at), c, bytes);
+                if (used > 0) {
+                    addText(c, bytes);
+                    break;
+                }
+            }
+            if (used > 0)
+                continue;
+            if (const Emoji *e = findEmoji(u.data(), end, at, true, used)) {
+                runs.push_back({smRoman, {}, e});
+                continue;
+            }
+            used = u[at] >= 0xd800 && u[at] < 0xdc00 && at + 1 < end ? 2 : 1;
+            if (u[at] != 0xfe0e && u[at] != 0xfe0f && u[at] != 0x200d)   // these only join or pick a style
+                addText(runs.empty() || runs.back().emoji ? ScriptCode(smRoman) : runs.back().script, "?");
+        }
     }
     CFRelease(s);
     return runs;
@@ -124,32 +160,66 @@ void drawText(std::string_view utf8, const Rect &box, ThemeFontID font, SInt16 j
     const SInt16 oldFont = GetPortTextFont(port), oldSize = GetPortTextSize(port);
     const Style oldFace = GetPortTextFace(port);
 
-    const short width = short(box.right - box.left);
-    int used = 0;
-    short ascent = 0, descent = 0;
-    size_t shown = 0;
-    for (; shown < runs.size() && used < width; ++shown) {
-        TextRun &r = runs[shown];
-        useFont(font, r.script);
-        FontInfo f;
-        GetFontInfo(&f);
-        ascent = std::max(ascent, f.ascent);
-        descent = std::max(descent, f.descent);
-        short length = short(std::min<size_t>(r.bytes.size(), 0x7fff));
-        TruncText(short(width - used), r.bytes.data(), &length, truncEnd);   // knows two-byte characters and the script's own "…"
-        const bool cut = size_t(length) != r.bytes.size();
-        r.bytes.resize(size_t(length));
-        used += TextWidth(r.bytes.data(), 0, length);
-        if (cut) {
-            ++shown;
+    useFont(font, smRoman);
+    const int scale = emojiScale(GetPortTextSize(port));
+    const TextRun more{smRoman, "\xc9"};   // "…"
+    const int moreWidth = TextWidth(more.bytes.data(), 0, 1);
+
+    int ascent = 0, descent = 0, all = 0;
+    std::vector<int> widths;
+    for (const TextRun &r : runs) {
+        if (r.emoji) {
+            widths.push_back((r.emoji->width + 1) * scale);   // the art has no space around it
+            ascent = std::max(ascent, (r.emoji->height - 1) * scale);
+        } else {
+            useFont(font, r.script);
+            FontInfo f;
+            GetFontInfo(&f);
+            ascent = std::max<int>(ascent, f.ascent);
+            descent = std::max<int>(descent, f.descent);
+            widths.push_back(TextWidth(r.bytes.data(), 0, short(std::min<size_t>(r.bytes.size(), 0x7fff))));
+        }
+        all += widths.back();
+    }
+
+    const int width = box.right - box.left;
+    if (all > width) {
+        int used = 0;
+        for (size_t i = 0; i < runs.size(); ++i) {
+            if (used + widths[i] + moreWidth <= width) {
+                used += widths[i];
+                continue;
+            }
+            runs.resize(i + 1);
+            widths.resize(i + 1);
+            TextRun &r = runs[i];
+            if (r.emoji) {
+                r = more;
+                widths[i] = moreWidth;
+            } else {
+                useFont(font, r.script);
+                short length = short(std::min<size_t>(r.bytes.size(), 0x7fff));
+                // Knows two-byte characters and the script's own "…". One pixel less than it needs, so that it always cuts.
+                TruncText(short(std::min(width - used, widths[i] - 1)), r.bytes.data(), &length, truncEnd);
+                r.bytes.resize(size_t(length));
+                widths[i] = TextWidth(r.bytes.data(), 0, length);
+            }
+            all = used + widths[i];
             break;
         }
     }
-    const int left = just == teFlushRight ? box.right - used : just == teCenter ? box.left + (width - used) / 2 : box.left;
-    MoveTo(short(left), short(box.top + (box.bottom - box.top - ascent - descent) / 2 + ascent));
-    for (size_t i = 0; i < shown; ++i) {
-        useFont(font, runs[i].script);
-        DrawText(runs[i].bytes.data(), 0, short(runs[i].bytes.size()));
+
+    int x = just == teFlushRight ? box.right - all : just == teCenter ? box.left + (width - all) / 2 : box.left;
+    const short baseline = short(box.top + (box.bottom - box.top - ascent - descent) / 2 + ascent);
+    for (size_t i = 0; i < runs.size(); ++i) {
+        if (runs[i].emoji) {
+            drawEmoji(*runs[i].emoji, short(x), baseline, scale);
+        } else {
+            useFont(font, runs[i].script);
+            MoveTo(short(x), baseline);
+            DrawText(runs[i].bytes.data(), 0, short(runs[i].bytes.size()));
+        }
+        x += widths[i];
     }
     TextFont(oldFont);
     TextSize(oldSize);
