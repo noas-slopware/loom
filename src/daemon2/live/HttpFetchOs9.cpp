@@ -7,20 +7,26 @@
 #include "base/Socket.h"
 #include "base/os9/Tls.h"
 
-#include <map>
+#include <algorithm>
 #include <memory>
+#include <vector>
 
 namespace loom::daemon2::net {
 
 namespace {
 
+// So many at once, and the rest in the order they came: a TLS connection takes up to 58 KB of the 512 KB there is for TLS,
+// and with too many none of them gets through.
+constexpr size_t kAtOnce = 6;
+
 class Fetch;
-std::map<Fetch *, std::unique_ptr<Fetch>> &fetches()
+std::vector<std::unique_ptr<Fetch>> &fetches()   // the first kAtOnce are under way
 {
     base::Loop::instance();   // outlives them
-    static std::map<Fetch *, std::unique_ptr<Fetch>> all;
+    static std::vector<std::unique_ptr<Fetch>> all;
     return all;
 }
+void finished(Fetch *f, std::optional<HttpResponse> r);
 
 class Fetch {
 public:
@@ -30,6 +36,8 @@ public:
     }
     void start()
     {
+        if (std::exchange(m_started, true))
+            return;
         const auto url = parseUrl(m_request.url);
         if (!url)
             return end("not a web address");
@@ -62,6 +70,7 @@ public:
         m_socket.onError = [this](const std::string &error) { m_open ? closed() : end(error); };
         m_socket.connectToHost(url->host, uint16_t(std::atoi(url->port.c_str())), m_request.timeoutMs);
     }
+    std::function<void(std::optional<HttpResponse>)> takeDone() { return std::move(m_done); }
 
 private:
     void closed() { m_tls ? m_tls->peerClosed() : end({}); }
@@ -79,10 +88,7 @@ private:
         if (!error.empty())
             base::logWarning("{}: {}", m_request.url.substr(0, m_request.url.find('?')), error);
         m_loop.invokeLater([this, r = error.empty() ? m_answer.take() : std::nullopt]() mutable {
-            const auto mine = std::move(fetches().at(this));
-            fetches().erase(this);
-            m_socket.abort();
-            m_done(std::move(r));
+            finished(this, std::move(r));
         }, m_life.guard());
     }
 
@@ -93,18 +99,33 @@ private:
     std::unique_ptr<base::TlsClient> m_tls;
     ResponseReader m_answer;
     base::Timer m_quiet;
-    bool m_open = false, m_over = false;
+    bool m_started = false, m_open = false, m_over = false;
     base::Lifetime m_life;
 };
+
+void startFirst()
+{
+    auto &all = fetches();
+    for (size_t i = 0; i < std::min(all.size(), kAtOnce); ++i)
+        all[i]->start();   // whatever comes of it comes later
+}
+
+void finished(Fetch *f, std::optional<HttpResponse> r)
+{
+    auto &all = fetches();
+    const auto it = std::ranges::find(all, f, &std::unique_ptr<Fetch>::get);
+    const auto done = f->takeDone();
+    all.erase(it);
+    startFirst();
+    done(std::move(r));
+}
 
 } // namespace
 
 void httpFetchAsync(base::Loop &loop, HttpRequest request, std::function<void(std::optional<HttpResponse>)> done)
 {
-    auto fetch = std::make_unique<Fetch>(loop, std::move(request), std::move(done));
-    Fetch *f = fetch.get();
-    fetches()[f] = std::move(fetch);
-    f->start();
+    fetches().push_back(std::make_unique<Fetch>(loop, std::move(request), std::move(done)));
+    startFirst();
 }
 
 } // namespace loom::daemon2::net
