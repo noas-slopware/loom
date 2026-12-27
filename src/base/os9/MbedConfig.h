@@ -7,6 +7,13 @@
 #define MBEDTLS_HAVE_TIME_DATE
 #define MBEDTLS_PLATFORM_C
 #define MBEDTLS_PLATFORM_MEMORY
+#define MBEDTLS_MEMORY_BUFFER_ALLOC_C        // one block of memory for all of it
+#define MBEDTLS_MEMORY_ALIGN_MULTIPLE 8
+#define MBEDTLS_PLATFORM_NO_STD_FUNCTIONS    // nothing falls back to the C library, which only the main task may use
+#define MBEDTLS_PLATFORM_SNPRINTF_MACRO loom_tls_snprintf
+#define MBEDTLS_PLATFORM_PRINTF_MACRO loom_tls_printf
+#define MBEDTLS_PLATFORM_FPRINTF_MACRO loom_tls_fprintf
+#define MBEDTLS_PLATFORM_EXIT_MACRO loom_tls_exit
 #define MBEDTLS_PLATFORM_TIME_ALT
 #define MBEDTLS_PLATFORM_MS_TIME_ALT
 #define MBEDTLS_PLATFORM_GMTIME_R_ALT
@@ -64,3 +71,15 @@
 #define MBEDTLS_SHA512_C
 #define MBEDTLS_HKDF_C   // TLS 1.3
 #define MBEDTLS_SHA1_C   // key ids in certificates; never accepted as a signature
+
+#include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+int loom_tls_snprintf(char *out, size_t size, const char *format, ...);   // always fails: only texts would need it
+int loom_tls_printf(const char *format, ...);
+int loom_tls_fprintf(void *file, const char *format, ...);
+void loom_tls_exit(int status);
+#ifdef __cplusplus
+}
+#endif

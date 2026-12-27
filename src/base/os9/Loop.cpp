@@ -1,3 +1,4 @@
+#include "base/os9/Entropy.h"
 #include "../Loop.h"
 
 #include "../Log.h"
@@ -177,6 +178,8 @@ void Loop::waitForEvent(int timeoutMs)
     const uint64_t ticks = waitUs == UINT64_MAX ? 0x7fffffff : std::min<uint64_t>((waitUs * 6 + 99999) / 100000, 0x7fffffff);
     EventRecord ev;
     if (WaitNextEvent(everyEvent, &ev, UInt32(ticks), nullptr) || ev.what == nullEvent) {
+        if (ev.what != nullEvent)
+            entropyNote(UInt32(ev.message) ^ UInt32(ev.where.h) << 16 ^ UInt32(ev.where.v));
         if (m_onEvent) {
             const Step step{"event"};
             m_onEvent(ev);
@@ -208,6 +211,7 @@ Loop::Source::~Source()
 
 void Loop::Source::signal()
 {
+    entropyNote();
     m_state->pending = 1;
     g_unserved = 1;
     WakeUpProcess(&g_psn);
