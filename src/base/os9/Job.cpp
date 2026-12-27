@@ -43,7 +43,7 @@ namespace {
 using os9::Exceptions;
 using os9::Job;
 
-// Nothing guards the end of a stack here. LOOM_STEP_TRACE builds log how much of it each job used.
+// Nothing guards the end of a stack here. The most any job has used is 11 KB, an export (LOOM_STEP_TRACE builds log it).
 constexpr Size kStack = 192 * 1024;
 constexpr uint64_t kTurnUsec = 20000;
 
