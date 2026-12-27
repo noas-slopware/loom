@@ -7,7 +7,6 @@
 #include "base/WebSocket.h"   // sha1
 
 #include <algorithm>
-#include <arpa/inet.h>
 #include <cstdlib>
 
 namespace loom::daemon2::discovery {
@@ -133,12 +132,6 @@ bool endpointHostPort(const std::string &endpoint, std::string &host, int &port)
         return false;
     port = int(v);
     return true;
-}
-
-bool isIpv4(const std::string &host)
-{
-    in_addr a{};
-    return ::inet_pton(AF_INET, host.c_str(), &a) == 1;
 }
 
 Query::Query(std::vector<std::string> serviceIds, std::vector<std::string> domains, std::string settingsFile, loom::base::Loop &loop)
