@@ -1,0 +1,16 @@
+src/frontends/macos9/App.cpp
+src/frontends/macos9/Backend.cpp
+src/frontends/macos9/Browser.cpp
+src/frontends/macos9/Controls.cpp
+src/frontends/macos9/Grid.cpp
+src/frontends/macos9/Icons.cpp
+src/frontends/macos9/Images.cpp
+src/frontends/macos9/Menu.cpp
+src/frontends/macos9/Player.cpp
+src/frontends/macos9/Queue.cpp
+src/frontends/macos9/Scroller.cpp
+src/frontends/macos9/SourceList.cpp
+src/frontends/macos9/Table.cpp
+src/frontends/macos9/TextField.cpp
+src/frontends/macos9/Window.cpp
+src/frontends/macos9/Zones.cpp

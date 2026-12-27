@@ -1,0 +1,32 @@
+// What plays now and the controls for it, in a small window.
+#pragma once
+
+#include "Controls.h"
+#include "Images.h"
+
+namespace loom::macos9 {
+
+class PlayerWindow : public Window {
+public:
+    explicit PlayerWindow(Point where);
+
+    void layout() override;
+    void background() override;
+    bool can(Command c) const override { return c == Command::Close; }
+    void run(Command c) override;
+
+private:
+    void refresh();
+    void tick();
+    std::string m_image;
+    std::vector<std::string> m_zoneIds;
+    std::string m_output;
+    int m_length = 0, m_second = -1;
+    BevelButton *m_previous, *m_play, *m_next;
+    Label *m_title, *m_artist, *m_album, *m_now, *m_left;
+    Slider *m_seek, *m_volume;
+    PopUp *m_zone;
+    base::Lifetime m_life;
+};
+
+} // namespace loom::macos9

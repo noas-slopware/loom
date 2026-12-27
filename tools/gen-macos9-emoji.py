@@ -57,7 +57,7 @@ def code(src, out):
             px.append(0x8000 | r >> 3 << 10 | g >> 3 << 5 | b >> 3 if a >= 128 else 0)   # top bit: there is ink
     wrap = lambda v, n: ",\n".join(",".join(v[i:i + n]) for i in range(0, len(v), n))
     Path(out).write_text(
-        '// Made by tools/gen-macos9-emoji.py from third_party/serenity-emoji.\n#include "Emoji.h"\n\nnamespace loom::macos9 {\n'
+        '// Made by tools/gen-macos9-emoji.py from third_party/serenity-emoji.\n#include "frontends/macos9/Emoji.h"\n\nnamespace loom::macos9 {\n'
         f"const char32_t emojiCodes[] = {{\n{wrap([hex(c) for c in cps], 16)}}};\n"
         f"const uint16_t emojiPixels[] = {{\n{wrap([str(p) for p in px], 32)}}};\n"
         f"const Emoji emojiTable[] = {{\n{wrap(table, 8)}}};\nconst int emojiCount = {len(table)};\n}}\n")

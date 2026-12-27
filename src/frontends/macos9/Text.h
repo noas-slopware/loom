@@ -25,4 +25,6 @@ std::vector<TextRun> textRuns(std::string_view utf8);
 // One line in `box` in the current port and its colours, centred vertically, cut with "…" when too long.
 void drawText(std::string_view utf8, const Rect &box, ThemeFontID font = kThemeViewsFont, SInt16 just = teFlushLeft);
 
+int textWidth(std::string_view utf8, ThemeFontID font = kThemeViewsFont);
+
 } // namespace loom::macos9

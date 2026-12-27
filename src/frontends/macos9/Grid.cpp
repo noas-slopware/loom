@@ -1,0 +1,325 @@
+#include "Grid.h"
+
+#include "Text.h"
+
+#include <algorithm>
+
+namespace loom::macos9 {
+
+namespace {
+const int kSide = 100, kWidth = 124, kHeight = 146, kTop = 8;
+}
+
+Grid::Grid(Window &w) : Scroller(w)
+{
+    lineHeight = 24;
+    rows.reset.connect(m_life, [this] {
+        m_selection.clear();
+        m_anchor = -1;
+        scrolled();
+        contentChanged();
+        if (selectionChanged)
+            selectionChanged();
+    });
+    rows.changed.connect(m_life, [this](int first, int last) {
+        const int n = columns();
+        if (last < first)
+            contentChanged();   // only whether more is coming
+        else
+            redrawContent(kTop + first / n * kHeight, kTop + (last / n + 1) * kHeight);
+        scrolled();
+    });
+    Images::get().arrived.connect(m_life, [this](const ImageKey &key) {
+        const int n = columns(), first = std::max(0, (offset() - kTop) / kHeight * n), last = std::min(rows.count(), ((offset() + heightOf(frame) - kTop) / kHeight + 1) * n);
+        for (int i = first; key.second == kSide && i < last; ++i)
+            if (cell(rows.row(i)).image == key.first)
+                repaint(i);
+    });
+}
+
+Grid::~Grid() { Images::get().forget(this); }
+
+int Grid::columns() const { return std::max(1, (widthOf(inner()) - 8) / kWidth); }
+int Grid::contentHeight() const { return kTop + (rows.count() + columns() - 1) / columns() * kHeight; }
+
+Rect Grid::cellBox(int i) const
+{
+    const int n = columns(), wide = (widthOf(inner()) - 8) / n;
+    return box(4 + i % n * wide + (wide - kWidth) / 2, kTop + i / n * kHeight, kWidth, kHeight);
+}
+
+int Grid::at(Point p) const
+{
+    const int n = columns(), wide = (widthOf(inner()) - 8) / n, i = (p.v - kTop) / kHeight * n + std::clamp((p.h - 4) / wide, 0, n - 1);
+    if (p.v < kTop || i >= rows.count())
+        return -1;
+    const Rect r = inset(cellBox(i), 8, 2);
+    return PtInRect(p, &r) ? i : -1;
+}
+
+void Grid::placed()
+{
+    Scroller::placed();
+    scrolled();
+}
+
+void Grid::scrolled()
+{
+    if (!shown() || EmptyRect(&frame)) {
+        Images::get().forget(this);
+        return;
+    }
+    const int n = columns(), first = std::max(0, (offset() - kTop) / kHeight * n), last = std::min(rows.count(), ((offset() + heightOf(frame) - kTop) / kHeight + 1) * n);
+    rows.want(first, last - first);
+    std::vector<ImageKey> keys;
+    for (int i = first; i < last; ++i)
+        if (const Json row = rows.row(i); !row.empty())
+            keys.emplace_back(cell(row).image, kSide);
+    Images::get().want(this, std::move(keys));
+}
+
+void Grid::paintContent(const Rect &r, int top, int bottom)
+{
+    if (!rows.count()) {
+        const Rect all = inner();
+        drawText(rows.loading() ? "Loading…" : empty, box(all.left + 8, all.top + heightOf(all) / 3, widthOf(all) - 16, 16), kThemeViewsFont, teCenter);
+        return;
+    }
+    const int n = columns();
+    for (int i = std::max(0, (top - kTop) / kHeight * n), last = std::min(rows.count(), ((bottom - kTop) / kHeight + 1) * n); i < last; ++i) {
+        Rect c = cellBox(i);
+        OffsetRect(&c, r.left, r.top);
+        const Json row = rows.row(i);
+        if (row.empty())
+            continue;
+        const CellText t = cell(row);
+        const Rect art = box(c.left + (kWidth - kSide) / 2, c.top, kSide, kSide);
+        const bool selected = m_selection.contains(i);
+        if (!Images::get().draw({t.image, kSide}, art)) {
+            const RGBColor grey = {0xDDDD, 0xDDDD, 0xDDDD};
+            RGBForeColor(&grey);
+            PaintRect(&art);
+            ForeColor(blackColor);
+            drawIcon(icon, art.left + (kSide - 16) / 2, art.top + (kSide - 16) / 2);
+        }
+        if (selected) {
+            RGBColor hilite;
+            LMGetHiliteRGB(&hilite);
+            RGBForeColor(&hilite);
+            PenSize(3, 3);
+            const Rect ring = inset(art, -3, -3);
+            FrameRect(&ring);
+            PenNormal();
+            ForeColor(blackColor);
+        }
+        Rect title = box(c.left + 2, art.bottom + 5, kWidth - 4, 15), sub = title;
+        OffsetRect(&sub, 0, 15);
+        if (selected) {
+            const int w = std::min(widthOf(title), textWidth(t.title) + 6);
+            const Rect mark = box(title.left + (widthOf(title) - w) / 2, title.top, w, 15);
+            PaintRect(&mark);
+            ForeColor(whiteColor);
+            BackColor(blackColor);
+        }
+        drawText(t.title, inset(title, 2, 0), kThemeViewsFont, teCenter);
+        ForeColor(blackColor);
+        BackColor(whiteColor);
+        const RGBColor dark = {0x6666, 0x6666, 0x6666};
+        RGBForeColor(&dark);
+        drawText(t.subtitle, inset(sub, 2, 0), kThemeViewsFont, teCenter);
+        ForeColor(blackColor);
+    }
+}
+
+void Grid::repaint(int i)
+{
+    const Port port(window.port());
+    const Rect r = inner(), c = cellBox(i);
+    Rect seen = c;
+    OffsetRect(&seen, r.left, short(r.top - offset()));
+    if (!SectRect(&seen, &r, &seen) || !shown() || !IsWindowVisible(window.ref()) || IsWindowCollapsed(window.ref()))
+        return;
+    const Clip clip(seen);
+    NormalizeThemeDrawingState();
+    EraseRect(&seen);
+    paintContent(rect(r.left, r.top - offset(), r.right, r.bottom), c.top, c.top + 1);
+}
+
+void Grid::setSelection(std::set<int> s)
+{
+    std::vector<int> differ;
+    std::set_symmetric_difference(s.begin(), s.end(), m_selection.begin(), m_selection.end(), std::back_inserter(differ));
+    m_selection = std::move(s);
+    for (int i : differ)
+        repaint(i);
+    if (!differ.empty() && selectionChanged)
+        selectionChanged();
+}
+
+void Grid::select(int i)
+{
+    if (i < 0 || i >= rows.count())
+        return;
+    m_anchor = i;
+    setSelection({i});
+    reveal(i);
+}
+
+void Grid::clearSelection() { setSelection({}); }
+
+void Grid::reveal(int i)
+{
+    const Rect r = cellBox(i);
+    Scroller::reveal(r.top, r.bottom);
+}
+
+bool Grid::clickContent(const EventRecord &e, Point p)
+{
+    const int i = at(p);
+    const bool twice = i >= 0 && i == m_lastClick && e.when - m_lastTick <= GetDblTime();
+    m_lastClick = i;
+    m_lastTick = e.when;
+    if (twice) {
+        m_lastClick = -1;
+        if (open)
+            open(i, e.modifiers & cmdKey);
+        return true;
+    }
+    if (i < 0) {
+        if (!(e.modifiers & (shiftKey | cmdKey)))
+            setSelection({});
+        drag(p, e);
+    } else if (e.modifiers & shiftKey && m_anchor >= 0) {
+        std::set<int> s = m_selection;
+        for (int k = std::min(i, m_anchor); k <= std::max(i, m_anchor); ++k)
+            s.insert(k);
+        setSelection(std::move(s));
+    } else if (e.modifiers & cmdKey) {
+        std::set<int> s = m_selection;
+        if (!s.erase(i))
+            s.insert(i);
+        m_anchor = i;
+        setSelection(std::move(s));
+    } else {
+        m_anchor = i;
+        if (!m_selection.contains(i))
+            setSelection({i});
+        else if (!StillDown())
+            setSelection({i});
+    }
+    return true;
+}
+
+// A rectangle around cells, scrolling at the edges.
+void Grid::drag(Point from, const EventRecord &)
+{
+    const Rect r = inner();
+    const std::set<int> before = m_selection;
+    Rect shown{};
+    const auto frameIt = [&](const Rect &c) {
+        Rect f = c;
+        OffsetRect(&f, r.left, short(r.top - offset()));
+        const Clip clip(r);
+        PenMode(patXor);
+        Pattern p;
+        PenPat(GetQDGlobalsGray(&p));
+        FrameRect(&f);
+        PenNormal();
+    };
+    while (StillDown()) {
+        Point p;
+        GetMouse(&p);
+        const int by = p.v < r.top ? -lineHeight : p.v > r.bottom ? lineHeight : 0;
+        Point c = {short(std::clamp<int>(p.v, r.top, r.bottom) - r.top + offset()), short(std::clamp<int>(p.h, r.left, r.right) - r.left)};
+        Rect now;
+        Pt2Rect(from, c, &now);
+        if (EqualRect(&now, &shown) && !by)
+            continue;
+        if (!EmptyRect(&shown))
+            frameIt(shown);
+        if (by)
+            scrollTo(offset() + by);
+        std::set<int> s = before;
+        for (int i = std::max(0, (now.top - kTop) / kHeight * columns()), last = std::min(rows.count(), ((now.bottom - kTop) / kHeight + 1) * columns()); i < last; ++i) {
+            const Rect cellRect = inset(cellBox(i), 12, 4);
+            if (Rect both; SectRect(&cellRect, &now, &both))
+                s.insert(i);
+        }
+        setSelection(std::move(s));
+        shown = now;
+        frameIt(shown);
+        QDFlushPortBuffer(window.port(), nullptr);
+    }
+    if (!EmptyRect(&shown))
+        frameIt(shown);
+}
+
+void Grid::contextual(const EventRecord &e, Point p)
+{
+    const Rect r = inner();
+    const int i = at({short(p.v - r.top + offset()), short(p.h - r.left)});
+    if (i >= 0 && !m_selection.contains(i))
+        select(i);
+    if (menu)
+        menu(e.where);
+}
+
+bool Grid::key(const EventRecord &e, char c)
+{
+    const int n = columns(), count = rows.count(), from = m_selection.empty() ? -1 : m_anchor;
+    int to = -1;
+    switch (c) {
+    case kLeftArrowCharCode: to = from < 0 ? 0 : from - 1; break;
+    case kRightArrowCharCode: to = from + 1; break;
+    case kUpArrowCharCode: to = from < 0 ? 0 : from - n; break;
+    case kDownArrowCharCode: to = from < 0 ? 0 : from + n; break;
+    case kReturnCharCode:
+    case kEnterCharCode:
+        if (from >= 0 && open)
+            open(from, e.modifiers & cmdKey);
+        return true;
+    default:
+        if (static_cast<unsigned char>(c) > ' ' && c != kDeleteCharCode && !(e.modifiers & (cmdKey | controlKey))) {
+            // As in the Finder: letters typed quickly belong together.
+            if (e.when - m_typedTick > UInt32(2 * LMGetKeyThresh()))
+                m_typed.clear();
+            m_typedTick = e.when;
+            m_typed += c;
+            if (jump)
+                jump(m_typed);
+            return true;
+        }
+        return Scroller::key(e, c);
+    }
+    if (to < 0 || to >= count)
+        return true;
+    if (e.modifiers & shiftKey && from >= 0) {
+        std::set<int> s = m_selection;
+        for (int k = std::min(from, to); k <= std::max(from, to); ++k)
+            s.insert(k);
+        m_anchor = to;
+        setSelection(std::move(s));
+        reveal(to);
+    } else {
+        select(to);
+    }
+    return true;
+}
+
+bool Grid::can(Command c) const { return (c == Command::SelectAll && rows.count()) || ((c == Command::SelectNone || c == Command::Open || c == Command::OpenNew) && !m_selection.empty()); }
+
+void Grid::run(Command c)
+{
+    if (c == Command::SelectAll) {
+        std::set<int> s;
+        for (int i = 0; i < rows.count(); ++i)
+            s.insert(s.end(), i);
+        setSelection(std::move(s));
+    } else if (c == Command::SelectNone) {
+        setSelection({});
+    } else if (open) {
+        open(*m_selection.begin(), c == Command::OpenNew);
+    }
+}
+
+} // namespace loom::macos9

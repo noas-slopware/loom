@@ -1,0 +1,345 @@
+#include "Table.h"
+
+#include "Text.h"
+
+#include <algorithm>
+
+namespace loom::macos9 {
+
+namespace {
+
+const UInt16 kRow = 18, kHeader = 17;
+const DataBrowserPropertyID kFirst = 'col\0';   // and one more for each column
+
+Table *of(ControlRef c) { return static_cast<Table *>(reinterpret_cast<ControlView *>(GetControlReference(c))); }
+
+} // namespace
+
+Table::Table(Window &w, std::vector<Column> columns) : ControlView(w), m_columns(std::move(columns))
+{
+    const Rect r = box(0, 0, 200, 100);
+    ControlRef c;
+    CreateDataBrowserControl(w.ref(), &r, kDataBrowserListView, &c);
+    made(c);
+    const Boolean plain = false;
+    SetControlData(c, kControlNoPart, kControlDataBrowserIncludesFrameAndFocusTag, sizeof plain, &plain);
+    DataBrowserCallbacks cb{};
+    cb.version = kDataBrowserLatestCallbacks;
+    InitDataBrowserCallbacks(&cb);
+    static const auto dataUPP = NewDataBrowserItemDataUPP(data);
+    static const auto lessUPP = NewDataBrowserItemCompareUPP(less);
+    static const auto notifyUPP = NewDataBrowserItemNotificationUPP(notify);
+    static const auto cellUPP = NewDataBrowserDrawItemUPP(cell);
+    cb.u.v1.itemDataCallback = dataUPP;
+    cb.u.v1.itemCompareCallback = lessUPP;
+    cb.u.v1.itemNotificationCallback = notifyUPP;
+    SetDataBrowserCallbacks(c, &cb);
+    DataBrowserCustomCallbacks cc{};
+    cc.version = kDataBrowserLatestCustomCallbacks;
+    InitDataBrowserCustomCallbacks(&cc);
+    cc.u.v1.drawItemCallback = cellUPP;
+    SetDataBrowserCustomCallbacks(c, &cc);
+    for (size_t i = 0; i < m_columns.size(); ++i) {
+        const Str title(m_columns[i].title);
+        DataBrowserListViewColumnDesc d{};
+        d.propertyDesc.propertyID = kFirst + i;
+        d.propertyDesc.propertyType = kDataBrowserCustomType;
+        d.propertyDesc.propertyFlags = kDataBrowserListViewSelectionColumn | kDataBrowserListViewMovableColumn | (m_columns[i].sort.empty() ? 0 : kDataBrowserListViewSortableColumn);
+        d.headerBtnDesc.version = kDataBrowserListViewLatestHeaderDesc;
+        d.headerBtnDesc.minimumWidth = 24;
+        d.headerBtnDesc.maximumWidth = 900;
+        d.headerBtnDesc.titleString = title;
+        d.headerBtnDesc.initialOrder = kDataBrowserOrderIncreasing;
+        d.headerBtnDesc.btnFontStyle.flags = kControlUseFontMask | kControlUseJustMask;
+        d.headerBtnDesc.btnFontStyle.font = kControlFontViewSystemFont;
+        d.headerBtnDesc.btnFontStyle.just = m_columns[i].just;
+        d.headerBtnDesc.btnContentInfo.contentType = kControlContentTextOnly;
+        AddDataBrowserListViewColumn(c, &d, kDataBrowserListViewAppendColumn);
+        SetDataBrowserTableViewNamedColumnWidth(c, kFirst + i, UInt16(m_columns[i].width));
+    }
+    SetDataBrowserTableViewRowHeight(c, kRow);
+    SetDataBrowserListViewHeaderBtnHeight(c, kHeader);
+    SetDataBrowserHasScrollBars(c, false, true);
+    SetDataBrowserSelectionFlags(c, kDataBrowserDragSelect | kDataBrowserCmdTogglesSelection);
+    rows.reset.connect(m_life, [this] { refill(); });
+    rows.changed.connect(m_life, [this](int, int) {
+        if (rows.count() != m_count)
+            refill();
+        else
+            later();
+    });
+}
+
+void Table::refill()
+{
+    m_quiet = true;
+    RemoveDataBrowserItems(m_ref, kDataBrowserNoItem, 0, nullptr, kDataBrowserItemNoProperty);
+    m_count = rows.count();
+    std::vector<DataBrowserItemID> ids(size_t(m_count), 0);
+    for (int i = 0; i < m_count; ++i)
+        ids[size_t(i)] = DataBrowserItemID(i + 1);
+    if (m_count)
+        AddDataBrowserItems(m_ref, kDataBrowserNoItem, UInt32(m_count), ids.data(), kDataBrowserItemNoProperty);
+    m_quiet = false;
+    later();
+    if (selectionChanged)
+        selectionChanged();
+}
+
+// Everything that came in this turn of the loop is drawn once.
+void Table::later()
+{
+    if (std::exchange(m_pending, true))
+        return;
+    base::Loop::instance().invokeLater([this] {
+        m_pending = false;
+        draw();
+    }, m_life.guard());
+}
+
+void Table::placed()
+{
+    ControlView::placed();
+    if (!shown() || EmptyRect(&frame))
+        return;
+    // Narrow columns (times, counts) keep their width, the others share the rest as they did before.
+    const int room = widthOf(frame) - metric(kThemeMetricScrollBarWidth) - 4;
+    int all = 0, fixed = 0;
+    std::vector<UInt16> widths(m_columns.size());
+    for (size_t i = 0; i < widths.size(); ++i) {
+        GetDataBrowserTableViewNamedColumnWidth(m_ref, kFirst + i, &widths[i]);
+        (m_columns[i].width <= 64 ? fixed : all) += widths[i];
+    }
+    if (all <= 0 || room <= fixed || all + fixed == room)
+        return;
+    const int share = room - fixed;
+    int left = share;
+    size_t last = 0;
+    for (size_t i = 0; i < widths.size(); ++i)
+        if (m_columns[i].width > 64)
+            last = i;
+    for (size_t i = 0; i < widths.size(); ++i) {
+        if (m_columns[i].width <= 64)
+            continue;
+        const int n = i == last ? left : std::max(24, widths[i] * share / all);
+        SetDataBrowserTableViewNamedColumnWidth(m_ref, kFirst + i, UInt16(std::max(24, n)));
+        left -= n;
+    }
+}
+
+pascal OSStatus Table::data(ControlRef, DataBrowserItemID, DataBrowserPropertyID, DataBrowserItemDataRef, Boolean) { return errDataBrowserPropertyNotSupported; }
+
+// The backend sorts. The browser turns the order round for a descending column, so this does too.
+pascal Boolean Table::less(ControlRef c, DataBrowserItemID a, DataBrowserItemID b, DataBrowserPropertyID)
+{
+    DataBrowserSortOrder order = kDataBrowserOrderIncreasing;
+    GetDataBrowserSortOrder(c, &order);
+    return order == kDataBrowserOrderDecreasing ? a > b : a < b;
+}
+
+pascal void Table::notify(ControlRef c, DataBrowserItemID item, DataBrowserItemNotification what)
+{
+    Table *self = of(c);
+    if (self->m_quiet)
+        return;
+    base::Loop &loop = base::Loop::instance();
+    switch (what) {
+    case kDataBrowserItemDoubleClicked:
+        // Not in here: it may take this very table away.
+        loop.invokeLater([self, item, apart = (GetCurrentKeyModifiers() & cmdKey) != 0] {
+            if (self->open)
+                self->open(int(item) - 1, apart);
+        }, self->m_life.guard());
+        break;
+    case kDataBrowserSelectionSetChanged:
+        loop.invokeLater([self] {
+            if (self->selectionChanged)
+                self->selectionChanged();
+        }, self->m_life.guard());
+        break;
+    case kDataBrowserUserStateChanged: {
+        DataBrowserPropertyID id = 0;
+        DataBrowserSortOrder order = kDataBrowserOrderIncreasing;
+        GetDataBrowserSortProperty(c, &id);
+        GetDataBrowserSortOrder(c, &order);
+        if (id < kFirst || id >= kFirst + self->m_columns.size())
+            break;
+        const std::string key = self->m_columns[id - kFirst].sort;
+        const bool up = order != kDataBrowserOrderDecreasing;
+        if (key.empty() || (key == self->m_sort && up == self->m_ascending))
+            break;   // a column was moved or made wider
+        self->m_sort = key;
+        self->m_ascending = up;
+        loop.invokeLater([self, key] {
+            if (self->sort)
+                self->sort(key);
+        }, self->m_life.guard());
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+pascal void Table::cell(ControlRef c, DataBrowserItemID item, DataBrowserPropertyID property, DataBrowserItemState state, const Rect *r, SInt16, Boolean)
+{
+    Table *self = of(c);
+    const size_t column = property - kFirst;
+    const int i = int(item) - 1;
+    if (column >= self->m_columns.size())
+        return;
+    RGBColor back, fore;
+    GetBackColor(&back);
+    GetForeColor(&fore);
+    if (state & kDataBrowserItemIsSelected) {
+        RGBColor hilite;
+        LMGetHiliteRGB(&hilite);
+        RGBBackColor(&hilite);
+        EraseRect(r);
+    }
+    const Json row = self->rows.row(i);
+    if (row.empty()) {
+        // Asked for in one go once this pass of drawing is over.
+        if (self->m_to < self->m_from) {
+            self->m_from = self->m_to = i;
+            base::Loop::instance().invokeLater([self] {
+                const int from = self->m_from, n = self->m_to - from + 1;
+                self->m_to = self->m_from - 1;
+                self->rows.want(from, n);
+            }, self->m_life.guard());
+        }
+        self->m_from = std::min(self->m_from, i);
+        self->m_to = std::max(self->m_to, i);
+    } else {
+        const Column &col = self->m_columns[column];
+        if (self->dimmed && self->dimmed(row)) {
+            const RGBColor grey = {0x7777, 0x7777, 0x7777};
+            RGBForeColor(&grey);
+        } else {
+            ForeColor(blackColor);
+        }
+        CGrafPtr port;
+        GetPort(&port);
+        const bool strong = self->bold && self->bold(row);
+        const Style face = GetPortTextFace(port);
+        drawText(col.text(row), inset(*r, 2, 0), strong ? kThemeSmallEmphasizedSystemFont : kThemeViewsFont, col.just);
+        TextFace(face);
+    }
+    RGBBackColor(&back);
+    RGBForeColor(&fore);
+}
+
+std::vector<int> Table::selection() const
+{
+    std::vector<int> out;
+    const Handle h = NewHandle(0);
+    if (GetDataBrowserItems(m_ref, kDataBrowserNoItem, false, kDataBrowserItemIsSelected, h) == noErr) {
+        const auto *ids = reinterpret_cast<const DataBrowserItemID *>(*h);
+        for (Size i = 0, n = GetHandleSize(h) / Size(sizeof *ids); i < n; ++i)
+            out.push_back(int(ids[i]) - 1);
+    }
+    DisposeHandle(h);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+void Table::select(int i)
+{
+    const DataBrowserItemID id = DataBrowserItemID(i + 1);
+    if (i >= 0 && i < m_count && SetDataBrowserSelectedItems(m_ref, 1, &id, kDataBrowserItemsAssign) == noErr)
+        reveal(i);
+}
+
+void Table::clearSelection() { SetDataBrowserSelectedItems(m_ref, 0, nullptr, kDataBrowserItemsAssign); }
+void Table::reveal(int i) { RevealDataBrowserItem(m_ref, DataBrowserItemID(i + 1), kFirst, kDataBrowserRevealOnly); }
+
+void Table::showSort(const std::string &key, bool ascending)
+{
+    m_sort = key;
+    m_ascending = ascending;
+    m_quiet = true;
+    for (size_t i = 0; i < m_columns.size(); ++i)
+        if (!key.empty() && m_columns[i].sort == key) {
+            SetDataBrowserSortProperty(m_ref, kFirst + i);
+            SetDataBrowserSortOrder(m_ref, ascending ? kDataBrowserOrderIncreasing : kDataBrowserOrderDecreasing);
+        }
+    m_quiet = false;
+}
+
+int Table::rowAt(Point p) const
+{
+    UInt32 top = 0, left = 0;
+    GetDataBrowserScrollPosition(m_ref, &top, &left);
+    const int y = p.v - frame.top - kHeader - 1;
+    const int i = (y + int(top)) / kRow;
+    return y >= 0 && i < m_count ? i : -1;
+}
+
+bool Table::click(const EventRecord &e, Point p)
+{
+    HandleControlClick(m_ref, p, e.modifiers, reinterpret_cast<ControlActionUPP>(-1));
+    return true;
+}
+
+void Table::contextual(const EventRecord &e, Point p)
+{
+    const int i = rowAt(p);
+    if (i >= 0 && !IsDataBrowserItemSelected(m_ref, DataBrowserItemID(i + 1)))
+        select(i);
+    if (menu)
+        menu(e.where);
+}
+
+void Table::focused(bool on) { SetKeyboardFocus(window.ref(), m_ref, on ? kControlFocusNextPart : kControlFocusNoPart); }
+
+bool Table::key(const EventRecord &e, char c)
+{
+    switch (c) {
+    case kReturnCharCode:
+    case kEnterCharCode:
+        if (const auto s = selection(); !s.empty() && open)
+            open(s.front(), e.modifiers & cmdKey);
+        return true;
+    case kUpArrowCharCode:
+    case kDownArrowCharCode:
+    case kPageUpCharCode:
+    case kPageDownCharCode:
+    case kHomeCharCode:
+    case kEndCharCode:
+        HandleControlKey(m_ref, SInt16((e.message & keyCodeMask) >> 8), c, e.modifiers);
+        return true;
+    default:
+        break;
+    }
+    if (static_cast<unsigned char>(c) <= ' ' || c == kDeleteCharCode || !jump || e.modifiers & (cmdKey | controlKey))
+        return false;
+    if (e.when - m_typedTick > UInt32(2 * LMGetKeyThresh()))
+        m_typed.clear();
+    m_typedTick = e.when;
+    m_typed += c;
+    jump(m_typed);
+    return true;
+}
+
+bool Table::can(Command c) const
+{
+    switch (c) {
+    case Command::SelectAll: return m_count > 0;
+    case Command::SelectNone: return !selection().empty();
+    case Command::Open:
+    case Command::OpenNew: return open && !selection().empty();
+    default: return false;
+    }
+}
+
+void Table::run(Command c)
+{
+    if (c == Command::SelectAll)
+        ExecuteDataBrowserEditCommand(m_ref, kDataBrowserEditMsgSelectAll);
+    else if (c == Command::SelectNone)
+        clearSelection();
+    else if (const auto s = selection(); !s.empty() && open)
+        open(s.front(), c == Command::OpenNew);
+}
+
+} // namespace loom::macos9

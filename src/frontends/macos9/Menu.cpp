@@ -1,0 +1,157 @@
+#include "Menu.h"
+
+#include "Ui.h"
+
+#include <map>
+
+namespace loom::macos9 {
+
+namespace {
+
+const MenuID kApple = 128, kFirstSub = 160;   // hierarchical menus take 1 to 235
+
+std::vector<MenuTitle> g_titles;
+std::vector<MenuRef> g_bar, g_subs;
+std::map<std::pair<MenuID, int>, std::function<void()>> g_run;
+MenuID g_nextSub = kFirstSub;
+
+void fill(MenuRef menu, const Entries &entries)
+{
+    const MenuID id = GetMenuID(menu);
+    for (const Entry &e : entries) {
+        if (e.text == "-") {
+            AppendMenuItemTextWithCFString(menu, CFSTR("-"), kMenuItemAttrSeparator, 0, nullptr);
+            continue;
+        }
+        MenuItemIndex i = 0;
+        AppendMenuItemTextWithCFString(menu, Str(e.text), e.enabled ? 0 : kMenuItemAttrDisabled, 0, &i);
+        i = CountMenuItems(menu);
+        if (e.key || e.glyph) {
+            SetMenuItemModifiers(menu, i, e.modifiers);
+            if (e.key)
+                SetItemCmd(menu, i, e.key);
+            if (e.glyph)
+                SetMenuItemKeyGlyph(menu, i, e.glyph);
+        }
+        if (e.checked)
+            CheckMenuItem(menu, i, true);
+        if (!e.sub.empty() && g_nextSub < 236) {
+            MenuRef sub;
+            CreateNewMenu(g_nextSub++, 0, &sub);
+            fill(sub, e.sub);
+            InsertMenu(sub, kInsertHierarchicalMenu);
+            g_subs.push_back(sub);
+            SetMenuItemHierarchicalID(menu, i, GetMenuID(sub));
+        }
+        if (e.run)
+            g_run[{id, i}] = e.run;
+    }
+}
+
+void dropSubs()
+{
+    for (MenuRef m : g_subs) {
+        DeleteMenu(GetMenuID(m));
+        DisposeMenu(m);
+    }
+    g_subs.clear();
+    g_nextSub = kFirstSub;
+    g_run.clear();
+}
+
+void refill()
+{
+    dropSubs();
+    for (size_t i = 0; i < g_bar.size(); ++i) {
+        DeleteMenuItems(g_bar[i], 1, i ? CountMenuItems(g_bar[i]) : 1);
+        if (i) {
+            fill(g_bar[i], g_titles[i].entries());
+        } else {
+            // The Apple menu keeps the system's items under About.
+            const Entries about = g_titles[0].entries();
+            InsertMenuItemTextWithCFString(g_bar[0], Str(about.at(0).text), 0, 0, 0);
+            g_run[{kApple, 1}] = about.at(0).run;
+        }
+    }
+}
+
+void choose(long picked)
+{
+    const MenuID id = MenuID(HiWord(picked));
+    const int item = LoWord(picked);
+    std::function<void()> run;
+    if (const auto at = g_run.find({id, item}); id && at != g_run.end())
+        run = at->second;   // a copy: it may open a menu itself
+    HiliteMenu(0);
+    if (run)
+        run();
+}
+
+} // namespace
+
+void setMenuBar(std::vector<MenuTitle> titles)
+{
+    g_titles = std::move(titles);
+    for (size_t i = 0; i < g_titles.size(); ++i) {
+        MenuRef m;
+        CreateNewMenu(MenuID(kApple + i), 0, &m);
+        if (i) {
+            SetMenuTitleWithCFString(m, Str(g_titles[i].title));
+        } else {
+            const unsigned char apple[] = {1, appleMark};
+            SetMenuTitle(m, apple);
+            AppendMenuItemTextWithCFString(m, CFSTR("About"), 0, 0, nullptr);
+            AppendMenuItemTextWithCFString(m, CFSTR("-"), kMenuItemAttrSeparator, 0, nullptr);
+        }
+        InsertMenu(m, 0);
+        g_bar.push_back(m);
+    }
+    refill();
+    DrawMenuBar();
+}
+
+void clickMenuBar(Point where)
+{
+    refill();
+    choose(MenuSelect(where));
+}
+
+bool menuKey(const EventRecord &e)
+{
+    refill();
+    const UInt32 picked = MenuEvent(&e);
+    choose(long(picked));
+    return HiWord(picked) != 0;
+}
+
+void contextualMenu(Point global, Entries entries)
+{
+    dropSubs();
+    MenuRef m;
+    CreateNewMenu(159, 0, &m);
+    fill(m, entries);
+    InsertMenu(m, kInsertHierarchicalMenu);
+    UInt32 type = 0;
+    SInt16 id = 0;
+    UInt16 item = 0;
+    ContextualMenuSelect(m, global, false, kCMHelpItemNoHelp, nullptr, nullptr, &type, &id, &item);
+    DeleteMenu(159);
+    if (type == kCMMenuItemSelected)
+        choose(long(UInt32(id) << 16 | item));
+    DisposeMenu(m);
+}
+
+void popUpMenu(Point global, const Entries &entries, int checked)
+{
+    dropSubs();
+    MenuRef m;
+    CreateNewMenu(159, 0, &m);
+    fill(m, entries);
+    InsertMenu(m, kInsertHierarchicalMenu);
+    const long picked = PopUpMenuSelect(m, global.v, global.h, short(checked + 1));
+    DeleteMenu(159);
+    choose(picked);
+    DisposeMenu(m);
+}
+
+} // namespace loom::macos9

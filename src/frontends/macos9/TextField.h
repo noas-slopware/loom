@@ -1,0 +1,45 @@
+// One line (or a page) of text to type in, in any script: MLTE. Edit menu, undo and input methods come with it.
+#pragma once
+
+#include "Window.h"
+
+#include "base/Loop.h"
+
+#include <MacTextEditor.h>
+
+#include <functional>
+#include <string>
+
+namespace loom::macos9 {
+
+class TextField : public View {
+public:
+    explicit TextField(Window &w, bool lines = false);
+    ~TextField() override;
+
+    std::string text() const;
+    void set(const std::string &text);
+    void selectAll();
+    std::function<void()> entered;   // Return in a field of one line
+    std::function<void()> changed;
+
+    void placed() override;
+    void paint() override;
+    bool click(const EventRecord &e, Point p) override;
+    bool key(const EventRecord &e, char c) override;
+    bool takesFocus() const override { return true; }
+    void focused(bool on) override;
+    void activated(bool on) override;
+    bool can(Command c) const override;
+    void run(Command c) override;
+
+private:
+    void check();
+    TXNObject m_text = nullptr;
+    TXNFrameID m_frame = 0;
+    bool m_lines, m_focused = false;
+    std::string m_last;
+    base::Timer m_caret;
+};
+
+} // namespace loom::macos9

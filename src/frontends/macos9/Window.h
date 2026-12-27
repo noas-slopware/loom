@@ -1,0 +1,110 @@
+// A window and the views in it. A view draws itself, takes clicks and keys, and does the commands it knows.
+#pragma once
+
+#include "Backend.h"
+#include "Menu.h"
+#include "Ui.h"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace loom::macos9 {
+
+class Window;
+
+class View {
+public:
+    explicit View(Window &w) : window(w) {}
+    virtual ~View() = default;
+    View(const View &) = delete;
+    View &operator=(const View &) = delete;
+
+    void place(const Rect &r);
+    void show(bool on);
+    bool shown() const { return m_shown; }
+    void redraw();   // at the next update event
+    void draw();     // now
+
+    // With the window's port set and clipped to `frame`.
+    virtual void paint() {}
+    virtual void placed() {}
+    virtual bool click(const EventRecord &, Point) { return false; }
+    virtual void contextual(const EventRecord &, Point) {}
+    virtual bool key(const EventRecord &, char) { return false; }
+    virtual bool takesFocus() const { return false; }
+    virtual void focused(bool) {}
+    virtual void activated(bool) {}
+    virtual bool drawnByWindow() const { return false; }   // a control: the Control Manager draws it in updates
+    virtual bool can(Command) const { return false; }
+    virtual void run(Command) {}
+
+    Window &window;
+    Rect frame{};
+
+private:
+    bool m_shown = true;
+};
+
+class Window {
+public:
+    enum class Kind { Document, Fixed, Utility };
+    // `where`: the content on the screen; moved and cut to fit on it.
+    Window(Kind kind, const std::string &title, Rect where);
+    virtual ~Window();
+    Window(const Window &) = delete;
+    Window &operator=(const Window &) = delete;
+    static Window *of(WindowRef ref);
+    static Window *front();
+
+    WindowRef ref() const { return m_ref; }
+    CGrafPtr port() const { return GetWindowPort(m_ref); }
+    Rect size() const;   // the content, from 0, 0
+    bool active() const { return m_active; }
+    void bring();
+    void setTitle(const std::string &title);
+    const std::string &title() const { return m_title; }
+
+    template <typename T, typename... A>
+    T *add(A &&...args)
+    {
+        auto v = std::make_unique<T>(*this, std::forward<A>(args)...);
+        T *raw = v.get();
+        m_views.push_back(std::move(v));
+        return raw;
+    }
+    void remove(View *v);   // after the current event
+    void focus(View *v);
+    View *focus() const { return m_focus; }
+
+    // From the application.
+    bool handle(const EventRecord &e);   // false: a key nobody wanted
+    void grow(Point where);
+    void zoom(Point where, short part);
+    void drag(Point where);
+    bool canRun(Command c) const;
+    void runCommand(Command c);
+
+    virtual void layout() {}
+    virtual void background();   // under the views
+    virtual void opened() {}     // came to the front
+    virtual bool can(Command) const { return false; }
+    virtual void run(Command) {}
+    virtual bool closing() { return true; }   // the close box; false: stay
+
+    int minWidth = 200, minHeight = 100;
+
+private:
+    friend class View;
+    void resized();
+    void update();
+
+    WindowRef m_ref = nullptr;
+    std::string m_title;
+    std::vector<std::unique_ptr<View>> m_views;
+    View *m_focus = nullptr;
+    bool m_active = false;
+    base::Lifetime m_life;
+};
+
+} // namespace loom::macos9

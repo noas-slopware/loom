@@ -226,4 +226,27 @@ void drawText(std::string_view utf8, const Rect &box, ThemeFontID font, SInt16 j
     TextFace(oldFace);
 }
 
+int textWidth(std::string_view utf8, ThemeFontID font)
+{
+    CGrafPtr port;
+    GetPort(&port);
+    const SInt16 oldFont = GetPortTextFont(port), oldSize = GetPortTextSize(port);
+    const Style oldFace = GetPortTextFace(port);
+    useFont(font, smRoman);
+    const int scale = emojiScale(GetPortTextSize(port));
+    int all = 0;
+    for (const TextRun &r : textRuns(utf8)) {
+        if (r.emoji) {
+            all += (r.emoji->width + 1) * scale;
+            continue;
+        }
+        useFont(font, r.script);
+        all += TextWidth(r.bytes.data(), 0, short(std::min<size_t>(r.bytes.size(), 0x7fff)));
+    }
+    TextFont(oldFont);
+    TextSize(oldSize);
+    TextFace(oldFace);
+    return all;
+}
+
 } // namespace loom::macos9

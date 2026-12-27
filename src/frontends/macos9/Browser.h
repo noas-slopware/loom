@@ -1,0 +1,82 @@
+// The browser window: header, places on the left, a page, the status line.
+#pragma once
+
+#include "Controls.h"
+#include "Grid.h"
+#include "SourceList.h"
+#include "Table.h"
+#include "TextField.h"
+
+#include "base/Loop.h"
+
+#include <map>
+#include <string>
+#include <vector>
+
+namespace loom::macos9 {
+
+struct Place {
+    std::string page;
+    Json args = Json::object();
+    int offset = 0;
+};
+
+class Browser : public Window {
+public:
+    explicit Browser(Rect where);
+
+    void go(const std::string &page, const Json &args = Json::object());
+    void back(), forward();
+    bool canBack() const { return m_at > 0; }
+    bool canForward() const { return m_at + 1 < int(m_history.size()); }
+    const std::string &page() const { return m_place.page; }
+    void say(const std::string &text);   // for some seconds
+    Entries sortEntries();
+    const std::vector<Source> &sources() const { return m_sources; }
+
+    void layout() override;
+    void background() override;
+    void opened() override;
+    bool can(Command c) const override;
+    void run(Command c) override;
+
+private:
+    struct Spec;
+    static const std::vector<Spec> &specs();
+    static const Spec *spec(const std::string &page);
+
+    void showPlace(const Place &p);
+    void load();
+    void fillSources();
+    void retitle();
+    void status();
+    void openRow(const Json &row, const std::string &kind, bool newWindow);
+    void filter(const std::string &text);
+    void jump(const std::string &typed);
+    void changed(const std::set<std::string> &names);
+    Rows *rows() const;
+    std::vector<int> selection() const;
+
+    std::vector<Place> m_history;
+    int m_at = -1;
+    Place m_place;
+    const Spec *m_spec = nullptr;
+    std::vector<Source> m_sources;
+    bool m_showSources = true;
+
+    BevelButton *m_back, *m_forward;
+    Label *m_heading, *m_status, *m_sortLabel, *m_filterLabel;
+    TextField *m_search, *m_filter;
+    PopUp *m_sort;
+    std::vector<std::string> m_sortKeys;
+    SourceList *m_list;
+    Rows m_playlists;
+    Grid *m_grid;
+    std::map<std::string, Table *> m_tables;   // by page: each has its own columns
+    Table *m_table = nullptr;
+    std::string m_said;
+    base::Timer m_unsay, m_filterSoon;
+    base::Lifetime m_life;
+};
+
+} // namespace loom::macos9

@@ -20,7 +20,10 @@ D=$W/src/roon/intern/data SCHEMA=$B/build/gen/SchemaData.cpp
 [ $SCHEMA -nt $D/struct-schemas.json ] && [ $SCHEMA -nt $D/struct-schemas-extra.json ] ||
     cmake -DOUTPUT=$SCHEMA -DNAMESPACE=loom::intern2::schemadata "-DENTRIES=structSchemas=$D/struct-schemas.json;structSchemasExtra=$D/struct-schemas-extra.json" \
         -P $W/src/roon2/EmbedFiles.cmake || exit 1
-mapfile -t FILES < <(sed "s#^#$W/#" "$W/packaging/macos9/sources.txt"; echo "$SCHEMA"; echo $B/mbedtls/gen/Roots.cpp; for f; do realpath "$f"; done)
+EMOJI=$B/build/gen/EmojiData.cpp
+[ $EMOJI -nt $W/third_party/serenity-emoji/emoji.png ] && [ $EMOJI -nt $W/tools/gen-macos9-emoji.py ] ||
+    python3 $W/tools/gen-macos9-emoji.py code $W/third_party/serenity-emoji $EMOJI || exit 1
+mapfile -t FILES < <(sed "s#^#$W/#" "$W/packaging/macos9/sources.txt"; echo "$SCHEMA"; echo $EMOJI; echo $B/mbedtls/gen/Roots.cpp; for f; do realpath "$f"; done)
 E=$(printf '%s\n' "${FILES[@]}" | xargs -P "${JOBS:-$(nproc)}" -I{} bash -c 'one {}')
 [ -z "$E" ] || { echo "$E"; exit 1; }
 cd $B/build || exit 1

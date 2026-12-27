@@ -23,7 +23,13 @@ bash packaging/macos9/libs.sh                          # once; libs.sh jpeg png 
 bash packaging/macos9/build.sh NAME main.cpp [...]     # $LOOM_OS9/build/NAME.bin, a MacBinary file
 ```
 
-`sources.txt` lists the parts of Loom that go in. `build.sh` takes `VERSION`, `FLAGS` (compiler flags), `LIBS` (`-lQuickTimeLib`) and `JOBS`.
+The app itself:
+
+```sh
+LIBS="-lQuickTimeLib -lTextension" CREATOR=Loom bash packaging/macos9/build.sh Loom $(cat packaging/macos9/interface.txt)
+```
+
+`sources.txt` lists the parts of Loom that go in, `interface.txt` the windows and views. `build.sh` takes `VERSION`, `FLAGS` (compiler flags), `LIBS` (`-lQuickTimeLib`) and `JOBS`.
 Flags for looking at problems:
 
 - `-DLOOM_STEP_TRACE=50` logs everything that keeps the Mac from doing anything else for longer than 50 ms.
