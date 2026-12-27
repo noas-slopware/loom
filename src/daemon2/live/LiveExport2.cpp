@@ -29,6 +29,7 @@
 #include "base/Job.h"
 #include "base/JobSocket.h"
 #include "base/Log.h"
+#include "base/Paths.h"
 #include "base/Strings.h"
 #include "base/Unicode.h"
 #include "base/System.h"
@@ -161,7 +162,7 @@ bool httpGet(const std::string &url, const std::string &toFile, std::string &sta
 
 // The downloads' folder: gone with the job, however it ends.
 struct TempDir {
-    const std::string path = (fs::temp_directory_path() / (".roonexportdata-" + loom::base::uuidV4())).string();
+    const std::string path = loom::base::paths::tempDir() + "/.roonexportdata-" + loom::base::uuidV4();
     TempDir() { fs::create_directories(path); }
     ~TempDir()
     {
