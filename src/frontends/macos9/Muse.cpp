@@ -20,7 +20,6 @@ using base::jdouble;
 using base::jget;
 using base::jint;
 using base::jstr;
-using daemon2::asArray;
 using RowKind = FormRow::Kind;
 
 namespace {

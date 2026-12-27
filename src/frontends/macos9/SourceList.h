@@ -25,7 +25,13 @@ public:
     void mark(const std::string &id);   // the place shown now
     std::function<void(const Source &, bool newWindow)> open;
 
+    std::function<bool(const Source &, const Dragged &)> takes;
+    std::function<void(const Source &, const Dragged &)> take;
+
     bool key(const EventRecord &e, char c) override;
+    int dropAt(const Dragged &d, Point p) override;
+    Rect dropBox(int at) const override;
+    void dropped(const Dragged &d, int at) override;
 
 protected:
     int contentHeight() const override;

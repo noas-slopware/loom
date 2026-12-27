@@ -16,7 +16,6 @@ using base::jbool;
 using base::jget;
 using base::jint;
 using base::jstr;
-using daemon2::asArray;
 
 namespace {
 
@@ -64,6 +63,30 @@ void askRange(const std::string &title, int least, int most, std::function<void(
     from->selectAll();
 }
 
+// A detail page's view: where it is, what changes it, and what its Focus offers.
+struct Detail {
+    const char *page, *prop, *view, *method, *focus;
+    bool wrapped;
+};
+
+const Detail *detail(const std::string &page)
+{
+    static constexpr Detail all[] = {{kDiscography, "artist", "discographyView", "artistDiscographyView", "discographyFocus", true},
+                                     {kRecordings, "artist", "recordingsView", "artistRecordingsView", "recordingsFocus", true},
+                                     {kArtistWorks, "artist", "worksView", "artistWorksView", "worksFocus", false},
+                                     {kWork, "work", "view", "workView", "focus", false}};
+    for (const Detail &d : all)
+        if (page == d.page)
+            return &d;
+    return nullptr;
+}
+
+const Json &columnsOf(const std::string &page)
+{
+    const Detail *d = detail(page);
+    return d ? jget(Backend::get().prop(d->prop), d->focus) : Backend::get().prop("focusColumns");
+}
+
 // The window of the panel: what can be chosen on the left, its values on the right.
 struct FocusPanel {
     std::string page, column;
@@ -82,7 +105,7 @@ struct FocusPanel {
     const Json &open() const
     {
         static const Json none = Json::object();
-        const Json &all = Backend::get().prop("focusColumns");
+        const Json &all = columnsOf(page);
         if (all.is_array())
             for (const Json &c : all)
                 if (jstr(c, "id") == column)
@@ -104,7 +127,7 @@ struct FocusPanel {
     {
         Json rows = Json::array();
         const Json applied = focus();
-        for (const Json &c : asArray(Backend::get().prop("focusColumns"))) {
+        for (const Json &c : asArray(columnsOf(page))) {
             const auto n = std::count_if(applied.begin(), applied.end(), [&](const Json &x) { return jstr(x, "column") == jstr(c, "id"); });
             rows.push_back(Json{{"id", jstr(c, "id")}, {"title", jstr(c, "title")}, {"n", n ? std::to_string(n) : std::string()}});
         }
@@ -230,12 +253,25 @@ struct FocusPanel {
 Json viewOf(const std::string &page)
 {
     const Backend &b = Backend::get();
+    if (const Detail *d = detail(page)) {
+        const Json &now = jget(b.prop(d->prop), d->view);
+        if (now.is_object() && !now.empty())
+            return now;
+        Json v{{"library", false}, {"favorites", false}, {"focus", Json::array()}, {"modes", Json::object()}};
+        if (d->wrapped)
+            v["sort"] = "Popularity", v["text"] = "";
+        if (page == kRecordings)
+            v["complete"] = jbool(b.prop("prefs"), "onlyCompletePerformances");
+        return v;
+    }
     return daemon2::asObject(page == "albums" ? b.prop("albumsView") : jget(b.prop("browserViews"), page));
 }
 
 void setView(const std::string &page, const Json &view)
 {
-    if (page == "albums")
+    if (const Detail *d = detail(page))
+        call(d->method, d->wrapped ? Json{{"view", view}} : view);
+    else if (page == "albums")
         Backend::get().state.setAlbumsView(view);
     else
         call("browserView", Json{{"page", page}, {"view", view}});
@@ -260,7 +296,9 @@ void focusDialog(const std::string &page)
 {
     const auto p = std::make_shared<FocusPanel>();
     p->page = page;
-    call("watchFocus", Json{{"page", page}, {"on", true}});
+    const bool library = !detail(page);
+    if (library)
+        call("watchFocus", Json{{"page", page}, {"on", true}});
     auto d = std::make_unique<Dialog>("Focus", 540, 340);
     Dialog *raw = p->dialog = d.get();
     p->columns = raw->add<Table>(std::vector<Column>{{"Focus On", 114, [](const Json &r) { return jstr(r, "title"); }}, {"", 40, [](const Json &r) { return jstr(r, "n"); }, {}, teFlushRight}});
@@ -286,15 +324,16 @@ void focusDialog(const std::string &page)
     p->columns->selectionChanged = [q = p.get()] { q->openColumn(); };
     p->list->toggle = [q = p.get()](int i) { q->toggle(i); };
     raw->framed = {p->columns, p->list};
-    raw->button("Done", [page] {
-        call("watchFocus", Json{{"page", page}, {"on", false}});
+    raw->button("Done", [page, library] {
+        if (library)
+            call("watchFocus", Json{{"page", page}, {"on", false}});
         return true;
     });
     raw->sideButton("Show Everything", [page] {
         changeView(page, "focus", Json::array());
         return false;
     });
-    if (jbool(Backend::get().prop("features"), "smartPlaylists") && (page == "albums" || page == "tracks"))
+    if (page == "albums" || page == "tracks")
         raw->sideButton("Make Smart Playlist…", [page] {
             askText("New Smart Playlist", "Name:", "", "Create", [page](const std::string &name) {
                 Json a{{"name", name}};
@@ -321,7 +360,7 @@ void focusDialog(const std::string &page)
         q->list->place(rect(left, r.top + 28, r.right, r.bottom - 24));
         q->summary->place(rect(r.left, r.bottom - 14, r.right, r.bottom));
     };
-    raw->watch({"focusColumns", "focusMore", "albumsView", "browserViews"}, [q = p.get()] {
+    raw->watch({"focusColumns", "focusMore", "albumsView", "browserViews", "artist", "work"}, [q = p.get()] {
         q->columnsChanged();
         q->fill();
     });

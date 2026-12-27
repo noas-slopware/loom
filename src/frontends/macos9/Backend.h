@@ -16,6 +16,14 @@ namespace loom::macos9 {
 using base::Json;
 using daemon2::Model;
 
+// daemon2::asArray without the copy: a discography is megabytes.
+inline const Json &asArray(const Json &v)
+{
+    static const Json none = Json::array();
+    return v.is_array() ? v : none;
+}
+inline Json asArray(Json &&v) { return v.is_array() ? std::move(v) : Json::array(); }
+
 class Backend {
 public:
     explicit Backend(const std::string &settingsFile);
@@ -29,6 +37,8 @@ public:
     // list:<name> and shelf:<key> are made on first use. nullptr: not there (yet), see `modelSet` of state.models.
     Model *model(const std::string &id);
     void call(const std::string &method, const Json &args = Json::object());
+    void setTagsView(const Json &view) { m_controller.setTagsView(view); }
+    void setFolderView(const Json &view) { m_controller.setFolderView(view); }
     void selectZone(const std::string &id) { state.setCurrentZoneId(id); }
 
     // The names of the props that changed, once per turn of the loop. Zones and what plays come as "zones",
@@ -55,6 +65,8 @@ public:
 
     void setModel(const std::string &id);
     void setList(Json list);
+    void filter(const std::string &words);   // only rows with these words; for models that have all of their rows
+    const std::string &filter() const { return m_words; }
 
     int count() const;
     int total() const;
@@ -67,8 +79,12 @@ public:
 
 private:
     void watch(Model *m);
+    void sift();
+    int all() const;
+    Json at(int i) const;
 
-    std::string m_id;
+    std::string m_id, m_words;
+    std::vector<int> m_found;   // places of the rows that match
     Model *m_model = nullptr;
     Json m_list = Json::array();
     base::Lifetime m_life, m_watch;   // m_watch: for the model shown now

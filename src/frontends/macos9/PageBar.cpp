@@ -1,0 +1,347 @@
+#include "PageBar.h"
+
+#include "App.h"
+#include "Browser.h"
+#include "Dialog.h"
+#include "Editors.h"
+#include "Focus.h"
+#include "FormRows.h"
+#include "ItemMenu.h"
+#include "Sheets.h"
+
+#include "base/Strings.h"
+#include "daemon2/Ipc.h"
+
+#include <algorithm>
+#include <format>
+#include <memory>
+#include <set>
+
+namespace loom::macos9 {
+
+using base::jbool;
+using base::jget;
+using base::jint;
+using base::jstr;
+
+namespace {
+
+const Json &prop(const std::string &name) { return Backend::get().prop(name); }
+void call(const std::string &method, const Json &args = Json::object()) { Backend::get().call(method, args); }
+std::string many(int n, const std::string &what) { return std::to_string(n) + " " + what + (n == 1 ? "" : "s"); }
+
+std::string lasting(int seconds)
+{
+    if (seconds >= 86400)
+        return many(seconds / 86400, "day") + ", " + many(seconds % 86400 / 3600, "hour");
+    if (seconds >= 3600)
+        return many(seconds / 3600, "hour") + ", " + many(seconds % 3600 / 60, "minute");
+    return seconds >= 60 ? many(seconds / 60, "minute") : many(seconds, "second");
+}
+
+// Play now by default; the other ways are in its menu.
+Action playMenu(std::function<void(const std::string &)> play)
+{
+    return {"Play", {}, true, [play = std::move(play)] {
+                Entries out;
+                for (const auto &[title, how] : {std::pair{"Play Now", "now"}, {"Shuffle", "shuffle"}, {"Add Next", "next"}, {"Queue", "queue"}})
+                    out.push_back({.text = title, .run = [play, how = std::string(how)] { play(how); }});
+                return out;
+            }};
+}
+
+// The smart playlist whose Focus is being changed on the Albums or Tracks page.
+struct {
+    std::string oid, name, page;
+} g_smart;
+
+void editFocus(const std::string &oid)
+{
+    call("smartPlaylistEdit", Json{{"oid", oid}});
+    const Json &f = prop("smartPlaylistFocus");
+    if (jstr(f, "oid") != oid)
+        return;
+    g_smart = {oid, jstr(f, "name"), jstr(f, "page")};
+    App::get().open(g_smart.page);
+}
+
+PageBar playlistBar(const std::string &oid)
+{
+    const Json &info = prop("playlistInfo"), &extras = prop("playlistExtras");
+    if (jstr(info, "oid") != oid)
+        return {};
+    const bool smart = jbool(info, "smart");
+    PageBar bar;
+    bar.actions.push_back(playMenu([oid](const std::string &how) { call("playPlaylist", Json{{"how", how}, {"playlist", oid}}); }));
+    if (smart)
+        bar.actions.push_back({"Edit Focus…", [oid] { editFocus(oid); }});
+    bar.actions.push_back({"More", {}, true, [oid] {
+                               const Json &info = prop("playlistInfo"), &extras = prop("playlistExtras");
+                               const bool twice = jbool(info, "onlyDuplicates");
+                               Entries out = {{.text = "Edit Playlist…", .run = [oid, title = jstr(info, "title")] { editItems("playlist", {oid}, Json{{"title", title}}); }},
+                                              {.text = "Show Only Duplicates", .run = [oid, twice] { call("openPlaylist", Json{{"oid", oid}, {"onlyDuplicates", !twice}}); }, .checked = twice}};
+                               if (jbool(extras, "supportsImprover"))
+                                   out.push_back({.text = "Improve Playlist…", .run = [oid] { improvePlaylist(oid); }});
+                               if (jget(extras, "folder").is_object())
+                                   out.push_back({.text = "Show Its Folder", .run = [id = jstr(jget(extras, "folder"), "id")] { App::get().open("playlists", Json{{"folder", id}}); }});
+                               if (const std::string url = jstr(extras, "externalLink"); !url.empty())
+                                   out.push_back({.text = "More Info", .run = [url] { openInBrowser(url); }});
+                               if (const Json genres = asArray(jget(extras, "genres")); !genres.empty()) {
+                                   out.push_back({.text = "-"});
+                                   for (const Json &g : genres) {
+                                       const std::string name = g.is_string() ? g.get<std::string>() : jstr(g, "name");
+                                       out.push_back({.text = name, .run = [name] { App::get().open("genre", Json{{"name", name}}); }});
+                                   }
+                               }
+                               return out;
+                           }});
+    std::vector<std::string> parts;
+    const auto part = [&](const std::string &t) {
+        if (!t.empty())
+            parts.push_back(t);
+    };
+    if (const int n = jint(info, "length"); n > 0)
+        part(lasting(n));
+    part(jbool(info, "onlyDuplicates") ? "only duplicates" : "");
+    part(jstr(extras, "oid") == oid ? jstr(extras, "curatedBy") : "");
+    part(jstr(info, "statusText"));
+    if (smart && jstr(prop("smartPlaylistFocus"), "oid") == oid)
+        part(focusText(jget(prop("smartPlaylistFocus"), "view")));
+    bar.note = base::join(parts, ", ");
+    return bar;
+}
+
+PageBar mixBar(const std::string &oid)
+{
+    const Json &mix = prop("mix");
+    PageBar bar;
+    if (jstr(mix, "oid") != oid)
+        return bar;
+    bar.actions = {playMenu([oid](const std::string &how) { call("playHome", Json{{"kind", "mix"}, {"oid", oid}, {"how", how}}); }),
+                   {"Save as Playlist…", [oid, name = jstr(mix, "saveName")] {
+                        askText("Save as Playlist", "Name:", name, "Save", [oid](const std::string &n) { call("saveMix", Json{{"oid", oid}, {"name", n}}); });
+                    }}};
+    std::string like;
+    for (const Json &t : asArray(jget(mix, "touchstones")))
+        like += (like.empty() ? "music similar to " : ", ") + (t.is_string() ? t.get<std::string>() : jstr(t, "name"));
+    bar.note = !jstr(mix, "error").empty() ? jstr(mix, "error") : !jstr(mix, "saveError").empty() ? jstr(mix, "saveError") : like;
+    return bar;
+}
+
+PageBar folderBar(const Json &at)
+{
+    const Json &info = prop("folderInfo");
+    const std::string path = jstr(at, "path"), location = jstr(at, "location");
+    PageBar bar;
+    // The folders above it, as a click on a window's title with the Command key shows them in the Finder.
+    bar.actions.push_back({"Path", {}, true, [location, path] {
+                               Entries out;
+                               const Json crumbs = asArray(jget(prop("folderInfo"), "crumbs"));
+                               for (size_t i = crumbs.size(); i-- > 0;)
+                                   out.push_back({.text = jstr(crumbs[i], "name"), .run = [location, to = jstr(crumbs[i], "path")] { App::get().open("folder", Json{{"location", location}, {"path", to}}); },
+                                                  .checked = jstr(crumbs[i], "path") == path});
+                               out.push_back({.text = "Folders", .run = [] { App::get().open("folders"); }});
+                               return out;
+                           }});
+    bar.actions.push_back(playMenu([](const std::string &how) { call("playFolder", Json{{"how", how}}); }));
+    bar.actions.push_back({"More", {}, true, [] {
+                               const Json &info = prop("folderInfo");
+                               const bool liked = jbool(info, "favorite"), banned = jbool(info, "banned");
+                               return Entries{{.text = "Favorite", .run = [liked] { call("folderHeart", Json{{"state", liked ? "none" : "favorite"}}); }, .checked = liked},
+                                              {.text = "Ban This Folder", .run = [banned] { call("folderHeart", Json{{"state", banned ? "none" : "ban"}}); }, .checked = banned}};
+                           }});
+    bar.note = jstr(info, "countText").empty() ? jstr(info, "subtitle") : jstr(info, "countText");
+    return bar;
+}
+
+PageBar tagsBar()
+{
+    PageBar bar;
+    bar.actions = {{"New Tag…", [] { askText("New Tag", "Name:", "", "Create", [](const std::string &n) { call("createTag", Json{{"name", n}, {"forAlbum", false}}); }); }},
+                   {"Whose", {}, true, [] {
+                        const Json view = prop("tagsView");
+                        const std::string of = jstr(view, "profile");
+                        const auto set = [](const Json &v) { return [v] { Backend::get().setTagsView(v); }; };
+                        Entries out = {{.text = "My Tags", .run = set(Json{{"profile", ""}}), .checked = of.empty()}};
+                        const std::string mine = prop("profileId").is_string() ? prop("profileId").get<std::string>() : "";
+                        for (const Json &p : asArray(prop("profiles")))
+                            if (jstr(p, "id") != mine)
+                                out.push_back({.text = jstr(p, "name"), .run = set(Json{{"profile", jstr(p, "id")}}), .checked = of == jstr(p, "id")});
+                        out.push_back({.text = "-"});
+                        out.push_back({.text = "Shared Tags", .run = set(Json{{"shared", !jbool(view, "shared")}}), .checked = jbool(view, "shared")});
+                        return out;
+                    }}};
+    return bar;
+}
+
+bool changeable(const Json &folder) { return jbool(folder, "custom") || jbool(folder, "isRoonFolder"); }
+
+void moveFolder(const std::string &id)
+{
+    auto to = std::make_shared<Json>();
+    showForm("Move Folder", 380, 90, {"playlistFolders"}, [id, to](FormDialog &d) {
+        std::vector<Option> places = {{"Top level", ""}};
+        for (const Json &f : asArray(prop("playlistFolders")))
+            if (changeable(f) && jstr(f, "id") != id)
+                places.push_back({jstr(f, "name"), jstr(f, "id")});
+        d.enableDefault(!to->is_null());
+        return std::vector<FormRow>{choice("to", "Move to", places, *to, [to, &d](const Json &v) {
+            *to = v;
+            d.redo();
+        })};
+    }, [id, to](FormDialog &d) {
+        d.button("Move", [id, to] {
+            call("playlistFolderMove", Json{{"folder", id}, {"destination", *to}});
+            return true;
+        });
+        d.cancelButton();
+    });
+}
+
+void newFolder(const std::string &in)
+{
+    askText("New Folder", "Name:", "", "Create", [in](const std::string &n) { call("createPlaylistFolder", Json{{"name", n}, {"parentId", in}}); });
+}
+
+PageBar playlistsBar(const std::string &folder)
+{
+    Json here = Json::object();
+    for (const Json &f : asArray(prop("playlistFolders")))
+        if (jstr(f, "id") == folder && !folder.empty())
+            here = f;
+    PageBar bar;
+    bar.actions = {{"New Playlist…", [] { newPlaylist(); }},
+                   {"Folders", {}, true, [folder, here] {
+                        Entries out = {{.text = "All Playlists", .run = [] { App::get().open("playlists"); }, .checked = folder.empty()}};
+                        const Json folders = asArray(prop("playlistFolders"));
+                        if (!folders.empty())
+                            out.push_back({.text = "-"});
+                        for (const Json &f : folders)
+                            out.push_back({.text = jstr(f, "name"), .run = [id = jstr(f, "id")] { App::get().open("playlists", Json{{"folder", id}}); }, .checked = jstr(f, "id") == folder});
+                        out.push_back({.text = "-"});
+                        out.push_back({.text = "New Folder…", .run = [in = changeable(here) ? folder : ""] { newFolder(in); }});
+                        if (changeable(here)) {
+                            const std::string name = jstr(here, "name");
+                            out.push_back({.text = "Rename Folder…", .run = [folder, name] {
+                                               askText("Rename Folder", "Name:", name, "Rename", [folder](const std::string &n) { call("renamePlaylistFolder", Json{{"folderId", folder}, {"name", n}}); });
+                                           }});
+                            out.push_back({.text = "Move Folder…", .run = [folder] { moveFolder(folder); }});
+                            out.push_back({.text = "Delete Folder…", .run = [folder, name] {
+                                               ask("Delete the folder \"" + name + "\"?", "", {{"Cancel"}, {"Delete", [folder] {
+                                                                                                               call("deletePlaylistFolder", Json{{"folderId", folder}});
+                                                                                                               App::get().open("playlists");
+                                                                                                           }}});
+                                           }});
+                        }
+                        return out;
+                    }}};
+    return bar;
+}
+
+PageBar listenLaterBar()
+{
+    int played = 0;
+    if (const Model *m = Backend::get().model("list:listenlater"))
+        for (int i = 0; i < m->count(); ++i)
+            played += jbool(m->get(i), "played");
+    PageBar bar;
+    bar.actions = {{"More", {}, true, [played] {
+                        const bool home = prop("listenLaterOnHome") == Json(true);
+                        return Entries{{.text = "Mark All as Unplayed", .run = [] { call("listenLaterMarkAllUnplayed"); }, .enabled = played > 0},
+                                       {.text = "Clear All Played", .run = [] { call("listenLaterClearPlayed"); }, .enabled = played > 0},
+                                       {.text = "-"},
+                                       {.text = "Show on Home", .run = [home] { call("setSetting", Json{{"key", "listenLaterOnHome"}, {"value", !home}}); }, .checked = home}};
+                    }}};
+    if (played)
+        bar.note = many(played, "played item");
+    return bar;
+}
+
+PageBar historyBar(const Browser &b)
+{
+    std::vector<std::string> plays;
+    for (const Json &r : b.chosenRows())
+        if (!jstr(r, "playOid").empty())
+            plays.push_back(jstr(r, "playOid"));
+    PageBar bar;
+    bar.actions = {{"Edit…", [plays] { editPlays(plays); }, !plays.empty()}};
+    return bar;
+}
+
+} // namespace
+
+PageBar pageBar(const Browser &b)
+{
+    const std::string &page = b.page();
+    if (!g_smart.oid.empty() && page == g_smart.page)
+        return {{{"Save Focus", [] {
+                      call("updateSmartPlaylist", Json{{"oid", g_smart.oid}, {"page", g_smart.page}});
+                      const std::string oid = std::exchange(g_smart.oid, "");
+                      App::get().open("playlist", Json{{"oid", oid}});
+                  }},
+                 {"Cancel", [] {
+                      const std::string oid = std::exchange(g_smart.oid, "");
+                      App::get().open("playlist", Json{{"oid", oid}});
+                  }}},
+                "Focus of " + g_smart.name};
+    if (page == "playlist")
+        return playlistBar(jstr(b.args(), "oid"));
+    if (page == "mix")
+        return mixBar(jstr(b.args(), "oid"));
+    if (page == "folder")
+        return folderBar(b.args());
+    if (page == "tags")
+        return tagsBar();
+    if (page == "playlists")
+        return playlistsBar(jstr(b.args(), "folder"));
+    if (page == "listenlater")
+        return listenLaterBar();
+    if (page == "myliveradio")
+        return {{{"Add Station…", [] { addStation(); }}}};
+    if (page == "history")
+        return historyBar(b);
+    return {};
+}
+
+// What Roon would change: each can be left out.
+void improvePlaylist(const std::string &oid)
+{
+    call("loadPlaylistImprover", Json{{"oid", oid}});
+    call("playlistImproverItems", Json{{"oid", oid}});
+    auto out = std::make_shared<std::set<std::string>>();
+    showForm("Improve Playlist", 460, 280, {"playlistImproverItems"}, [oid, out](FormDialog &d) {
+        const Json &all = prop("playlistImproverItems");
+        const Json items = jstr(all, "oid") == oid ? asArray(jget(all, "items")) : Json::array();
+        d.enableDefault(items.size() > out->size());
+        if (jstr(all, "oid") != oid || jbool(all, "loading"))
+            return std::vector<FormRow>{note("Looking for improvements…")};
+        if (items.empty())
+            return std::vector<FormRow>{note("There is nothing to improve.")};
+        std::vector<FormRow> rows;
+        for (const Json &i : items) {
+            const std::string id = jstr(i, "id"), was = jstr(i, "old"), now = jstr(i, "new");
+            rows.push_back(check(jstr(i, "label"), !out->contains(id), [out, id, &d](bool on) {
+                on ? void(out->erase(id)) : void(out->insert(id));
+                d.redo();
+            }, now.empty() ? was : was + " becomes " + now));
+        }
+        return rows;
+    }, [oid, out](FormDialog &d) {
+        d.button("Save", [oid, out] {
+            Json ids = Json::array();
+            for (const Json &i : asArray(jget(prop("playlistImproverItems"), "items")))
+                if (!out->contains(jstr(i, "id")))
+                    ids.push_back(jstr(i, "id"));
+            call("commitImprovements", Json{{"oid", oid}, {"items", ids}});
+            return true;
+        });
+        d.cancelButton();
+    });
+}
+
+void removeFromPlaylist(const std::vector<std::string> &items)
+{
+    ask("Remove " + many(int(items.size()), "item") + " from this playlist?", "", {{"Cancel"}, {"Remove", [items] { call("playlistRemoveItems", Json{{"items", items}}); }}});
+}
+
+} // namespace loom::macos9

@@ -1,6 +1,11 @@
 #include "Queue.h"
 
 #include "App.h"
+#include "FormRows.h"
+#include "Sheets.h"
+#include "Transfer.h"
+
+#include "daemon2/Ipc.h"
 
 #include <format>
 
@@ -30,6 +35,67 @@ std::string trackTitle(const Json &r)
     return t;
 }
 
+void call(const std::string &method, const Json &args = Json::object()) { App::get().backend.call(method, args); }
+
+// The parts of a performance that is one row in the queue.
+void showParts(const std::string &id)
+{
+    call("queueParts", Json{{"id", id}});
+    const ListDialog l = listDialog("Parts", 460, 260, {{"", 24, [](const Json &r) { return std::string(jbool(r, "playing") ? "▶" : ""); }, {}, teCenter},
+                                                        {"Part", 230, trackTitle},
+                                                        {"Time", 46, [](const Json &r) { return jint(r, "length") > 0 ? clock(jint(r, "length")) : std::string(); }, {}, teFlushRight},
+                                                        {"Performed by", 130, [](const Json &r) {
+                                                             std::string who;
+                                                             for (const Json &p : daemon2::asArray(jget(r, "mainPerformers")))
+                                                                 who += (who.empty() ? "" : ", ") + jstr(p, "name");
+                                                             return who;
+                                                         }}}, false);
+    const auto fill = [l, id] {
+        const Json &q = App::get().backend.prop("queueParts");
+        const bool here = jstr(q, "id") == id;
+        l.note->set(!here || jbool(q, "loading") ? "Loading…" : jbool(q, "gone") ? "It is no longer in the queue." : jstr(q, "title"));
+        l.table->rows.setList(here ? daemon2::asArray(jget(q, "parts")) : Json::array());
+    };
+    const auto play = [l](const char *how) {
+        if (const Json r = chosenRow(l.table); !r.empty())
+            call("itemAction", Json{{"kind", "queuePart"}, {"oid", jstr(r, "id")}, {"action", how}, {"args", Json::object()}});
+        return false;
+    };
+    l.table->open = [play](int, bool) { play("playNow"); };
+    l.dialog->button("Done", {});
+    l.dialog->sideButton("Play Now", [play] { return play("playNow"); });
+    l.dialog->sideButton("Play From Here", [play] { return play("playFromHere"); });
+    l.dialog->watch(std::set<std::string>{"queueParts"}, fill);
+    l.dialog->layout();
+    fill();
+}
+
+// Roon Radio's next two, to choose from.
+void beTheDj()
+{
+    call("radioRecommendation", Json{{"on", true}});
+    showForm("Be the DJ", 420, 190, {"radioRecommendation", "radioInfo"}, [](FormDialog &) {
+        const Backend &b = App::get().backend;
+        std::vector<FormRow> rows = {head("Music Similar to " + jstr(b.prop("radioInfo"), "seed"))};
+        Json ids = Json::array();
+        for (const Json &i : daemon2::asArray(jget(b.prop("radioRecommendation"), "items"))) {
+            if (ids.size() == 2)
+                break;
+            ids.push_back(jget(i, "id"));
+            const std::string title = jstr(i, "workTitle").empty() ? jstr(i, "title") : jstr(i, "workTitle");
+            rows.push_back(buttons({{"Add to Queue", [id = jget(i, "id")] { call("radioAddToQueue", Json{{"id", id}}); }}}, "", title + ", " + jstr(i, "artist")));
+        }
+        if (ids.empty())
+            rows.push_back(note("Loading…"));
+        else
+            rows.push_back(buttons({{"Other Suggestions", [ids] { call("radioPickAnother", Json{{"ids", ids}}); }}}));
+        return rows;
+    }, [](FormDialog &d) {
+        d.button("Done", {});
+        d.closed = [] { call("radioRecommendation", Json{{"on", false}}); };
+    });
+}
+
 } // namespace
 
 QueueWindow::QueueWindow(Rect where) : Window(Kind::Document, "Queue", where)
@@ -38,6 +104,8 @@ QueueWindow::QueueWindow(Rect where) : Window(Kind::Document, "Queue", where)
     minHeight = 180;
     m_head = add<Label>(kThemeSmallSystemFont);
     m_clear = add<Button>("Clear", [] { App::get().backend.call("clearQueueAuto"); });
+    m_more = add<Button>("Queue", nullptr);
+    m_more->setMenu([this] { return menu(); });
     m_table = add<Table>(std::vector<Column>{
         {"", 24, [](const Json &r) { return std::string(jstr(r, "kind") == "now" ? "▶" : ""); }, {}, teCenter},
         {"Track", 190, trackTitle},
@@ -47,6 +115,24 @@ QueueWindow::QueueWindow(Rect where) : Window(Kind::Document, "Queue", where)
     m_table->dimmed = [](const Json &r) { return jstr(r, "kind") == "played" || jstr(r, "kind") == "skipped"; };
     m_table->open = [this](int i, bool) { App::get().backend.call("queueFrom", Json{{"id", jstr(m_table->rows.row(i), "id")}}); };
     m_table->menu = [this](Point p) { App::get().item.contextual(chosen(), p); };
+    m_table->drags = [this] {
+        Dragged d{chosen(), m_table};
+        d.rows = d.what.oids;
+        return d;
+    };
+    m_table->takes = [](const Dragged &d) { return d.what.kind != "station" && !d.what.oids.empty(); };
+    m_table->take = [this](const Dragged &d, int row) {
+        const Rows &rows = m_table->rows;
+        if (d.from == m_table) {
+            for (const std::string &id : d.rows)
+                if (const std::string on = jstr(rows.row(row < 0 ? rows.count() - 1 : row), "id"); on != id)
+                    App::get().backend.call("moveQueueItem", Json{{"id", id}, {"on", on}});
+            return;
+        }
+        // Up to the track that plays: next. Anywhere below: the end.
+        const bool next = row >= 0 && (jstr(rows.row(row), "kind") == "now" || jstr(rows.row(row), "kind") == "played");
+        act(d.what.kind, d.what.oids, next ? "next" : "queue");
+    };
     m_table->rows.setModel("queue");
     m_table->rows.reset.connect(m_life, [this] {
         m_current = -1;
@@ -89,7 +175,8 @@ void QueueWindow::layout()
 {
     const Rect r = size();
     m_clear->place(rect(r.right - 122, 7, r.right - 12, 27));
-    m_head->place(rect(12, 10, r.right - 130, 26));
+    m_more->place(rect(r.right - 126 - m_more->width(), 7, r.right - 130, 27));
+    m_head->place(rect(12, 10, r.right - 138 - m_more->width(), 26));
     m_table->place(rect(-1, kHead, r.right + 1, r.bottom - kFoot));
     m_radio->place(box(12, r.bottom - 29, m_radio->width(), 18));
     m_radioText->place(rect(20 + m_radio->width(), r.bottom - 27, r.right - 20, r.bottom - 11));
@@ -100,6 +187,67 @@ void QueueWindow::background()
     Window::background();
     const Rect head = rect(-1, -1, size().right + 1, kHead);
     DrawThemeWindowHeader(&head, active() ? kThemeStateActive : kThemeStateInactive);
+}
+
+Entries QueueWindow::menu()
+{
+    const std::vector<int> at = m_table->selection();
+    const Json one = at.size() == 1 ? m_table->rows.row(at[0]) : Json::object(), &radio = App::get().backend.prop("radioInfo");
+    std::vector<std::string> ids, coming;
+    for (const int i : at)
+        if (const Json r = m_table->rows.row(i); !jstr(r, "id").empty()) {
+            ids.push_back(jstr(r, "id"));
+            if (jstr(r, "kind") == "upcoming")
+                coming.push_back(ids.back());
+        }
+    const auto item = [&](const char *action) { return [id = jstr(one, "id"), action] { call("itemAction", Json{{"kind", "queue"}, {"oid", id}, {"action", action}, {"args", Json::object()}}); }; };
+    const auto pick = [this](std::function<bool(const Json &, int)> which) {
+        return [this, which] {
+            std::vector<int> all;
+            for (int i = 0; i < m_table->rows.count(); ++i)
+                if (which(m_table->rows.row(i), i))
+                    all.push_back(i);
+            m_table->selectAll(all);
+        };
+    };
+    const auto is = [](const char *kind) { return [kind](const Json &r, int) { return jstr(r, "kind") == kind; }; };
+    std::string me;
+    for (const Json &p : daemon2::asArray(App::get().backend.prop("profiles")))
+        if (jget(p, "id") == App::get().backend.prop("profileId"))
+            me = jstr(p, "name");
+    Entries radioMenu;
+    if (jbool(radio, "supportsLibraryOnly"))
+        radioMenu.push_back({.text = "Limit to Library", .run = [on = jbool(radio, "libraryOnly")] { call("setRadioLibraryOnly", Json{{"on", !on}}); }, .checked = jbool(radio, "libraryOnly")});
+    if (jbool(radio, "supportsExplicitFilter"))
+        radioMenu.push_back({.text = "Filter Explicit Content", .run = [on = jbool(radio, "explicitFilter")] { call("setRadioExplicitFilter", Json{{"on", !on}}); }, .checked = jbool(radio, "explicitFilter")});
+    if (const std::string id = jstr(radio, "debugId"); !id.empty())
+        radioMenu.push_back({.text = "Copy Debug ID", .run = [id] { copyText(id); }});
+    radioMenu.push_back({.text = "Be the DJ…", .run = beTheDj, .enabled = jbool(radio, "running")});
+    radioMenu.push_back({.text = "End", .run = [] { call("endRadio"); }, .enabled = jbool(radio, "running")});
+    Entries feedback = {{.text = "I Like This Track", .run = [id = jstr(one, "id"), up = jbool(one, "thumbsUp")] { call("radioThumb", Json{{"id", id}, {"up", !up}}); }, .checked = jbool(one, "thumbsUp")}, {.text = "-"}};
+    for (const auto &[key, text] : {std::pair{"dislike", "I Don’t Like This Track"}, {"not_right_now", "I Don’t Want to Hear This Right Now"}, {"bad_for_seed", "Not Related"}, {"bad_for_radio", "Bad for Radio"}, {"holiday", "Holiday Music"}})
+        feedback.push_back({.text = text, .run = [id = jstr(one, "id"), key = std::string(key)] { call("radioFeedback", Json{{"id", id}, {"key", key}}); }});
+    const bool any = m_table->rows.count() > 0;
+    return {{.text = "Play This Now", .run = item("playNow"), .enabled = at.size() == 1 && jstr(one, "kind") != "now"},
+            {.text = "Play From Here", .run = item("playFromHere"), .enabled = at.size() == 1},
+            {.text = "Move to Next", .run = [coming] { call("queueMoveTo", Json{{"ids", coming}, {"to", "next"}}); }, .enabled = !coming.empty()},
+            {.text = "Move to End", .run = [coming] { call("queueMoveTo", Json{{"ids", coming}, {"to", "end"}}); }, .enabled = !coming.empty()},
+            {.text = "Remove from Queue", .run = [this] { run(Command::Clear); }, .enabled = !ids.empty()},
+            {.text = "Feedback for Roon Radio", .run = {}, .enabled = at.size() == 1 && jbool(one, "fromRadio") && jbool(radio, "supportsFeedback"), .sub = std::move(feedback)},
+            {.text = "View Parts…", .run = [id = jstr(one, "id")] { showParts(id); }, .enabled = jbool(one, "viewParts")},
+            {.text = "-"},
+            {.text = "Select", .run = {}, .enabled = any, .sub = {{.text = "Played", .run = pick(is("played"))},
+                                                                  {.text = "Skipped", .run = pick(is("skipped"))},
+                                                                  {.text = "From Here", .run = pick([from = at.empty() ? 0 : at[0]](const Json &, int i) { return i >= from; }), .enabled = !at.empty()},
+                                                                  {.text = "Added by Me", .run = pick([me](const Json &r, int) { return jstr(r, "addedBy").empty() || jstr(r, "addedBy") == me; })},
+                                                                  {.text = "Added by Others", .run = pick([me](const Json &r, int) { return !jstr(r, "addedBy").empty() && jstr(r, "addedBy") != me; })}}},
+            {.text = "Show What Plays", .run = [this] {
+                 if (m_current >= 0)
+                     m_table->reveal(m_current);
+             }, .enabled = m_current >= 0},
+            {.text = "Export…", .run = [] { exportItems("queue", "Queue", "queueExport", Json{{"scope", "upcoming"}}); }, .enabled = any},
+            {.text = "-"},
+            {.text = "Roon Radio", .run = {}, .sub = std::move(radioMenu)}};
 }
 
 Chosen QueueWindow::chosen() const

@@ -1,5 +1,6 @@
 #include "Grid.h"
 
+#include "Drag.h"
 #include "Text.h"
 
 #include <algorithm>
@@ -206,9 +207,17 @@ bool Grid::clickContent(const EventRecord &e, Point p)
         setSelection(std::move(s));
     } else {
         m_anchor = i;
-        if (!m_selection.contains(i))
+        const bool was = m_selection.contains(i);
+        if (!was)
             setSelection({i});
-        else if (!StillDown())
+        std::vector<Rect> boxes;
+        const Rect all = inner();
+        for (const int k : m_selection) {
+            const Rect c = cellBox(k), r = box(all.left + c.left + (kWidth - kSide) / 2, all.top + c.top - offset(), kSide, kSide);
+            if (r.bottom > all.top && r.top < all.bottom)
+                boxes.push_back(r);
+        }
+        if (!dragFrom(*this, e, {window.chosen(), this}, boxes) && was)
             setSelection({i});
     }
     return true;

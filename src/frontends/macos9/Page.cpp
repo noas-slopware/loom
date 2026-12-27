@@ -1,5 +1,6 @@
 #include "Page.h"
 
+#include "Drag.h"
 #include "Text.h"
 
 #include <algorithm>
@@ -246,8 +247,8 @@ void Page::lay(const Block &b, Laid &l, int width) const
         }
         break;
     case Block::Kind::Covers: {
-        const int n = int(b.rows.size()), per = perRow(), most = b.show && !m_toggled.contains(b.id + "+") ? per * b.show : n;
-        l.shown = std::min(n, most);
+        const int n = int(total(b)), per = perRow(), most = b.show && !m_toggled.contains(b.id + "+") ? per * b.show : n;
+        l.shown = std::min(int(b.rows.size()), most);
         l.cut = n > per * std::max(1, b.show) && b.show;
         l.height = (l.shown + per - 1) / per * kCellHeight;
         break;
@@ -347,7 +348,7 @@ void Page::paintBlock(size_t i, const Rect &r, int from, int to)
         DrawThemeButton(&t, kThemeDisclosureButton, &info, nullptr, nullptr, nullptr, 0);
         ForeColor(blackColor);
         drawText(b.title, rect(left + 14, top, right - 110, top + 17), kThemeSmallEmphasizedSystemFont);
-        const std::string more = l.cut && b.kind == Block::Kind::Covers ? (m_toggled.contains(b.id + "+") ? "Show less" : "Show all " + std::to_string(b.rows.size())) : b.link.text;
+        const std::string more = l.cut && b.kind == Block::Kind::Covers ? (m_toggled.contains(b.id + "+") ? "Show less" : "Show all " + std::to_string(total(b))) : b.link.text;
         if (open && !more.empty()) {
             RGBForeColor(&kBlue);
             drawText(more, rect(right - 105, top, right, top + 17), kThemeSmallSystemFont, teFlushRight);
@@ -494,7 +495,10 @@ void Page::toggle(const std::string &what)
     if (!m_toggled.erase(what))
         m_toggled.insert(what);
     m_selection.clear();
-    arrange();
+    if (needsRows && what.ends_with('+') && std::any_of(m_blocks.begin(), m_blocks.end(), [&](const Block &b) { return b.id + "+" == what && b.rows.size() < b.total; }))
+        needsRows();
+    else
+        arrange();
     if (selectionChanged)
         selectionChanged();
 }
@@ -594,8 +598,21 @@ bool Page::clickContent(const EventRecord &e, Point p)
                 s.insert(item);
             m_anchor = item;
         } else {
-            s = {item};
             m_anchor = item;
+            const bool was = s.contains(item);
+            if (!was)
+                setSelection({item});
+            std::vector<Rect> boxes;
+            const Rect all = inner();
+            for (const Item &k : m_selection) {
+                Rect r = itemBox(k);
+                OffsetRect(&r, all.left, short(all.top - offset()));
+                if (r.bottom > all.top && r.top < all.bottom)
+                    boxes.push_back(r);
+            }
+            if (!dragFrom(*this, e, {window.chosen(), this}, boxes) && was)
+                setSelection({item});
+            return true;
         }
         setSelection(std::move(s));
         return true;

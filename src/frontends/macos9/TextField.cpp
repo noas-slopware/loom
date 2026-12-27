@@ -69,6 +69,7 @@ void TextField::placed()
     const Rect r = inset(frame, 3, 3);
     if (shown() && !EmptyRect(&r))
         TXNSetFrameBounds(m_text, r.top, r.left, r.bottom, r.right, m_frame);
+    TXNShowSelection(m_text, kTXNShowStart);   // it was filled when it had no width yet, and scrolled for that
 }
 
 void TextField::paint()

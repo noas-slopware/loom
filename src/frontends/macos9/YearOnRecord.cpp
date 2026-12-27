@@ -21,7 +21,6 @@ using base::jbool;
 using base::jget;
 using base::jint;
 using base::jstr;
-using daemon2::asArray;
 
 namespace {
 
@@ -134,11 +133,24 @@ YearWindow::YearWindow(const Rect &where) : Window(Window::Kind::Document, "Your
         if (m_at < int(pages.size()))
             popUpMenu(mouse(), shareMenu(pages[size_t(m_at)]));
     });
+    // One of the year's most played tracks plays quietly with it, on this Mac.
+    m_music = add<Button>("Music", [] {});
+    m_music->setMenu([] {
+        const Json &s = Backend::get().prop("yearOnRecordSound");
+        const bool playing = jstr(s, "state") == "playing", muted = jbool(s, "muted");
+        const double at = jget(s, "volume").is_number() ? jget(s, "volume").get<double>() : 0;
+        const auto tell = [](Json a) { return [a = std::move(a)] { call("yearOnRecordSoundtrack", a); }; };
+        Entries e = {{.text = "Play", .run = tell(Json{{"action", playing ? "pause" : "resume"}}), .checked = playing}, {.text = "Mute", .run = tell(Json{{"muted", !muted}}), .checked = muted}, line()};
+        for (const int v : {25, 50, 75, 100})
+            e.push_back({.text = "Volume " + std::to_string(v) + "%", .run = tell(Json{{"volume", v / 100.0}}), .checked = !muted && std::abs(at * 100 - v) < 12.5});
+        return e;
+    });
     m_where = add<Label>(kThemeSmallSystemFont, teCenter);
     Backend::get().changed.connect(m_life, [this](const std::set<std::string> &names) {
-        if (names.contains("yearOnRecord"))
+        if (names.contains("yearOnRecord") || names.contains("yearOnRecordSound"))
             refresh();
     });
+    m_music->show(false);
     call("yearOnRecordOpen");
     refresh();
     focus(m_page);
@@ -154,7 +166,8 @@ void YearWindow::layout()
     m_next->place(box(right - 74, y, 74, 20));
     m_back->place(box(right - 160, y, 74, 20));
     m_share->place(box(14, y, 74, 20));
-    m_where->place(rect(96, y + 2, right - 168, y + 18));
+    m_music->place(box(94, y, 78, 20));
+    m_where->place(rect(m_music->shown() ? 180 : 96, y + 2, right - 168, y + 18));
 }
 
 void YearWindow::background()
@@ -194,6 +207,14 @@ void YearWindow::refresh()
     m_next->enable(m_at < pages);
     m_share->enable(m_at < pages);
     m_where->set(there ? std::format("{} of {}", m_at + 1, pages + 1) : "");
+    if (there && !std::exchange(m_started, true))
+        call("yearOnRecordSoundtrack", Json{{"action", "start"}});
+    if (const bool last = there && m_at == pages; last != m_last)
+        call("yearOnRecordSoundtrack", Json{{"sharing", m_last = last}});
+    if (const bool music = !jstr(Backend::get().prop("yearOnRecordSound"), "state").empty(); music != m_music->shown()) {
+        m_music->show(music);
+        layout();
+    }
     if (there)
         setTitle(std::format("Your Year On Record {}", jint(year(), "year")), "Your Year On Record");
     m_page->set(blocks());

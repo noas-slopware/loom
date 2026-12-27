@@ -1,11 +1,13 @@
 #include "ItemMenu.h"
 
+#include "AlbumParts.h"
 #include "App.h"
 #include "Dialog.h"
 #include "Editors.h"
 #include "Focus.h"
 #include "Pages.h"
 #include "Sheets.h"
+#include "Transfer.h"
 #include "Table.h"
 
 #include "base/Strings.h"
@@ -20,7 +22,6 @@ using base::jbool;
 using base::jget;
 using base::jint;
 using base::jstr;
-using daemon2::asArray;
 
 namespace {
 
@@ -39,13 +40,18 @@ Json target(const std::string &kind, const std::vector<std::string> &oids)
     return a;
 }
 
-void act(const std::string &kind, const std::vector<std::string> &oids, const std::string &action, Json args = Json::object())
+} // namespace
+
+void act(const std::string &kind, const std::vector<std::string> &oids, const std::string &action, Json args)
 {
     Json a = target(kind, oids);
     a["action"] = action;
     a["args"] = std::move(args);
     call("itemAction", a);
 }
+
+namespace {
+
 
 void focusBrowser(const std::string &page, const std::string &column, const std::string &id, const std::string &text)
 {
@@ -60,7 +66,7 @@ bool leftOut(const Json &e, const std::string &kind)
     const std::string id = jstr(e, "id");
     if (id == "share")
         return !jbool(Backend::get().prop("shareSupport"), "linkSharing");
-    return id.starts_with("arc") || id == "contributeEssentials" || id == "export" || (id == "edit" && !canEdit(kind));
+    return id.starts_with("arc") || id == "contributeEssentials" || (id == "edit" && !canEdit(kind));
 }
 
 void runEntry(const Json &tm, const Json &e, const std::vector<std::string> &oids)
@@ -105,6 +111,8 @@ void runEntry(const Json &tm, const Json &e, const std::vector<std::string> &oid
         const Json &args = jget(c, "args");
         const std::string k = jstr(args, "kind");
         shareItem(k.empty() ? (ck == "album" || ck == "artist" ? ck : "track") : k, jstr(args, "oid").empty() ? oid : jstr(args, "oid"), jget(jget(tm, "menu"), "header"));
+    } else if (id == "export") {
+        exportItems(ck, title, jstr(c, "method").empty() ? "itemExport" : jstr(c, "method"), jget(c, "args").is_object() ? jget(c, "args") : target(ck, oids));
     } else if (id == "goFolder") {
         app.goToFolder(jstr(c, "method"), jget(c, "args"));
     } else if (c.is_object()) {
@@ -260,6 +268,13 @@ Entries ItemMenu::build(const Json &tm) const
             out.push_back(line());
         out.push_back({.text = jstr(e, "label") + (jstr(e, "id") == "addTag" ? "…" : ""), .run = [tm, e, oids] { runEntry(tm, e, oids); }});
     }
+    if (canMerge(ck, oids.size()))
+        out.push_back({.text = ck == "work" ? "Merge Compositions…" : ck == "composer" ? "Merge Composers…" : "Merge Artists…", .run = [ck, oids] { mergeItems(ck, oids); }});
+    if (ck == "album" && oids.size() >= 2 && oids.size() <= 30)
+        out.push_back({.text = "Group Alternate Versions…", .run = [oids] {
+                           ask("Group these " + std::to_string(oids.size()) + " albums as versions of the same album?", "They appear as a single cover then. The others are under Versions in the album’s own menu.",
+                               {{"Group", [oids] { call("versionsGroup", Json{{"oids", oids}}); }}, {"Cancel"}}, false);
+                       }});
     return out;
 }
 
@@ -297,8 +312,6 @@ void pickTags(const std::string &kind, const std::vector<std::string> &oids)
 }
 
 // ---- playlists
-
-namespace {
 
 // Roon looks for duplicates before it adds; its words and buttons come with the answer.
 void addTo(const std::string &kind, const std::vector<std::string> &oids, const std::string &playlist, const std::string &name)
@@ -346,7 +359,6 @@ void addTo(const std::string &kind, const std::vector<std::string> &oids, const 
     call("checkPlaylistDuplicates", c);
 }
 
-} // namespace
 
 void newPlaylist()
 {

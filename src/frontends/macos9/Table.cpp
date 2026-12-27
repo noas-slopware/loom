@@ -33,6 +33,15 @@ Table::Table(Window &w, std::vector<Column> columns) : ControlView(w), m_columns
     cb.u.v1.itemDataCallback = dataUPP;
     cb.u.v1.itemCompareCallback = lessUPP;
     cb.u.v1.itemNotificationCallback = notifyUPP;
+    static const auto addUPP = NewDataBrowserAddDragItemUPP(addToDrag);
+    static const auto acceptUPP = NewDataBrowserAcceptDragUPP(accept);
+    static const auto receiveUPP = NewDataBrowserReceiveDragUPP(receive);
+    static const auto draggedUPP = NewDataBrowserPostProcessDragUPP(dragged);
+    cb.u.v1.addDragItemCallback = addUPP;
+    cb.u.v1.acceptDragCallback = acceptUPP;
+    cb.u.v1.receiveDragCallback = receiveUPP;
+    cb.u.v1.postProcessDragCallback = draggedUPP;
+    SetControlDragTrackingEnabled(c, true);
     SetDataBrowserCallbacks(c, &cb);
     DataBrowserCustomCallbacks cc{};
     cc.version = kDataBrowserLatestCustomCallbacks;
@@ -217,6 +226,38 @@ pascal void Table::notify(ControlRef c, DataBrowserItemID item, DataBrowserItemN
     }
 }
 
+pascal Boolean Table::addToDrag(ControlRef c, DragReference drag, DataBrowserItemID item, ItemReference *ref)
+{
+    Table *self = of(c);
+    Dragged &now = macos9::dragged();
+    if (now.from != self) {   // the first of them
+        now = self->drags ? self->drags() : Dragged();
+        now.from = self;
+    }
+    if (now.what.kind.empty())
+        return false;
+    *ref = item;
+    addFlavor(drag, item);
+    return true;
+}
+pascal Boolean Table::accept(ControlRef c, DragReference, DataBrowserItemID)
+{
+    const Dragged &now = macos9::dragged();
+    return !now.what.kind.empty() && of(c)->takes && of(c)->takes(now);
+}
+pascal Boolean Table::receive(ControlRef c, DragReference, DataBrowserItemID item)
+{
+    Table *self = of(c);
+    if (!accept(c, nullptr, item))
+        return false;
+    base::Loop::instance().invokeLater([self, what = macos9::dragged(), row = int(item) - 1] {
+        if (self->take)
+            self->take(what, row);
+    }, self->m_life.guard());
+    return true;
+}
+pascal void Table::dragged(ControlRef, DragReference, OSStatus) { macos9::dragged() = {}; }
+
 pascal void Table::cell(ControlRef c, DataBrowserItemID item, DataBrowserPropertyID property, DataBrowserItemState state, const Rect *r, SInt16, Boolean)
 {
     Table *self = of(c);
@@ -258,11 +299,19 @@ pascal void Table::cell(ControlRef c, DataBrowserItemID item, DataBrowserPropert
         GetPort(&port);
         const bool strong = self->bold && self->bold(row);
         const Style face = GetPortTextFace(port);
-        drawText(col.text(row), inset(*r, 2, 0), strong ? kThemeSmallEmphasizedSystemFont : kThemeViewsFont, col.just);
+        drawText(col.place ? std::to_string(i + 1) : col.text(row), inset(*r, 2, 0), strong ? kThemeSmallEmphasizedSystemFont : kThemeViewsFont, col.just);
         TextFace(face);
     }
     RGBBackColor(&back);
     RGBForeColor(&fore);
+}
+
+void Table::over()
+{
+    if (m_count || (empty.empty() && !rows.loading()))
+        return;
+    ForeColor(blackColor);
+    drawText(rows.loading() ? "Loading…" : rows.filter().empty() ? empty : "Nothing found", rect(frame.left + 8, frame.top + kHeader + 40, frame.right - 20, frame.top + kHeader + 56), kThemeViewsFont, teCenter);
 }
 
 std::vector<int> Table::selection() const
@@ -279,6 +328,13 @@ std::vector<int> Table::selection() const
     return out;
 }
 
+void Table::selectAll(const std::vector<int> &rows)
+{
+    std::vector<DataBrowserItemID> ids;
+    for (const int i : rows)
+        ids.push_back(DataBrowserItemID(i + 1));
+    ids.empty() ? SetDataBrowserSelectedItems(m_ref, 0, nullptr, kDataBrowserItemsAssign) : SetDataBrowserSelectedItems(m_ref, UInt32(ids.size()), ids.data(), kDataBrowserItemsAssign);
+}
 void Table::select(int i)
 {
     const DataBrowserItemID id = DataBrowserItemID(i + 1);

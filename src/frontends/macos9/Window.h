@@ -14,6 +14,8 @@ namespace loom::macos9 {
 
 class Window;
 
+struct Dragged;   // Drag.h
+
 class View {
 public:
     explicit View(Window &w) : window(w) {}
@@ -29,6 +31,7 @@ public:
 
     // With the window's port set and clipped to `frame`.
     virtual void paint() {}
+    virtual void over() {}   // on top of a control, after the Control Manager drew it
     virtual void placed() {}
     virtual bool click(const EventRecord &, Point) { return false; }
     virtual void contextual(const EventRecord &, Point) {}
@@ -39,6 +42,10 @@ public:
     virtual bool drawnByWindow() const { return false; }   // a control: the Control Manager draws it in updates
     virtual bool can(Command) const { return false; }
     virtual void run(Command) {}
+    // For something dragged over this view: which part of it takes it, -1 for none, and that part's box in the window.
+    virtual int dropAt(const Dragged &, Point) { return -1; }
+    virtual Rect dropBox(int) const { return frame; }
+    virtual void dropped(const Dragged &, int) {}
 
     Window &window;
     Rect frame{};
@@ -77,6 +84,7 @@ public:
     void remove(View *v);   // after the current event
     void focus(View *v);
     View *focus() const { return m_focus; }
+    View *viewAt(Point p) const;   // the topmost one there
 
     // From the application.
     bool handle(const EventRecord &e);   // false: a key nobody wanted
@@ -96,6 +104,7 @@ public:
     virtual bool closing() { return true; }   // the close box; false: stay
 
     int minWidth = 200, minHeight = 100;
+    base::Guard life() const { return m_life.guard(); }
 
 private:
     friend class View;
@@ -106,7 +115,7 @@ private:
     std::string m_title;
     std::vector<std::unique_ptr<View>> m_views;
     View *m_focus = nullptr;
-    bool m_active = false;
+    bool m_active = false, m_drops = false;
     base::Lifetime m_life;
 };
 

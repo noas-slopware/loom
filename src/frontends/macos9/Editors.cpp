@@ -20,7 +20,6 @@ using base::jdouble;
 using base::jget;
 using base::jint;
 using base::jstr;
-using daemon2::asArray;
 
 namespace {
 
@@ -981,57 +980,101 @@ void genreEditor(const std::string &oid)
     });
 }
 
+// `key` empty: the one the backend made for an address (addStation).
 void stationEditor(const std::string &key)
 {
-    call("liveRadioStationEdit", Json{{"key", key}});
-    auto before = std::make_shared<Json>();
-    showForm("Edit Station", 460, 330, {"liveRadio"}, [before](FormDialog &d) {
-        const Json &radio = prop("liveRadio"), &now = jget(radio, "stationEdit");
-        const bool there = now.is_object() && !now.empty();
-        d.enableDefault(there);
-        if (!there)
-            return Rows_{note(jstr(jget(radio, "addError"), "text").empty() ? "Looking for the station…" : jstr(jget(radio, "addError"), "text"))};
-        const std::string k = jstr(now, "key");
-        if (jstr(*before, "key") != k)
-            *before = now;
-        const auto save = [k](const char *what, const Json &v) { call("liveRadioStationSave", Json{{"key", k}, {what, v}}); };
-        Rows_ rows = {head(jstr(now, "title"))};
-        for (const auto &[label, name] : {std::pair{"Name", "name"}, {"Description", "description"}, {"Website", "website"}, {"Location", "location"}, {"Frequency", "frequency"}, {"Band", "band"}}) {
-            FormRow r = field(name, label, jstr(now, name), [save, name](const std::string &t) { save(name, base::trimmed(t)); });
-            if (const std::string was = jstr(*before, name); was != jstr(now, name))
-                r.more = [save, name, was] { return Entries{{.text = "Reset", .run = [save, name, was] { save(name, was); }}}; };
+    if (!key.empty())
+        call("liveRadioStationEdit", Json{{"key", key}});
+    struct Draft {
+        Json was, changed = Json::object();
+        bool sent = false;
+        Json now(const char *what) const { return changed.contains(what) ? changed[what] : jget(was, what); }
+    };
+    auto st = std::make_shared<Draft>();
+    showForm(key.empty() ? "Add Station" : "Edit Station", 460, 330, {"liveRadio"}, [st](FormDialog &d) {
+        const Json &radio = prop("liveRadio"), &edit = jget(radio, "stationEdit");
+        const std::string why = jstr(jget(edit, "error"), "text"), missing = jstr(jget(radio, "addError"), "text");
+        if (!edit.is_object() || edit.empty()) {
+            d.enableDefault(false);
+            return Rows_{note(missing.empty() ? "Looking for the station…" : missing)};
+        }
+        if (st->was.is_null() || jstr(st->was, "key") != jstr(edit, "key"))
+            st->was = edit;
+        if (st->sent && jbool(edit, "saved"))
+            base::Loop::instance().invokeLater([&d] { App::get().close(&d); }, d.life());
+        if (!why.empty())
+            st->sent = false;
+        d.enableDefault(!jbool(edit, "saving"));
+        Rows_ rows;
+        if (!why.empty())
+            rows.push_back(note(why));
+        for (const auto &[label, name] : {std::pair{"Name", "name"}, {"Description", "description"}, {"Website", "website"}, {"Broadcast location", "location"}, {"Frequency", "frequency"}, {"Band", "band"}}) {
+            const Json now = st->now(name);
+            FormRow r = field(name, label, now.is_string() ? now.get<std::string>() : "", [st, name = name, &d](const std::string &t) {
+                st->changed[name] = base::trimmed(t);
+                d.redo();
+            });
+            if (st->changed.contains(name) && st->changed[name] != jget(st->was, name))
+                r.more = [st, name = name, &d] {
+                    return Entries{{.text = "Reset", .run = [st, name, &d] {
+                                        st->changed.erase(name);
+                                        d.redo();
+                                    }}};
+                };
             rows.push_back(std::move(r));
         }
-        Json urls = asArray(jget(now, "urls"));
-        rows.push_back(head("Stream addresses"));
-        for (size_t i = 0; i < urls.size(); ++i)
-            rows.push_back(field("url" + std::to_string(i), std::to_string(i + 1), jstr(urls[i]), [save, urls, i](const std::string &t) {
-                Json next = urls;
-                base::trimmed(t).empty() ? void(next.erase(i)) : void(next[i] = base::trimmed(t));
-                save("urls", next);
-            }));
-        rows.push_back(buttons({{"Add Address…", [save, urls] {
-                                     askText("Stream Address", "Address:", "", "Add", [save, urls](const std::string &t) {
-                                         Json next = urls;
-                                         next.push_back(base::trimmed(t));
-                                         save("urls", next);
-                                     });
-                                 }}}));
-        rows.push_back(head("Picture"));
-        rows.push_back(buttons({{"Choose Picture…", [save] {
-                                     if (const std::string path = pictureFile(); !path.empty())
-                                         save("image", path);
-                                 }}, {"Remove Picture", [save] { save("removeImage", true); }}}));
-        if (const std::string why = jstr(jget(now, "error"), "text"); !why.empty())
-            rows.push_back(note(why));
+        const auto list = [&](const char *key, const char *title, const char *one) {
+            const Json all = asArray(st->now(key));
+            rows.push_back(head(title));
+            const auto put = [st, key, &d](Json next) {
+                st->changed[key] = std::move(next);
+                d.redo();
+            };
+            for (size_t i = 0; i < all.size(); ++i)
+                rows.push_back(field(key + std::to_string(i), std::to_string(i + 1), all[i].is_string() ? all[i].get<std::string>() : "", [put, all, i](const std::string &t) {
+                    Json next = all;
+                    base::trimmed(t).empty() ? void(next.erase(i)) : void(next[i] = base::trimmed(t));
+                    put(std::move(next));
+                }));
+            rows.push_back(buttons({{"Add…", [put, all, one] {
+                                         askText("Edit Station", one, "", "Add", [put, all](const std::string &t) {
+                                             Json next = all;
+                                             next.push_back(base::trimmed(t));
+                                             put(std::move(next));
+                                         });
+                                     }}}));
+        };
+        list("languages", "Languages", "Language:");
+        list("urls", "Stream URLs", "Stream URL:");
+        const bool gone = st->changed.contains("removeImage");
+        rows.push_back(head("Image", gone ? "It will be removed." : st->changed.contains("image") ? jstr(st->changed, "image") : ""));
+        rows.push_back(buttons({{"Choose Image…", [st, &d] {
+                                     if (const std::string path = pictureFile(); !path.empty()) {
+                                         st->changed.erase("removeImage");
+                                         st->changed["image"] = path;
+                                         d.redo();
+                                     }
+                                 }}, {"Remove Image", [st, &d] {
+                                     st->changed.erase("image");
+                                     st->changed["removeImage"] = true;
+                                     d.redo();
+                                 }, !gone && !jstr(st->was, "image").empty()}}));
         return rows;
-    }, [](FormDialog &d) {
-        d.button("Save", [] {
-            call("liveRadioStationSave", Json{{"key", jstr(jget(prop("liveRadio"), "stationEdit"), "key")}});
-            return true;
+    }, [st, key](FormDialog &d) {
+        d.button(key.empty() ? "Add Station" : "Save", [st, key] {
+            if (st->changed.empty() && !key.empty())
+                return true;
+            Json a = st->changed;
+            a["key"] = jstr(st->was, "key");
+            st->sent = true;
+            call("liveRadioStationSave", a);
+            return false;   // closes when Roon has it, or says why not
         });
         d.cancelButton();
-        d.closed = [] { call("liveRadioStationClose"); };
+        d.closed = [] {
+            call("liveRadioStationClose");
+            call("liveRadioAddErrorClear");
+        };
     });
 }
 
@@ -1117,6 +1160,14 @@ bool canEdit(const std::string &kind)
 {
     static const std::set<std::string> kinds = {"album", "track", "queue", "artist", "composer", "work", "playlist", "tag", "genre", "station"};
     return kinds.contains(kind);
+}
+
+void addStation()
+{
+    askText("Add Station", "Address (URL):", "", "Continue", [](const std::string &url) {
+        call("liveRadioStationAdd", Json{{"url", url}});
+        stationEditor("");
+    });
 }
 
 void editItems(const std::string &kind, const std::vector<std::string> &oids, const Json &hint)

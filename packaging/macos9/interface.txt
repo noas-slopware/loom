@@ -1,11 +1,17 @@
+src/frontends/macos9/Extras.cpp
+src/frontends/macos9/AlbumParts.cpp
 src/frontends/macos9/App.cpp
 src/frontends/macos9/Backend.cpp
+src/frontends/macos9/Bookmarks.cpp
+src/frontends/macos9/Transfer.cpp
 src/frontends/macos9/Browser.cpp
 src/frontends/macos9/Muse.cpp
 src/frontends/macos9/Page.cpp
+src/frontends/macos9/PageBar.cpp
 src/frontends/macos9/Pages.cpp
 src/frontends/macos9/Controls.cpp
 src/frontends/macos9/Devices.cpp
+src/frontends/macos9/Drag.cpp
 src/frontends/macos9/Dialog.cpp
 src/frontends/macos9/Editors.cpp
 src/frontends/macos9/Files.cpp

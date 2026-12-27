@@ -72,7 +72,48 @@ void Button::setDefault(bool on)
     SetControlData(m_ref, kControlEntireControl, kControlPushButtonDefaultTag, sizeof v, &v);
 }
 
-int Button::width() const { return std::max(58, textWidth(m_title, kThemeSystemFont) + 20); }
+int Button::width() const { return std::max(58, textWidth(m_title, kThemeSystemFont) + (m_menu ? 38 : 20)); }
+
+void Button::setMenu(std::function<Entries()> menu)
+{
+    const bool was = bool(m_menu);
+    m_menu = std::move(menu);
+    if (was == bool(m_menu))
+        return;
+    // The arrow has its place at the right, the title stays in the middle of the rest.
+    ControlFontStyleRec style{};
+    style.flags = kControlUseJustMask;
+    style.just = m_menu ? teFlushLeft : teCenter;
+    SetControlFontStyle(m_ref, &style);
+    redraw();
+}
+
+bool Button::click(const EventRecord &e, Point p)
+{
+    if (!m_menu)
+        return ControlView::click(e, p);
+    if (!enabled())
+        return true;
+    HiliteControl(m_ref, kControlButtonPart);
+    over();
+    Point at = {frame.bottom, frame.left};
+    LocalToGlobal(&at);
+    const auto alive = window.life();
+    popUpMenu(at, m_menu());
+    if (alive) {
+        HiliteControl(m_ref, kControlNoPart);
+        draw();
+    }
+    return true;
+}
+
+void Button::over()
+{
+    if (!m_menu)
+        return;
+    const Rect arrow = box(frame.right - 16, frame.top + (heightOf(frame) - 7) / 2, 9, 7);
+    DrawThemePopupArrow(&arrow, kThemeArrowDown, kThemeArrow7pt, !enabled() || !window.active() ? kThemeStateInactive : GetControlHilite(m_ref) == kControlButtonPart ? kThemeStatePressed : kThemeStateActive, nullptr, 0);
+}
 
 void Button::pressed(ControlPartCode)
 {

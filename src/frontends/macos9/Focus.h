@@ -11,7 +11,9 @@ namespace loom::macos9 {
 class Table;
 using base::Json;
 
-// The view of a library page ("albums", "tracks" ...): {filter, favorites, focus, modes}.
+// The view of a library page ("albums", "tracks" ...): {filter, favorites, focus, modes}. Also of the open artist's
+// albums, recordings and compositions, and of the open composition's recordings.
+inline constexpr const char *kDiscography = "artist/discography", *kRecordings = "artist/recordings", *kArtistWorks = "artist/works", *kWork = "work";
 Json viewOf(const std::string &page);
 void setView(const std::string &page, const Json &view);
 void changeView(const std::string &page, const std::string &member, const Json &value);

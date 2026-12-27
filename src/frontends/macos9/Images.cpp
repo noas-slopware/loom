@@ -2,6 +2,8 @@
 
 #include "Backend.h"
 
+#include "base/Job.h"
+#include "daemon2/live/ExportCover2.h"
 #include "daemon2/live/HttpFetch2.h"
 
 #include <algorithm>
@@ -11,6 +13,38 @@ namespace loom::macos9 {
 namespace {
 Images *g_images;
 const size_t kAtOnce = 4;
+
+// A picture from the web is any format in any size: on white, and no larger than it is shown (an average of the pixels).
+Cover fit(const daemon2::media::Bitmap &b, int side)
+{
+    Cover c;
+    if (b.width < 1 || b.height < 1 || (b.channels != 3 && b.channels != 4))
+        return c;
+    const int most = std::max(b.width, b.height), to = std::min(side, most);
+    c.width = std::max(1, b.width * to / most);
+    c.height = std::max(1, b.height * to / most);
+    c.pixels.reset(new (std::nothrow) uint32_t[size_t(c.width) * size_t(c.height)]);
+    if (!c.pixels)
+        return {};
+    for (int y = 0; y < c.height; ++y) {
+        base::jobBreathe();
+        const int y0 = int(int64_t(y) * b.height / c.height), y1 = std::max(y0 + 1, int(int64_t(y + 1) * b.height / c.height));
+        for (int x = 0; x < c.width; ++x) {
+            const int x0 = int(int64_t(x) * b.width / c.width), x1 = std::max(x0 + 1, int(int64_t(x + 1) * b.width / c.width));
+            uint32_t sum[3] = {}, n = uint32_t(y1 - y0) * uint32_t(x1 - x0);
+            for (int v = y0; v < y1; ++v) {
+                const uint8_t *p = b.px.data() + (size_t(v) * size_t(b.width) + size_t(x0)) * size_t(b.channels);
+                for (int u = x0; u < x1; ++u, p += b.channels) {
+                    const uint32_t a = b.channels == 4 ? p[3] : 255;
+                    for (int k = 0; k < 3; ++k)
+                        sum[k] += (p[k] * a + 255 * (255 - a)) / 255;
+                }
+            }
+            c.pixels[size_t(y) * size_t(c.width) + size_t(x)] = sum[0] / n << 16 | sum[1] / n << 8 | sum[2] / n;
+        }
+    }
+    return c;
+}
 }
 
 Images::Images(size_t bytes) : m_limit(bytes) { g_images = this; }
@@ -55,6 +89,23 @@ void Images::next()
                     m_loading.erase(key);
                     if (r)
                         done(key, {});
+                    return;
+                }
+                if (key.first.starts_with("http")) {
+                    auto made = std::make_shared<Cover>();
+                    const auto finish = [this, key, g, made] {
+                        base::Loop::instance().post([this, key, g, made] {
+                            if (!g)
+                                return;
+                            m_loading.erase(key);
+                            done(key, std::move(*made));
+                        });
+                    };
+                    base::startJob([body = std::make_shared<std::string>(std::move(r->body)), made, side = key.second, finish] {
+                        if (const auto b = daemon2::media::decodeImage(*body))
+                            *made = fit(*b, side);
+                        finish();
+                    }, [finish](const std::string &) { finish(); });
                     return;
                 }
                 m_decoder.decode(base::Bytes(r->body), [this, key](Cover c) {

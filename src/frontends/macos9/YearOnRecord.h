@@ -22,9 +22,10 @@ private:
     std::vector<Block> blocks() const;
 
     Page *m_page;
-    Button *m_back, *m_next, *m_share;
+    Button *m_back, *m_next, *m_share, *m_music;
     Label *m_where;
     int m_at = 0;
+    bool m_started = false, m_last = false;   // the music; the last page is on screen
     base::Lifetime m_life;
 };
 

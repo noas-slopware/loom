@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Controls.h"
+#include "Drag.h"
 
 #include <functional>
 #include <string>
@@ -16,6 +17,7 @@ struct Column {
     std::string sort = {};   // the backend's name for this order; empty: not sortable
     SInt16 just = teFlushLeft;
     bool shown = true;
+    bool place = false;   // the number of the row instead of `text`
 };
 
 class Table : public ControlView {
@@ -24,10 +26,14 @@ public:
     ~Table() override;
 
     Rows rows;
+    std::string empty;   // in the first line while there are no rows
     std::function<void(int, bool newWindow)> open;
     std::function<void(const std::string &)> sort;       // a title was clicked
     std::function<void()> selectionChanged;
     std::function<void(Point global)> menu;
+    std::function<Dragged()> drags;                             // the selection, when it can be dragged
+    std::function<bool(const Dragged &)> takes;
+    std::function<void(const Dragged &, int row)> take;          // row: -1 below the last one
     std::function<void(const std::string &)> jump;
     std::function<bool(const Json &)> dimmed, bold;
 
@@ -36,11 +42,13 @@ public:
 
     std::vector<int> selection() const;
     void select(int i);
+    void selectAll(const std::vector<int> &rows);   // these and no others
     void clearSelection();
     void reveal(int i);
     void showSort(const std::string &key, bool ascending);
 
     void placed() override;
+    void over() override;
     void contextual(const EventRecord &e, Point p) override;
     bool key(const EventRecord &e, char c) override;
     bool takesFocus() const override { return true; }
@@ -56,6 +64,10 @@ private:
     static pascal void cell(ControlRef, DataBrowserItemID, DataBrowserPropertyID, DataBrowserItemState, const Rect *, SInt16, Boolean);
     static pascal Boolean hit(ControlRef, DataBrowserItemID, DataBrowserPropertyID, const Rect *, const Rect *) { return true; }
     static pascal DataBrowserTrackingResult track(ControlRef, DataBrowserItemID, DataBrowserPropertyID, const Rect *, Point, EventModifiers) { return kDataBrowserContentHit; }
+    static pascal Boolean addToDrag(ControlRef, DragReference, DataBrowserItemID, ItemReference *);
+    static pascal Boolean accept(ControlRef, DragReference, DataBrowserItemID);
+    static pascal Boolean receive(ControlRef, DragReference, DataBrowserItemID);
+    static pascal void dragged(ControlRef, DragReference, OSStatus);
     void addColumn(size_t i, UInt32 at);
     void refill();
     void later();

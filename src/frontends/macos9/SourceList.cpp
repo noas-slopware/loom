@@ -76,6 +76,23 @@ void SourceList::paintContent(const Rect &r, int top, int bottom)
     }
 }
 
+int SourceList::dropAt(const Dragged &d, Point p)
+{
+    const Rect r = inner();
+    const int i = (p.v - r.top + offset()) / kRow;
+    return p.v >= r.top && i < int(m_rows.size()) && takes && takes(m_items[m_rows[size_t(i)]], d) ? i : -1;
+}
+Rect SourceList::dropBox(int at) const
+{
+    const Rect r = inner();
+    return box(r.left, r.top + at * kRow - offset(), widthOf(r), kRow);
+}
+void SourceList::dropped(const Dragged &d, int at)
+{
+    if (take && at < int(m_rows.size()))
+        take(m_items[m_rows[size_t(at)]], d);
+}
+
 bool SourceList::clickContent(const EventRecord &e, Point p)
 {
     const size_t i = size_t(p.v / kRow);

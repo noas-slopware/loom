@@ -1,6 +1,7 @@
 #include "Sheets.h"
 
 #include "App.h"
+#include "Extras.h"
 #include "Dialog.h"
 #include "Pages.h"
 
@@ -18,7 +19,6 @@ using base::jbool;
 using base::jget;
 using base::jint;
 using base::jstr;
-using daemon2::asArray;
 
 namespace {
 
@@ -244,7 +244,7 @@ void shareItem(const std::string &kind, const std::string &oid, const Json &head
     if (kind != "artist" && !about.empty() && !jstr(header, "subtitle").empty())
         about += " by " + jstr(header, "subtitle");
     call("shareLink", Json{{"kind", kind}, {"oid", oid}});
-    auto d = std::make_unique<Dialog>("Share", 420, 150);
+    auto d = std::make_unique<Dialog>("Share", 480, 150);
     Dialog *raw = d.get();
     auto *what = raw->add<Paragraph>(about);
     auto *link = raw->add<TextField>();
@@ -264,6 +264,18 @@ void shareItem(const std::string &kind, const std::string &oid, const Json &head
     raw->cancelButton("Cancel");
     raw->sideButton("Mastodon", post("mastodon", "Mastodon"));
     raw->sideButton("Bluesky", post("bluesky", "Bluesky"));
+    raw->sideButton("Picture…", [kind, oid, header] {
+        Json about{{"title", jstr(header, "title")}, {"artist", jstr(header, "subtitle")}};
+        const Json &page = Backend::get().prop(kind == "artist" ? "artist" : "album");   // more is known of what is open
+        if (jstr(page, "oid") == oid || oid.empty()) {
+            about["title"] = jstr(page, kind == "artist" ? "name" : "title");
+            about["artist"] = jstr(page, "artist");
+            about["date"] = jstr(page, "date");
+            about["genres"] = jget(page, "genres");
+        }
+        shareCard(kind, oid.empty() ? jstr(page, "oid") : oid, about);
+        return true;
+    });
     const auto fill = [=] {
         const Json &s = Backend::get().prop("shareLink");
         link->set(jbool(s, "failed") ? "Roon couldn't make a link for this." : url().empty() ? "Getting the link…" : url());

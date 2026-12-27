@@ -32,6 +32,7 @@ public:
     bool canForward() const { return m_at + 1 < int(m_history.size()); }
     const std::string &page() const { return m_place.page; }
     const Json &args() const { return m_place.args; }
+    const std::string &heading() const { return m_title; }   // of the page
     void say(const std::string &text);   // for some seconds
     Entries sortEntries();
     std::string library() const;   // the page's name in `sorts` and the views; empty: none
@@ -45,6 +46,7 @@ public:
     bool can(Command c) const override;
     void run(Command c) override;
     Chosen chosen() const override;
+    std::vector<Json> chosenRows() const;   // the ones that have come
 
 private:
     struct Spec;
@@ -57,6 +59,9 @@ private:
     int offset() const;
     void fillSources();
     void retitle();
+    void bar();          // the buttons of the page
+    bool hasFilter() const;
+    void folderRows();   // the playlists of one folder
     void status();
     void openRow(const Json &row, const std::string &kind, bool newWindow);
     void filter(const std::string &text);
@@ -77,6 +82,10 @@ private:
     TextField *m_search, *m_filter;
     PopUp *m_sort;
     Button *m_focusOn;
+    std::vector<Button *> m_buttons;
+    std::vector<Action> m_actions;
+    std::vector<std::string> m_titles;   // of the buttons as they were made last
+    std::string m_note;
     std::vector<std::string> m_sortKeys;
     SourceList *m_list;
     Rows m_playlists;
@@ -86,8 +95,8 @@ private:
     int m_offset = 0;   // of a page made of blocks that isn't there yet
     std::map<std::string, Table *> m_tables;   // by page: each has its own columns
     Table *m_table = nullptr;
-    std::string m_said;
-    base::Timer m_unsay, m_filterSoon;
+    std::string m_said, m_title;
+    base::Timer m_unsay, m_filterSoon, m_suggestSoon;
     base::Lifetime m_life;
 };
 

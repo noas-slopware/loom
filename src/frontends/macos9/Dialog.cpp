@@ -92,6 +92,8 @@ void Dialog::cancel()
 {
     if (m_cancel >= 0)
         press(size_t(m_cancel));
+    else if (m_choices.size() == 1)   // only "Done" or "OK"
+        press(0);
 }
 
 bool Dialog::otherKey(char c)

@@ -1,5 +1,7 @@
 #include "Window.h"
 
+#include "Drag.h"
+
 #include "Text.h"
 
 #include <algorithm>
@@ -56,10 +58,16 @@ Window::Window(Kind kind, const std::string &title, Rect where)
     ControlRef root;
     CreateRootControl(m_ref, &root);
     setTitle(title);
+    if (kind == Kind::Document)
+        takeDrops(*this);
+    SetAutomaticControlDragTrackingEnabledForWindow(m_ref, true);
+    m_drops = kind == Kind::Document;
 }
 
 Window::~Window()
 {
+    if (m_drops)
+        stopDrops(*this);
     m_life.reset();
     m_focus = nullptr;
     m_views.clear();
@@ -144,6 +152,12 @@ void Window::update()
                 v->paint();
             }
         UpdateControls(m_ref, dirty);
+        for (const auto &v : m_views)
+            if (v->shown() && v->drawnByWindow() && RectInRgn(&v->frame, dirty)) {
+                const Port own(this->port());
+                const Clip clip(v->frame);
+                v->over();
+            }
         if (WindowAttributes a; !GetWindowAttributes(m_ref, &a) && (a & kWindowResizableAttribute)) {
             // Only the box: its lines are for windows with scroll bars along both edges.
             const Rect all = size();
@@ -153,6 +167,14 @@ void Window::update()
     }
     DisposeRgn(dirty);
     EndUpdate(m_ref);
+}
+
+View *Window::viewAt(Point p) const
+{
+    for (size_t i = m_views.size(); i-- > 0;)
+        if (m_views[i]->shown() && PtInRect(p, &m_views[i]->frame))
+            return m_views[i].get();
+    return nullptr;
 }
 
 bool Window::handle(const EventRecord &e)

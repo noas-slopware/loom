@@ -19,7 +19,11 @@ public:
     bool enabled() const { return m_enabled; }
 
     void placed() override;
-    void paint() override { Draw1Control(m_ref); }
+    void paint() override
+    {
+        Draw1Control(m_ref);
+        over();
+    }
     bool drawnByWindow() const override { return true; }
     bool click(const EventRecord &e, Point p) override;
 
@@ -40,6 +44,9 @@ public:
     void setTitle(const std::string &title);
     void setDefault(bool on);
     int width() const;   // that its title needs
+    void setMenu(std::function<Entries()> menu);   // opens at once, instead of `run`; {}: none
+    bool click(const EventRecord &e, Point p) override;
+    void over() override;
 
 protected:
     void pressed(ControlPartCode part) override;
@@ -47,6 +54,7 @@ protected:
 private:
     std::string m_title;
     std::function<void()> m_run;
+    std::function<Entries()> m_menu;
 };
 
 // Pictures drawn from lines, for bevel buttons.

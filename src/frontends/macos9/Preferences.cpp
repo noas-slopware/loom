@@ -22,7 +22,6 @@ using base::jdouble;
 using base::jget;
 using base::jint;
 using base::jstr;
-using daemon2::asArray;
 
 namespace {
 
@@ -107,6 +106,8 @@ Rows_ general(State &, FormDialog &)
     rows.push_back(pref("Folder browser shows cover art when available", "folderArt"));
     rows.push_back(choice("composers", "Show composer credits", {{"Less", "less"}, {"Default", "default"}, {"More", "more"}, {"Always", "always"}},
                           text("composerCredits").empty() ? "default" : text("composerCredits"), [](const Json &v) { setSetting("composerCredits", v); }));
+    rows.push_back(check("Show Essentials on artist pages", App::get().prefs.value("showEssentials", true) != Json(false), [](bool on) { App::get().prefs.setValue("showEssentials", on); },
+                         "Shows a strip on artist pages, with quick access to the artist's Essentials."));
     rows.push_back(buttons({{"Show Essentials for All Artists", [] { call("essentialsShowAll"); }}}));
     const auto ordered = [](const char *title, const char *key, const char *label) {
         return [title, key = std::string(key), label] {

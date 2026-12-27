@@ -46,6 +46,7 @@ public:
     void show(std::unique_ptr<Window> w);   // any other one, until it is closed
     void close(Window *w);
     void goToFolder(const std::string &method, const Json &args);
+    base::Guard life() const { return m_life.guard(); }
     void message(const std::string &text);   // in the status line of the browser in front
 
     // The zone chosen now, {} when there is none.

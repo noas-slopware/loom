@@ -32,4 +32,11 @@ $CXX -carbon -Wl,--gc-sections -o $N.xcoff "${OBJ[@]}" $B/mbedtls/o/*.o $B/media
     -ltag -ltiff -ljpeg -llibpng16_static -lwebpdecoder -lgif -lzlibstatic $LIBS > $N.link.log 2>&1 ||
     { grep -E 'undefined|error|multiple' $N.link.log | head -20; echo "FAIL link"; exit 1; }
 $T/bin/MakePEF $N.xcoff -o $N.pef &&
-$T/bin/Rez -DTARGET_API_MAC_CARBON=1 $W/packaging/macos9/app.r -I$T/powerpc-apple-macos/RIncludes "-DCFRAG_NAME=\"$N\"" -o $N.bin -t APPL -c "${CREATOR:-????}" --data $N.pef
+$T/bin/Rez -DTARGET_API_MAC_CARBON=1 $W/packaging/macos9/app.r -I$T/powerpc-apple-macos/RIncludes "-DCFRAG_NAME=\"$N\"" -o $N.bin -t APPL -c "${CREATOR:-????}" --data $N.pef &&
+python3 - $N.bin <<'P'   # the Finder looks for the icon when the bundle bit is set (MacBinary: byte 73, checksum at 124)
+import sys, binascii
+with open(sys.argv[1], 'r+b') as f:
+    h = bytearray(f.read(128)); h[73] |= 0x20
+    h[124:126] = binascii.crc_hqx(bytes(h[:124]), 0).to_bytes(2, 'big')
+    f.seek(0); f.write(h)
+P

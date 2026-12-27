@@ -1,5 +1,8 @@
 #include "App.h"
 
+#include "Bookmarks.h"
+#include "Transfer.h"
+
 #include "Browser.h"
 #include "Devices.h"
 #include "Dialog.h"
@@ -20,6 +23,7 @@
 #include "base/Loop.h"
 #include "base/Paths.h"
 #include "base/System.h"
+#include "base/os9/Syscalls.h"
 #include "base/os9/Tls.h"
 
 #include <algorithm>
@@ -45,6 +49,30 @@ App *g_app;
 // The room for pictures: a quarter of what is free now, and no more than a screenful needs a few times over.
 size_t pictureRoom() { return size_t(std::clamp<long>(FreeMem() / 4, 2 << 20, 32 << 20)); }
 
+// Files and folders dropped on Loom's icon.
+pascal OSErr openFiles(const AppleEvent *e, AppleEvent *, long)
+{
+    AEDescList list;
+    if (const OSErr err = AEGetParamDesc(e, keyDirectObject, typeAEList, &list); err != noErr)
+        return err;
+    long n = 0;
+    AECountItems(&list, &n);
+    std::vector<std::string> paths;
+    for (long i = 1; i <= n; ++i) {
+        AEKeyword key;
+        DescType type;
+        FSSpec spec;
+        FSRef ref;
+        Size size;
+        if (AEGetNthPtr(&list, i, typeFSS, &key, &type, &spec, sizeof spec, &size) == noErr && FSpMakeFSRef(&spec, &ref) == noErr)
+            if (std::string path = base::os9::pathOf(ref); !path.empty())
+                paths.push_back(std::move(path));
+    }
+    AEDisposeDesc(&list);
+    base::Loop::instance().invokeLater([paths] { importMusic(paths); }, App::get().life());
+    return noErr;
+}
+
 pascal OSErr appleEvent(const AppleEvent *e, AppleEvent *, long)
 {
     AEEventID id = 0;
@@ -67,6 +95,7 @@ App::App() : prefs(base::paths::stateDir() + "/Mac OS.conf"), backend(base::path
     static const AEEventHandlerUPP handler = NewAEEventHandlerUPP(appleEvent);
     for (const AEEventID id : {AEEventID(kAEOpenApplication), AEEventID(kAEReopenApplication), AEEventID(kAEQuitApplication)})
         AEInstallEventHandler(kCoreEventClass, id, handler, 0, false);
+    AEInstallEventHandler(kCoreEventClass, kAEOpenDocuments, NewAEEventHandlerUPP(openFiles), 0, false);
     setMenuBar(menus());
     backend.state.message.connect(m_life, [this](const std::string &text) { message(text); });
     backend.changed.connect(m_life, [this](const std::set<std::string> &names) {
@@ -77,6 +106,8 @@ App::App() : prefs(base::paths::stateDir() + "/Mac OS.conf"), backend(base::path
             open("folder", Json{{"location", jstr(f, "location")}, {"path", jstr(f, "path")}});
         }
         sheetsChanged(names);
+        bookmarksChanged(names);
+        transferChanged(names);
         if (names.contains("alerts"))
             toasts();
         if (names.contains("onboarding"))
@@ -494,6 +525,9 @@ Entries App::fileMenu()
                      close(w);
              }, .enabled = Window::front() != nullptr, .key = 'W'},
             line(),
+            {.text = "Import Music…", .run = [] { chooseMusic(false); }, .key = 'I', .modifiers = kMenuShiftModifier},
+            {.text = "Import Folder…", .run = [] { chooseMusic(true); }},
+            line(),
             {.text = "Choose Roon Server…", .run = [] { chooseServer(); }},
             line(),
             {.text = "Quit", .run = [] { base::Loop::instance().quit(); }, .key = 'Q'}};
@@ -545,6 +579,8 @@ Entries App::goMenu()
                    {.text = "Now Playing", .run = [this] { showNowPlaying(); }, .key = 'L'}, line()};
     if (yearOnRecordOffered())
         out.insert(out.end() - 1, {.text = "Your Year On Record", .run = [this] { showInfo("year"); }});
+    out.insert(out.end() - 1, {.text = "Add Bookmark…", .run = addBookmark, .enabled = jbool(backend.prop("bookmarks"), "supported") && !m_browsers.empty(), .key = 'D'});
+    out.insert(out.end() - 1, {.text = "Bookmarks", .run = {}, .sub = bookmarksMenu()});
     if (!m_browsers.empty())
         for (const Source &s : browser()->sources()) {
             if (s.id.empty() || s.id.starts_with("playlist:"))

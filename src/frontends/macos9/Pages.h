@@ -36,6 +36,7 @@ public:
     std::string kindTitle() const;   // "Album"
     std::string waiting() const;   // said while there are no blocks
     std::vector<Block> blocks();
+    std::function<bool(const std::string &block)> whole;   // all of its covers are wanted, not only the first rows
 
 private:
     using Blocks = std::vector<Block>;
@@ -46,7 +47,9 @@ private:
     static const std::map<std::string, Kind> &kinds();
     static std::string family(const std::string &page);   // "service:tidal" is a "service"
 
-    Blocks album(), artist(), work(), genre(), tag(), search(), home(), service(), radio(), discover(), shelves(), stations();
+    Blocks album(), artist(), work(), genre(), tag(), search(), home(), service(), radio(), discover(), shelves(), stations(), station(), recents();
+    void discography(Blocks &out);
+    void recordings(Blocks &out), compositions(Blocks &out);
 
     const Json &prop() const;
     Json rowsOf(const std::string &model, int most);

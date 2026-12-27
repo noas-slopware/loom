@@ -4,6 +4,7 @@
 #include "Grid.h"
 #include "Table.h"
 
+#include <algorithm>
 #include <functional>
 #include <map>
 #include <set>
@@ -69,6 +70,7 @@ struct Block {
     int show = 0;                  // lines before "Show more", 0: all. For covers: rows.
     // Covers and Tracks. A track row with "_head" is a heading in the list, "_link" its link's number in `links`.
     Json rows = Json::array();
+    size_t total = 0;              // covers: how many there are, when `rows` are only the first (see Page::whole)
     std::string rowKind = {};     // their kind, where the rows don't say it themselves
     std::function<CellText(const Json &)> cell = {};
     std::vector<Column> columns = {};
@@ -90,6 +92,9 @@ public:
     std::vector<Json> selection() const;   // with their kind in "kind"
     void clearSelection();
     void revealRow(const std::string &block, const std::string &oid, bool select = true);
+    // All of a block's covers are shown; before, it needs only the first. `needsRows`: that changed for a block with too few.
+    bool whole(const std::string &block) const { return m_toggled.contains(block + "+"); }
+    std::function<void()> needsRows;
     std::function<void()> selectionChanged;
     std::function<void(Point global)> menu;
     std::string empty;   // while there are no blocks
@@ -130,6 +135,7 @@ private:
     Rect itemBox(Item i) const;
     void setSelection(std::set<Item> s);
     void toggle(const std::string &what);
+    static size_t total(const Block &b) { return std::max(b.total, b.rows.size()); }
     bool isOpen(const Block &b) const { return b.closed == m_toggled.contains(b.id); }
     int perRow() const;
 

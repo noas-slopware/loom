@@ -48,6 +48,9 @@ private:
     base::Lifetime m_life;
 };
 
+// One of the backend's item actions on these; adding asks about duplicates first. No `playlist`: a new one called `name`.
+void act(const std::string &kind, const std::vector<std::string> &oids, const std::string &action, Json args = Json::object());
+void addTo(const std::string &kind, const std::vector<std::string> &oids, const std::string &playlist, const std::string &name = {});
 void pickTags(const std::string &kind, const std::vector<std::string> &oids);
 void pickPlaylist(const std::string &kind, const std::vector<std::string> &oids);
 void newPlaylist();

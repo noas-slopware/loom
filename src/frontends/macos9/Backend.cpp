@@ -1,5 +1,7 @@
 #include "Backend.h"
 
+#include "base/Strings.h"
+
 #include "daemon2/Calls2.h"
 
 #include <algorithm>
@@ -12,6 +14,7 @@ Backend *g_backend;
 
 Backend::Backend(const std::string &settingsFile) : state(settingsFile), m_controller(state), m_live(state, m_controller)
 {
+    m_live.setDiscographyWindow(32);   // a row of covers
     g_backend = this;
     state.applicationVersion = LOOM_VERSION;
     state.props.changed.connect(m_life, [this](const std::string &name) { note(name); });
@@ -73,8 +76,8 @@ void Rows::setModel(const std::string &id)
 void Rows::setList(Json list)
 {
     m_id.clear();
-    watch(nullptr);
     m_list = list.is_array() ? std::move(list) : Json::array();
+    watch(nullptr);
     reset.emit();
 }
 
@@ -82,32 +85,64 @@ void Rows::watch(Model *m)
 {
     m_watch.reset();
     m_model = m;
+    sift();
     if (!m)
         return;
-    m->modelReset.connect(m_watch, [this] { reset.emit(); });
-    m->rowsInserted.connect(m_watch, [this] { reset.emit(); });
-    m->rowsRemoved.connect(m_watch, [this] { reset.emit(); });
+    const auto anew = [this] {
+        sift();
+        reset.emit();
+    };
+    m->modelReset.connect(m_watch, anew);
+    m->rowsInserted.connect(m_watch, anew);
+    m->rowsRemoved.connect(m_watch, anew);
     m->loadingChanged.connect(m_watch, [this] { changed.emit(0, -1); });
     m->totalChanged.connect(m_watch, [this] { changed.emit(0, -1); });
-    m->dataChanged.connect(m_watch, [this](int first, int last) { changed.emit(first, last); });
+    m->dataChanged.connect(m_watch, [this, anew](int first, int last) {
+        if (m_words.empty())
+            changed.emit(first, last);
+        else
+            anew();
+    });
     m->destroyed.connect(m_watch, [this] { m_model = nullptr; });
 }
-
-int Rows::count() const { return m_model ? m_model->count() : int(m_list.size()); }
-int Rows::total() const { return m_model ? m_model->total() : int(m_list.size()); }
+void Rows::filter(const std::string &words)
+{
+    const std::string w = base::toLowerAscii(base::trimmed(words));
+    if (w == m_words)
+        return;
+    m_words = w;
+    sift();
+    reset.emit();
+}
+void Rows::sift()
+{
+    m_found.clear();
+    if (m_words.empty())
+        return;
+    for (int i = 0; i < all(); ++i) {
+        const Json r = at(i);
+        for (const char *key : {"title", "name", "subtitle", "artist", "album", "albumTitle"})
+            if (base::toLowerAscii(base::jstr(r, key)).find(m_words) != std::string::npos) {
+                m_found.push_back(i);
+                break;
+            }
+    }
+}
+int Rows::all() const { return m_model ? m_model->count() : int(m_list.size()); }
+Json Rows::at(int i) const { return m_model ? m_model->get(i) : m_list[size_t(i)]; }
+int Rows::count() const { return m_words.empty() ? all() : int(m_found.size()); }
+int Rows::total() const { return m_words.empty() && m_model ? m_model->total() : count(); }
 bool Rows::loading() const { return m_model ? m_model->loading() : !m_id.empty(); }
-
 Json Rows::row(int i) const
 {
     if (i < 0 || i >= count())
         return Json::object();
-    return m_model ? m_model->get(i) : m_list[size_t(i)];
+    return at(m_words.empty() ? i : m_found[size_t(i)]);
 }
-
 void Rows::want(int from, int n)
 {
     from = std::max(0, from);
-    if (m_model && n > 0)
+    if (m_model && n > 0 && m_words.empty())
         m_model->ensureRange(from, std::min(n, count() - from));
 }
 
