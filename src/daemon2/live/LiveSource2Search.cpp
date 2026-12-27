@@ -670,7 +670,7 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                 Json a = m_roon.album();
                 for (const auto &[k, val] : add.items())
                     a[k] = val;
-                m_roon.setAlbum(a);
+                m_roon.setAlbum(std::move(a));
             };
             const std::string lite = "AlbumLite";
             oneBox("GetOneBoxSimilarAlbums", lite, m_albumOid, "ResultCallback<OneBox_SimilarAlbums>",
@@ -763,7 +763,7 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                             Json e = Json::object();
                             e["key"] = std::to_string(pl->oid);
                             e["name"] = pl->str("Name");
-                            pls.push_back(e);
+                            pls.push_back(std::move(e));
                         }
                     for (const RoonObject *tg : g.resolveItems(g.object(t->ref("Tags"))))
                         if (!tg->str("Name").empty()) {
@@ -771,11 +771,11 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                             e["key"] = loom::base::toHex(tg->field("TagId").toByteArray());
                             e["oid"] = std::to_string(tg->oid);   // the TagLite (tagItem / remove from tag)
                             e["name"] = tg->str("Name");
-                            tags.push_back(e);
+                            tags.push_back(std::move(e));
                         }
-                    row["playlists"] = pls;
+                    row["playlists"] = std::move(pls);
 
-                    row["tags"] = tags;
+                    row["tags"] = std::move(tags);
                 }
                 row["plays"] = playCountFor(t->field("PlayInfo").toByteArray(), m_session->profileId());
                 {
@@ -796,7 +796,7 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                                 row[k] = val;
                         }
                     }
-                rows.push_back(row);
+                rows.push_back(std::move(row));
             }
             Json album = base;
             album["favorite"] = profileFlag(al->field("IsFavorite"), m_session->profileId());
@@ -814,7 +814,7 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                         return;
                     Json a = m_roon.album();
                     a["reviews"] = texts;
-                    m_roon.setAlbum(a);
+                    m_roon.setAlbum(std::move(a));
                 }))
                 m_reviewFor = albumKey;
             {
@@ -863,11 +863,11 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                             row["isDuplicate"] = va->field("IsDuplicate").toBool();
                             row["primary"] = group == "LibraryGroupVersions" && !va->field("IsDuplicate").toBool();
                             versionFacts(g, x, *va, row);   // formats, marks, dynamic range, storage (LiveDiscography2.cpp)
-                            versions.push_back(row);
+                            versions.push_back(std::move(row));
                         }
                     }
                 }
-                album["versions"] = versions;
+                album["versions"] = std::move(versions);
 
             }
             // Roon's facts box: "Mixed Formats" when tracks differ (AlbumFormat.IsMixed or >1 distinct
@@ -918,7 +918,7 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                     h["lengthSeconds"] = dl == discLengths.end() ? 0 : dl->second;
                     discHeaders[std::to_string(dn)] = h;
                 }
-                album["discHeaders"] = discHeaders;
+                album["discHeaders"] = std::move(discHeaders);
                 // CREDITS tab: everyone credited on the album, their roles and track count, ordered
                 // main performers first (Roon's "Credited on <album>").
                 std::map<uint64_t, Json> people;
@@ -953,26 +953,26 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                             const Json oidText = std::to_string(t->oid);
                             if (std::find(ts.begin(), ts.end(), oidText) == ts.end())
                                 ts.push_back(oidText);
-                            e["tracks"] = ts;
+                            e["tracks"] = std::move(ts);
                         }
                 std::vector<Json> credited;
                 for (uint64_t poid : order) {
-                    Json e = people[poid];
+                    Json e = std::move(people[poid]);
                     e["trackCount"] = int(asArray(jget(e, "tracks")).size());
                     e["role"] = loom::base::join(loom::base::jstringList(jget(e, "roles")), ", ");
-                    credited.push_back(e);
+                    credited.push_back(std::move(e));
                 }
                 std::stable_sort(credited.begin(), credited.end(), [](const Json &a, const Json &b) {
                     return jint(a, "rank") < jint(b, "rank");
                 });
                 Json creditedArray = Json::array();
-                for (const Json &e : credited)
-                    creditedArray.push_back(e);
-                album["credited"] = creditedArray;
+                for (Json &e : credited)
+                    creditedArray.push_back(std::move(e));
+                album["credited"] = std::move(creditedArray);
             }
             // Header artists: Roon's own string with each linked name clickable, joiners kept.
             album["artists"] = albumArtistParts(&g, *al);
-            album["tracks"] = rows;
+            album["tracks"] = std::move(rows);
             {
                 // Roon's album header date, per "Album dates" (Original release date / Release date).
                 const bool original = jstr(m_roon.prefs(), "albumDates") != "release";
@@ -987,7 +987,7 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
             albumDetailExtras(*al, tracks, album);
             album["status"] = "Loaded";
             album["statusText"] = "";
-            m_roon.setAlbum(album);
+            m_roon.setAlbum(std::move(album));
             if (complete)   // credits' people stream in a batch later; refill then
                 m_albumConn.disconnect();
         };

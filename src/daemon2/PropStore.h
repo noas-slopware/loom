@@ -6,7 +6,8 @@
 // changed(name) at once and arms the batch timer. The timer is a 0 ms single shot, like
 // DaemonServer's m_propTimer: every change made before control returns to the loop goes out as
 // one `props` event (flushed). A flush sends each prop whose value differs from the one last
-// flushed (or snapshotted); a prop changed and changed back within one batch sends nothing.
+// flushed (or snapshotted); a prop changed and changed back within one batch sends nothing. The value
+// last flushed is kept only for props that changed since: for all others it is the current one.
 #pragma once
 
 #include "base/Json.h"
@@ -14,7 +15,7 @@
 #include "base/Signal.h"
 
 #include <map>
-#include <set>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -57,12 +58,11 @@ public:
 
 private:
     void schedule();
-    void note(const std::string &name, bool change);
+    void announce(const std::string &name, bool change);
     void flush();
 
     std::map<std::string, Json, std::less<>> m_values;
-    std::map<std::string, Json, std::less<>> m_sent;   // as last flushed; missing = never sent
-    std::set<std::string> m_dirty;
+    std::map<std::string, std::optional<Json>> m_dirty;   // since the last flush, with the value sent then; none: send in any case
     loom::base::Timer m_timer;
     loom::base::Lifetime m_life;
 };

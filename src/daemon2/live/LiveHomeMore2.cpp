@@ -262,11 +262,11 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
                 row["recentId"] = std::to_string(it["RecentId"].toLongLong());
                 row["time"] = isoTime(it["Time"].toLongLong());
                 row["count"] = it["Count"].toInt();
-                rows.push_back(row);
+                rows.push_back(std::move(row));
             }
-            recents[section == "recentPlayed" ? "played" : "added"] = rows;
+            recents[section == "recentPlayed" ? "played" : "added"] = std::move(rows);
         }
-        home["recents"] = recents;
+        home["recents"] = std::move(recents);
         // HM-30: the Radio card's tabs. "Recent" (recently played stations) is the default when there are any, else "Local".
         Json radio = Json::object();
         radio["recent"] = stations;
@@ -274,7 +274,7 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
         radio["tab"] = stations.empty() ? "Local" : "Recent";
         radio["recentHeading"] = "Recently played stations";
         radio["localHeading"] = "Popular local stations";
-        home["radio"] = radio;
+        home["radio"] = std::move(radio);
     });
     // HM-09 / HM-10 / HM-12: the whole DailyPicksBox. Reason lines are the Core's Reason; a new release says how old it is.
     if (m_homeRoots.contains("dailyPicks")) {
@@ -291,7 +291,7 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
                     Json row = albumCard(g, *a);
                     const int days = daysSince(a->field("ReleaseDate"));
                     row["releaseDays"] = days;
-                    rows.push_back(row);
+                    rows.push_back(std::move(row));
                 }
                 return rows;
             };
@@ -311,7 +311,7 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
                 }
                 Json row = trackRow(g, *t);
                 row.erase("_incomplete");
-                tracks.push_back(row);
+                tracks.push_back(std::move(row));
             }
             Json box = Json::object();
             box["id"] = loom::base::toHex(b["ObjectId"].toByteArray());
@@ -321,8 +321,8 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
             box["date"] = b["GeneratedForDate"].toString();
             box["albums"] = albums("Albums");
             box["displayAlbums"] = albums("DisplayAlbums");
-            box["performers"] = performers;
-            box["tracks"] = tracks;
+            box["performers"] = std::move(performers);
+            box["tracks"] = std::move(tracks);
             Json genres = Json::array(), artists = Json::array();
             if (const RoonObject *gl = g.object(b["Genres"].refOid()))
                 for (const Value &x : gl->items)
@@ -330,8 +330,8 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
             if (const RoonObject *al = g.object(b["DisplayArtists"].refOid()))
                 for (const Value &x : al->items)
                     artists.push_back(x.toString());
-            box["genres"] = genres;
-            box["displayArtists"] = artists;
+            box["genres"] = std::move(genres);
+            box["displayArtists"] = std::move(artists);
             if (const RoonObject *sa = g.object(b["SeedAlbum"].refOid()))
                 box["seedAlbum"] = albumCard(g, *sa);
             if (const RoonObject *sp = g.object(b["SeedPerformer"].refOid()))
@@ -343,9 +343,9 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
                                    : days == 1 ? std::string("New release 1 day ago") : std::format("New release {} days ago", days);
             }
             box["viewAllTitle"] = std::format("Your Daily Picks ({})", box["albums"].size());
-            boxes.push_back(box);
+            boxes.push_back(std::move(box));
         }
-        home["dailyPicksBoxes"] = boxes;
+        home["dailyPicksBoxes"] = std::move(boxes);
         });
     }
     // HM-25: the donut's legend with Roon's "Other" slice; HM-28: the top releases' format line and library mark.
@@ -371,7 +371,7 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
             }
             if (other > 0)
                 donut.push_back(Json::object({{"title", "Other"}, {"minutes", other}, {"isOther", true}}));
-            s["genresDonut"] = donut;
+            s["genresDonut"] = std::move(donut);
             s["isProfileEmpty"] = st->field("IsProfileEmpty").toBool();
             Json albums = jget(s, "albums").is_array() ? s["albums"] : Json::array();
             if (const RoonObject *l = g.object(st->ref("TopAlbums"))) {
@@ -385,11 +385,11 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
                         albums[i]["formatLine"] = fmt->str("FormatString");
                     ++i;
                 }
-                s["albums"] = albums;
+                s["albums"] = std::move(albums);
             }
         }
         home["stats7"] = std::move(s);
-        });
+        }, true);
     }
     // HM-34: Genres for you (OneBox_GenreForYou {Genre, Performers}); HM-35: Recommended artists (PerformerWithExtras).
     const HomeMoreState &hm = homeMore();
@@ -419,7 +419,7 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
                 rows.push_back(Json::object({{"name", genre->str("Name")}, {"oid", std::to_string(genre->oid)},
                                              {"image", image}, {"performers", people}}));
             }
-        home["genresForYou"] = rows;
+        home["genresForYou"] = std::move(rows);
         });
     }
     if (const auto it = hm.roots.find("recommendedArtists"); it != hm.roots.end()) {
@@ -443,9 +443,9 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
                     row["subtitle"] = "If you like " + (like.size() == 1 ? like[0]
                                                        : like.size() == 2 ? like[0] + " and " + like[1]
                                                                           : like[0] + ", " + like[1] + ", and " + like[2]);
-                rows.push_back(row);
+                rows.push_back(std::move(row));
             }
-        home["recommendedArtists"] = rows;
+        home["recommendedArtists"] = std::move(rows);
         });
     }
 }

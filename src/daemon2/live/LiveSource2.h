@@ -303,6 +303,8 @@ private:
     bool buildHome();
     // A part of Home: `build` runs again only when an object it looked at the last time has changed, or `key` has (what else
     // it is made from). Its writes go into the keys buildHome() publishes. False: something it shows isn't here yet.
+    // A build that has taken long enough leaves the other parts for its next turn (m_homeUnfinished), so a slow machine stays
+    // usable; `now`: not this part, what it adds to must not show without it.
     struct HomePart {
         std::vector<ObjectGraph::Read> reads;
         uint64_t key = 0;
@@ -310,7 +312,9 @@ private:
         bool complete = false;
     };
     std::map<std::string, HomePart> m_homeParts;
-    void homePart(const std::string &name, uint64_t key, bool *complete, const std::function<void(bool &complete)> &build);
+    void homePart(const std::string &name, uint64_t key, bool *complete, const std::function<void(bool &complete)> &build, bool now = false);
+    uint64_t m_homeUntil = 0;    // when the turn ends
+    bool m_homeUnfinished = false;
     uint64_t homeKey() const;   // what every part depends on besides the Core's objects
     ScopedConnection m_homeConn;
     int m_homeTries = 0;

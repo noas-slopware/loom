@@ -30,12 +30,15 @@ bool PropStore::set(const std::string &name, Json value)
     auto it = m_values.find(name);
     const bool change = it == m_values.end() || it->second != value;
     if (change) {
-        if (it == m_values.end())
+        if (it == m_values.end()) {
             m_values.emplace(name, std::move(value));
-        else
-            it->second = std::move(value);
+            m_dirty.try_emplace(name);
+        } else {
+            std::swap(it->second, value);
+            m_dirty.try_emplace(name, std::move(value));
+        }
     }
-    note(name, change);
+    announce(name, change);
     return change;
 }
 
@@ -51,16 +54,16 @@ bool PropStore::merge(const std::string &name, Json keys)
                 value[k] = std::move(v);
                 change = true;
             }
-    note(name, change);
+    if (change)
+        m_dirty.insert_or_assign(name, std::nullopt);   // a copy of the old value would cost more than sending it once too often
+    announce(name, change);
     return change;
 }
 
-void PropStore::note(const std::string &name, bool change)
+void PropStore::announce(const std::string &name, bool change)
 {
-    if (change) {
-        m_dirty.insert(name);
+    if (change)
         schedule();
-    }
     const loom::base::Guard alive = m_life.guard();
     if (change)
         changed.emit(name);
@@ -74,15 +77,13 @@ void PropStore::seed(const Json &object)
         return;
     for (const auto &[k, v] : object.items()) {
         m_values[k] = v;
-        m_sent[k] = v;
         m_dirty.erase(k);
     }
 }
 
 void PropStore::resend(const std::string &name)
 {
-    m_sent.erase(name);
-    m_dirty.insert(name);
+    m_dirty.insert_or_assign(name, std::nullopt);
     schedule();
 }
 
@@ -95,15 +96,12 @@ void PropStore::schedule()
 Json PropStore::takeChanges()
 {
     Json changes = Json::object();
-    for (const std::string &name : m_dirty) {
+    for (const auto &[name, sent] : m_dirty) {
         const auto cur = m_values.find(name);
         if (cur == m_values.end())
             continue;   // QVariantMap::value() of a missing key never differs from a missing one
-        const auto sent = m_sent.find(name);
-        if (sent == m_sent.end() || sent->second != cur->second) {
+        if (!sent || *sent != cur->second)
             changes[name] = cur->second;
-            m_sent[name] = cur->second;
-        }
     }
     m_dirty.clear();
     return changes;
@@ -111,6 +109,10 @@ Json PropStore::takeChanges()
 
 void PropStore::flush()
 {
+    if (flushed.size() == 0) {
+        m_dirty.clear();   // nobody to tell
+        return;
+    }
     const Json changes = takeChanges();
     if (!changes.empty())
         flushed.emit(changes);

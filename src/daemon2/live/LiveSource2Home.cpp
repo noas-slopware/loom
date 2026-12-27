@@ -215,7 +215,10 @@ void LiveSource2::homeDue()
 {
     if (!m_session || m_session->state() != Session::State::Ready)
         return;
-    if (buildHome() || ++m_homeTries > 30) {
+    const bool whole = buildHome();
+    if (m_homeUnfinished)
+        return;   // the rest is on its way
+    if (whole || ++m_homeTries > 30) {
         m_homeConn.disconnect();
         m_homeWatching = false;
     } else if (!m_homeWatching) {
@@ -676,11 +679,19 @@ uint64_t LiveSource2::homeKey() const
     return key;
 }
 
-void LiveSource2::homePart(const std::string &name, uint64_t key, bool *complete, const std::function<void(bool &complete)> &build)
+void LiveSource2::homePart(const std::string &name, uint64_t key, bool *complete, const std::function<void(bool &complete)> &build, bool now)
 {
     HomePart &part = m_homeParts[name];
     const ObjectGraph &g = m_session->graph();
     if (!part.builds || part.key != key || !g.current(part.reads)) {
+        const uint64_t time = loom::base::Loop::nowUsec();
+        if (m_homeUntil == 0) {   // at least one part a turn
+            m_homeUntil = time + 30000;
+        } else if (!now && time >= m_homeUntil) {
+            m_homeUnfinished = true;
+            *complete = false;
+            return;
+        }
         part.key = key;
         part.complete = true;
         ++part.builds;
@@ -695,6 +706,8 @@ bool LiveSource2::buildHome()
 {
     const ObjectGraph &g = m_session->graph();
     bool whole = true;
+    m_homeUnfinished = false;
+    m_homeUntil = 0;
     Json h = Json::object();   // the keys that were made again
     const uint64_t common = homeKey();
     auto rootOf = [&](const std::string &section) -> uint64_t {
@@ -721,7 +734,7 @@ bool LiveSource2::buildHome()
         stats["albums"] = lib->field("AlbumCount").toJson();
         stats["tracks"] = lib->field("TrackCount").toJson();
         stats["composers"] = lib->field("ClassicalComposerCount").toJson();
-        h["stats"] = stats;
+        h["stats"] = std::move(stats);
     }
 
     // Recent activity: RecentItem {Type play|radio|add_to_library, Time, Album|Track|...}.
@@ -759,11 +772,11 @@ bool LiveSource2::buildHome()
             if (!row.is_object())
                 row = Json::object();
             row["when"] = (section == "recentAdded" ? std::string("Added ") : std::string("Played ")) + when;
-            rows.push_back(row);
+            rows.push_back(std::move(row));
             if (rows.size() >= 20)
                 break;
         }
-        h[section] = rows;
+        h[section] = std::move(rows);
         });
     }
 
@@ -793,11 +806,11 @@ bool LiveSource2::buildHome()
             Json box = Json::object();
             box["reason"] = b["Reason"].toJson();
             box["date"] = b["GeneratedForDate"].toJson();
-            box["seed"] = seed;
-            box["albums"] = albums;
-            boxes.push_back(box);
+            box["seed"] = std::move(seed);
+            box["albums"] = std::move(albums);
+            boxes.push_back(std::move(box));
         }
-        h["dailyPicks"] = boxes;
+        h["dailyPicks"] = std::move(boxes);
         });
     }
 
@@ -814,15 +827,15 @@ bool LiveSource2::buildHome()
             Json row = albumCard(g, *a);
             row["review"] = loom::base::simplified(plainCredits(x["Review"]["Text"].toString()));
             const int type = loom::base::jint(row, "type");
-            (type == 1 || type == 5 ? singles : albums).push_back(row);
+            (type == 1 || type == 5 ? singles : albums).push_back(std::move(row));
         }
         Json newAlbums = Json::array(), newSingles = Json::array();
         for (size_t i = 0; i < albums.size() && i < 30; ++i)
-            newAlbums.push_back(albums[i]);
+            newAlbums.push_back(std::move(albums[i]));
         for (size_t i = 0; i < singles.size() && i < 30; ++i)
-            newSingles.push_back(singles[i]);
-        h["newAlbums"] = newAlbums;
-        h["newSingles"] = newSingles;
+            newSingles.push_back(std::move(singles[i]));
+        h["newAlbums"] = std::move(newAlbums);
+        h["newSingles"] = std::move(newSingles);
         });
     }
 
@@ -876,7 +889,7 @@ bool LiveSource2::buildHome()
             mix["image"] = image;
             mixes.push_back(mix);
         }
-        h["mixes"] = mixes;
+        h["mixes"] = std::move(mixes);
         });
     }
 
@@ -895,11 +908,11 @@ bool LiveSource2::buildHome()
             row["title"] = p->str("Name");
             row["subtitle"] = "by " + p->str("CuratedBy");
             row["image"] = firstImage(g, *p);
-            rows.push_back(row);
+            rows.push_back(std::move(row));
             if (rows.size() >= 20)
                 break;
         }
-        h["roonPlaylists"] = rows;
+        h["roonPlaylists"] = std::move(rows);
         });
     }
 
@@ -918,15 +931,15 @@ bool LiveSource2::buildHome()
                     days.push_back(daily->items.at(d).toInt());
                 Json week = Json::object();
                 week["minutes"] = weekly->items.at(w).toInt();
-                week["days"] = days;
-                weeks.push_back(week);
+                week["days"] = std::move(days);
+                weeks.push_back(std::move(week));
             }
             Json listening = Json::object();
             listening["total"] = pl->field("TotalPlayTimeMinutes").toInt();
             listening["maxWeek"] = pl->field("MaxWeeklyPlayTimeMinutes").toInt();
             listening["maxDay"] = pl->field("MaxDailyPlayTimeMinutes").toInt();
-            listening["weeks"] = weeks;
-            h["listening"] = listening;
+            listening["weeks"] = std::move(weeks);
+            h["listening"] = std::move(listening);
         }
         });
     }
@@ -959,7 +972,7 @@ bool LiveSource2::buildHome()
                     row["image"] = imageKeyOf(g, *o);
                 }
                 row["minutes"] = hi["Count"].toInt();
-                rows.push_back(row);
+                rows.push_back(std::move(row));
                 if (int(rows.size()) >= max)
                     break;
             }
@@ -971,13 +984,13 @@ bool LiveSource2::buildHome()
                 periods.push_back(p.toString());
         Json stats7 = Json::object();
         stats7["period"] = st->str("Period");
-        stats7["periods"] = periods;
+        stats7["periods"] = std::move(periods);
         stats7["genres"] = hist("Genres", 6);
         stats7["artists"] = hist("TopPerformers", 4);
         stats7["albums"] = hist("TopAlbums", 4);
         stats7["maxArtist"] = st->field("MaxPerformerPlayTimeMinutes").toInt();
         stats7["maxAlbum"] = st->field("MaxAlbumPlayTimeMinutes").toInt();
-        h["stats7"] = stats7;
+        h["stats7"] = std::move(stats7);
         });
     }
 
@@ -992,7 +1005,7 @@ bool LiveSource2::buildHome()
             }
             rows.push_back(stationRow(g, *c));
         }
-        h["stations"] = rows;
+        h["stations"] = std::move(rows);
         });
     }
 
@@ -1009,7 +1022,7 @@ bool LiveSource2::buildHome()
             if (rows.size() >= 20)
                 break;
         }
-        h["recentArtists"] = rows;
+        h["recentArtists"] = std::move(rows);
         });
     }
 
@@ -1024,7 +1037,7 @@ bool LiveSource2::buildHome()
             oids.push_back(std::to_string(t->oid));
             Json row = trackRow(g, *t);
             row.erase("_incomplete");
-            featuredRows.push_back(row);
+            featuredRows.push_back(std::move(row));
             if (people && people->size() < 3) {
                 const RoonObject *al = g.object(t->ref("Album"));
                 const Json perf = [&] {
@@ -1036,7 +1049,7 @@ bool LiveSource2::buildHome()
                     Json who = perf[0].is_object() ? perf[0] : Json::object();
                     who["subtitle"] = t->str("Title");
                     who["image"] = al ? imageKeyOf(g, *al) : std::string();
-                    people->push_back(who);
+                    people->push_back(std::move(who));
                 }
             }
         }
@@ -1051,9 +1064,9 @@ bool LiveSource2::buildHome()
             card["kind"] = "covered";
             card["label"] = "Performing the music of";
             card["tracks"] = tracks;
-            card["trackRows"] = featuredRows;
-            card["people"] = people;
-            featured.push_back(card);
+            card["trackRows"] = std::move(featuredRows);
+            card["people"] = std::move(people);
+            featured.push_back(std::move(card));
         }
     }
     if (m_homeInline.contains("collaboration")) {
@@ -1071,16 +1084,18 @@ bool LiveSource2::buildHome()
             card["kind"] = "collaboration";
             card["label"] = "Collaborators";
             card["title"] = moreFromNames(names);
-            card["people"] = who;
+            card["people"] = std::move(who);
             card["tracks"] = tracksOf(c, nullptr);
-            card["trackRows"] = featuredRows;
-            featured.push_back(card);
+            card["trackRows"] = std::move(featuredRows);
+            featured.push_back(std::move(card));
         }
     }
-    h["featured"] = featured;
+    h["featured"] = std::move(featured);
     });
     buildHomeMore(h, &whole);   // recents of every kind, Daily Picks boxes, donut, genres for you ... (LiveHomeMore2.cpp)
     m_roon.props().merge("home", std::move(h));
+    if (m_homeUnfinished && !m_homeBuild.isActive())
+        m_homeBuild.start();
     return whole;
 }
 

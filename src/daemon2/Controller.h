@@ -80,15 +80,15 @@ public:
     void setArtBase(const std::string &base);   // also webDisplayUrl
     std::string artUrl(const std::string &key, int size = 0, const std::string &aspect = "1by1") const { return m_state.artUrl(key, size, aspect); }
     std::string webDisplayUrl() const;
-    Json cores() const { return get("cores"); }
+    const Json &cores() const { return get("cores"); }
     void setCores(const Json &cores, const std::string &currentId, const std::string &version);
-    Json profiles() const { return get("profiles"); }
+    const Json &profiles() const { return get("profiles"); }
     void setProfiles(const Json &profiles, const std::string &current);
-    Json services() const { return get("services"); }
+    const Json &services() const { return get("services"); }
     void setServices(const Json &s) { set("services", s); }
 
     // ---- zones and playback (DaemonState) -------------------------------------------------------
-    Json zones() const { return get("zones"); }
+    const Json &zones() const { return get("zones"); }
     void setZones(const Json &zones) { m_state.setZones(zones); }
     std::string currentZoneId() const { return m_state.currentZoneId(); }
     void setCurrentZoneId(const std::string &id) { m_state.setCurrentZoneId(id); }
@@ -146,10 +146,11 @@ public:
     void republishPlaylists();
 
     // ---- props with plain setters (RoonController's inline setters) ---------------------------------
-    // Each name is the prop; the getter returns the stored value ({} / [] when unset).
+    // Each name is the prop; the getter returns the stored value (null when unset). Copy it
+    // before changing the prop while still reading.
 #define LOOM_PROP_MAP(Get, Set, Name) \
-    Json Get() const { return get(Name); } \
-    void Set(const Json &v) { set(Name, v); }
+    const Json &Get() const { return get(Name); } \
+    void Set(Json v) { set(Name, std::move(v)); }
     LOOM_PROP_MAP(album, setAlbum, "album")
     LOOM_PROP_MAP(artist, setArtist, "artist")
     LOOM_PROP_MAP(work, setWork, "work")
@@ -223,12 +224,12 @@ public:
     void clearDeletePreview() { setDeletePreview(Json::object()); }
 
     // ---- views and sorts ------------------------------------------------------------------------
-    Json albumsView() const { return get("albumsView"); }
+    const Json &albumsView() const { return get("albumsView"); }
     void setAlbumsView(const Json &v) { m_state.setAlbumsView(v); }
-    Json browserViews() const { return get("browserViews"); }
+    const Json &browserViews() const { return get("browserViews"); }
     Json browserView(const std::string &page) const;   // {} when none
     void setBrowserView(const std::string &page, const Json &v) { m_state.setBrowserView(page, v); }
-    Json sorts() const { return get("sorts"); }
+    const Json &sorts() const { return get("sorts"); }
     Json sortFor(const std::string &page) const;        // sorts[page], {} when none
     Json sortOptionsAll() const;
     // A source without all of Roon's orders: the sort keys it has per page (a page that is not named keeps all).
