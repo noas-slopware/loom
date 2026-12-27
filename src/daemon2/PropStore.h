@@ -18,6 +18,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace loom::daemon2 {
 
@@ -34,6 +35,8 @@ public:
     bool contains(std::string_view name) const { return m_values.find(name) != m_values.end(); }
     // Every prop: the `props` object of a snapshot.
     Json all() const;
+    // Some of them, copied.
+    Json some(const std::vector<std::string> &names) const;
 
     // True when the value changed.
     bool set(const std::string &name, Json value);
@@ -45,16 +48,16 @@ public:
     // it even when it did not change (a client that guessed ahead gets corrected).
     void resend(const std::string &name);
 
-    // The changes since the last flush, now (what the timer does); {} when nothing differs.
-    Json takeChanges();
+    // What changed since the last flush, now (what the timer does); empty when nothing differs.
+    std::vector<std::string> takeChanges();
     bool flushPending() const { return m_timer.isActive(); }
 
     // Synchronously after a set() that changed the value.
     loom::base::Signal<const std::string &> changed;
     // After every set(), changed or not (Qt setters that notify unconditionally).
     loom::base::Signal<const std::string &> written;
-    // The batch: {name: value} of everything that differs from the last flush. Never empty.
-    loom::base::Signal<const Json &> flushed;
+    // The batch: the names of everything that differs from the last flush, sorted. Never empty.
+    loom::base::Signal<const std::vector<std::string> &> flushed;
 
 private:
     void schedule();

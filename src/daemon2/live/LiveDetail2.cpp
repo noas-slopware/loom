@@ -1360,10 +1360,7 @@ void LiveSource2::loadArtistMore(const std::string &key, uint64_t lite)
     auto apply = [this, alive, key](const Json &add) {
         if (!alive || jstr(m_roon.artist(), "key") != key)
             return;
-        Json a = m_roon.artist();
-        for (auto it = add.begin(); it != add.end(); ++it)
-            a[it.key()] = it.value();
-        m_roon.setArtist(a);
+        m_roon.props().merge("artist", add);
     };
     oneBox("GetOneBoxHeydayAlbums", "PerformerLite", lite, "ResultCallback<OneBox_HeydayAlbums>",
            [](const ObjectGraph &g, const Value &v, bool *complete) -> Json {

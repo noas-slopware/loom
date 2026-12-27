@@ -154,6 +154,8 @@ private:
     std::unique_ptr<PagedQuery2> m_works;
     std::unique_ptr<PagedQuery2> m_history;
     uint64_t m_artistOid = 0;
+    uint64_t m_artistFull = 0;               // its Performer, which the page follows
+    int m_artistSeq = 0;                     // bumped by every openArtist()
     bool m_npIncomplete = false;
     // Live queue of the current zone: Queue::GetItems -> TransportItem oids (retained).
     uint64_t m_queueOid = 0;
@@ -323,8 +325,22 @@ private:
     void homeDue();
     std::unique_ptr<PagedQuery2> m_genreAlbums;
     void openArtist(const std::string &key);
-    // Run fill() now and on every FLUSH until it reports complete (at most maxTries flushes).
+    // Run fill() now and on every FLUSH that changed something it looked at, until it reports complete (at most maxTries flushes).
     void untilComplete(std::function<bool()> fill, int maxTries = 20);
+    // The rows of a list whose objects are still coming. Each row is made once, as soon as it can be, in turns short enough
+    // to keep a slow machine usable, however long the list is.
+    struct RowFill {
+        std::function<bool()> wanted;                                    // false: nobody shows this any more
+        std::function<bool(std::vector<uint64_t> &ids)> list;            // which rows there are, in order (no id twice); false: not known yet
+        std::function<std::optional<Json>(size_t at, uint64_t id)> row;  // nothing: not here yet; null: there will be no row
+        // One for each id, null where there is no row (yet). `complete`: no more will come.
+        std::function<void(std::vector<Json> rows, bool complete)> show;
+        bool inOrder = false;                                            // only the rows before the first one that isn't here
+    };
+    // What it returns has the list looked at again: for a change that isn't one of the objects.
+    std::function<void()> fillRows(RowFill fill);
+    // Some keys of the artist page, if `key` is still the one shown.
+    void mergeArtist(const std::string &key, Json add);
     void openWork(const std::string &key);
     void mergeWork(int seq, const Json &add);
     void loadWorkBrowser();

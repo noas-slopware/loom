@@ -25,6 +25,15 @@ Json PropStore::all() const
     return out;
 }
 
+Json PropStore::some(const std::vector<std::string> &names) const
+{
+    Json out = Json::object();
+    for (const std::string &n : names)
+        if (const auto it = m_values.find(n); it != m_values.end())
+            out[n] = it->second;
+    return out;
+}
+
 bool PropStore::set(const std::string &name, Json value)
 {
     auto it = m_values.find(name);
@@ -93,15 +102,15 @@ void PropStore::schedule()
         m_timer.start();
 }
 
-Json PropStore::takeChanges()
+std::vector<std::string> PropStore::takeChanges()
 {
-    Json changes = Json::object();
+    std::vector<std::string> changes;
     for (const auto &[name, sent] : m_dirty) {
         const auto cur = m_values.find(name);
         if (cur == m_values.end())
             continue;   // QVariantMap::value() of a missing key never differs from a missing one
         if (!sent || *sent != cur->second)
-            changes[name] = cur->second;
+            changes.push_back(name);
     }
     m_dirty.clear();
     return changes;
@@ -113,7 +122,7 @@ void PropStore::flush()
         m_dirty.clear();   // nobody to tell
         return;
     }
-    const Json changes = takeChanges();
+    const std::vector<std::string> changes = takeChanges();
     if (!changes.empty())
         flushed.emit(changes);
 }

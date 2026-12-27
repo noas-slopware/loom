@@ -206,7 +206,7 @@ bool LiveSource2::handleDiscographyCommand(const std::string &command, const Jso
         const bool disco = command == "artistDiscographyView";
         const Json view = asObject(jget(args, "view"));
         holdFilters(*m_session, (disco ? d.disco : d.recordings).held, jget(view, "focus"));
-        m_roon.setArtist(merged(m_roon.artist(), Json{{disco ? "discographyView" : "recordingsView", view}}));
+        m_roon.props().merge("artist", Json{{disco ? "discographyView" : "recordingsView", view}});
         if (disco)
             loadDiscography();
         else
@@ -364,9 +364,9 @@ void LiveSource2::loadDiscography()
          {"Filter", Value(buildStruct(rem, "Sooloos.Broker.Api.AlbumBrowserFilter", filter))}});
     const auto life = m_life.guard();
     auto wanted = [this, life, seq, key] { return life && seq == discography().disco.seq && hasKey(m_roon.artist(), key); };
-    auto merge = [this, wanted](const Json &add) {
+    auto merge = [this, wanted](Json add) {
         if (wanted())
-            m_roon.setArtist(merged(m_roon.artist(), add));
+            m_roon.props().merge("artist", std::move(add));
     };
     // The page's views (the View menu: no Recordings for classical composers only, artistdetails.broo:4614-4629).
     {
@@ -392,48 +392,79 @@ void LiveSource2::loadDiscography()
         const uint64_t browser = v.refOid();
         m_session->retain(browser);
         discography().disco.browser = browser;
-        auto groupsLoaded = std::make_shared<std::set<uint64_t>>();
-        untilComplete([this, wanted, merge, browser, groupsLoaded] {
-            if (!wanted())
-                return true;
+        struct Group {
+            std::string type, with;
+            size_t rows = 0;
+        };
+        struct Groups {
+            std::vector<Group> list;
+            std::map<uint64_t, bool> loaded;   // asked for the rest: whether it has answered
+            std::vector<size_t> of;            // by row: its place in `list`
+            std::vector<bool> settled;         // by row: its group has answered
+            std::function<void()> again;
+        };
+        const auto groups = std::make_shared<Groups>();
+        RowFill fill;
+        fill.wanted = wanted;
+        fill.list = [this, browser, groups](std::vector<uint64_t> &ids) {
             const ObjectGraph &g = m_session->graph();
             const RoonObject *b = g.object(browser);
             if (!b || !g.object(b->ref("Groups")))
                 return false;
-            bool complete = true;
-            Json groups = Json::array();
-            int total = 0;
+            groups->list.clear();
+            groups->of.clear();
+            groups->settled.clear();
             for (const RoonObject *grp : g.resolveItems(g.object(b->ref("Groups")))) {
                 const RoonObject *il = g.object(grp->ref("Items"));
-                if (!groupsLoaded->contains(grp->oid)) {   // a group hands over its first items only (PerformerAlbumsGroup::Load)
-                    groupsLoaded->insert(grp->oid);
+                if (groups->loaded.try_emplace(grp->oid, false).second) {   // a group hands over its first items only (PerformerAlbumsGroup::Load)
                     const Call load = calls::browserLoad("PerformerAlbumsGroup", 0, il ? std::max<int>(int(il->items.size()), 1) : 100);
-                    m_session->call(grp->oid, load.service, load.method, load.types, load.args, [](const CallResult &) {}, 20000);
+                    m_session->call(grp->oid, load.service, load.method, load.types, load.args,
+                                    [groups, oid = grp->oid](const CallResult &) { groups->loaded[oid] = true, groups->again(); }, 20000);
                 }
-                const std::string type = grp->str("Type");
-                Json albums = Json::array();
+                Group group{grp->str("Type"), grp->str("CollaboratorName"), 0};
                 for (const RoonObject *item : g.resolveItems(il)) {
-                    const RoonObject *al = g.object(item->ref("Album"));
-                    if (!al || al->str("Title").empty()) {
-                        complete = false;
-                        continue;
-                    }
-                    albums.push_back(discographyAlbum(g, *al, m_session->profileId(), type));
+                    ids.push_back(item->oid);
+                    groups->of.push_back(groups->list.size());
+                    groups->settled.push_back(groups->loaded[grp->oid]);
+                    ++group.rows;
                 }
+                groups->list.push_back(std::move(group));
+            }
+            return true;
+        };
+        fill.row = [this, groups](size_t at, uint64_t id) -> std::optional<Json> {
+            const ObjectGraph &g = m_session->graph();
+            const RoonObject *item = g.object(id);
+            const uint64_t album = item ? item->ref("Album") : 0;
+            const RoonObject *al = g.object(album);
+            if (al && !al->str("Title").empty())
+                return discographyAlbum(g, *al, m_session->profileId(), groups->list[groups->of[at]].type);
+            return !album && groups->settled[at] ? std::optional<Json>(Json()) : std::nullopt;   // the Core has some without an album
+        };
+        fill.show = [merge, groups](std::vector<Json> rows, bool complete) {
+            Json out = Json::array();
+            int total = 0;
+            size_t at = 0;
+            for (const Group &group : groups->list) {
+                Json albums = Json::array();
+                for (const size_t end = at + group.rows; at < end; ++at)
+                    if (!rows[at].is_null())
+                        albums.push_back(std::move(rows[at]));
                 if (albums.empty())
                     continue;
                 total += int(albums.size());
-                std::string title = discographyGroupText(type);
-                const std::string with = grp->str("CollaboratorName");
-                if (!with.empty())
-                    title += " with " + with;
-                groups.push_back(Json{{"type", type}, {"title", title}, {"viewAllTitle", discographyViewAllText(type, with)},
-                                      {"collaborator", with}, {"albums", albums}});
+                std::string title = discographyGroupText(group.type);
+                if (!group.with.empty())
+                    title += " with " + group.with;
+                out.push_back(Json{{"type", group.type}, {"title", title}, {"viewAllTitle", discographyViewAllText(group.type, group.with)},
+                                   {"collaborator", group.with}, {"albums", std::move(albums)}});
             }
-            merge(Json{{"discography", groups}, {"discographyCount", total}, {"discographyLoading", !complete},
-                       {"discographyStatus", "Loaded"}, {"discographyStatusText", ""}, {"discographyStatusDetail", ""}});
-            return complete;
-        }, 40);
+            Json add{{"discographyCount", total}, {"discographyLoading", !complete}, {"discographyStatus", "Loaded"},
+                     {"discographyStatusText", ""}, {"discographyStatusDetail", ""}};
+            add["discography"] = std::move(out);
+            merge(std::move(add));
+        };
+        groups->again = fillRows(std::move(fill));
         detailFocusInto("discography", browser, wanted, [merge](const Json &cols, const Json &counts) {
             merge(Json{{"discographyFocus", cols}, {"discographyFocusCounts", counts}});
         });
@@ -480,9 +511,9 @@ void LiveSource2::loadRecordings()
          {"LanguagePreferences", Value(stringListMember(g_nameLanguages))}});
     const auto life = m_life.guard();
     auto wanted = [this, life, seq, key] { return life && seq == discography().recordings.seq && hasKey(m_roon.artist(), key); };
-    auto merge = [this, wanted](const Json &add) {
+    auto merge = [this, wanted](Json add) {
         if (wanted())
-            m_roon.setArtist(merged(m_roon.artist(), add));
+            m_roon.props().merge("artist", std::move(add));
     };
     merge(Json{{"recordingsLoading", true}, {"recordingsStatus", "InProgress"}, {"recordings", Json::array()}, {"recordingsTotal", -1}});
     const Call c = calls::browsePerformerTracks(profileObjectOid(), m_artistOid, spec);
@@ -543,26 +574,37 @@ void LiveSource2::moreRecordings()
         m_session->call(groups[size_t(i)]->oid, c.service, c.method, c.types, c.args, [](const CallResult &) {}, 20000);
     }
     const std::string sort = jstrOr(asObject(jget(m_roon.artist(), "recordingsView")), "sort", "Popularity");
-    untilComplete([this, wanted, browser, sort] {
-        if (!wanted())
-            return true;
+    RowFill fill;
+    fill.inOrder = true;   // Roon's order: rows up to the first one still loading
+    fill.wanted = wanted;
+    fill.list = [this, browser](std::vector<uint64_t> &ids) {
         const ObjectGraph &g = m_session->graph();
         const RoonObject *b = g.object(browser);
         const std::vector<const RoonObject *> groups = g.resolveItems(b ? g.object(b->ref("Groups")) : nullptr);
-        const int loaded = discography().recordings.loaded;
-        bool complete = true;
-        Json rows = Json::array();
-        for (int i = 0; i < loaded && i < int(groups.size()); ++i) {
-            Json row = artistRecordingRow(g, *groups[size_t(i)], sort, &complete);
-            if (!complete)
-                break;   // Roon's order: rows up to the first one still loading
-            row["index"] = i;
-            rows.push_back(row);
-        }
-        m_roon.setArtist(merged(m_roon.artist(), Json{{"recordings", rows}, {"recordingsLoading", !complete},
-                                                       {"recordingsMore", loaded < int(groups.size())}}));
-        return complete;
-    }, 40);
+        for (int i = 0; i < discography().recordings.loaded && i < int(groups.size()); ++i)
+            ids.push_back(groups[size_t(i)]->oid);
+        return b != nullptr;
+    };
+    fill.row = [this, sort](size_t at, uint64_t id) -> std::optional<Json> {
+        const ObjectGraph &g = m_session->graph();
+        const RoonObject *group = g.object(id);
+        bool complete = group != nullptr;
+        Json row = group ? artistRecordingRow(g, *group, sort, &complete) : Json();
+        if (!complete)
+            return std::nullopt;
+        row["index"] = int(at);
+        return row;
+    };
+    fill.show = [this, key, total = int(groups.size())](std::vector<Json> rows, bool complete) {
+        Json out = Json::array();
+        for (Json &row : rows)
+            if (!row.is_null())
+                out.push_back(std::move(row));
+        Json add{{"recordingsLoading", !complete}, {"recordingsMore", discography().recordings.loaded < total}};
+        add["recordings"] = std::move(out);
+        mergeArtist(key, std::move(add));
+    };
+    fillRows(std::move(fill));
 }
 
 // One `recording` row (artistdetails.broo:5368-5600): the work's title (or the track's), "Performed by", "Composed by",
@@ -715,7 +757,7 @@ void LiveSource2::loadArtistShows(bool more)
         obj["rows"] = rows;
         if (field == "shows")
             obj["sections"] = sections;
-        m_roon.setArtist(merged(m_roon.artist(), Json{{field, obj}}));
+        m_roon.props().merge("artist", Json{{field, obj}});
         return complete;
     };
     // PartialList<AlbumLite> {Items, Offset, TotalCount} (inline or as an object) -> its album oids.
@@ -808,7 +850,7 @@ void LiveSource2::loadArtistShows(bool more)
                     }
                     box[t] = rows;
                 }
-                m_roon.setArtist(merged(m_roon.artist(), Json{{"nugsRecent", box}}));
+                m_roon.props().merge("artist", Json{{"nugsRecent", box}});
                 return complete;
             });
         }, 20000);

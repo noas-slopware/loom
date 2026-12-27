@@ -50,17 +50,6 @@ uint64_t radioCategoryRef(const ObjectGraph &g, const Bytes &categoryId)
 
 namespace {
 
-// QVariantMap::insert of every entry of `add` into the prop's map.
-Json mergedObject(Json base, const Json &add)
-{
-    if (!base.is_object())
-        base = Json::object();
-    if (add.is_object())
-        for (auto it = add.begin(); it != add.end(); ++it)
-            base[it.key()] = it.value();
-    return base;
-}
-
 // The merge lambdas' `artist().value("key") != key`: an artist without a key never matches.
 bool sameKey(const Json &obj, const std::string &key)
 {
@@ -202,7 +191,7 @@ void LiveSource2::mergeWork(int seq, const Json &add)
 {
     if (seq != m_workSeq)
         return;
-    m_roon.setWork(mergedObject(m_roon.work(), add));
+    m_roon.props().merge("work", add);
 }
 
 void LiveSource2::openWork(const std::string &key)
@@ -551,10 +540,9 @@ void LiveSource2::loadArtistWorks()
     if (jhas(view, "ascending") && !jget(view, "ascending").is_null())
         spec.emplace_back("OrderingIsAscending", Value(jbool(view, "ascending")));
     const auto life = m_life.guard();
-    auto merge = [this, life, key](const Json &add) {
-        if (!life || !sameKey(m_roon.artist(), key))
-            return;
-        m_roon.setArtist(mergedObject(m_roon.artist(), add));
+    auto merge = [this, life, key](Json add) {
+        if (life)
+            mergeArtist(key, std::move(add));
     };
     merge(Json{{"worksLoading", true}});
     m_session->call(m_session->serviceOid("Library"), "Library", "BrowsePerformerWorks",
@@ -615,10 +603,9 @@ void LiveSource2::moreArtistWorks()
     const int from = m_artistWorksLoaded, to = std::min(int(items->items.size()), from + 40);
     const std::string key = jstr(m_roon.artist(), "key");
     const auto life = m_life.guard();
-    auto merge = [this, life, key](const Json &add) {
-        if (!life || !sameKey(m_roon.artist(), key))
-            return;
-        m_roon.setArtist(mergedObject(m_roon.artist(), add));
+    auto merge = [this, life, key](Json add) {
+        if (life)
+            mergeArtist(key, std::move(add));
     };
     if (from >= to) {
         merge(Json{{"worksLoading", false}, {"worksMore", false}});
@@ -628,26 +615,33 @@ void LiveSource2::moreArtistWorks()
     m_session->call(browser, "PerformerWorksBrowser", "Load",
                     {"int", "int", "ResultCallback"},
                     Args().integer(from).integer(to - from).data(), [](const CallResult &) {}, 20000);
-    untilComplete([this, life, seq, browser, merge] {
-        if (!life || seq != m_artistWorksSeq)
-            return true;
+    RowFill fill;
+    fill.inOrder = true;
+    fill.wanted = [this, life, seq] { return life && seq == m_artistWorksSeq; };
+    fill.list = [this, browser](std::vector<uint64_t> &ids) {
         const ObjectGraph &g = m_session->graph();
         const RoonObject *b = g.object(browser);
-        const std::vector<const RoonObject *> items = b ? g.resolveItems(g.object(b->ref("Items"))) : std::vector<const RoonObject *>{};
-        bool complete = true;
-        Json rows = Json::array();
-        for (int i = 0; i < m_artistWorksLoaded && i < int(items.size()); ++i) {
-            const RoonObject *w = g.object(items[i]->ref("Work"));
-            if (!w || w->str("Title").empty()) {
-                complete = false;
-                break;
-            }
-            rows.push_back(workCard(g, *w));
-        }
-        merge(Json{{"works", rows}, {"worksLoading", !complete},
-                   {"worksMore", m_artistWorksLoaded < int(items.size())}});
-        return complete;
-    }, 40);
+        const std::vector<const RoonObject *> items = g.resolveItems(b ? g.object(b->ref("Items")) : nullptr);
+        for (int i = 0; i < m_artistWorksLoaded && i < int(items.size()); ++i)
+            ids.push_back(items[size_t(i)]->oid);
+        return b != nullptr;
+    };
+    fill.row = [this](size_t, uint64_t id) -> std::optional<Json> {
+        const ObjectGraph &g = m_session->graph();
+        const RoonObject *item = g.object(id);
+        const RoonObject *w = item ? g.object(item->ref("Work")) : nullptr;
+        return w && !w->str("Title").empty() ? std::optional<Json>(workCard(g, *w)) : std::nullopt;
+    };
+    fill.show = [this, merge, total = int(items->items.size())](std::vector<Json> rows, bool complete) {
+        Json works = Json::array();
+        for (Json &row : rows)
+            if (!row.is_null())
+                works.push_back(std::move(row));
+        Json add{{"worksLoading", !complete}, {"worksMore", m_artistWorksLoaded < total}};
+        add["works"] = std::move(works);
+        merge(std::move(add));
+    };
+    fillRows(std::move(fill));
 }
 
 // Composer overview (Roon's composer page, survey [N1]): Compositions in my library
@@ -656,10 +650,9 @@ void LiveSource2::moreArtistWorks()
 void LiveSource2::loadComposerSections(const std::string &key, uint64_t lite)
 {
     const auto life = m_life.guard();
-    auto merge = [this, life, key](const Json &add) {
-        if (!life || !sameKey(m_roon.artist(), key))
-            return;
-        m_roon.setArtist(mergedObject(m_roon.artist(), add));
+    auto merge = [this, life, key](Json add) {
+        if (life)
+            mergeArtist(key, std::move(add));
     };
     merge(Json{{"isComposer", true}});
     // Composer "From my library" arrives via performerAlbums(..., "libraryGroups", true, true)
@@ -716,35 +709,38 @@ void LiveSource2::loadComposerSections(const std::string &key, uint64_t lite)
         const uint64_t browser = v.refOid();
         m_artistLibraryWorks = browser;
         m_session->retain(browser);
-        auto loaded = std::make_shared<bool>(false);
-        untilComplete([this, life, key, browser, merge, loaded] {
-            if (!life || !sameKey(m_roon.artist(), key))
-                return true;
+        RowFill fill;
+        fill.wanted = [this, life, key] { return life && sameKey(m_roon.artist(), key); };
+        fill.list = [this, browser, loaded = false](std::vector<uint64_t> &ids) mutable {
             const ObjectGraph &g = m_session->graph();
             const RoonObject *b = g.object(browser);
             const RoonObject *il = b ? g.object(b->ref("Items")) : nullptr;
             if (!il)
                 return false;
-            if (!*loaded) {
-                *loaded = true;
-                if (!il->items.empty())
-                    m_session->call(browser, "PerformerWorksBrowser", "Load",
-                                    {"int", "int", "ResultCallback"},
-                                    Args().integer(0).integer(int(il->items.size())).data(), [](const CallResult &) {}, 20000);
-            }
-            bool complete = true;
-            Json rows = Json::array();
-            for (const RoonObject *item : g.resolveItems(il)) {
-                const RoonObject *w = g.object(item->ref("Work"));
-                if (!w || w->str("Title").empty()) {
-                    complete = false;
-                    continue;
-                }
-                rows.push_back(workCard(g, *w));
-            }
-            merge(Json{{"libraryWorks", rows}});
-            return complete;
-        }, 40);
+            if (!std::exchange(loaded, true) && !il->items.empty())
+                m_session->call(browser, "PerformerWorksBrowser", "Load",
+                                {"int", "int", "ResultCallback"},
+                                Args().integer(0).integer(int(il->items.size())).data(), [](const CallResult &) {}, 20000);
+            for (const RoonObject *item : g.resolveItems(il))
+                ids.push_back(item->oid);
+            return true;
+        };
+        fill.row = [this](size_t, uint64_t id) -> std::optional<Json> {
+            const ObjectGraph &g = m_session->graph();
+            const RoonObject *item = g.object(id);
+            const RoonObject *w = item ? g.object(item->ref("Work")) : nullptr;
+            return w && !w->str("Title").empty() ? std::optional<Json>(workCard(g, *w)) : std::nullopt;
+        };
+        fill.show = [merge](std::vector<Json> rows, bool) {
+            Json works = Json::array();
+            for (Json &row : rows)
+                if (!row.is_null())
+                    works.push_back(std::move(row));
+            Json add = Json::object();
+            add["libraryWorks"] = std::move(works);
+            merge(std::move(add));
+        };
+        fillRows(std::move(fill));
     }, 20000);
 }
 

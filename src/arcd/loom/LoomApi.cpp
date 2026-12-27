@@ -126,10 +126,9 @@ Json LoomApi::playlist(const std::string &id) const
 void LoomApi::follow(std::set<std::string> props, std::function<void()> fn)
 {
     fn();
-    m_conns.push_back(m_arcProps.flushed.scoped([props = std::move(props), fn = std::move(fn)](const Json &changes) {
-        for (const auto &[name, value] : changes.items())
-            if (props.contains(name))
-                return fn();
+    m_conns.push_back(m_arcProps.flushed.scoped([props = std::move(props), fn = std::move(fn)](const std::vector<std::string> &changes) {
+        if (std::ranges::any_of(changes, [&](const std::string &name) { return props.contains(name); }))
+            fn();
     }));
 }
 

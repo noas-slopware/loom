@@ -1140,6 +1140,20 @@ void acceptServiceAlerts(const Json &oracle, Json &mine)
     a["items"] = left;
 }
 
+// An open artist page follows its artist: once names are to be Japanese, the next change of the object has the page say so. The
+// Qt loomd looked once.
+void acceptArtistFollowed(const Json &oracle, Json &mine)
+{
+    const Json &o = jget(jget(oracle, "props"), "artist");
+    if (!mine.contains("props") || !mine["props"].contains("artist") || jstr(o, "name") != "John Coltrane")
+        return;
+    Json &a = mine["props"]["artist"];
+    if (jstr(a, "name") != jstr(o, "nativeName") || !jstr(a, "nativeName").empty())
+        return;
+    a["name"] = o["name"];
+    a["nativeName"] = o["nativeName"];
+}
+
 } // namespace
 
 TEST_CASE(loomd2AgainstRecording)
@@ -1216,6 +1230,7 @@ TEST_CASE(loomd2AgainstRecording)
         dropSortAdditions(oracle[i]["state"], mineCompared[i]["state"]);
         acceptDisplayTypes(oracle[i]["state"], mineCompared[i]["state"]);
         acceptSignalPathTexts(oracle[i]["state"], mineCompared[i]["state"]);
+        acceptArtistFollowed(oracle[i]["state"], mineCompared[i]["state"]);
     }
     for (size_t i = 0; i < mine.size(); ++i) {
         std::vector<std::string> d;

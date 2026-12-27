@@ -96,6 +96,7 @@ private:
     Json buildMiniState() const;
     void pushMini();
     void broadcastFull(const Json &obj, bool rawOnly = false);
+    void broadcastLine(const std::string &line, bool rawOnly = false);
     Json extensionProps(const Json &values, bool raw) const;
     bool hiddenModel(const std::string &wireId) const;
     Model *findModel(const std::string &wireId) const;

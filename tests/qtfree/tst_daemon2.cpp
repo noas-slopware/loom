@@ -425,7 +425,7 @@ TEST_CASE(propStoreBatchesAndDiffs)
     p.seed(Json{{"a", 1}, {"b", Json{{"x", 1}}}});
     std::vector<Json> batches;
     std::vector<std::string> changed, written;
-    p.flushed.connect([&](const Json &c) { batches.push_back(c); });
+    p.flushed.connect([&](const std::vector<std::string> &names) { batches.push_back(p.some(names)); });
     p.changed.connect([&](const std::string &n) { changed.push_back(n); });
     p.written.connect([&](const std::string &n) { written.push_back(n); });
 

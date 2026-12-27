@@ -488,61 +488,83 @@ void LiveSource2::performerAlbums(uint64_t lite, const std::string &key, const s
         m_session->retain(browser);
         // Groups hand over only their first items; the rest come with
         // PerformerAlbumsGroup::Load(int offset, int count, ResultCallback) (catalog name, verified live).
-        auto loaded = std::make_shared<std::set<uint64_t>>();
-        auto fill = [this, alive, key, field, browser, loaded] {
-            if (!keyIs(m_roon.artist(), key))
-                return true;
+        struct Group {
+            std::string type, title;
+            size_t rows = 0;
+        };
+        struct Groups {
+            std::vector<Group> list;
+            std::map<uint64_t, bool> loaded;   // asked for the rest: whether it has answered
+            std::vector<bool> settled;         // by row: its group has answered
+            std::function<void()> again;
+        };
+        const auto groups = std::make_shared<Groups>();
+        RowFill fill;
+        fill.wanted = [this, alive, key] { return alive && keyIs(m_roon.artist(), key); };
+        fill.list = [this, browser, groups](std::vector<uint64_t> &ids) {
             const ObjectGraph &g = m_session->graph();
             const RoonObject *b = g.object(browser);
-            if (!b)
+            if (!b || !g.object(b->ref("Groups")))
                 return false;
             static const std::map<std::string, std::string> names{{"MainAlbums", "Main albums"},
                                                                   {"OtherAlbums", "Singles & EPs"},
                                                                   {"AppearanceAlbums", "Appearances"},
                                                                   {"Compilations", "Compilations"}};
-            bool complete = true;
-            Json groups = Json::array();
+            groups->list.clear();
+            groups->settled.clear();
             for (const RoonObject *grp : g.resolveItems(g.object(b->ref("Groups")))) {
-                if (!loaded->contains(grp->oid)) {
-                    loaded->insert(grp->oid);
-                    const RoonObject *il = g.object(grp->ref("Items"));
+                const RoonObject *il = g.object(grp->ref("Items"));
+                if (groups->loaded.try_emplace(grp->oid, false).second)
                     m_session->call(grp->oid, "PerformerAlbumsGroup", "Load", {"int", "int", "ResultCallback"},
                                     Args().integer(0).integer(il ? int32_t(std::max<size_t>(il->items.size(), 1)) : 100).data(),
-                                    [](const CallResult &) {}, 20000);
-                }
-                Json albums = Json::array();
-                for (const RoonObject *item : g.resolveItems(g.object(grp->ref("Items")))) {
-                    const RoonObject *al = g.object(item->ref("Album"));
-                    if (!al || al->str("Title").empty()) { complete = false; continue; }
-                    albums.push_back(albumRow(g, *al));
-                }
-                const std::string type = grp->str("Type");
-                const auto known = names.find(type);
-                std::string title = known != names.end() ? known->second : std::string();
-                if (title.empty()) {   // unknown group types: split the CamelCase name
-                    title.clear();
-                    for (size_t i = 0; i < type.size(); ++i) {
-                        if (i > 0 && type[i - 1] >= 'a' && type[i - 1] <= 'z' && type[i] >= 'A' && type[i] <= 'Z')
+                                    [groups, oid = grp->oid](const CallResult &) { groups->loaded[oid] = true, groups->again(); }, 20000);
+                Group group{grp->str("Type"), {}, 0};
+                const auto known = names.find(group.type);
+                std::string &title = group.title;
+                if (known != names.end())
+                    title = known->second;
+                else   // unknown group types: split the CamelCase name
+                    for (size_t i = 0; i < group.type.size(); ++i) {
+                        if (i > 0 && group.type[i - 1] >= 'a' && group.type[i - 1] <= 'z' && group.type[i] >= 'A' && group.type[i] <= 'Z')
                             title += ' ';
-                        title += type[i];
+                        title += group.type[i];
                     }
-                }
                 if (!grp->str("CollaboratorName").empty())
                     title += " with " + grp->str("CollaboratorName");
-                if (!albums.empty())
-                    groups.push_back(Json{{"type", type}, {"title", title}, {"albums", albums}});
+                for (const RoonObject *item : g.resolveItems(il)) {
+                    ids.push_back(item->oid);
+                    groups->settled.push_back(groups->loaded[grp->oid]);
+                    ++group.rows;
+                }
+                groups->list.push_back(std::move(group));
             }
-            Json a = m_roon.artist();
-            if (!a.is_object())
-                a = Json::object();
-            a[field] = groups;
-            m_roon.setArtist(a);
-            return complete;
+            return true;
         };
-        if (!fill()) {
-            auto tries = std::make_shared<int>(0);
-            whileFlushed(m_session->graph().flushed, alive, [fill, tries] { return fill() || ++*tries > 20; });
-        }
+        fill.row = [this, groups](size_t at, uint64_t id) -> std::optional<Json> {
+            const ObjectGraph &g = m_session->graph();
+            const RoonObject *item = g.object(id);
+            const uint64_t album = item ? item->ref("Album") : 0;
+            const RoonObject *al = g.object(album);
+            if (al && !al->str("Title").empty())
+                return albumRow(g, *al);
+            return !album && groups->settled[at] ? std::optional<Json>(Json()) : std::nullopt;   // the Core has some without an album
+        };
+        fill.show = [this, key, field, groups](std::vector<Json> rows, bool) {
+            Json out = Json::array();
+            size_t at = 0;
+            for (const Group &group : groups->list) {
+                Json albums = Json::array();
+                for (const size_t end = at + group.rows; at < end; ++at)
+                    if (!rows[at].is_null())
+                        albums.push_back(std::move(rows[at]));
+                if (!albums.empty())
+                    out.push_back(Json{{"type", group.type}, {"title", group.title}, {"albums", std::move(albums)}});
+            }
+            Json add = Json::object();
+            add[field] = std::move(out);
+            mergeArtist(key, std::move(add));
+        };
+        groups->again = fillRows(std::move(fill));
     }, 20000);
 }
 
@@ -555,10 +577,7 @@ void LiveSource2::openArtist(const std::string &key)
         m_roon.setArtist(Json::object({{"key", key}}));
         return;
     }
-    if (m_artistOid)
-        m_session->release(m_artistOid);
-    m_artistOid = 0;
-    for (uint64_t *o : {&m_artistWorksBrowser, &m_artistLibraryWorks})
+    for (uint64_t *o : {&m_artistOid, &m_artistFull, &m_artistWorksBrowser, &m_artistLibraryWorks})
         if (*o) {
             m_session->release(*o);
             *o = 0;
@@ -566,13 +585,10 @@ void LiveSource2::openArtist(const std::string &key)
     ++m_artistWorksSeq;
     m_roon.setArtist(withLoadStatus("artist", Json::object({{"key", key}}), "InProgress", 0));   // "Loading artist..."
     const auto alive = m_life.guard();
-    auto wanted = [this, alive, key] { return alive && keyIs(m_roon.artist(), key); };
+    auto wanted = [this, alive, key, seq = ++m_artistSeq] { return alive && seq == m_artistSeq && keyIs(m_roon.artist(), key); };
     auto merge = [this, wanted](const Json &add) {
-        if (!wanted())
-            return;
-        Json a = m_roon.artist();
-        mergeInto(a, add);
-        m_roon.setArtist(a);
+        if (wanted())
+            m_roon.props().merge("artist", add);
     };
     fetchArtistHead(key, wanted, [this, alive, key](uint64_t lite) {
         m_artistOid = lite;   // retained by fetchArtistHead, released on the next openArtist
@@ -595,11 +611,8 @@ void LiveSource2::openArtist(const std::string &key)
         // similar artists, band members. Each fills artist[<section>] when its objects land.
         auto section = [this, alive, key, lite](const std::string &method, const std::string &ret, OneBoxRead read) {
             oneBox(method, "PerformerLite", lite, ret, read, [this, alive, key](const Json &add) {
-                if (!alive || !keyIs(m_roon.artist(), key))
-                    return;
-                Json a = m_roon.artist();
-                mergeInto(a, add);
-                m_roon.setArtist(a);
+                if (alive)
+                    mergeArtist(key, add);
             });
         };
         auto albumsIn = [](const ObjectGraph &g, uint64_t list, bool *complete) {
@@ -710,7 +723,10 @@ void LiveSource2::openArtist(const std::string &key)
             out["members"] = rows;
             return out;
         });
-    }, merge, [](uint64_t) {});
+    }, merge, [this](uint64_t oid) {
+        if (m_artistOid)   // the PerformerLite comes first
+            m_artistFull = oid;
+    });
 }
 
 // Library::GetPerformerLite(long) -> GetPerformer(PerformerBase): the artist header (name, native
@@ -888,12 +904,19 @@ void LiveSource2::fetchArtistHead(const std::string &key, std::function<bool()> 
                 }
                 artistRelatives(g, *p, head);   // relatives, related artists, status (LiveDetail2.cpp)
                 sink(head);
-                // Done once the Photo's Image object has landed (or there is none), picture or not.
-                const RoonObject *photo = g.object(p->ref("Photo"));
-                return !image.empty() || !p->ref("Photo") || (photo && !photo->str("Url").empty());
+                return false;
             };
-            if (!fill())
-                whileFlushed(m_session->graph().flushed, alive, [fill] { return fill(); });
+            // For as long as somebody looks at it: the Core answers with what it has, and the rest (pictures, relatives) comes
+            // when it does, seconds later for an artist nobody has opened in a while.
+            auto reads = std::make_shared<std::vector<ObjectGraph::Read>>();
+            const auto run = [this, fill, reads] {
+                const ObjectGraph::ReadLog log(m_session->graph(), reads.get());
+                return fill();
+            };
+            if (!run())
+                whileFlushed(m_session->graph().flushed, alive, [this, run, reads, wanted] {
+                    return !wanted() || (!m_session->graph().current(*reads) && run());
+                });
         }, 15000);
     }, 15000);
 }
@@ -1326,10 +1349,141 @@ void LiveSource2::entityText(const Bytes &external, uint64_t id, const std::stri
 
 void LiveSource2::untilComplete(std::function<bool()> fill, int maxTries)
 {
-    if (fill())
+    auto reads = std::make_shared<std::vector<ObjectGraph::Read>>();
+    const auto run = [fill = std::move(fill), reads, graph = &m_session->graph()] {
+        const ObjectGraph::ReadLog log(*graph, reads.get());
+        return fill();
+    };
+    if (run())
         return;
-    auto tries = std::make_shared<int>(0);
-    whileFlushed(m_session->graph().flushed, m_life.guard(), [fill, tries, maxTries] { return fill() || ++*tries > maxTries; });
+    whileFlushed(m_session->graph().flushed, m_life.guard(), [run, reads, graph = &m_session->graph(), tries = 0, maxTries]() mutable {
+        return (!graph->current(*reads) && run()) || ++tries > maxTries;
+    });
+}
+
+void LiveSource2::mergeArtist(const std::string &key, Json add)
+{
+    if (keyIs(m_roon.artist(), key))
+        m_roon.props().merge("artist", std::move(add));
+}
+
+std::function<void()> LiveSource2::fillRows(RowFill fill)
+{
+    struct State {
+        RowFill fill;
+        std::vector<uint64_t> ids;
+        std::unordered_map<uint64_t, Json> made;
+        std::vector<ObjectGraph::Read> waiting;   // what the list and the rows that aren't here were looked for in
+        const ObjectGraph *graph = nullptr;
+        size_t at = 0;
+        int flushes = 0;
+        bool missing = false, inPass = false, queued = false, again = false, done = false;
+        loom::base::ScopedConnection conn;
+        std::function<void()> queue;
+
+        void end()
+        {
+            done = true;
+            conn.disconnect();
+        }
+        void look()   // which rows there are; making them is for a turn
+        {
+            again = missing = false;
+            at = 0;
+            ids.clear();
+            const ObjectGraph::ReadLog log(*graph, &waiting);
+            inPass = fill.list(ids);
+            if (inPass)
+                queue();
+        }
+        void show(bool complete, bool last)
+        {
+            std::vector<Json> rows(ids.size());
+            for (size_t i = 0; i < ids.size(); ++i) {
+                const auto it = made.find(ids[i]);
+                if (it != made.end())
+                    rows[i] = last ? std::move(it->second) : it->second;
+                else if (fill.inOrder)
+                    break;
+            }
+            fill.show(std::move(rows), complete);
+        }
+    };
+    const auto st = std::make_shared<State>();
+    st->fill = std::move(fill);
+    const auto life = m_life.guard();
+    const ObjectGraph *graph = &m_session->graph();
+    const auto turn = [this, graph](const std::shared_ptr<State> &st) {
+        st->queued = false;
+        if (st->done)
+            return;
+        if (!m_session || &m_session->graph() != graph || !st->fill.wanted()) {
+            st->end();
+            return;
+        }
+        if (!st->inPass) {
+            st->look();
+            return;
+        }
+        const uint64_t until = loom::base::Loop::nowUsec() + 30000;
+        for (bool first = true; st->at < st->ids.size(); ++st->at) {
+            const uint64_t id = st->ids[st->at];
+            if (st->made.contains(id))
+                continue;
+            if (!std::exchange(first, false) && loom::base::Loop::nowUsec() >= until) {
+                st->queue();
+                return;
+            }
+            if (std::optional<Json> row = st->fill.row(st->at, id)) {
+                st->made.emplace(id, std::move(*row));
+                continue;
+            }
+            st->missing = true;
+            std::vector<ObjectGraph::Read> reads;
+            {
+                const ObjectGraph::ReadLog log(*graph, &reads);
+                st->fill.row(st->at, id);
+            }
+            st->waiting.insert(st->waiting.end(), reads.begin(), reads.end());
+            if (st->fill.inOrder)
+                break;
+        }
+        st->inPass = false;
+        const bool complete = !st->missing;
+        if (!complete && (st->again || !graph->current(st->waiting))) {   // some came while this was at work
+            st->queue();
+            return;
+        }
+        st->show(complete, complete);
+        if (complete)
+            st->end();
+    };
+    // What waits for a FLUSH or for its turn keeps the state, nothing else does.
+    st->queue = [this, turn, life, weak = std::weak_ptr(st)] {
+        if (const auto st = weak.lock(); st && !std::exchange(st->queued, true))
+            m_loop.invokeLater([turn, st] { turn(st); }, life);
+    };
+    st->graph = graph;
+    st->conn = m_session->graph().flushed.scoped([st, life, graph] {
+        if (!life || st->inPass || st->queued)
+            return;
+        if (!st->fill.wanted()) {
+            const auto hold = st;
+            hold->end();
+        } else if (!graph->current(st->waiting)) {
+            st->look();
+        } else if (++st->flushes == 40 && !st->ids.empty()) {
+            st->show(true, false);   // what isn't here by now may never come: no spinner for it
+        }
+    });
+    st->look();
+    return [weak = std::weak_ptr(st), life] {
+        const auto st = weak.lock();
+        if (!life || !st || st->done)
+            return;
+        st->again = true;
+        st->queue();
+    };
 }
 
 } // namespace loom::daemon2

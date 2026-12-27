@@ -44,8 +44,18 @@ DaemonServer2::DaemonServer2(DaemonState &state, DaemonCommands &commands, std::
     m_modelTimer.setCallback([this] { flushModelSync(); });
 
     PropStore &props = m_state.props;
-    m_conns.push_back(props.flushed.scoped([this](const Json &changes) {
-        broadcastFull(Json{{"event", "props"}, {"changes", changes}});
+    m_conns.push_back(props.flushed.scoped([this](const std::vector<std::string> &changes) {
+        // {"changes": {name: value, ...}, "event": "props"}, written without a copy of the values: a page can be megabytes.
+        if (!std::ranges::any_of(m_clients, [this](const auto &c) { return c.second.mode == SubMode::Full && connected(c.second); }))
+            return;
+        std::string line = "{\"changes\":{";
+        for (const std::string &name : changes) {
+            if (line.back() != '{')
+                line += ',';
+            line += loom::base::dumpJsonQtCompact(Json(name)) + ':' + loom::base::dumpJsonQtCompact(m_state.props.get(name));
+        }
+        line += "},\"event\":\"props\"}\n";
+        broadcastLine(line);
     }));
 
     // Mini-state subscribers (DMS bridge) follow what their state is made of.
@@ -103,7 +113,8 @@ void DaemonServer2::setExtension(ServerExtension extension)
 {
     m_ext = std::move(extension);
     if (m_ext.props)
-        m_conns.push_back(m_ext.props->flushed.scoped([this](const Json &changes) {
+        m_conns.push_back(m_ext.props->flushed.scoped([this](const std::vector<std::string> &names) {
+            const Json changes = m_ext.props->some(names);
             const Json all = extensionProps(changes, true), open = extensionProps(changes, false);
             for (auto &[id, c] : m_clients) {
                 const Json &mine = c.raw ? all : open;
@@ -258,14 +269,15 @@ void DaemonServer2::send(Client &c, const std::string &line)
 
 void DaemonServer2::broadcastFull(const Json &obj, bool rawOnly)
 {
-    std::string line;
-    for (auto &[id, c] : m_clients) {
-        if (c.mode != SubMode::Full || !connected(c) || (rawOnly && !c.raw))
-            continue;
-        if (line.empty())
-            line = ipc::encodeMessage(obj);
-        c.sock->write(line);
-    }
+    if (std::ranges::any_of(m_clients, [&](const auto &c) { return c.second.mode == SubMode::Full && connected(c.second) && (!rawOnly || c.second.raw); }))
+        broadcastLine(ipc::encodeMessage(obj), rawOnly);
+}
+
+void DaemonServer2::broadcastLine(const std::string &line, bool rawOnly)
+{
+    for (auto &[id, c] : m_clients)
+        if (c.mode == SubMode::Full && connected(c) && (!rawOnly || c.raw))
+            c.sock->write(line);
 }
 
 // ---- messages ------------------------------------------------------------------------------------
