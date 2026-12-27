@@ -781,7 +781,7 @@ void LiveSource2::loadQueue()
                 m_session->release(o);
         }
         m_queueFillTries = 0;
-        fillQueue();
+        m_queueFill.start(0);   // in a turn of its own: thousands of rows
     }, 15000);
 }
 

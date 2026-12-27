@@ -992,7 +992,10 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                 m_albumConn.disconnect();
         };
         m_albumConn = m_session->graph().flushed.scoped(fill);
-        fill();
+        m_loop.invokeLater([this, fill, oid = m_albumOid] {   // in a turn of its own: all of the above is work enough for one
+            if (m_albumOid == oid)
+                fill();
+        }, life);
     });
 }
 
