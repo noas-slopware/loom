@@ -13,13 +13,17 @@
 #include <format>
 #include <map>
 #include <memory>
+#include <sys/stat.h>
+#include <unistd.h>
+#ifdef LOOM_OS9
+#include "os9/Syscalls.h"
+#else
 #include <spawn.h>
 #include <sys/epoll.h>
 #include <sys/random.h>
-#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
-#include <unistd.h>
+#endif
 
 extern char **environ;
 
@@ -27,6 +31,24 @@ namespace loom::base {
 
 // ---- random --------------------------------------------------------------------------------------
 
+#ifdef LOOM_OS9
+// Ids and shuffles only: the system has no source of secrets, TLS keys come from the TLS library's own pool.
+Bytes randomBytes(size_t n)
+{
+    static uint64_t state;
+    Bytes out(n, '\0');
+    for (size_t i = 0; i < n; ++i) {
+        if (i % 8 == 0) {   // splitmix64, stirred with the microsecond clock and the wall clock
+            state += 0x9e3779b97f4a7c15ull ^ Loop::nowUsec() ^ uint64_t(time(nullptr)) << 32;
+            state = (state ^ state >> 30) * 0xbf58476d1ce4e5b9ull;
+            state = (state ^ state >> 27) * 0x94d049bb133111ebull;
+            state ^= state >> 31;
+        }
+        out[i] = char(state >> (i % 8 * 8));
+    }
+    return out;
+}
+#else
 Bytes randomBytes(size_t n)
 {
     Bytes out(n, '\0');
@@ -42,6 +64,7 @@ Bytes randomBytes(size_t n)
     }
     return out;
 }
+#endif
 
 uint32_t randomUInt32()
 {
@@ -85,9 +108,7 @@ std::string uuidV4()
 
 int64_t currentMSecsSinceEpoch()
 {
-    timespec ts{};
-    clock_gettime(CLOCK_REALTIME, &ts);
-    return int64_t(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
+    return int64_t(Loop::nowUsec(CLOCK_REALTIME) / 1000);
 }
 
 int64_t dotnetBinaryToMsSinceEpoch(uint64_t binary)
@@ -344,6 +365,11 @@ bool writeFileAtomic(const std::string &pathIn, std::string_view data, std::opti
 
 // ---- processes -----------------------------------------------------------------------------------
 
+#ifdef LOOM_OS9
+bool spawnDetached(const std::string &, const std::vector<std::string> &, pid_t *, const std::string &) { return false; }
+std::string findExecutable(const std::string &, const std::vector<std::string> &) { return {}; }
+#else
+
 namespace {
 
 struct Reaper {
@@ -441,5 +467,6 @@ std::string findExecutable(const std::string &name, const std::vector<std::strin
     }
     return {};
 }
+#endif // LOOM_OS9
 
 } // namespace loom::base

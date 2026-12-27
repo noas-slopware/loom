@@ -14,8 +14,10 @@
 #include "base/System.h"
 
 #include <algorithm>
+#ifndef LOOM_OS9
 #include <sys/epoll.h>
 #include <sys/inotify.h>
+#endif
 #include <unistd.h>
 #include <cctype>
 #include <cstdlib>
@@ -388,11 +390,17 @@ Controller::Controller(DaemonState &state)
 
 Controller::~Controller()
 {
+#ifndef LOOM_OS9
     m_settingsWatch.reset();
+#endif
     if (m_inotifyFd >= 0)
         ::close(m_inotifyFd);
 }
 
+#ifdef LOOM_OS9
+void Controller::watchSettingsFile() {}   // no other program writes the settings
+void Controller::onSettingsDirEvent() {}
+#else
 void Controller::watchSettingsFile()
 {
     const std::string &file = m_state.settingsFile();
@@ -437,6 +445,7 @@ void Controller::onSettingsDirEvent()
     refreshSettingsProps();
     set("sorts", readSorts());
 }
+#endif // LOOM_OS9
 
 void Controller::seedProps()
 {

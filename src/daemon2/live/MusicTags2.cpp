@@ -1188,8 +1188,8 @@ std::string DateTimeValue::toRoundTripString() const {
     const int64_t secs = rem / kTicksPerSecond;
     const int64_t frac = rem % kTicksPerSecond;
     char buf[64];
-    std::snprintf(buf, sizeof buf, "%04d-%02d-%02dT%02d:%02d:%02d.%07lld", y, m, d, static_cast<int>(secs / 3600),
-                  static_cast<int>(secs / 60 % 60), static_cast<int>(secs % 60), static_cast<long long>(frac));
+    std::snprintf(buf, sizeof buf, "%04d-%02d-%02dT%02d:%02d:%02d.%07d", y, m, d, static_cast<int>(secs / 3600),
+                  static_cast<int>(secs / 60 % 60), static_cast<int>(secs % 60), static_cast<int>(frac));
     std::string out = buf;
     if (kind == Kind::Utc) {
         out += "Z";

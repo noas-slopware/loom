@@ -9,6 +9,10 @@
 #include <ctime>
 #include <format>
 
+#ifdef LOOM_OS9
+#include "os9/Syscalls.h"   // timegm
+#endif
+
 namespace loom::base {
 
 namespace {
@@ -174,7 +178,11 @@ DateTime DateTime::fromMSecsSinceEpoch(int64_t ms)
     dt.second = std::min(local.tm_sec, 59);   // a leap second reads as :59
     dt.msec = static_cast<int>(rem);
     dt.msecsSinceEpoch = ms;
+#ifdef LOOM_OS9
+    dt.offsetSeconds = static_cast<int>(timegm(&local) - t);   // newlib's tm has no tm_gmtoff
+#else
     dt.offsetSeconds = static_cast<int>(local.tm_gmtoff);
+#endif
     dt.valid = dt.date.isValid();
     return dt;
 }

@@ -12,10 +12,12 @@
 #include <csignal>
 #include <cstring>
 #include <fcntl.h>
-#include <sys/file.h>
 #include <sys/stat.h>
-#include <thread>
 #include <unistd.h>
+#ifndef LOOM_OS9
+#include <sys/file.h>
+#include <thread>
+#endif
 
 namespace loom::base {
 
@@ -510,6 +512,14 @@ out:
 
 // ---- QLockFile-compatible lock -------------------------------------------------------------------
 
+#ifdef LOOM_OS9
+// Loom is one program there and the only one to touch the file.
+class IniLock {
+public:
+    explicit IniLock(std::string) {}
+    bool lock() { return true; }
+};
+#else
 std::string hostName()
 {
     char buf[256] = {};
@@ -609,6 +619,7 @@ private:
     std::string m_path;
     int m_fd = -1;
 };
+#endif // LOOM_OS9
 
 } // namespace
 

@@ -5,6 +5,10 @@
 // Any of these objects may be destroyed from inside its own callbacks.
 #pragma once
 
+#ifdef LOOM_OS9
+#include "os9/Socket.h"   // the same classes for Mac OS 9
+#else
+
 #include "Bytes.h"
 #include "Loop.h"
 #include "Signal.h"
@@ -198,3 +202,5 @@ void resolveHost(const std::string &host, bool ipv4Only,
                  Loop &loop = Loop::instance());
 
 } // namespace loom::base
+
+#endif // LOOM_OS9

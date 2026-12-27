@@ -2,6 +2,10 @@
 // and SIGTERM/SIGINT. Every object here may be destroyed from inside its own callback.
 #pragma once
 
+#ifdef LOOM_OS9
+#include "os9/Loop.h"   // the same classes for Mac OS 9
+#else
+
 #include "Signal.h"
 
 #include <cstdint>
@@ -147,3 +151,5 @@ private:
 };
 
 } // namespace loom::base
+
+#endif // LOOM_OS9

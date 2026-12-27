@@ -305,7 +305,9 @@ private:
     std::vector<loom::base::ScopedConnection> m_conns;
     int m_inotifyFd = -1;
     std::string m_settingsBase;   // Loom.conf's file name inside its directory
+#ifndef LOOM_OS9
     std::unique_ptr<loom::base::IoWatch> m_settingsWatch;
+#endif
     // Play actions as this session set them: a category saved empty stays empty until loomd restarts (Roon's loader drops
     // empty lists, its running client keeps them). null = read Loom.conf / Roon's file.
     Json m_playActionsSession;
