@@ -654,10 +654,13 @@ long pathconf(const char *, int) { return 1024; }
 int _isatty_r(struct _reent *, int fd) { return fd < kFirstFd; }
 int _fcntl_r(struct _reent *, int, int, int) { return 0; }
 pid_t _getpid_r(struct _reent *) { return 42; }
-int _kill_r(struct _reent *, pid_t pid, int)
+int _kill_r(struct _reent *, pid_t pid, int signal)
 {
-    if (pid == 42)
+    if (pid == 42) {   // abort() and the like: OS 9 would close the app without a word
+        std::fprintf(stderr, "the C library stopped the program (signal %d)\n", signal);
+        std::fflush(stderr);
         _exit(42);
+    }
     errno = ESRCH;
     return -1;
 }
