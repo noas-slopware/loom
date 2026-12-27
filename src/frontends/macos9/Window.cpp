@@ -87,8 +87,14 @@ void Window::bring()
     SelectWindow(m_ref);
 }
 
-void Window::setTitle(const std::string &title)
+void Window::setTitle(const std::string &wanted, const std::string &otherwise)
 {
+    // The system draws titles in its own language's font: a Japanese title on an English system would be garbage.
+    const Str s(wanted);
+    const CFIndex n = CFStringGetLength(s);
+    const auto encoding = static_cast<CFStringEncoding>(GetScriptManagerVariable(smSysScript));
+    const bool fits = CFStringGetBytes(s, CFRangeMake(0, n), encoding, 0, false, nullptr, 0, nullptr) == n;
+    const std::string &title = fits || otherwise.empty() ? wanted : otherwise;
     if (title == m_title)
         return;
     m_title = title;

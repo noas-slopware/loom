@@ -62,7 +62,7 @@ public:
     Rect size() const;   // the content, from 0, 0
     bool active() const { return m_active; }
     void bring();
-    void setTitle(const std::string &title);
+    void setTitle(const std::string &title, const std::string &otherwise = {});   // `otherwise`: where the system can't draw it
     const std::string &title() const { return m_title; }
 
     template <typename T, typename... A>

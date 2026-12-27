@@ -18,6 +18,7 @@ public:
     ~TextField() override;
 
     std::string text() const;
+    bool leaves(char c) const;   // a key that is for the window, not for the text
     void set(const std::string &text);
     void selectAll();
     std::function<void()> entered;   // Return in a field of one line

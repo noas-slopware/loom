@@ -3,6 +3,7 @@
 
 #include "Controls.h"
 #include "Grid.h"
+#include "Pages.h"
 #include "SourceList.h"
 #include "Table.h"
 #include "TextField.h"
@@ -47,6 +48,8 @@ private:
 
     void showPlace(const Place &p);
     void load();
+    void remake();
+    int offset() const;
     void fillSources();
     void retitle();
     void status();
@@ -72,6 +75,9 @@ private:
     SourceList *m_list;
     Rows m_playlists;
     Grid *m_grid;
+    Page *m_page;
+    Pages m_pages;
+    int m_offset = 0;   // of a page made of blocks that isn't there yet
     std::map<std::string, Table *> m_tables;   // by page: each has its own columns
     Table *m_table = nullptr;
     std::string m_said;

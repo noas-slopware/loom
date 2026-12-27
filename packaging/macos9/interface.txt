@@ -1,6 +1,8 @@
 src/frontends/macos9/App.cpp
 src/frontends/macos9/Backend.cpp
 src/frontends/macos9/Browser.cpp
+src/frontends/macos9/Page.cpp
+src/frontends/macos9/Pages.cpp
 src/frontends/macos9/Controls.cpp
 src/frontends/macos9/Grid.cpp
 src/frontends/macos9/Icons.cpp

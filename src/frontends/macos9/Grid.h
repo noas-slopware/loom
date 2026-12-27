@@ -15,6 +15,9 @@ struct CellText {
     std::string image, title, subtitle;
 };
 
+// A cell of 124 by 146: the picture and its two lines.
+void paintCover(const CellText &t, const Rect &cell, Icon icon, bool selected);
+
 class Grid : public Scroller {
 public:
     explicit Grid(Window &w);

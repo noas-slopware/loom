@@ -10,6 +10,44 @@ namespace {
 const int kSide = 100, kWidth = 124, kHeight = 146, kTop = 8;
 }
 
+void paintCover(const CellText &t, const Rect &c, Icon icon, bool selected)
+{
+    const Rect art = box(c.left + (kWidth - kSide) / 2, c.top, kSide, kSide);
+    if (!Images::get().draw({t.image, kSide}, art)) {
+        const RGBColor grey = {0xDDDD, 0xDDDD, 0xDDDD};
+        RGBForeColor(&grey);
+        PaintRect(&art);
+        ForeColor(blackColor);
+        drawIcon(icon, art.left + (kSide - 16) / 2, art.top + (kSide - 16) / 2);
+    }
+    if (selected) {
+        RGBColor hilite;
+        LMGetHiliteRGB(&hilite);
+        RGBForeColor(&hilite);
+        PenSize(3, 3);
+        const Rect ring = inset(art, -3, -3);
+        FrameRect(&ring);
+        PenNormal();
+        ForeColor(blackColor);
+    }
+    Rect title = box(c.left + 2, art.bottom + 5, kWidth - 4, 15), sub = title;
+    OffsetRect(&sub, 0, 15);
+    if (selected) {
+        const int w = std::min(widthOf(title), textWidth(t.title) + 6);
+        const Rect mark = box(title.left + (widthOf(title) - w) / 2, title.top, w, 15);
+        PaintRect(&mark);
+        ForeColor(whiteColor);
+        BackColor(blackColor);
+    }
+    drawText(t.title, inset(title, 2, 0), kThemeViewsFont, teCenter);
+    ForeColor(blackColor);
+    BackColor(whiteColor);
+    const RGBColor dark = {0x6666, 0x6666, 0x6666};
+    RGBForeColor(&dark);
+    drawText(t.subtitle, inset(sub, 2, 0), kThemeViewsFont, teCenter);
+    ForeColor(blackColor);
+}
+
 Grid::Grid(Window &w) : Scroller(w)
 {
     lineHeight = 24;
@@ -93,41 +131,7 @@ void Grid::paintContent(const Rect &r, int top, int bottom)
         if (row.empty())
             continue;
         const CellText t = cell(row);
-        const Rect art = box(c.left + (kWidth - kSide) / 2, c.top, kSide, kSide);
-        const bool selected = m_selection.contains(i);
-        if (!Images::get().draw({t.image, kSide}, art)) {
-            const RGBColor grey = {0xDDDD, 0xDDDD, 0xDDDD};
-            RGBForeColor(&grey);
-            PaintRect(&art);
-            ForeColor(blackColor);
-            drawIcon(icon, art.left + (kSide - 16) / 2, art.top + (kSide - 16) / 2);
-        }
-        if (selected) {
-            RGBColor hilite;
-            LMGetHiliteRGB(&hilite);
-            RGBForeColor(&hilite);
-            PenSize(3, 3);
-            const Rect ring = inset(art, -3, -3);
-            FrameRect(&ring);
-            PenNormal();
-            ForeColor(blackColor);
-        }
-        Rect title = box(c.left + 2, art.bottom + 5, kWidth - 4, 15), sub = title;
-        OffsetRect(&sub, 0, 15);
-        if (selected) {
-            const int w = std::min(widthOf(title), textWidth(t.title) + 6);
-            const Rect mark = box(title.left + (widthOf(title) - w) / 2, title.top, w, 15);
-            PaintRect(&mark);
-            ForeColor(whiteColor);
-            BackColor(blackColor);
-        }
-        drawText(t.title, inset(title, 2, 0), kThemeViewsFont, teCenter);
-        ForeColor(blackColor);
-        BackColor(whiteColor);
-        const RGBColor dark = {0x6666, 0x6666, 0x6666};
-        RGBForeColor(&dark);
-        drawText(t.subtitle, inset(sub, 2, 0), kThemeViewsFont, teCenter);
-        ForeColor(blackColor);
+        paintCover(t, c, icon, m_selection.contains(i));
     }
 }
 

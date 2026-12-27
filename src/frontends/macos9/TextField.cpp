@@ -8,12 +8,35 @@ namespace loom::macos9 {
 
 namespace {
 
+AEEventHandlerUPP g_typed;   // MLTE's own
+long g_typedRef;
+
+// What is typed comes to MLTE straight from the Text Services Manager, not as a key event to the window. These keys are
+// for the window, and only once the input method has no use for them: Return that ends a conversion doesn't come here.
+pascal OSErr typed(const AppleEvent *event, AppleEvent *reply, long)
+{
+    EventRecord e;
+    DescType type;
+    Size size = 0;
+    Window *w = Window::front();
+    if (w && !AEGetParamPtr(event, keyAETSMEventRecord, typeLowLevelEventRecord, &type, &e, sizeof e, &size) && size == sizeof e && (e.what == keyDown || e.what == autoKey)) {
+        const char c = char(e.message & charCodeMask);
+        if (const TextField *f = dynamic_cast<TextField *>(w->focus()); f && f->leaves(c)) {
+            w->handle(e);
+            return noErr;
+        }
+    }
+    return InvokeAEEventHandlerUPP(event, reply, g_typedRef, g_typed);
+}
+
 // MLTE for as long as the application runs.
 void startTextension()
 {
     static const bool started = [] {
         TXNMacOSPreferredFontDescription f = {UInt32(0), 10 << 16, kTXNDefaultFontStyle, kTXNSystemDefaultEncoding};
         TXNInitTextension(&f, 1, 0);
+        if (!AEGetEventHandler(kTextServiceClass, kUnicodeNotFromInputMethod, &g_typed, &g_typedRef, false))
+            AEInstallEventHandler(kTextServiceClass, kUnicodeNotFromInputMethod, NewAEEventHandlerUPP(typed), 0, false);
         return true;
     }();
     (void)started;
@@ -121,6 +144,8 @@ bool TextField::click(const EventRecord &e, Point)
     TXNClick(m_text, &e);
     return true;
 }
+
+bool TextField::leaves(char c) const { return c == kTabCharCode || c == kEscapeCharCode || (!m_lines && (c == kReturnCharCode || c == kEnterCharCode)); }
 
 bool TextField::key(const EventRecord &e, char c)
 {

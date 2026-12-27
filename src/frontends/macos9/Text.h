@@ -20,11 +20,15 @@ struct TextRun {
 
 // A text with Korean, Japanese or Chinese in it is one run in that script's font whenever that font has all of it.
 // Emoji are pictures and don't change the font around them. What neither fonts nor pictures have comes out as '?'.
-std::vector<TextRun> textRuns(std::string_view utf8);
+// `first`: the script to try before the others, for a piece of a longer text.
+const ScriptCode kAnyScript = -10;
+std::vector<TextRun> textRuns(std::string_view utf8, ScriptCode first = kAnyScript);
+// The script most of a text is drawn in.
+ScriptCode textScript(std::string_view utf8);
 
 // One line in `box` in the current port and its colours, centred vertically, cut with "…" when too long.
-void drawText(std::string_view utf8, const Rect &box, ThemeFontID font = kThemeViewsFont, SInt16 just = teFlushLeft);
+void drawText(std::string_view utf8, const Rect &box, ThemeFontID font = kThemeViewsFont, SInt16 just = teFlushLeft, ScriptCode first = kAnyScript);
 
-int textWidth(std::string_view utf8, ThemeFontID font = kThemeViewsFont);
+int textWidth(std::string_view utf8, ThemeFontID font = kThemeViewsFont, ScriptCode first = kAnyScript);
 
 } // namespace loom::macos9

@@ -19,21 +19,6 @@ namespace {
 
 const int kHeader = 34, kSecond = 28, kStatus = 17, kSources = 160;
 
-std::string clock(int seconds)
-{
-    if (seconds <= 0)
-        return {};
-    return seconds >= 3600 ? std::format("{}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60) : std::format("{}:{:02}", seconds / 60, seconds % 60);
-}
-
-std::string first(const Json &row, std::initializer_list<const char *> keys)
-{
-    for (const char *k : keys)
-        if (std::string s = jstr(row, k); !s.empty())
-            return s;
-    return {};
-}
-
 std::function<std::string(const Json &)> field(const char *name)
 {
     return [name](const Json &row) { return jstr(row, name); };
@@ -86,23 +71,35 @@ const std::vector<Browser::Spec> &Browser::specs()
          "No compositions"},
         {"history", "History", "library:history", "play", "plays", "track", "", "",
          {{"Track", 180, field("title")},
-          {"Artist", 130, [](const Json &r) { return first(r, {"artist", "subtitle"}); }},
+          {"Artist", 130, [](const Json &r) { return firstOf(r, {"artist", "subtitle"}); }},
           {"Album", 130, field("albumTitle")},
-          {"Played", 110, [](const Json &r) { return first(r, {"when", "trailing"}); }}},
+          {"Played", 110, [](const Json &r) { return firstOf(r, {"when", "trailing"}); }}},
          "Nothing has been played yet"},
         {"listenlater", "Listen Later", "list:listenlater", "item", "items", "", "", "listenlater",
-         {{"Name", 200, field("title")}, {"Artist", 160, [](const Json &r) { return first(r, {"subtitle", "artist"}); }}, {"Kind", 80, field("kind")}},
+         {{"Name", 200, field("title")}, {"Artist", 160, [](const Json &r) { return firstOf(r, {"subtitle", "artist"}); }}, {"Kind", 80, field("kind")}},
          "Nothing saved for later"},
         {"folders", "Folders", "list:folderRoots", "folder", "folders", "folder", "", "folders",
-         {{"Name", 220, [](const Json &r) { return first(r, {"title", "name"}); }}, {"Path", 220, field("path")}},
+         {{"Name", 220, [](const Json &r) { return firstOf(r, {"title", "name"}); }}, {"Path", 220, field("path")}},
          "No folders"},
         {"playlist", "Playlist", "list:playlist", "track", "tracks", "track", "", "",
          {{"#", 28, field("number"), {}, teFlushRight},
           {"Track", 180, field("title")},
           {"Time", 46, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight},
-          {"Artist", 120, [](const Json &r) { return first(r, {"artist", "subtitle"}); }},
-          {"Album", 130, [](const Json &r) { return first(r, {"albumTitle", "album"}); }}},
+          {"Artist", 120, [](const Json &r) { return firstOf(r, {"artist", "subtitle"}); }},
+          {"Album", 130, [](const Json &r) { return firstOf(r, {"albumTitle", "album"}); }}},
          "This playlist is empty"},
+        {"mix", "Daily Mix", "list:mixItems", "track", "tracks", "track", "", "",
+         {{"Track", 200, field("title")},
+          {"Time", 46, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight},
+          {"Artist", 140, [](const Json &r) { return firstOf(r, {"artist", "subtitle"}); }},
+          {"Album", 140, [](const Json &r) { return firstOf(r, {"albumTitle", "album"}); }}},
+         "This mix is empty"},
+        {"folder", "Folder", "list:folderItems", "item", "items", "", "", "",
+         {{"Name", 220, [](const Json &r) { return firstOf(r, {"title", "name"}); }},
+          {"Artist", 140, [](const Json &r) { return firstOf(r, {"artist", "subtitle"}); }},
+          {"Album", 140, [](const Json &r) { return firstOf(r, {"albumTitle", "album"}); }},
+          {"Time", 46, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight}},
+         "This folder is empty"},
     };
     return all;
 }
@@ -115,7 +112,7 @@ const Browser::Spec *Browser::spec(const std::string &page)
     return nullptr;
 }
 
-Browser::Browser(Rect where) : Window(Kind::Document, "Loom", where)
+Browser::Browser(Rect where) : Window(Kind::Document, "Loom", where), m_pages([this] { remake(); })
 {
     minWidth = 420;
     minHeight = 220;
@@ -145,20 +142,15 @@ Browser::Browser(Rect where) : Window(Kind::Document, "Loom", where)
     m_list->open = [this](const Source &s, bool apart) { App::get().open(s.id.substr(0, s.id.starts_with("playlist:") ? 8 : std::string::npos), s.args, apart); };
     m_grid = add<Grid>();
     m_grid->show(false);
-    m_grid->cell = [this](const Json &row) {
-        CellText t;
-        t.image = first(row, {"image", "coverImage"});
-        if (const Json &some = jget(row, "images"); t.image.empty() && some.is_array() && !some.empty() && some[0].is_string())
-            t.image = some[0].get<std::string>();
-        t.title = first(row, {"title", "name"});
-        t.subtitle = first(row, {"artist", "subtitle", "trailing"});
-        return t;
-    };
+    m_grid->cell = cellOf;
     m_grid->open = [this](int i, bool apart) { openRow(m_grid->rows.row(i), m_spec ? m_spec->kind : "", apart); };
     m_grid->selectionChanged = [this] { status(); };
     m_grid->jump = [this](const std::string &typed) { jump(typed); };
     m_grid->rows.reset.connect(m_life, [this] { status(); });
     m_grid->rows.changed.connect(m_life, [this](int, int) { status(); });
+    m_page = add<Page>();
+    m_page->show(false);
+    m_page->selectionChanged = [this] { status(); };
     m_status = add<Label>(kThemeSmallSystemFont, teCenter);
     m_unsay.setSingleShot(true);
     m_unsay.setCallback([this] {
@@ -179,7 +171,7 @@ void Browser::go(const std::string &page, const Json &args)
     if (m_at >= 0) {
         if (m_place.page == page && m_place.args == args)
             return;
-        m_history[size_t(m_at)].offset = m_grid->shown() ? m_grid->offset() : 0;
+        m_history[size_t(m_at)].offset = offset();
     }
     m_history.resize(size_t(m_at + 1));
     m_history.push_back({page, args});
@@ -191,7 +183,7 @@ void Browser::back()
 {
     if (!canBack())
         return;
-    m_history[size_t(m_at)].offset = m_grid->shown() ? m_grid->offset() : 0;
+    m_history[size_t(m_at)].offset = offset();
     showPlace(m_history[size_t(--m_at)]);
 }
 
@@ -199,7 +191,7 @@ void Browser::forward()
 {
     if (!canForward())
         return;
-    m_history[size_t(m_at)].offset = m_grid->shown() ? m_grid->offset() : 0;
+    m_history[size_t(m_at)].offset = offset();
     showPlace(m_history[size_t(++m_at)]);
 }
 
@@ -209,11 +201,17 @@ void Browser::showPlace(const Place &p)
     m_spec = spec(p.page);
     m_back->enable(canBack());
     m_forward->enable(canForward());
+    if (p.page == "search")
+        m_search->set(jstr(p.args, "terms"));
     m_list->mark(p.page == "playlist" ? "playlist:" + jstr(p.args, "oid") : p.page);
     if (m_table)
         m_table->show(false);
     m_table = nullptr;
-    load();
+    const bool blocks = Pages::has(p.page);
+    m_page->restart();
+    m_pages.open(p.page, p.args);
+    if (!blocks)
+        load();
     const bool grid = m_spec && m_spec->columns.empty();
     if (m_spec && !grid) {
         Table *&t = m_tables[m_spec->page];
@@ -240,12 +238,16 @@ void Browser::showPlace(const Place &p)
         m_grid->rows.setList(Json::array());
     }
     m_grid->show(grid);
+    m_page->show(blocks);
     if (m_table)
         m_table->show(true);
     layout();
     if (grid)
         m_grid->scrollTo(p.offset);
-    focus(grid ? static_cast<View *>(m_grid) : m_table);
+    focus(grid ? static_cast<View *>(m_grid) : blocks ? static_cast<View *>(m_page) : m_table);
+    m_offset = p.offset;
+    if (blocks)
+        remake();
     changed({"sorts", "browserViews", "albumsView"});
     retitle();
     status();
@@ -253,31 +255,45 @@ void Browser::showPlace(const Place &p)
     InvalWindowRect(ref(), &all);
 }
 
+int Browser::offset() const { return m_grid->shown() ? m_grid->offset() : m_page->shown() ? m_page->offset() : 0; }
+
+// The blocks of the page as the backend has them now.
+void Browser::remake()
+{
+    if (!Pages::has(m_place.page))
+        return;
+    m_page->empty = m_pages.waiting();
+    m_page->set(m_pages.blocks());
+    if (m_offset) {   // back to where the page was left, once it is long enough
+        m_page->scrollTo(m_offset);
+        if (m_page->offset() == m_offset)
+            m_offset = 0;
+    }
+    retitle();
+    status();
+}
+
 void Browser::load()
 {
     Backend &b = Backend::get();
-    if (m_place.page == "playlist")
+    if (Pages::has(m_place.page))
+        m_pages.load();
+    else if (m_place.page == "playlist")
         b.call("openPlaylist", m_place.args);
+    else if (m_place.page == "mix")
+        b.call("openMix", m_place.args);
+    else if (m_place.page == "folder")
+        b.call("openFolder", Json{{"location", jstr(m_place.args, "location")}, {"path", jstr(m_place.args, "path")}, {"filter", ""}});
     else if (m_spec && !m_spec->list.empty())
         b.call("loadList", Json{{"name", m_spec->list}});
 }
 
 void Browser::openRow(const Json &row, const std::string &kind, bool apart)
 {
-    if (row.empty())
-        return;
-    const std::string k = kind.empty() ? jstr(row, "kind") : kind, key = jstr(row, "key"), oid = jstr(row, "oid");
-    App &app = App::get();
-    if (k == "playlist")
-        app.open("playlist", Json{{"oid", oid}}, apart);
-    else if (k == "genre")
-        app.open("genre", Json{{"name", jstr(row, "title")}}, apart);
-    else if (k == "tag")
-        app.open("tag", Json{{"id", key}}, apart);
-    else if (k == "track")
-        app.open("album", Json{{"key", jstr(row, "albumKey")}, {"highlight", oid}}, apart);
-    else if (!k.empty())
-        app.open(k, Json{{"key", key}, {"oid", oid}}, apart);
+    if (m_place.page == "playlist" && !row.empty())
+        Backend::get().call("playPlaylist", Json{{"how", "now"}, {"from", jstr(row, "key")}, {"playlist", ""}});
+    else
+        openItem(row, kind, apart);
 }
 
 void Browser::fillSources()
@@ -320,8 +336,9 @@ void Browser::changed(const std::set<std::string> &names)
 {
     if (names.contains("services") || names.contains("features") || names.contains("railPlaylistsSort") || names.contains("internalLink"))
         fillSources();
-    if (names.contains("playlistInfo"))
+    if (names.contains("playlistInfo") || names.contains("mix") || names.contains("folderInfo"))
         retitle();
+    m_pages.changed(names);
     if (!m_spec || m_spec->sorts.empty())
         return;
     const Backend &b = Backend::get();
@@ -379,12 +396,13 @@ void Browser::jump(const std::string &typed)
 
 void Browser::retitle()
 {
-    std::string t = m_spec ? m_spec->title : m_place.page;
-    if (m_place.page == "playlist")
-        if (const std::string name = jstr(Backend::get().prop("playlistInfo"), "title"); !name.empty())
+    std::string t = m_spec ? m_spec->title : m_pages.title();
+    const char *prop = m_place.page == "playlist" ? "playlistInfo" : m_place.page == "mix" ? "mix" : m_place.page == "folder" ? "folderInfo" : nullptr;
+    if (prop)
+        if (const std::string name = jstr(Backend::get().prop(prop), "title"); !name.empty())
             t = name;
     m_heading->set(t);
-    setTitle(t);
+    setTitle(t, m_spec ? m_spec->title : m_pages.kindTitle());
 }
 
 void Browser::say(const std::string &text)
@@ -405,6 +423,9 @@ void Browser::status()
         text = !n && r->loading() ? "Loading…" : std::to_string(n) + " " + (n == 1 ? m_spec->singular : m_spec->plural);
         if (chosen)
             text += ", " + std::to_string(chosen) + " selected";
+    } else if (text.empty() && m_page->shown()) {
+        if (const size_t n = m_page->selection().size())
+            text = std::to_string(n) + " selected";
     }
     m_status->set(text);
 }
@@ -437,6 +458,7 @@ void Browser::layout()
         m_list->place(rect(0, kHeader + 1, kSources - 1, bottom));
     const Rect content = rect(left, top + 1, r.right, bottom);
     m_grid->place(content);
+    m_page->place(content);
     if (m_table)
         m_table->place(content);
     m_status->place(rect(8, bottom + 2, r.right - grow - 4, r.bottom - 1));
@@ -463,6 +485,8 @@ void Browser::opened()
         return;
     // The backend has one open playlist: this window's again.
     if (m_place.page == "playlist" && jstr(Backend::get().prop("playlistInfo"), "oid") != jstr(m_place.args, "oid"))
+        load();
+    else if (Pages::has(m_place.page) && !m_pages.mine())
         load();
 }
 

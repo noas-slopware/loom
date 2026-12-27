@@ -75,7 +75,7 @@ void useFont(ThemeFontID font, ScriptCode script)
 
 } // namespace
 
-std::vector<TextRun> textRuns(std::string_view utf8)
+std::vector<TextRun> textRuns(std::string_view utf8, ScriptCode first)
 {
     std::vector<TextRun> runs;
     CFStringRef s = CFStringCreateWithBytes(nullptr, reinterpret_cast<const UInt8 *>(utf8.data()), CFIndex(utf8.size()), kCFStringEncodingUTF8, false);
@@ -101,7 +101,9 @@ std::vector<TextRun> textRuns(std::string_view utf8)
             pieces.back().length += used;
     }
 
-    const std::vector<ScriptCode> scripts = candidates(s);
+    std::vector<ScriptCode> scripts = candidates(s);
+    if (first != kAnyScript)
+        scripts.insert(scripts.begin(), first);
     std::string bytes;
     const auto has = [&](ScriptCode c) {
         return std::all_of(pieces.begin(), pieces.end(), [&](const Piece &p) {
@@ -152,9 +154,21 @@ std::vector<TextRun> textRuns(std::string_view utf8)
     return runs;
 }
 
-void drawText(std::string_view utf8, const Rect &box, ThemeFontID font, SInt16 just)
+ScriptCode textScript(std::string_view utf8)
 {
-    std::vector<TextRun> runs = textRuns(utf8);
+    ScriptCode script = smRoman;
+    size_t most = 0;
+    for (const TextRun &r : textRuns(utf8))
+        if (!r.emoji && r.bytes.size() > most) {
+            most = r.bytes.size();
+            script = r.script;
+        }
+    return script;
+}
+
+void drawText(std::string_view utf8, const Rect &box, ThemeFontID font, SInt16 just, ScriptCode first)
+{
+    std::vector<TextRun> runs = textRuns(utf8, first);
     CGrafPtr port;
     GetPort(&port);
     const SInt16 oldFont = GetPortTextFont(port), oldSize = GetPortTextSize(port);
@@ -226,7 +240,7 @@ void drawText(std::string_view utf8, const Rect &box, ThemeFontID font, SInt16 j
     TextFace(oldFace);
 }
 
-int textWidth(std::string_view utf8, ThemeFontID font)
+int textWidth(std::string_view utf8, ThemeFontID font, ScriptCode first)
 {
     CGrafPtr port;
     GetPort(&port);
@@ -235,7 +249,7 @@ int textWidth(std::string_view utf8, ThemeFontID font)
     useFont(font, smRoman);
     const int scale = emojiScale(GetPortTextSize(port));
     int all = 0;
-    for (const TextRun &r : textRuns(utf8)) {
+    for (const TextRun &r : textRuns(utf8, first)) {
         if (r.emoji) {
             all += (r.emoji->width + 1) * scale;
             continue;

@@ -21,7 +21,7 @@ Scroller::~Scroller()
 Rect Scroller::inner() const
 {
     Rect r = frame;
-    r.right = short(r.right - metric(kThemeMetricScrollBarWidth) + 1);
+    r.right = short(r.right - metric(kThemeMetricScrollBarWidth));
     return r;
 }
 
