@@ -301,6 +301,17 @@ private:
     std::map<std::string, std::pair<std::string, Json>> m_openPages;
     int m_statsSeq = 0;
     bool buildHome();
+    // A part of Home: `build` runs again only when an object it looked at the last time has changed, or `key` has (what else
+    // it is made from). Its writes go into the keys buildHome() publishes. False: something it shows isn't here yet.
+    struct HomePart {
+        std::vector<ObjectGraph::Read> reads;
+        uint64_t key = 0;
+        int builds = 0;
+        bool complete = false;
+    };
+    std::map<std::string, HomePart> m_homeParts;
+    void homePart(const std::string &name, uint64_t key, bool *complete, const std::function<void(bool &complete)> &build);
+    uint64_t homeKey() const;   // what every part depends on besides the Core's objects
     ScopedConnection m_homeConn;
     int m_homeTries = 0;
     Timer m_homeBuild;           // answers and their objects come in bursts: one build for each

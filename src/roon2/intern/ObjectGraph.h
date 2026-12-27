@@ -3,6 +3,8 @@
 // RemotingClientV2.OnPushObj/OnPushStub/OnUpdateObj and PropertyMapping.
 #pragma once
 
+#include <map>
+#include <compare>
 #include <utility>
 
 #include "Fields.h"
@@ -49,6 +51,7 @@ struct RoonObject {
     const TypeDef *type = nullptr;                     // set once populated
     Name typeName;                                     // "Sooloos.Broker.Api.Zone"
     // Changes with every push of this object, and no two pushes share one, not even of two connections: the same revision means the same content.
+    uint32_t mark = 0;   // of the last sweep that reached it
     uint32_t revision = 0;
     FieldMap fields;                                   // short member name -> value
     bool isCollection = false;
@@ -103,6 +106,36 @@ public:
     // e.g. Roon_Broker_Api_TrackExportInfo_Adapter.cs case 7). No marker or type id: decodeInlineList does not apply.
     static std::vector<std::pair<std::string, std::string>> decodeStringPairs(const Bytes &body);
 
+    // While one of these lives, every object that is looked up is noted in `into`, with its revision (0: it isn't here).
+    // What was made in that time is still right as long as current() says so.
+    struct Read {
+        uint64_t oid;
+        uint32_t revision;
+        auto operator<=>(const Read &) const = default;
+    };
+    class ReadLog {
+    public:
+        ReadLog(const ObjectGraph &graph, std::vector<Read> *into);
+        ~ReadLog();
+        ReadLog(const ReadLog &) = delete;
+        ReadLog &operator=(const ReadLog &) = delete;
+
+    private:
+        const ObjectGraph &m_graph;
+        std::vector<Read> *m_into, *m_outer;
+    };
+    bool current(const std::vector<Read> &reads) const;
+
+    // Which objects are still in use, a slice at a time: startMarking(), mark() until it is true, unmarked(). An object
+    // pushed meanwhile counts as in use, and so does one given to markAlso() (somebody keeps it from now on).
+    void startMarking(std::vector<uint64_t> roots);
+    void markAlso(uint64_t oid);
+    bool mark(uint64_t untilUsec);   // true: everything reachable is marked
+    std::map<uint32_t, std::vector<Read>> unmarked();   // by type; ends the marking
+    void stopMarking();
+    // Those of `reads` that weren't pushed again since.
+    std::vector<uint64_t> unchanged(const std::vector<Read> &reads) const;
+
     // Drop objects the client released (GCOBJS bookkeeping lives in Session).
     void forget(const std::vector<uint64_t> &oids);
 
@@ -133,6 +166,10 @@ private:
     std::unordered_map<uint32_t, Name> m_typeNames;   // of the ids above
     void addToType(Name type, uint64_t oid);
     void removeFromType(Name type, uint64_t oid);
+    mutable std::vector<Read> *m_reads = nullptr;
+    std::vector<uint64_t> m_toMark;
+    uint32_t m_mark = 0;
+    bool m_marking = false;
     FieldMap m_reading;   // pushObj's members before their number is known
     std::unordered_map<int, std::string> m_eventNames;
 };

@@ -1,4 +1,6 @@
 #include "ObjectGraph.h"
+
+#include "base/Loop.h"
 #include "Wire.h"
 
 #include <algorithm>
@@ -180,7 +182,7 @@ void ObjectGraph::pushObj(BinaryReader &r, bool populate)
             // A missing count must not look like a complete empty list.
             incoming.count = r.ok() ? count : -1;
             if (r.ok() && count > 0)   // the count is only a claim: no more than a page's worth up front
-                incoming.items.reserve(size_t(std::min(count, 1024)));
+                incoming.items.reserve(size_t(std::min<int32_t>(count, 1024)));
             for (int32_t i = 0; i < count && !r.atEnd(); ++i) {
                 Value v = readValue(r, def->elementCodec);
                 if (!r.ok())
@@ -268,6 +270,10 @@ void ObjectGraph::pushObj(BinaryReader &r, bool populate)
         }
     } else {
         return;   // PUSHSTUB on a known object adds a reference, nothing else
+    }
+    if (m_marking) {   // it may refer to others now
+        m_objects.find(oid)->second.mark = 0;
+        m_toMark.push_back(oid);
     }
     objectChanged.emit(oid, typeName.str(), created);
 }
@@ -408,11 +414,16 @@ std::vector<std::pair<std::string, std::string>> ObjectGraph::decodeStringPairs(
 const RoonObject *ObjectGraph::object(uint64_t oid) const
 {
     const auto it = m_objects.find(oid);
-    return it == m_objects.end() ? nullptr : &it->second;
+    const RoonObject *o = it == m_objects.end() ? nullptr : &it->second;
+    if (m_reads)
+        m_reads->push_back({oid, o ? o->revision : 0});
+    return o;
 }
 
 std::vector<const RoonObject *> ObjectGraph::byType(const std::string &shortName) const
 {
+    if (m_reads)
+        m_reads->push_back({0, 1});   // depends on which objects there are: never current
     std::vector<const RoonObject *> out;
     for (const auto &[type, oids] : m_oidsByType)
         if (typeEndsWith(m_typeNames.at(type), shortName))
@@ -426,6 +437,8 @@ std::vector<const RoonObject *> ObjectGraph::byType(const std::string &shortName
 
 std::vector<const RoonObject *> ObjectGraph::objectsOfType(const std::string &shortName) const
 {
+    if (m_reads)
+        m_reads->push_back({0, 1});   // depends on which objects there are: never current
     std::vector<const RoonObject *> out;
     for (const auto &[type, oids] : m_oidsByType)
         if (typeEndsWith(m_typeNames.at(type), shortName))
@@ -437,6 +450,8 @@ std::vector<const RoonObject *> ObjectGraph::objectsOfType(const std::string &sh
 
 const RoonObject *ObjectGraph::first(const std::string &shortName) const
 {
+    if (m_reads)
+        m_reads->push_back({0, 1});   // depends on which objects there are: never current
     uint64_t best = 0;
     bool found = false;
     for (const auto &[type, oids] : m_oidsByType)
@@ -509,6 +524,102 @@ std::unordered_set<uint64_t> ObjectGraph::reachableFrom(const std::vector<uint64
             visitValue(v);
     }
     return seen;
+}
+
+void ObjectGraph::startMarking(std::vector<uint64_t> roots)
+{
+    if (++m_mark == 0)   // 0 is "never"
+        ++m_mark;
+    m_marking = true;
+    m_toMark = std::move(roots);
+}
+
+void ObjectGraph::markAlso(uint64_t oid)
+{
+    if (m_marking)
+        m_toMark.push_back(oid);
+}
+
+bool ObjectGraph::mark(uint64_t untilUsec)
+{
+    const std::function<void(const Value &)> visit = [&](const Value &v) {
+        if (v.isRef()) {
+            m_toMark.push_back(v.refOid());
+        } else if (v.isMap()) {
+            for (const auto &[k, x] : v.mapRef())
+                visit(x);
+        } else if (v.isList()) {
+            for (const Value &x : v.listRef())
+                visit(x);
+        }
+    };
+    int n = 0;
+    while (!m_toMark.empty()) {
+        if (++n % 64 == 0 && loom::base::Loop::nowUsec() >= untilUsec)
+            return false;
+        const uint64_t oid = m_toMark.back();
+        m_toMark.pop_back();
+        const auto it = m_objects.find(oid);
+        if (it == m_objects.end() || it->second.mark == m_mark)
+            continue;
+        it->second.mark = m_mark;
+        for (const auto &[k, v] : it->second.fields)
+            visit(v);
+        for (const Value &v : it->second.items)
+            visit(v);
+    }
+    return true;
+}
+
+std::map<uint32_t, std::vector<ObjectGraph::Read>> ObjectGraph::unmarked()
+{
+    std::map<uint32_t, std::vector<Read>> out;
+    for (const auto &[oid, o] : m_objects)
+        if (o.mark != m_mark)
+            out[o.typeName.id()].push_back({oid, o.revision});
+    stopMarking();
+    return out;
+}
+
+void ObjectGraph::stopMarking()
+{
+    m_marking = false;
+    m_toMark = {};
+}
+
+std::vector<uint64_t> ObjectGraph::unchanged(const std::vector<Read> &reads) const
+{
+    std::vector<uint64_t> out;
+    out.reserve(reads.size());
+    for (const Read &r : reads)
+        if (const auto it = m_objects.find(r.oid); it != m_objects.end() && it->second.revision == r.revision)
+            out.push_back(r.oid);
+    return out;
+}
+
+ObjectGraph::ReadLog::ReadLog(const ObjectGraph &graph, std::vector<Read> *into)
+    : m_graph(graph), m_into(into), m_outer(graph.m_reads)
+{
+    m_into->clear();
+    m_graph.m_reads = m_into;
+}
+
+ObjectGraph::ReadLog::~ReadLog()
+{
+    std::ranges::sort(*m_into);
+    m_into->erase(std::ranges::unique(*m_into).begin(), m_into->end());
+    m_into->shrink_to_fit();
+    m_graph.m_reads = m_outer;
+    if (m_outer)
+        m_outer->insert(m_outer->end(), m_into->begin(), m_into->end());
+}
+
+bool ObjectGraph::current(const std::vector<Read> &reads) const
+{
+    return std::ranges::all_of(reads, [this](const Read &r) {
+        const auto it = m_objects.find(r.oid);
+        return (it == m_objects.end() ? 0 : it->second.revision) == r.revision;
+    });
 }
 
 std::vector<uint64_t> ObjectGraph::allOids() const

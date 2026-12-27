@@ -194,6 +194,14 @@ void LiveSource2::resetHomeMore()
 void LiveSource2::buildHomeMore(Json &home, bool *complete)
 {
     const ObjectGraph &g = m_session->graph();
+    const uint64_t common = homeKey();
+    auto rootOf = [&](const std::string &section) -> uint64_t {
+        const auto it = m_homeRoots.find(section);
+        return it == m_homeRoots.end() ? 0 : it->second;
+    };
+    auto keyOf = [&](const std::string &section) { return common * 31 + rootOf(section); };
+    // A key of Home: as it was just made, or as it is.
+    auto homeValue = [&](const char *key) -> const Json & { return home.contains(key) ? home[key] : jget(m_roon.props().get("home"), key); };
     auto rootItems = [&](const std::string &section) -> const ValueList & {
         static const ValueList none;
         const auto it = m_homeRoots.find(section);
@@ -201,7 +209,8 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
         return o ? o->items : none;
     };
     // HM-05: RecentItem {DataType, Type, Time, Count, Album | Track | Performer | Work | Channel | Tag | Playlist | Genre | Text}.
-    {
+    homePart("recents", (keyOf("recentPlayed") * 31 + keyOf("recentAdded")) * 31 + uint64_t(m_homeParts["stations"].builds), complete,
+             [&](bool &complete) {
         Json recents = Json::object();
         Json stations = Json::array();
         std::set<std::string> stationKeys;
@@ -213,36 +222,36 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
                 Json row;
                 const RoonObject *o = nullptr;
                 if ((o = g.object(it["Album"].refOid()))) {
-                    if (o->str("Title").empty()) { *complete = false; continue; }
+                    if (o->str("Title").empty()) { complete = false; continue; }
                     row = albumCard(g, *o);
                     row["kind"] = o->field("Type").toInt() == 7 ? "show" : "album";
                 } else if ((o = g.object(it["Track"].refOid()))) {
-                    if (o->str("Title").empty()) { *complete = false; continue; }
+                    if (o->str("Title").empty()) { complete = false; continue; }
                     row = trackRow(g, *o);
                     row.erase("_incomplete");
                     row["kind"] = "track";
                 } else if ((o = g.object(it["Performer"].refOid()))) {
-                    if (o->str("Name").empty()) { *complete = false; continue; }
+                    if (o->str("Name").empty()) { complete = false; continue; }
                     row = personRow(g, *o);
                 } else if ((o = g.object(it["Work"].refOid()))) {
-                    if (o->str("Title").empty()) { *complete = false; continue; }
+                    if (o->str("Title").empty()) { complete = false; continue; }
                     row = workCard(g, *o);
                     row["kind"] = "work";
                 } else if ((o = g.object(it["Playlist"].refOid()))) {
-                    if (o->str("Name").empty()) { *complete = false; continue; }
+                    if (o->str("Name").empty()) { complete = false; continue; }
                     row = Json::object({{"oid", std::to_string(o->oid)}, {"kind", "playlist"}, {"title", o->str("Name")},
                                         {"image", firstImage(g, *o)}});
                 } else if ((o = g.object(it["Tag"].refOid()))) {
-                    if (o->str("Name").empty()) { *complete = false; continue; }
+                    if (o->str("Name").empty()) { complete = false; continue; }
                     row = Json::object({{"oid", std::to_string(o->oid)}, {"key", loom::base::toHex(o->field("TagId").toByteArray())},
                                         {"kind", "tag"}, {"title", o->str("Name")}});
                 } else if ((o = g.object(it["Channel"].refOid()))) {
-                    if (o->str("Name").empty()) { *complete = false; continue; }
+                    if (o->str("Name").empty()) { complete = false; continue; }
                     row = stationRow(g, *o);
                     if (stationKeys.insert(jstr(row, "key")).second)
                         stations.push_back(row);
                 } else if ((o = g.object(it["Genre"].refOid()))) {
-                    if (o->str("Name").empty()) { *complete = false; continue; }
+                    if (o->str("Name").empty()) { complete = false; continue; }
                     row = Json::object({{"oid", std::to_string(o->oid)}, {"kind", "genre"}, {"title", o->str("Name")},
                                         {"key", o->str("Name")}, {"image", imageKeyOf(g, *o)}});
                 } else {
@@ -261,21 +270,22 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
         // HM-30: the Radio card's tabs. "Recent" (recently played stations) is the default when there are any, else "Local".
         Json radio = Json::object();
         radio["recent"] = stations;
-        radio["local"] = home.contains("stations") ? home["stations"] : Json::array();
+        radio["local"] = homeValue("stations").is_array() ? homeValue("stations") : Json::array();
         radio["tab"] = stations.empty() ? "Local" : "Recent";
         radio["recentHeading"] = "Recently played stations";
         radio["localHeading"] = "Popular local stations";
         home["radio"] = radio;
-    }
+    });
     // HM-09 / HM-10 / HM-12: the whole DailyPicksBox. Reason lines are the Core's Reason; a new release says how old it is.
     if (m_homeRoots.contains("dailyPicks")) {
+        homePart("dailyPicksBoxes", keyOf("dailyPicks"), complete, [&](bool &complete) {
         Json boxes = Json::array();
         for (const Value &b : rootItems("dailyPicks")) {
             auto albums = [&](const char *field) {
                 Json rows = Json::array();
                 for (const RoonObject *a : g.resolveItems(g.object(b[field].refOid()))) {
                     if (a->str("Title").empty()) {
-                        *complete = false;
+                        complete = false;
                         continue;
                     }
                     Json row = albumCard(g, *a);
@@ -288,7 +298,7 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
             Json performers = Json::array();
             for (const RoonObject *p : g.resolveItems(g.object(b["Performers"].refOid()))) {
                 if (p->str("Name").empty()) {
-                    *complete = false;
+                    complete = false;
                     continue;
                 }
                 performers.push_back(personRow(g, *p));
@@ -296,7 +306,7 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
             Json tracks = Json::array();
             for (const RoonObject *t : g.resolveItems(g.object(b["Tracks"].refOid()))) {
                 if (t->str("Title").empty()) {
-                    *complete = false;
+                    complete = false;
                     continue;
                 }
                 Json row = trackRow(g, *t);
@@ -336,10 +346,12 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
             boxes.push_back(box);
         }
         home["dailyPicksBoxes"] = boxes;
+        });
     }
     // HM-25: the donut's legend with Roon's "Other" slice; HM-28: the top releases' format line and library mark.
-    if (home.contains("stats7") && home["stats7"].is_object()) {
-        Json &s = home["stats7"];
+    if (homeValue("stats7").is_object()) {
+        homePart("stats7More", keyOf("stats7") * 31 + uint64_t(m_homeParts["stats7"].builds), complete, [&](bool &) {
+        Json s = homeValue("stats7");
         const auto it = m_homeRoots.find("stats7");
         if (const RoonObject *st = it == m_homeRoots.end() ? nullptr : g.object(it->second)) {
             Json all = Json::array();
@@ -376,16 +388,19 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
                 s["albums"] = albums;
             }
         }
+        home["stats7"] = std::move(s);
+        });
     }
     // HM-34: Genres for you (OneBox_GenreForYou {Genre, Performers}); HM-35: Recommended artists (PerformerWithExtras).
     const HomeMoreState &hm = homeMore();
     if (const auto it = hm.roots.find("genresForYou"); it != hm.roots.end()) {
+        homePart("genresForYou", common * 31 + it->second, complete, [&](bool &complete) {
         Json rows = Json::array();
         if (const RoonObject *l = g.object(it->second))
             for (const Value &x : l->items) {
                 const RoonObject *genre = g.object(x["Genre"].refOid());
                 if (!genre || genre->str("Name").empty()) {
-                    *complete = false;
+                    complete = false;
                     continue;
                 }
                 Json people = Json::array();
@@ -394,7 +409,7 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
                     if (!p->str("Name").empty())
                         people.push_back(personRow(g, *p));
                 if (performers && people.size() < performers->items.size())
-                    *complete = false;
+                    complete = false;
                 // The shelf's genre is a GenreLite, which has no picture: the tile shows the photo of the first artist
                 // that has one (Core LibraryGenreUtils.ComputeImage, ARC GenresForYouTile).
                 std::string image;
@@ -405,14 +420,16 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
                                              {"image", image}, {"performers", people}}));
             }
         home["genresForYou"] = rows;
+        });
     }
     if (const auto it = hm.roots.find("recommendedArtists"); it != hm.roots.end()) {
+        homePart("recommendedArtists", common * 31 + it->second, complete, [&](bool &complete) {
         Json rows = Json::array();
         if (const RoonObject *l = g.object(it->second))
             for (const Value &w : l->items) {
                 const RoonObject *p = g.object(w["Performer"].refOid());
                 if (!p || p->str("Name").empty()) {
-                    *complete = false;
+                    complete = false;
                     continue;
                 }
                 Json row = personRow(g, *p);
@@ -429,6 +446,7 @@ void LiveSource2::buildHomeMore(Json &home, bool *complete)
                 rows.push_back(row);
             }
         home["recommendedArtists"] = rows;
+        });
     }
 }
 

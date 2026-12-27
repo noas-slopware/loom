@@ -453,6 +453,15 @@ TEST_CASE(propStoreBatchesAndDiffs)
     REQUIRE(batches.size() == 2);
     CHECK(batches[1] == (Json{{"c", "newer"}}));
     CHECK(p.all() == (Json{{"a", 1}, {"b", Json{{"x", 2}}}, {"c", "newer"}}));
+
+    // merge(): some keys of an object; the batch has all of it.
+    CHECK(p.merge("b", Json{{"y", 3}}));
+    CHECK(!p.merge("b", Json{{"y", 3}, {"x", 2}}));
+    CHECK(!p.merge("b", Json::object()));
+    CHECK(p.merge("d", Json{{"z", 1}}));   // not there yet
+    spin(20);
+    REQUIRE(batches.size() == 3);
+    CHECK(batches[2] == (Json{{"b", Json{{"x", 2}, {"y", 3}}}, {"d", Json{{"z", 1}}}}));
 }
 
 // ---- RowModel ------------------------------------------------------------------------------------

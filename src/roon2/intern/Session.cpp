@@ -28,6 +28,7 @@ constexpr int kKeepaliveIdleMs = 10000;
 
 // Debounce: models release in bursts (a page scrolled away, a view closed).
 constexpr int kSweepDelayMs = 2000;
+constexpr uint64_t kSweepSliceUsec = 25000;
 // Updates from the Core (now playing, queue, seek) orphan the objects they replace.
 // Sweep after a batch that changed something, at most this often, like the official
 // client's 30 s _CompactTable; an idle Core with nothing changing costs nothing.
@@ -61,7 +62,10 @@ bool dryRun()
 Session::Session(Loop &loop) : m_loop(loop), m_keepalive(loop), m_sweep(loop)
 {
     m_sweep.setSingleShot(true);
-    m_sweep.setCallback([this] { sweepNow(); });
+    m_sweep.setCallback([this] {
+        if (sweepSome(Loop::nowUsec() + kSweepSliceUsec))
+            m_sweep.start(0);
+    });
     m_keepalive.setSingleShot(true);
     m_keepalive.setInterval(kKeepaliveIdleMs);
     m_keepalive.setCallback([this] {
@@ -88,8 +92,10 @@ Session::~Session()
 
 void Session::retain(uint64_t oid)
 {
-    if (oid)
-        m_retained[oid]++;
+    if (!oid)
+        return;
+    m_retained[oid]++;
+    m_graph.markAlso(oid);
 }
 
 void Session::release(uint64_t oid)
@@ -99,6 +105,7 @@ void Session::release(uint64_t oid)
         return;
     if (--it->second <= 0)
         m_retained.erase(it);
+    m_sweepAgain = true;   // one that is under way may have passed it
     if (!m_sweep.isActive() || m_sweep.remainingTime() > kSweepDelayMs)
         m_sweep.start(kSweepDelayMs);
 }
@@ -120,26 +127,62 @@ size_t Session::unreachableCount() const
 
 void Session::sweepNow()
 {
-    if (m_state != State::Ready)
-        return;
-    // Results of in-flight calls arrive before their callback can retain them.
-    if (m_remoting->pendingCount() > 0) {
-        m_sweep.start(kSweepDelayMs);
-        return;
+    while (sweepSome(UINT64_MAX)) {
     }
-    const auto live = m_graph.reachableFrom(retainedRoots());
-    std::vector<uint64_t> dead;
-    for (uint64_t oid : m_graph.allOids())
-        if (!live.contains(oid))
-            dead.push_back(oid);
-    m_lastSweepReleased = int(dead.size());
-    m_totalReleased += m_lastSweepReleased;
-    if (dead.empty())
-        return;
-    for (size_t i = 0; i < dead.size(); i += 1000)
-        m_remoting->gcObjects(std::vector<uint64_t>(dead.begin() + ptrdiff_t(i),
-                                                    dead.begin() + ptrdiff_t(std::min(dead.size(), i + 1000))));
-    m_graph.forget(dead);
+}
+
+// A library is tens of thousands of objects: following and dropping them all at once would hold up everything else on a
+// slow machine. True when there is more to do.
+bool Session::sweepSome(uint64_t untilUsec)
+{
+    if (m_state != State::Ready) {
+        stopSweep();
+        return false;
+    }
+    if (m_sweepPhase == SweepPhase::None || m_sweepPhase == SweepPhase::Mark) {
+        // Results of in-flight calls arrive before their callback can retain them.
+        if (m_remoting->pendingCount() > 0) {
+            stopSweep();
+            m_sweep.start(kSweepDelayMs);
+            return false;
+        }
+        if (m_sweepPhase == SweepPhase::None) {
+            m_sweepPhase = SweepPhase::Mark;
+            m_sweepAgain = false;
+            m_graph.startMarking(retainedRoots());
+        }
+        if (!m_graph.mark(untilUsec))
+            return true;
+        m_dead = m_graph.unmarked();
+        m_sweepPhase = SweepPhase::Drop;
+        std::vector<uint64_t> oids;
+        for (const auto &[type, list] : m_dead)
+            for (const auto &[oid, revision] : list)
+                oids.push_back(oid);
+        m_lastSweepReleased = int(oids.size());
+        m_totalReleased += m_lastSweepReleased;
+        for (size_t i = 0; i < oids.size(); i += 1000)
+            m_remoting->gcObjects(std::vector<uint64_t>(oids.begin() + ptrdiff_t(i),
+                                                        oids.begin() + ptrdiff_t(std::min(oids.size(), i + 1000))));
+    }
+    // One type after the other: a type's list of objects never names one that is gone.
+    while (!m_dead.empty()) {
+        if (loom::base::Loop::nowUsec() >= untilUsec)
+            return true;
+        m_graph.forget(m_graph.unchanged(m_dead.begin()->second));   // the Core may have sent one again since
+        m_dead.erase(m_dead.begin());
+    }
+    m_sweepPhase = SweepPhase::None;
+    if (m_sweepAgain)
+        m_sweep.start(kSweepDelayMs);
+    return false;
+}
+
+void Session::stopSweep()
+{
+    m_graph.stopMarking();
+    m_dead.clear();
+    m_sweepPhase = SweepPhase::None;
 }
 
 bool Session::startRecording(const std::string &path)

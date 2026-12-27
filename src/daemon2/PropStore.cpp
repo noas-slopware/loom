@@ -34,6 +34,30 @@ bool PropStore::set(const std::string &name, Json value)
             m_values.emplace(name, std::move(value));
         else
             it->second = std::move(value);
+    }
+    note(name, change);
+    return change;
+}
+
+bool PropStore::merge(const std::string &name, Json keys)
+{
+    Json &value = m_values[name];
+    bool change = !value.is_object();
+    if (change)
+        value = Json::object();
+    if (keys.is_object())
+        for (auto &[k, v] : keys.get_ref<Json::object_t &>())
+            if (const auto it = value.find(k); it == value.end() || *it != v) {
+                value[k] = std::move(v);
+                change = true;
+            }
+    note(name, change);
+    return change;
+}
+
+void PropStore::note(const std::string &name, bool change)
+{
+    if (change) {
         m_dirty.insert(name);
         schedule();
     }
@@ -42,7 +66,6 @@ bool PropStore::set(const std::string &name, Json value)
         changed.emit(name);
     if (alive)
         written.emit(name);
-    return change;
 }
 
 void PropStore::seed(const Json &object)

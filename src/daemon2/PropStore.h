@@ -36,6 +36,8 @@ public:
 
     // True when the value changed.
     bool set(const std::string &name, Json value);
+    // set() for some keys of an object: the others stay as they are.
+    bool merge(const std::string &name, Json keys);
     // Initial values: stored and taken as already sent (no changed(), no flush).
     void seed(const Json &object);
     // DaemonServer's setSetting: forget what was last sent for `name`, so the next flush sends
@@ -55,6 +57,7 @@ public:
 
 private:
     void schedule();
+    void note(const std::string &name, bool change);
     void flush();
 
     std::map<std::string, Json, std::less<>> m_values;

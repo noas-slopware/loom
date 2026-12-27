@@ -11,6 +11,7 @@
 #include "base/Loop.h"
 #include "base/Signal.h"
 
+#include <map>
 #include <chrono>
 #include <cstdio>
 #include <memory>
@@ -98,6 +99,8 @@ private:
     void armKeepalive();
     void record(char dir, const Bytes &bytes);
     std::vector<uint64_t> retainedRoots() const;
+    bool sweepSome(uint64_t untilUsec);
+    void stopSweep();
 
     loom::base::Loop &m_loop;
     ObjectGraph m_graph;
@@ -110,6 +113,10 @@ private:
     bool m_invalidVersion = false;
     loom::base::Timer m_keepalive;
     loom::base::Timer m_sweep;
+    enum class SweepPhase { None, Mark, Drop };
+    SweepPhase m_sweepPhase = SweepPhase::None;
+    bool m_sweepAgain = false;
+    std::map<uint32_t, std::vector<ObjectGraph::Read>> m_dead;   // by type
     std::unordered_map<uint64_t, int> m_retained;
     int m_lastSweepReleased = 0;
     int m_totalReleased = 0;

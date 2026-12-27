@@ -7,6 +7,7 @@
 #include "LiveRows2.h"
 #include "HomeTexts2.h"
 #include "LiveNpEssentials2.h"
+#include "RowExtras2.h"
 
 #include "daemon2/Controller.h"
 
@@ -169,6 +170,7 @@ void LiveSource2::resetHome()
     }
     m_homeRoots.clear();
     m_homeInline.clear();
+    m_homeParts.clear();
     resetHomeMore();
     m_roon.setHome(Json::object());
 }
@@ -196,6 +198,7 @@ void LiveSource2::homeAnswer(const std::string &section, const CallResult &r)
             if (val.isRef())
                 m_session->retain(val.refOid());
         m_homeInline[section] = v;
+        m_homeParts.erase("featured");   // the part made from them
     }
     homeChanged();
 }
@@ -661,17 +664,44 @@ void LiveSource2::loadHome()
 }
 
 // Returns true once every answered section has its objects.
+uint64_t LiveSource2::homeKey() const
+{
+    uint64_t key = uint64_t(loom::base::DateTime::fromMSecsSinceEpoch(0).daysTo(loom::base::DateTime::currentDateTime()));   // "2 days ago"
+    const auto add = [&](std::string_view text) { key = key * 31 + std::hash<std::string_view>{}(text) + 1; };
+    for (const std::string &language : g_nameLanguages)
+        add(language);
+    add(g_profileId);
+    for (const bool on : {g_albumShowFormat, g_albumShowLoudness, g_librarySupportsListenLater, g_librarySupportsGlobalBans})
+        key = key * 2 + on;
+    return key;
+}
+
+void LiveSource2::homePart(const std::string &name, uint64_t key, bool *complete, const std::function<void(bool &complete)> &build)
+{
+    HomePart &part = m_homeParts[name];
+    const ObjectGraph &g = m_session->graph();
+    if (!part.builds || part.key != key || !g.current(part.reads)) {
+        part.key = key;
+        part.complete = true;
+        ++part.builds;
+        const ObjectGraph::ReadLog log(g, &part.reads);
+        build(part.complete);
+    }
+    if (!part.complete)
+        *complete = false;
+}
+
 bool LiveSource2::buildHome()
 {
     const ObjectGraph &g = m_session->graph();
-    bool complete = true;
-    Json h = m_roon.home();
-    if (!h.is_object())
-        h = Json::object();
+    bool whole = true;
+    Json h = Json::object();   // the keys that were made again
+    const uint64_t common = homeKey();
     auto rootOf = [&](const std::string &section) -> uint64_t {
         const auto it = m_homeRoots.find(section);
         return it == m_homeRoots.end() ? 0 : it->second;
     };
+    auto keyOf = [&](const std::string &section) { return common * 31 + rootOf(section); };
     auto list = [&](const std::string &section) { return g.resolveItems(g.object(rootOf(section))); };
     auto items = [&](const std::string &section) -> const ValueList & {
         static const ValueList none;
@@ -697,6 +727,7 @@ bool LiveSource2::buildHome()
     for (const std::string section : {"recentPlayed", "recentAdded"}) {
         if (!m_homeRoots.contains(section))
             continue;
+        homePart(section, keyOf(section), &whole, [&](bool &complete) {
         Json rows = Json::array();
         for (const Value &it : items(section)) {
             const loom::base::DateTime at = fromTicks(it["Time"].toLongLong());
@@ -732,10 +763,12 @@ bool LiveSource2::buildHome()
                 break;
         }
         h[section] = rows;
+        });
     }
 
     // Daily Picks: DailyPicksBox {Reason, SeedAlbum|SeedPerformer, DisplayAlbums, GeneratedForDate}.
     if (m_homeRoots.contains("dailyPicks")) {
+        homePart("dailyPicks", keyOf("dailyPicks"), &whole, [&](bool &complete) {
         Json boxes = Json::array();
         for (const Value &b : items("dailyPicks")) {
             Json seed = Json::object();
@@ -764,10 +797,12 @@ bool LiveSource2::buildHome()
             boxes.push_back(box);
         }
         h["dailyPicks"] = boxes;
+        });
     }
 
     // New releases for you: AlbumWithExtras {Album, Review{Text, Author}}; Albums vs Singles by Album.Type.
     if (m_homeRoots.contains("newReleases")) {
+        homePart("newReleases", keyOf("newReleases"), &whole, [&](bool &complete) {
         Json albums = Json::array(), singles = Json::array();
         for (const Value &x : items("newReleases")) {
             const RoonObject *a = g.object(x["Album"].refOid());
@@ -787,10 +822,12 @@ bool LiveSource2::buildHome()
             newSingles.push_back(singles[i]);
         h["newAlbums"] = newAlbums;
         h["newSingles"] = newSingles;
+        });
     }
 
     // Daily Mixes: Mix {PerformerMixDescription{PerformerName, Photo, Avatar, Touchstones} | GenreMixDescription}.
     if (m_homeRoots.contains("mixes")) {
+        homePart("mixes", keyOf("mixes"), &whole, [&](bool &complete) {
         Json mixes = Json::array();
         for (const RoonObject *m : list("mixes")) {
             ValueMap d = m->field("PerformerMixDescription").toMap();
@@ -839,10 +876,12 @@ bool LiveSource2::buildHome()
             mixes.push_back(mix);
         }
         h["mixes"] = mixes;
+        });
     }
 
     // Playlists by Roon: Playlist {Name, CuratedBy, Images}.
     if (m_homeRoots.contains("roonPlaylists")) {
+        homePart("roonPlaylists", keyOf("roonPlaylists"), &whole, [&](bool &complete) {
         Json rows = Json::array();
         for (const RoonObject *p : list("roonPlaylists")) {
             if (p->str("Name").empty()) {
@@ -860,10 +899,12 @@ bool LiveSource2::buildHome()
                 break;
         }
         h["roonPlaylists"] = rows;
+        });
     }
 
     // Recent listening: ProfileListening {DailyPlayTimeMinutes, Dates, WeeklyPlayTimeMinutes, TotalPlayTimeMinutes}.
     if (const RoonObject *pl = g.object(rootOf("listening"))) {
+        homePart("listening", keyOf("listening"), &whole, [&](bool &complete) {
         const RoonObject *daily = g.object(pl->ref("DailyPlayTimeMinutes"));
         const RoonObject *weekly = g.object(pl->ref("WeeklyPlayTimeMinutes"));
         if (!daily || !weekly) {
@@ -886,10 +927,12 @@ bool LiveSource2::buildHome()
             listening["weeks"] = weeks;
             h["listening"] = listening;
         }
+        });
     }
 
     // What you've been listening to: ProfileStats {Genres, TopPerformers, TopAlbums: HistogramItem{Value, Count minutes}}.
     if (const RoonObject *st = g.object(rootOf("stats7"))) {
+        homePart("stats7", keyOf("stats7"), &whole, [&](bool &complete) {
         auto hist = [&](const std::string &field, int max) {
             Json rows = Json::array();
             const RoonObject *l = g.object(st->ref(field));
@@ -934,10 +977,12 @@ bool LiveSource2::buildHome()
         stats7["maxArtist"] = st->field("MaxPerformerPlayTimeMinutes").toInt();
         stats7["maxAlbum"] = st->field("MaxAlbumPlayTimeMinutes").toInt();
         h["stats7"] = stats7;
+        });
     }
 
     // Popular local stations.
     if (m_homeRoots.contains("stations")) {
+        homePart("stations", keyOf("stations"), &whole, [&](bool &complete) {
         Json rows = Json::array();
         for (const RoonObject *c : list("stations")) {
             if (c->str("Name").empty()) {
@@ -947,10 +992,12 @@ bool LiveSource2::buildHome()
             rows.push_back(stationRow(g, *c));
         }
         h["stations"] = rows;
+        });
     }
 
     // Your recent artists.
     if (m_homeRoots.contains("recentArtists")) {
+        homePart("recentArtists", keyOf("recentArtists"), &whole, [&](bool &complete) {
         Json rows = Json::array();
         for (const RoonObject *p : list("recentArtists")) {
             if (p->str("Name").empty()) {
@@ -962,9 +1009,11 @@ bool LiveSource2::buildHome()
                 break;
         }
         h["recentArtists"] = rows;
+        });
     }
 
     // Genres for you: the featured cards (Performing the music of / Collaborators) with their tracks.
+    homePart("featured", common, &whole, [&](bool &) {
     Json featured = Json::array();
     Json featuredRows;   // the last tracksOf's track rows: the card's "view all tracks" page (featured_*_view_all_tracks)
     auto tracksOf = [&](const ValueMap &card, Json *people) {
@@ -1028,9 +1077,10 @@ bool LiveSource2::buildHome()
         }
     }
     h["featured"] = featured;
-    buildHomeMore(h, &complete);   // recents of every kind, Daily Picks boxes, donut, genres for you ... (LiveHomeMore2.cpp)
-    m_roon.setHome(h);
-    return complete;
+    });
+    buildHomeMore(h, &whole);   // recents of every kind, Daily Picks boxes, donut, genres for you ... (LiveHomeMore2.cpp)
+    m_roon.props().merge("home", std::move(h));
+    return whole;
 }
 
 // My playlists: the Playlists service's AllPlaylists and AllPlaylistFolders.

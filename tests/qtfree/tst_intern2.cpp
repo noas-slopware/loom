@@ -216,6 +216,87 @@ TEST_CASE(updateReplacesFields)   // official Populate(initial: false) calls Res
     CHECK_EQ(g.object(7)->str("Name"), "b");
 }
 
+// Node {Next: ref}, for the two below.
+static void pushNode(ObjectGraph &g, uint64_t oid, uint64_t next)
+{
+    feed(g, encodeRequest(SrvPushObj, BinaryWriter().flexLong(int64_t(oid)).flexInt(22).flexInt(1).flexLong(int64_t(next)).flexInt(0).data(), std::nullopt));
+}
+
+TEST_CASE(markingInSlices)
+{
+    ObjectGraph g;
+    feed(g, defType(22, "Node", {{"Node::Next", PropType::Object}}));
+    for (uint64_t i = 1; i <= 1000; ++i)   // 1 -> 2 -> ... -> 1000
+        pushNode(g, i, i < 1000 ? i + 1 : 0);
+    for (uint64_t i = 2001; i <= 2005; ++i)   // nobody refers to these
+        pushNode(g, i, i == 2001 ? 2002 : 0);
+
+    // The same answer as following everything at once.
+    g.startMarking({1});
+    int slices = 1;
+    while (!g.mark(0))   // the time is always up
+        ++slices;
+    CHECK(slices > 5);
+    auto dead = g.unmarked();
+    REQUIRE(dead.size() == 1);
+    CHECK_EQ(dead.begin()->second.size(), size_t(5));
+    CHECK_EQ(g.reachableFrom({1}).size(), size_t(1000));
+
+    // While it runs: 1, already passed, is pushed again and refers to 2001 now; somebody keeps 2003; 2006 is new.
+    g.startMarking({1});
+    CHECK(!g.mark(0));
+    pushNode(g, 1, 2001);
+    g.markAlso(2003);
+    pushNode(g, 2006, 0);
+    while (!g.mark(0)) {
+    }
+    dead = g.unmarked();
+    REQUIRE(dead.size() == 1);
+    std::vector<uint64_t> oids;
+    for (const auto &r : dead.begin()->second)
+        oids.push_back(r.oid);
+    std::ranges::sort(oids);
+    CHECK(oids == (std::vector<uint64_t>{2004, 2005}));
+
+    // Pushed again before it was dropped: it stays.
+    pushNode(g, 2004, 0);
+    CHECK(g.unchanged(dead.begin()->second) == std::vector<uint64_t>{2005});
+    g.forget({2005});
+    CHECK(!g.object(2005) && g.object(2004));
+}
+
+TEST_CASE(readLog)
+{
+    ObjectGraph g;
+    feed(g, defType(22, "Node", {{"Node::Next", PropType::Object}}));
+    pushNode(g, 1, 2);
+    pushNode(g, 2, 3);   // 3 isn't here
+    pushNode(g, 4, 0);
+    std::vector<ObjectGraph::Read> reads, outer;
+    {
+        const ObjectGraph::ReadLog all(g, &outer);
+        g.object(4);
+        const ObjectGraph::ReadLog log(g, &reads);
+        for (uint64_t oid = 1; const RoonObject *o = g.object(oid); oid = o->ref("Next")) {
+        }
+        g.object(1);
+    }
+    g.object(4);   // nobody notes this one
+    CHECK_EQ(reads.size(), size_t(3));
+    CHECK_EQ(outer.size(), size_t(4));   // what an inner one saw counts for the outer one
+    CHECK(g.current(reads) && g.current(outer));
+    pushNode(g, 4, 1);
+    CHECK(g.current(reads) && !g.current(outer));
+    pushNode(g, 3, 0);   // the missing one lands
+    CHECK(!g.current(reads));
+    // Which objects there are: that is never current.
+    {
+        const ObjectGraph::ReadLog log(g, &reads);
+        g.byType("Node");
+    }
+    CHECK(!g.current(reads));
+}
+
 TEST_CASE(inlineList)   // ParametricEqualizerSpec.Bands: flexInt(count) + inline structs
 {
     ObjectGraph g;
