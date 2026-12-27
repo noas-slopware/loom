@@ -699,32 +699,28 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
             }
             const uint64_t q = v.refOid();
             const Bytes profile = m_session->profileId();
-            fillList("playlist", q, [q, profile](const ObjectGraph &gr, bool *complete) {
-                Json out = Json::array();
-                int n = 0;
-                for (const RoonObject *item : gr.resolveItems(gr.object(q))) {
-                    const RoonObject *t = gr.object(item->ref("Track"));
-                    if (!t || t->str("Title").empty()) { *complete = false; continue; }
-                    Json row = trackRow(gr, *t);
-                    const bool incomplete = jbool(row, "_incomplete");   // row.take("_incomplete").toBool()
-                    row.erase("_incomplete");
-                    if (incomplete)
-                        *complete = false;
-                    row["key"] = std::to_string(item->oid);   // the PlaylistItem: "play from here"
-                    // playlist_spreadsheet_menu's columns (desktopplaylistdetails.broo:1541-1556): Album artist, Composer,
-                    // Release date (`date`), Date added, Dynamic range, Format, Plays, Last played, Path.
-                    row["albumArtist"] = jget(row, "subtitle");
-                    row["album"] = jget(row, "detail");
-                    row["format"] = t->str("Format");
-                    const Json cols = liveTrackColumns(gr, *t, profile, true);
-                    for (const char *k : {"composer", "composers", "dateAdded", "dateAddedMs", "dynamicRange", "dynamicRangeValue",
-                                          "plays", "lastPlayed", "lastPlayedMs", "path"})
-                        row[k] = jget(cols, k);
-                    const std::string line = std::format("{}. {}", ++n, jstr(row, "subtitle"));
-                    row["subtitle"] = line;
-                    out.push_back(row);
+            fillItems("playlist", q, [profile](const ObjectGraph &gr, const RoonObject &item, size_t at, bool *complete) {
+                const RoonObject *t = gr.object(item.ref("Track"));
+                if (!t || t->str("Title").empty()) {
+                    *complete = false;
+                    return Json();
                 }
-                return out;
+                Json row = trackRow(gr, *t);
+                if (jbool(row, "_incomplete") || (t->ref("Credits") && !gr.object(t->ref("Credits"))))
+                    *complete = false;
+                row.erase("_incomplete");
+                row["key"] = std::to_string(item.oid);   // the PlaylistItem: "play from here"
+                // playlist_spreadsheet_menu's columns (desktopplaylistdetails.broo:1541-1556): Album artist, Composer,
+                // Release date (`date`), Date added, Dynamic range, Format, Plays, Last played, Path.
+                row["albumArtist"] = jget(row, "subtitle");
+                row["album"] = jget(row, "detail");
+                row["format"] = t->str("Format");
+                Json cols = liveTrackColumns(gr, *t, profile, true);
+                for (const char *k : {"composer", "composers", "dateAdded", "dateAddedMs", "dynamicRange", "dynamicRangeValue",
+                                      "plays", "lastPlayed", "lastPlayedMs", "path"})
+                    row[k] = std::move(cols[k]);
+                row["subtitle"] = std::format("{}. {}", at + 1, jstr(row, "subtitle"));
+                return row;
             });
         };
         if (onlyDuplicates) {

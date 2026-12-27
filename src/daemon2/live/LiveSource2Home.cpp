@@ -657,7 +657,8 @@ void LiveSource2::loadHome()
                     {"Sooid", "RadioBrowseCriteria", "int?", "ResultCallback<DataList<Channel>>"},
                     sooid + crit + Args().boolean(true).integer(6).data(), keep("stations"), 20000);
     loadHomeMore();   // Genres for you, Recommended artists, the Daily Picks day rollover (LiveHomeMore2.cpp)
-    buildHome();
+    if (!m_homeBuild.isActive())
+        m_homeBuild.start();
 }
 
 // Returns true once every answered section has its objects.
@@ -680,7 +681,7 @@ void LiveSource2::homePart(const std::string &name, uint64_t key, bool *complete
     if (!part.builds || part.key != key || !g.current(part.reads)) {
         const uint64_t time = loom::base::Loop::nowUsec();
         if (m_homeUntil == 0) {   // at least one part a turn
-            m_homeUntil = time + 30000;
+            m_homeUntil = time + 15000;
         } else if (!now && time >= m_homeUntil) {
             m_homeUnfinished = true;
             *complete = false;
@@ -1686,6 +1687,7 @@ void LiveSource2::onClosed(const std::string &reason)
     m_albumOid = 0;
     m_searchRoot = 0;
     m_searchWatch.clear();
+    m_searchParts.clear();
     m_recentsRoot = 0;
     m_recentsLoading = false;
     m_recentsWatch.clear();

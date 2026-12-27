@@ -196,6 +196,7 @@ void LiveSource2::search(const std::string &terms)
     m_searchConn.disconnect();
     m_searchObjConn.disconnect();
     m_searchWatch.clear();
+    m_searchParts.clear();
     m_pendingSearch.clear();
     if (loom::base::trimmed(terms).empty()) {
         m_roon.setSearchView(Json::object());
@@ -246,14 +247,14 @@ void LiveSource2::evaluateSearch()
     const RoonObject *root = g.object(m_searchRoot);
     if (!root)
         return;
-    std::set<uint64_t> watch{m_searchRoot};
-    const ResultRows rows{g, watch};
+    m_searchWatch.insert(m_searchRoot);
+    const ResultRows rows{g, m_searchWatch};
     auto list = [&](const char *field, auto make) {
         Json out = Json::array();
         for (const RoonObject *o : rows.items(root->ref(field))) {
-            const Json r = make(*o);
+            Json r = make(*o);
             if (!r.empty() && !jstr(r, "title").empty())
-                out.push_back(r);
+                out.push_back(std::move(r));
         }
         return out;
     };
@@ -291,17 +292,38 @@ void LiveSource2::evaluateSearch()
     // SearchResultState: Complete 0 (the default, not sent), Timeout 1, Error 2, Cancelled 3.
     const int state = root->field("SearchResultState").toInt();
     Json view = Json::object();
+    // A section that is still right is taken as it is; the others are made, for some 30 ms a turn, and the page is shown
+    // when all of them are there.
+    const uint64_t until = loom::base::Loop::nowUsec() + 30000;
+    bool made = false, rest = false;
+    auto part = [&](const std::string &name, auto make) {
+        const auto [it, isNew] = m_searchParts.try_emplace(name);
+        SearchPart &p = it->second;
+        if (isNew || !g.current(p.reads)) {
+            if (rest || (made && loom::base::Loop::nowUsec() >= until)) {
+                if (isNew)
+                    m_searchParts.erase(it);
+                rest = true;
+                return;
+            }
+            made = true;
+            const ObjectGraph::ReadLog log(g, &p.reads);
+            p.value = make();
+        }
+        if (!rest)
+            view[name] = p.value;
+    };
     view["terms"] = m_searchTerms;
     view["state"] = state == 1 ? "timeout" : state == 2 ? "error" : "done";
-    view["top"] = top(false);
-    view["libTop"] = top(true);
-    view["artists"] = list("Performers", [&](const RoonObject &o) { return named(o) ? rows.person(o, "artist") : Json::object(); });
-    view["albums"] = list("Albums", [&](const RoonObject &o) { return rows.versions(o, false); });
-    view["tracks"] = list("Tracks", [&](const RoonObject &o) { return rows.versions(o, true); });
-    view["composers"] = list("Composers", [&](const RoonObject &o) { return named(o) ? rows.person(o, "composer") : Json::object(); });
-    view["works"] = list("Works", [&](const RoonObject &o) { return named(o) ? rows.work(o) : Json::object(); });
-    view["playlists"] = list("Playlists", [&](const RoonObject &o) { return named(o) ? rows.playlist(o) : Json::object(); });
-    view["tags"] = list("Tags", [&](const RoonObject &o) {
+    part("top", [&] { return top(false); });
+    part("libTop", [&] { return top(true); });
+    part("artists", [&] { return list("Performers", [&](const RoonObject &o) { return named(o) ? rows.person(o, "artist") : Json::object(); }); });
+    part("albums", [&] { return list("Albums", [&](const RoonObject &o) { return rows.versions(o, false); }); });
+    part("tracks", [&] { return list("Tracks", [&](const RoonObject &o) { return rows.versions(o, true); }); });
+    part("composers", [&] { return list("Composers", [&](const RoonObject &o) { return named(o) ? rows.person(o, "composer") : Json::object(); }); });
+    part("works", [&] { return list("Works", [&](const RoonObject &o) { return named(o) ? rows.work(o) : Json::object(); }); });
+    part("playlists", [&] { return list("Playlists", [&](const RoonObject &o) { return named(o) ? rows.playlist(o) : Json::object(); }); });
+    part("tags", [&] { return list("Tags", [&](const RoonObject &o) {
         if (!named(o))
             return Json::object();
         Json t = Json::object();
@@ -311,8 +333,8 @@ void LiveSource2::evaluateSearch()
         t["title"] = o.str("Name");
         t["lib"] = true;
         return t;
-    });
-    view["genres"] = list("Genres", [&](const RoonObject &o) {
+    }); });
+    part("genres", [&] { return list("Genres", [&](const RoonObject &o) {
         rows.refs(o);
         if (!named(o))
             return Json::object();
@@ -324,15 +346,15 @@ void LiveSource2::evaluateSearch()
         t["image"] = imageKeyOf(g, o);
         t["lib"] = true;
         return t;
-    });
-    view["stations"] = list("Channels", [&](const RoonObject &o) { return named(o) ? rows.station(o) : Json::object(); });
+    }); });
+    part("stations", [&] { return list("Channels", [&](const RoonObject &o) { return named(o) ? rows.station(o) : Json::object(); }); });
     // Labels (DataList<LabelLite>, "All label search results for ..."), nugs songs and venues (DataLists of value structs:
     // NugsSong{Title}, NugsVenue{Id, Name}), and IsClassical (desktopsearch.broo: Composers and Compositions move up).
-    view["labels"] = list("Labels", [&](const RoonObject &o) {
+    part("labels", [&] { return list("Labels", [&](const RoonObject &o) {
         if (o.str("Name").empty())
             return Json::object();
         return Json{{"kind", "label"}, {"key", o.str("Name")}, {"oid", std::to_string(o.oid)}, {"title", o.str("Name")}, {"lib", true}};
-    });
+    }); });
     auto values = [&](const char *field, auto make) {
         Json out = Json::array();
         if (const RoonObject *l = rows.get(root->ref(field)))
@@ -350,8 +372,16 @@ void LiveSource2::evaluateSearch()
                     {"title", v.get("Name").toString()}};
     });
     view["isClassical"] = root->field("IsClassical").toBool();
-    m_searchWatch = watch;
-    m_roon.setSearchView(view);
+    if (rest) {
+        if (!std::exchange(m_searchQueued, true))
+            m_loop.invokeLater([this] {
+                m_searchQueued = false;
+                if (m_session)
+                    evaluateSearch();
+            }, m_life.guard());
+        return;
+    }
+    m_roon.setSearchView(std::move(view));
 }
 
 // --- recent searches -------------------------------------------------------------------

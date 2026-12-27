@@ -209,6 +209,12 @@ private:
     void loadList(const std::string &name, const Json &args);
     // Refill a list from objects that may still be streaming in; rows -> m_roon.listModel(name).
     void fillList(const std::string &name, uint64_t retainRoot, std::function<Json(const ObjectGraph &, bool *)> rows);
+    // The same for a list that may be long: one row for each item of `root`, each made once and in turns (fillRows). A row
+    // with *complete = false is looked at again until its objects are here; no object: no row. `shown` gets what the list shows.
+    void fillItems(const std::string &name, uint64_t root,
+                   std::function<Json(const ObjectGraph &, const RoonObject &item, size_t at, bool *complete)> row,
+                   std::function<void(const Json &rows)> shown = {});
+    int newList(const std::string &name, uint64_t retainRoot);   // -> its generation
     std::map<std::string, uint64_t> m_listRoots;
     std::map<std::string, int> m_listGen;   // fillList generation per list
     ScopedConnection m_genreAlbumsConn;
@@ -591,7 +597,13 @@ private:
     uint64_t m_searchRoot = 0;
     int m_searchSeq = 0;
     std::string m_searchTerms;
-    std::set<uint64_t> m_searchWatch;
+    std::set<uint64_t> m_searchWatch;       // everything the page was made from so far
+    struct SearchPart {
+        std::vector<ObjectGraph::Read> reads;
+        Json value;
+    };
+    std::map<std::string, SearchPart> m_searchParts;   // the sections, each made again only when something it looked at changed
+    bool m_searchQueued = false;
     bool m_searchDirty = false;
     ScopedConnection m_searchConn;
     ScopedConnection m_searchObjConn;

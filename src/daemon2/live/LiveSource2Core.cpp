@@ -272,19 +272,18 @@ Json albumRow(const ObjectGraph &g, const RoonObject &a)
             parts.push_back("∫ " + std::to_string(qRound(lr.toDouble())));   // thin space: ∫ sat on the digit
         return join(parts, " | ");
     }();
-    Json row = Json::object({
-        {"key", std::to_string(a.field("AlbumId").toULongLong())},
-        {"oid", std::to_string(a.oid)},
-        {"title", albumTitle(a)},
-        {"artist", artist},
-        {"format", format},
-        // The album page's own Format fact and chip: always the format alone.
-        {"formatName", fmt ? fmt->str("FormatString") : std::string()},
-        {"formatString", fmt ? fmt->str("FormatString") : std::string()},
-        {"compilation", a.field("IsCompilation").toBool()},
-        {"image", imageKeyOf(g, a)},
-        {"isPick", a.field("IsPick").toBool()},   // the cell's pick badge (prefs albumPick)
-    });
+    Json row = Json::object();
+    row["key"] = std::to_string(a.field("AlbumId").toULongLong());
+    row["oid"] = std::to_string(a.oid);
+    row["title"] = albumTitle(a);
+    row["artist"] = artist;
+    row["format"] = format;
+    // The album page's own Format fact and chip: always the format alone.
+    row["formatName"] = fmt ? fmt->str("FormatString") : std::string();
+    row["formatString"] = row["formatName"];
+    row["compilation"] = a.field("IsCompilation").toBool();
+    row["image"] = imageKeyOf(g, a);
+    row["isPick"] = a.field("IsPick").toBool();   // the cell's pick badge (prefs albumPick)
     // The cell's stars (Settings > Customize album display > Show album rating, prefs albumRating): Roon's AlbumLite
     // `rating` (brooexposure_BROKERAlbumLite property_get_rating), this profile's rating or else the editorial one, in half
     // stars 0..10, -1 for none (issue #15: the editorial fallback was missing, so albums she never rated showed nothing).
@@ -331,12 +330,12 @@ Json artistRow(const ObjectGraph &g, const RoonObject &p)
         const std::string avatar = imageKeyOf(g, p, "Avatar");
         return avatar.empty() ? imageKeyOf(g, p, "Photo") : avatar;
     }();
-    return Json::object({
-        {"key", std::to_string(p.field("PerformerId").toULongLong())},
-        {"oid", std::to_string(p.oid)},
-        {"name", performerName(p)},
-        {"image", image},
-    });
+    Json row = Json::object();
+    row["key"] = std::to_string(p.field("PerformerId").toULongLong());
+    row["oid"] = std::to_string(p.oid);
+    row["name"] = performerName(p);
+    row["image"] = image;
+    return row;
 }
 
 const std::vector<std::string> kListRoles = {
@@ -403,27 +402,25 @@ Json trackRow(const ObjectGraph &g, const RoonObject &t)
         }
         return y ? std::to_string(y) : std::string();
     }();
-    Json row = Json::object({
-        {"key", std::to_string(t.field("TrackId").toULongLong())},
-        {"trackKey", std::to_string(t.field("TrackId").toULongLong())},
-        {"oid", std::to_string(t.oid)},
-        {"kind", "track"},
-        {"title", t.str("Title")},
-        {"subtitle", plainCredits(artist)},
-        {"artist", plainCredits(t.str("PerformedBy").empty() ? artist : t.str("PerformedBy"))},
-        {"detail", album ? albumTitle(*album) : std::string()},
-        {"length", t.field("LengthSeconds").toInt()},
-        {"image", image},
-        {"trailing", clock(t.field("LengthSeconds").toInt())},
-        {"albumKey", album ? std::to_string(album->field("AlbumId").toULongLong()) : std::string()},
-        {"number", t.field("TrackNumber").toInt() > 0 ? t.field("TrackNumber").toString() : std::string()},
-        {"albumTitle", album ? albumTitle(*album) : std::string()},
-        {"date", date},
-    });
+    Json row = Json::object();
+    row["key"] = std::to_string(t.field("TrackId").toULongLong());
+    row["trackKey"] = row["key"];
+    row["oid"] = std::to_string(t.oid);
+    row["kind"] = "track";
+    row["title"] = t.str("Title");
+    row["subtitle"] = plainCredits(artist);
+    row["artist"] = plainCredits(t.str("PerformedBy").empty() ? artist : t.str("PerformedBy"));
+    row["detail"] = album ? albumTitle(*album) : std::string();
+    row["length"] = t.field("LengthSeconds").toInt();
+    row["image"] = image;
+    row["trailing"] = clock(t.field("LengthSeconds").toInt());
+    row["albumKey"] = album ? std::to_string(album->field("AlbumId").toULongLong()) : std::string();
+    row["number"] = t.field("TrackNumber").toInt() > 0 ? t.field("TrackNumber").toString() : std::string();
+    row["albumTitle"] = row["detail"];
+    row["date"] = date;
     if (album) {
         // The album artist line split into links, so lists can open each artist.
-        const Json parts = albumArtistParts(&g, *album);
-        row["artists"] = parts;
+        Json &parts = row["artists"] = albumArtistParts(&g, *album);
         for (const Json &p : parts)
             if (const std::string k = jstr(p, "key"); !k.empty()) {
                 row["artistKey"] = k;

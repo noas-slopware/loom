@@ -1226,60 +1226,96 @@ void LiveSource2::openTag(const std::string &idHex)
                 return;
             }
             const uint64_t qOid = q.refOid();
-            fillList("tagItems", qOid, [qOid, info](const ObjectGraph &g, bool *complete) {
-                Json out = Json::array();
+            fillItems("tagItems", qOid,
+                      [](const ObjectGraph &g, const RoonObject &item, size_t, bool *complete) { return tagItemRow(g, item, complete); },
+                      [info](const Json &rows) {
                 Json counts = Json::object();
-                for (const RoonObject *item : g.resolveItems(g.object(qOid))) {
-                    const Json row = tagItemRow(g, *item, complete);
-                    if (row.empty())
-                        continue;
+                for (const Json &row : rows) {
                     const std::string kind = jstr(row, "kind");
                     counts[kind] = jint(counts, kind) + 1;
-                    out.push_back(row);
                 }
-                info(counts, int(out.size()));
-                return out;
+                info(counts, int(rows.size()));
             });
         }, 15000);
     }, 15000);
 }
 
-void LiveSource2::fillList(const std::string &name, uint64_t retainRoot, std::function<Json(const ObjectGraph &, bool *)> rows)
+int LiveSource2::newList(const std::string &name, uint64_t retainRoot)
 {
     if (retainRoot)
         m_session->retain(retainRoot);
-    {
-        const auto old = m_listRoots.find(name);
-        if (old != m_listRoots.end() && old->second)
-            m_session->release(old->second);
-    }
-    m_listRoots[name] = retainRoot;
+    if (const uint64_t old = std::exchange(m_listRoots[name], retainRoot))
+        m_session->release(old);
     // A newer fill of the same list (or openTag for tagItems) retires this one's refills.
-    const int gen = ++m_listGen[name];
+    return ++m_listGen[name];
+}
+
+void LiveSource2::fillList(const std::string &name, uint64_t retainRoot, std::function<Json(const ObjectGraph &, bool *)> rows)
+{
+    const int gen = newList(name, retainRoot);
     const auto life = m_life.guard();
-    auto fill = [this, life, name, rows, gen] {
-        if (!life)
-            return true;   // stop refilling
-        const auto cur = m_listGen.find(name);
-        if ((cur == m_listGen.end() ? 0 : cur->second) != gen)
+    untilComplete([this, life, name, rows, gen, tries = 0]() mutable {
+        if (!life || m_listGen[name] != gen)
             return true;   // stop refilling
         bool complete = true;
-        const Json r = rows(m_session->graph(), &complete);
-        m_roon.listModel(name)->setRows(r);
-        return complete;
-    };
-    if (!fill()) {
-        auto tries = std::make_shared<int>(0);
-        untilFlushDone(m_session->graph(), life, [fill, tries, name] {
-            if (fill())
-                return true;
-            if (++*tries <= 20)
-                return false;
-            // Give up refilling after 20 batches; rows whose objects never arrived stay out of the list.
+        m_roon.listModel(name)->setRows(rows(m_session->graph(), &complete));
+        if (!complete && ++tries > 20)   // rows whose objects never arrived stay out of the list
             loom::base::logWarning("loomd: list {} still incomplete after 20 batches", name);
-            return true;
-        });
-    }
+        return complete;
+    }, 20);
+}
+
+void LiveSource2::fillItems(const std::string &name, uint64_t root,
+                            std::function<Json(const ObjectGraph &, const RoonObject &item, size_t at, bool *complete)> row,
+                            std::function<void(const Json &rows)> shown)
+{
+    const int gen = newList(name, root);
+    const auto life = m_life.guard();
+    const auto partial = std::make_shared<std::map<uint64_t, Json>>();   // rows that lack something, as they are now
+    RowFill fill;
+    fill.wanted = [this, life, name, gen] { return life && m_listGen[name] == gen; };
+    fill.list = [this, root](std::vector<uint64_t> &ids) {
+        const RoonObject *o = m_session->graph().object(root);
+        for (const Value &v : o ? o->items : ValueList{})
+            if (v.isRef())
+                ids.push_back(v.refOid());
+        return o != nullptr;
+    };
+    fill.row = [this, row, partial](size_t at, uint64_t id) -> std::optional<Json> {
+        const ObjectGraph &g = m_session->graph();
+        const RoonObject *item = g.object(id);
+        if (!item)
+            return std::nullopt;
+        bool complete = true;
+        Json r = row(g, *item, at, &complete);
+        if (r.empty())
+            r = Json();
+        if (complete) {
+            partial->erase(id);
+            return r;
+        }
+        (*partial)[id] = std::move(r);
+        return std::nullopt;
+    };
+    fill.show = [this, root, name, partial, shown](std::vector<Json> rows, bool) {
+        const RoonObject *o = m_session->graph().object(root);
+        Json out = Json::array();
+        size_t at = 0;
+        for (const Value &v : o ? o->items : ValueList{}) {
+            if (!v.isRef() || at >= rows.size())
+                continue;
+            Json &r = rows[at++];
+            if (r.is_null())
+                if (const auto it = partial->find(v.refOid()); it != partial->end())
+                    r = it->second;
+            if (!r.is_null())
+                out.push_back(std::move(r));
+        }
+        if (shown)
+            shown(out);
+        m_roon.listModel(name)->setRows(std::move(out));
+    };
+    fillRows(std::move(fill));
 }
 
 namespace live {
