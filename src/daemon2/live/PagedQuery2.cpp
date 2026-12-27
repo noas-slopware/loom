@@ -261,7 +261,7 @@ void PagedQuery2::start(Session *session, const Fields &criteria)
                 m_changedRows.insert(it->second);
         });
         m_total = total;
-        m_rows.assign(size_t(std::max(0, total)), Json::object());
+        m_rows.assign(size_t(std::max(0, total)), Json(false));
         modelReset.emit();
         countChanged.emit();
         totalChanged.emit();
@@ -275,17 +275,17 @@ Json PagedQuery2::get(int row) const
     Json &r = m_rows[size_t(row)];
     if (r.is_null())
         r = mapRow(row);
-    return r;
+    return r.is_object() ? r : Json::object();
 }
 
-// {} while its object isn't here. A row that lacks something is looked at again at the next FLUSH.
+// false while its object isn't here. A row that lacks something is looked at again at the next FLUSH.
 Json PagedQuery2::mapRow(int row) const
 {
     const int page = row / kPageSize;
     const auto it = m_pageElements.find(page);
     const size_t at = size_t(row - page * kPageSize);
     if (!sessionAlive() || it == m_pageElements.end() || at >= it->second.size())
-        return Json::object();
+        return false;
     const ObjectGraph &g = m_session->graph();
     const RoonObject *el = g.object(it->second[at]);
     const RoonObject *data = m_directElements ? el : el ? g.object(el->ref("Data")) : nullptr;
@@ -293,7 +293,7 @@ Json PagedQuery2::mapRow(int row) const
         m_rowOf[data->oid] = row;   // the element may point at another object than before
     if (!data || !data->loaded) {
         m_changedRows.insert(row);
-        return Json::object();
+        return false;
     }
     Json mapped = m_mapper(g, *data);
     if (mapped.is_object() && mapped.contains("_incomplete")) {
@@ -375,7 +375,7 @@ void PagedQuery2::releasePage(int page)
     const int first = page * kPageSize;
     const int last = std::min(first + kPageSize, int(m_rows.size())) - 1;
     for (int i = first; i <= last; ++i)
-        m_rows[size_t(i)] = Json::object();
+        m_rows[size_t(i)] = false;
     forgetRows(first, last);
     if (last >= first)
         dataChanged.emit(first, last);
@@ -392,7 +392,7 @@ void PagedQuery2::refreshRow(int row)
     if (!sessionAlive() || row < 0 || row >= int(m_rows.size()) || m_rows[size_t(row)].is_null() || !m_pageElements.contains(row / kPageSize))
         return;
     Json mapped = mapRow(row);
-    if (mapped.empty())
+    if (!mapped.is_object())
         return;   // keep what there is until its object is here
     if (mapped == m_rows[size_t(row)])
         return;

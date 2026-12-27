@@ -110,7 +110,7 @@ private:
     uint64_t m_generation = 0;   // bumped by every start(): answers to an earlier start are stale
     int m_total = 0;
     bool m_loading = false;
-    mutable std::vector<Json> m_rows;                   // m_total entries; empty object = not loaded, null = nobody has read it
+    mutable std::vector<Json> m_rows;                   // m_total entries; false = not loaded, null = nobody has read it
     std::map<int, std::vector<uint64_t>> m_pageElements;   // retained element oids per page
     mutable std::set<int> m_wanted;                     // asked for, not yet sent
     std::set<int> m_retained;
