@@ -289,6 +289,10 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         loadShelf(args);
         return;
     }
+    if (command == "nowPlayingDetails") {   // kept while there is no Core: followZone loads them once it is there
+        setNowPlayingDetails(jbool(args, "on"));
+        return;
+    }
     if (!m_session || m_session->state() != Session::State::Ready)
         return;
     if (folderCommand(command, args))
@@ -1649,10 +1653,6 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
     }
     if (command == "trackAction") {
         trackAction(oidArg(args, "oid"), jstr(args, "action"));
-        return;
-    }
-    if (command == "nowPlayingDetails") {
-        setNowPlayingDetails(jbool(args, "on"));
         return;
     }
     if (command == "workView") {

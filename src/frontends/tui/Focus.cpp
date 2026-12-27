@@ -146,9 +146,10 @@ void App::openFocusMore(const std::string &cid)
     const std::string page = libPage(m_libTab);
     pushPanel("Focus: " + cid, [this, page, cid](std::vector<PRow> &rows) {
         const Json &fm = m_store.prop("focusMore");
-        const Json &vals = jget(fm, "values").is_array() ? jget(fm, "values") : jget(fm, "all");
-        if (!vals.is_array() || vals.empty()) {
-            rows.push_back(pText("Loading…", true));
+        const Json &vals = jget(fm, "rows");
+        const bool here = jstr(fm, "column") == cid;
+        if (!here || !vals.is_array() || vals.empty()) {
+            rows.push_back(pText(!here || jbool(fm, "loading") ? "Loading…" : "Nothing to show", true));
             return;
         }
         for (const auto &v : vals) {
