@@ -448,7 +448,7 @@ void defineBrowseTypes(Br &b)
                         {"PhotoCount", PT::Int}, {"IsClassicalComposer", PT::Bool}, {"Classicalness", PT::Double}, {"LocalizedName", PT::Object}});
     b.def("PerformerAlbumsBrowser", {{"Groups", PT::Object}});
     b.def("PerformerAlbumsGroup", {{"Type", PT::String}, {"Items", PT::Object}, {"CollaboratorName", PT::String}});
-    b.def("AlbumBrowserItem", {{"Album", PT::Object}});
+    b.def("AlbumBrowserItem", {{"Album", PT::Object}, {"LoadState", PT::Enum}});
     b.def("PerformerTopTracks", {{"Popular", PT::Object}, {"InLibrary", PT::Object}});
     b.def("AlbumReview", {{"Text", PT::String}, {"Author", PT::String}});
     b.def("AlbumWithExtras", {{"Album", PT::Object}, {"Review", PT::Object}});

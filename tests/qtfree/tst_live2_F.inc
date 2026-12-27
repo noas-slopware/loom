@@ -105,6 +105,31 @@ void extendForAgentF(FakeCore &core, const std::shared_ptr<AgentFTypes> &t)
             r.after = FakeCore::flush();
             return r;
         });
+    // The discography view: an album that is there, one the Core couldn't load and one that comes after the answer to Load.
+    core.onFirst("Library::BrowsePerformerAlbums(", [&core, api](const FakeCore::Call &) {
+        Bytes o;
+        o += core.pushObject(8671, api + "AlbumLite", {{"AlbumId", Value(uint64_t(7301))}, {"Title", "Giant Steps"}, {"PerformedBy", "[[11|John Coltrane]]"}});
+        o += core.pushObject(8672, api + "AlbumBrowserItem", {{"Album", ObjRef{8671}}, {"LoadState", 2}});
+        o += core.pushObject(8673, api + "AlbumBrowserItem", {{"LoadState", 3}});
+        o += core.pushObject(8674, api + "AlbumBrowserItem", {});
+        o += core.pushList(8675, api + "DataList<" + api + "AlbumBrowserItem>", {8672, 8673, 8674});
+        o += core.pushObject(8676, api + "PerformerAlbumsGroup", {{"Type", "MainAlbums"}, {"Items", ObjRef{8675}}});
+        o += core.pushList(8677, api + "DataList<" + api + "PerformerAlbumsGroup>", {8676});
+        o += core.pushObject(8670, api + "PerformerAlbumsBrowser", {{"Groups", ObjRef{8677}}});
+        FakeCore::Reply r;
+        r.before = o;
+        r.payload = BinaryWriter().flexLong(8670).data();
+        r.after = FakeCore::flush();
+        return r;
+    });
+    core.onFirst("PerformerAlbumsGroup::Load(", [&core, api](const FakeCore::Call &) {
+        FakeCore::Reply r;
+        r.after = FakeCore::flush();
+        r.after += core.pushObject(8678, api + "AlbumLite", {{"AlbumId", Value(uint64_t(7303))}, {"Title", "Crescent"}, {"PerformedBy", "[[11|John Coltrane]]"}});
+        r.after += core.pushObject(8674, api + "AlbumBrowserItem", {{"Album", ObjRef{8678}}, {"LoadState", 2}});
+        r.after += FakeCore::flush();
+        return r;
+    });
     // nugs: every artist / similar release list answers two shows.
     auto shows = [&core, t, api](const FakeCore::Call &) {
         Bytes o;
@@ -179,6 +204,11 @@ TEST_CASE(loomd2AgentF)
     CHECK_EQ(jstr(groups[0], "title"), std::string("Main albums"));
     CHECK_EQ(jstr(groups[0], "viewAllTitle"), std::string("All Main albums"));
     CHECK_EQ(jstr(jget(artist1, "discographyStatus")), std::string("Loaded"));
+    CHECK(!jbool(artist1, "discographyLoading"));
+    REQUIRE(jget(groups[0], "albums").size() == 2);
+    CHECK_EQ(jstr(jget(groups[0], "albums")[1], "title"), std::string("Crescent"));
+    CHECK_EQ(jint(groups[0], "total"), 2);
+    CHECK(!jbool(groups[0], "more"));
     CHECK(jbool(artist1, "classicalComposerOnly"));
     CHECK_EQ(jget(artist1, "discographyViews").dump(), std::string("[\"albums\"]"));
     // nugs can stream: the Shows tab's first page and the strip.

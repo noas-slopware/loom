@@ -71,6 +71,9 @@ public:
     void start() override;
     // Quit: give pages and queries back to the Core, then close both links quietly.
     void shutdown() override;
+    // An artist's discography has so many albums of each group, and artistDiscographyMore asks for more: some have more
+    // than ten thousand. 0: all of them at once.
+    void setDiscographyWindow(int albums) { m_discographyWindow = albums; }
 
     // IList<T> of refs as a struct member (propType 23): int(bodyLen) + flexInt(n) + flexLong(oid)...
     static loom::base::Bytes refListMember(const std::vector<uint64_t> &oids);
@@ -343,8 +346,7 @@ private:
         std::function<void(std::vector<Json> rows, bool complete)> show;
         bool inOrder = false;                                            // only the rows before the first one that isn't here
     };
-    // What it returns has the list looked at again: for a change that isn't one of the objects.
-    std::function<void()> fillRows(RowFill fill);
+    void fillRows(RowFill fill);
     // Some keys of the artist page, if `key` is still the one shown.
     void mergeArtist(const std::string &key, Json add);
     void openWork(const std::string &key);
@@ -756,6 +758,8 @@ private:
     // the album page's genre / nugs boxes, version facts, disc versions, folder counts (parity round 2, agent F) ----
     bool handleDiscographyCommand(const std::string &command, const Json &args);
     void loadDiscography();
+    void showDiscography();
+    int m_discographyWindow = 0;
     void loadRecordings();
     void moreRecordings();
     Json artistRecordingRow(const ObjectGraph &g, const RoonObject &group, const std::string &sort, bool *complete) const;

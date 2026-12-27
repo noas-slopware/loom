@@ -504,9 +504,7 @@ void LiveSource2::performerAlbums(uint64_t lite, const std::string &key, const s
         };
         struct Groups {
             std::vector<Group> list;
-            std::map<uint64_t, bool> loaded;   // asked for the rest: whether it has answered
-            std::vector<bool> settled;         // by row: its group has answered
-            std::function<void()> again;
+            std::set<uint64_t> asked;          // for the rest
         };
         const auto groups = std::make_shared<Groups>();
         RowFill fill;
@@ -521,13 +519,12 @@ void LiveSource2::performerAlbums(uint64_t lite, const std::string &key, const s
                                                                   {"AppearanceAlbums", "Appearances"},
                                                                   {"Compilations", "Compilations"}};
             groups->list.clear();
-            groups->settled.clear();
             for (const RoonObject *grp : g.resolveItems(g.object(b->ref("Groups")))) {
                 const RoonObject *il = g.object(grp->ref("Items"));
-                if (groups->loaded.try_emplace(grp->oid, false).second)
+                if (groups->asked.insert(grp->oid).second)
                     m_session->call(grp->oid, "PerformerAlbumsGroup", "Load", {"int", "int", "ResultCallback"},
                                     Args().integer(0).integer(il ? int32_t(std::max<size_t>(il->items.size(), 1)) : 100).data(),
-                                    [groups, oid = grp->oid](const CallResult &) { groups->loaded[oid] = true, groups->again(); }, 20000);
+                                    [](const CallResult &) {}, 20000);
                 Group group{grp->str("Type"), {}, 0};
                 const auto known = names.find(group.type);
                 std::string &title = group.title;
@@ -543,21 +540,20 @@ void LiveSource2::performerAlbums(uint64_t lite, const std::string &key, const s
                     title += " with " + grp->str("CollaboratorName");
                 for (const RoonObject *item : g.resolveItems(il)) {
                     ids.push_back(item->oid);
-                    groups->settled.push_back(groups->loaded[grp->oid]);
                     ++group.rows;
                 }
                 groups->list.push_back(std::move(group));
             }
             return true;
         };
-        fill.row = [this, groups](size_t at, uint64_t id) -> std::optional<Json> {
+        fill.row = [this, groups](size_t, uint64_t id) -> std::optional<Json> {
             const ObjectGraph &g = m_session->graph();
             const RoonObject *item = g.object(id);
             const uint64_t album = item ? item->ref("Album") : 0;
             const RoonObject *al = g.object(album);
             if (al && !al->str("Title").empty())
                 return albumRow(g, *al);
-            return !album && groups->settled[at] ? std::optional<Json>(Json()) : std::nullopt;   // the Core has some without an album
+            return item && item->field("LoadState").toInt() == 3 ? std::optional<Json>(Json()) : std::nullopt;   // Failed: the Core has some without an album
         };
         fill.show = [this, key, field, groups](std::vector<Json> rows, bool) {
             Json out = Json::array();
@@ -574,7 +570,7 @@ void LiveSource2::performerAlbums(uint64_t lite, const std::string &key, const s
             add[field] = std::move(out);
             mergeArtist(key, std::move(add));
         };
-        groups->again = fillRows(std::move(fill));
+        fillRows(std::move(fill));
     }, 20000);
 }
 
@@ -1377,7 +1373,7 @@ void LiveSource2::mergeArtist(const std::string &key, Json add)
         m_roon.props().merge("artist", std::move(add));
 }
 
-std::function<void()> LiveSource2::fillRows(RowFill fill)
+void LiveSource2::fillRows(RowFill fill)
 {
     struct State {
         RowFill fill;
@@ -1387,7 +1383,7 @@ std::function<void()> LiveSource2::fillRows(RowFill fill)
         const ObjectGraph *graph = nullptr;
         size_t at = 0;
         int flushes = 0;
-        bool missing = false, inPass = false, queued = false, again = false, done = false;
+        bool missing = false, inPass = false, queued = false, done = false;
         loom::base::ScopedConnection conn;
         std::function<void()> queue;
 
@@ -1398,7 +1394,7 @@ std::function<void()> LiveSource2::fillRows(RowFill fill)
         }
         void look()   // which rows there are; making them is for a turn
         {
-            again = missing = false;
+            missing = false;
             at = 0;
             ids.clear();
             const ObjectGraph::ReadLog log(*graph, &waiting);
@@ -1460,7 +1456,7 @@ std::function<void()> LiveSource2::fillRows(RowFill fill)
         }
         st->inPass = false;
         const bool complete = !st->missing;
-        if (!complete && (st->again || !graph->current(st->waiting))) {   // some came while this was at work
+        if (!complete && !graph->current(st->waiting)) {   // some came while this was at work
             st->queue();
             return;
         }
@@ -1487,13 +1483,6 @@ std::function<void()> LiveSource2::fillRows(RowFill fill)
         }
     });
     st->look();
-    return [weak = std::weak_ptr(st), life] {
-        const auto st = weak.lock();
-        if (!life || !st || st->done)
-            return;
-        st->again = true;
-        st->queue();
-    };
 }
 
 } // namespace loom::daemon2

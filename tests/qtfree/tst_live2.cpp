@@ -830,6 +830,7 @@ const std::set<std::string> &loomd2Additions()
                                              "discographyLoading", "discographyStatus", "discographyStatusText", "discographyStatusDetail",
                                              "discographyViews", "classicalPerformer", "classicalComposerOnly", "discographyCount",
                                              "discographyFocus", "discographyFocusCounts", "viewAllTitle", "collaborator", "mediaCount",
+                                             "total", "more",   // a discography group's, for artistDiscographyMore
                                              "showType", "worksFocus", "worksFocusCounts", "focus", "focusCounts", "recordings",
                                              "recordingsLoading", "recordingsStatus", "recordingsStatusText", "recordingsTotal",
                                              "recordingsMore", "recordingsFocus", "recordingsFocusCounts", "shows", "nugsRecent",

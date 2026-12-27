@@ -162,6 +162,7 @@ the last one that was in ARC mode, with `--arc`.
 | `genreAlbums` `genreArtists` `genreTree` | translated | the browsers with that genre as Focus; the tree from the QueryInfo's genres and their parents |
 | `folderView` | translated | the eleven folder orders |
 | `artistDiscographyView` `artistRecordingsView` `artistWorksView` | translated | `/browse/artist/{albums,recordings,compositions}`; orders the route knows, no Focus panels |
+| `artistDiscographyMore` | translated | the route sends everything and so does the page: nothing is left to load |
 | `artistRecordingsMore` `artistWorksMore` `workMore` | translated | the route sends everything, so this shows the next rows |
 | `artistShowsMore` | translated | `/browse/artist/shows`, read for an artist whose page has nugs shows; 30 at a time |
 | `artistLibrarySort` | translated | by the page's own sort keys, without a request; kept in `LoomArc.conf` |

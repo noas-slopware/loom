@@ -1392,7 +1392,7 @@ stores `artist.discographyView` and reloads `Library::BrowsePerformerAlbums` wit
 sets the flip that way in Roon); `text` is trimmed; `library` = RequireInLibrary, `favorites` = RequireIsFavorite. Without a
 streaming service the spec also has IncludeHidden = Show hidden and DisableEquivalenceBasedDuplicateHandling (Roon's
 `!has_streaming_service`). Roon's "Library" toggle shows with a streaming service; its count is `discographyFocusCounts.inLibrary`.
-The artist prop carries `discography: [{type, title, viewAllTitle, collaborator, albums}]` (`title`
+The artist prop carries `discography: [{type, title, viewAllTitle, collaborator, total, more, albums}]` (`title`
 Roon's group header, plus " with <collaborator>"; `viewAllTitle` "All Main albums", "All singles and EPs", "All production",
 "All with <names>" or "All appearances"), albums as album rows plus `year`, `releaseDate`, `originalReleaseDate`, `version`,
 `mediaCount` ("Multi-disc set"), `isLive`, `isBootleg`, `isCompilation`, `favorite`, `banned`, `inLibrary`, `service`, `type`,
@@ -1401,6 +1401,9 @@ Roon's group header, plus " with <collaborator>"; `viewAllTitle` "All Main album
 `discographyStatusDetail` "Make sure your storage device is connected or check your internet connection and streaming services
 settings." on failure; `discographyFocus` / `discographyFocusCounts`; `discographyViews` (["albums", "recordings"], or ["albums"]
 for a classical composer only: Roon's View menu), `classicalPerformer`, `classicalComposerOnly`.
+`total` counts a group's albums, `more` is true when not all of them are in `albums`. That happens only in a frontend that
+runs loomd's code itself and calls `LiveSource2::setDiscographyWindow(n)`: it gets the first n of each group, and
+`artistDiscographyMore {type, collaborator, count}` for more (count: how many in all). loomd sends everything.
 
 **Discography: recordings view (DT-69).** `artistRecordingsView {view: {sort, ascending?, complete?, text, library, favorites, focus,
 modes}}` stores `artist.recordingsView` and asks `Library::BrowsePerformerTracks(Profile, PerformerLite, TrackBrowserSpec)` (Grouping

@@ -85,6 +85,7 @@ ArtistPage::ArtistPage(LoomApi &api, Library &library, Markers &markers)
         view(m_works, a, &ArtistPage::loadWorks);
         reply(true, Json::object());
     });
+    api.on("artistDiscographyMore", [](const Json &, Reply reply) { reply(true, Json::object()); });   // every album is on the page already
     api.on("artistRecordingsMore", [this](const Json &, Reply reply) {
         m_recordings.more();
         reply(true, Json::object());

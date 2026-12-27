@@ -158,6 +158,8 @@ struct LiveSource2::DiscographyState {
         int loaded = 0;                 // groups asked to Load (recordings: a window at a time)
         std::string key;                // the artist the browser belongs to
         std::vector<uint64_t> held;     // the applied filter objects, retained while the view applies them
+        int turn = 0;                   // the discography: bumped by every showDiscography()
+        std::map<std::pair<std::string, std::string>, int> windows;   // ... by a group's type and collaborator: albums asked for
     };
     Panel disco, recordings, works, work;
     // nugs (Shows tab, strips)
@@ -196,7 +198,7 @@ void holdFilters(Session &s, std::vector<uint64_t> &held, const Json &filters)
 
 bool LiveSource2::handleDiscographyCommand(const std::string &command, const Json &args)
 {
-    static const std::set<std::string> mine = {"artistDiscographyView", "artistRecordingsView", "artistRecordingsMore",
+    static const std::set<std::string> mine = {"artistDiscographyView", "artistRecordingsView", "artistRecordingsMore", "artistDiscographyMore",
                                                "artistShowsMore", "discVersions", "discVersionsClear"};
     if (!mine.contains(command))
         return false;
@@ -212,6 +214,14 @@ bool LiveSource2::handleDiscographyCommand(const std::string &command, const Jso
             loadDiscography();
         else
             loadRecordings();
+        return true;
+    }
+    if (command == "artistDiscographyMore") {   // {type, collaborator, count}: so many of the group in all
+        int &window = d.disco.windows[std::pair(jstr(args, "type"), jstr(args, "collaborator"))];
+        if (jint(args, "count") > window) {
+            window = jint(args, "count");
+            showDiscography();
+        }
         return true;
     }
     if (command == "artistRecordingsMore") {
@@ -362,6 +372,7 @@ void LiveSource2::loadDiscography()
     DiscographyState::Panel &p = d.disco;
     if (p.browser)
         m_session->release(std::exchange(p.browser, 0));
+    p.windows.clear();
     const int seq = ++p.seq;
     const Json &artistNow = m_roon.artist();
     const std::string key = jstr(artistNow, "key");
@@ -416,79 +427,7 @@ void LiveSource2::loadDiscography()
         const uint64_t browser = v.refOid();
         m_session->retain(browser);
         discography().disco.browser = browser;
-        struct Group {
-            std::string type, with;
-            size_t rows = 0;
-        };
-        struct Groups {
-            std::vector<Group> list;
-            std::map<uint64_t, bool> loaded;   // asked for the rest: whether it has answered
-            std::vector<size_t> of;            // by row: its place in `list`
-            std::vector<bool> settled;         // by row: its group has answered
-            std::function<void()> again;
-        };
-        const auto groups = std::make_shared<Groups>();
-        RowFill fill;
-        fill.wanted = wanted;
-        fill.list = [this, browser, groups](std::vector<uint64_t> &ids) {
-            const ObjectGraph &g = m_session->graph();
-            const RoonObject *b = g.object(browser);
-            if (!b || !g.object(b->ref("Groups")))
-                return false;
-            groups->list.clear();
-            groups->of.clear();
-            groups->settled.clear();
-            for (const RoonObject *grp : g.resolveItems(g.object(b->ref("Groups")))) {
-                const RoonObject *il = g.object(grp->ref("Items"));
-                if (groups->loaded.try_emplace(grp->oid, false).second) {   // a group hands over its first items only (PerformerAlbumsGroup::Load)
-                    const Call load = calls::browserLoad("PerformerAlbumsGroup", 0, il ? std::max<int>(int(il->items.size()), 1) : 100);
-                    m_session->call(grp->oid, load.service, load.method, load.types, load.args,
-                                    [groups, oid = grp->oid](const CallResult &) { groups->loaded[oid] = true, groups->again(); }, 20000);
-                }
-                Group group{grp->str("Type"), grp->str("CollaboratorName"), 0};
-                for (const RoonObject *item : g.resolveItems(il)) {
-                    ids.push_back(item->oid);
-                    groups->of.push_back(groups->list.size());
-                    groups->settled.push_back(groups->loaded[grp->oid]);
-                    ++group.rows;
-                }
-                groups->list.push_back(std::move(group));
-            }
-            return true;
-        };
-        fill.row = [this, groups](size_t at, uint64_t id) -> std::optional<Json> {
-            const ObjectGraph &g = m_session->graph();
-            const RoonObject *item = g.object(id);
-            const uint64_t album = item ? item->ref("Album") : 0;
-            const RoonObject *al = g.object(album);
-            if (al && !al->str("Title").empty())
-                return discographyAlbum(g, *al, m_session->profileId(), groups->list[groups->of[at]].type);
-            return !album && groups->settled[at] ? std::optional<Json>(Json()) : std::nullopt;   // the Core has some without an album
-        };
-        fill.show = [merge, groups](std::vector<Json> rows, bool complete) {
-            Json out = Json::array();
-            int total = 0;
-            size_t at = 0;
-            for (const Group &group : groups->list) {
-                Json albums = Json::array();
-                for (const size_t end = at + group.rows; at < end; ++at)
-                    if (!rows[at].is_null())
-                        albums.push_back(std::move(rows[at]));
-                if (albums.empty())
-                    continue;
-                total += int(albums.size());
-                std::string title = discographyGroupText(group.type);
-                if (!group.with.empty())
-                    title += " with " + group.with;
-                out.push_back(Json{{"type", group.type}, {"title", title}, {"viewAllTitle", discographyViewAllText(group.type, group.with)},
-                                   {"collaborator", group.with}, {"albums", std::move(albums)}});
-            }
-            Json add{{"discographyCount", total}, {"discographyLoading", !complete}, {"discographyStatus", "Loaded"},
-                     {"discographyStatusText", ""}, {"discographyStatusDetail", ""}};
-            add["discography"] = std::move(out);
-            merge(std::move(add));
-        };
-        groups->again = fillRows(std::move(fill));
+        showDiscography();
         detailFocusInto("discography", browser, wanted, [merge](Json cols, Json counts) {
             Json add = Json::object();
             add["discographyFocus"] = std::move(cols);
@@ -496,6 +435,101 @@ void LiveSource2::loadDiscography()
             merge(std::move(add));
         });
     }, 20000);
+}
+
+// The groups of the discography with their albums: all of them, or as many of each group as `m_discographyWindow` says and
+// artistDiscographyMore has asked for since.
+void LiveSource2::showDiscography()
+{
+    DiscographyState::Panel &p = discography().disco;
+    const uint64_t browser = p.browser;
+    if (!m_session || !browser)
+        return;
+    const auto life = m_life.guard();
+    const std::string key = jstr(m_roon.artist(), "key");
+    const auto wanted = [this, life, seq = p.seq, turn = ++p.turn, key] {
+        return life && seq == discography().disco.seq && turn == discography().disco.turn && hasKey(m_roon.artist(), key);
+    };
+    const auto merge = [this, wanted](Json add) {
+        if (wanted())
+            m_roon.props().merge("artist", std::move(add));
+    };
+    struct Group {
+        std::string type, with;
+        size_t rows = 0, total = 0;
+    };
+    struct Groups {
+        std::vector<Group> list;
+        std::set<uint64_t> asked;          // for the rest
+        std::vector<size_t> of;            // by row: its place in `list`
+    };
+    const auto groups = std::make_shared<Groups>();
+    RowFill fill;
+    fill.wanted = wanted;
+    fill.list = [this, browser, groups](std::vector<uint64_t> &ids) {
+        const ObjectGraph &g = m_session->graph();
+        const RoonObject *b = g.object(browser);
+        if (!b || !g.object(b->ref("Groups")))
+            return false;
+        groups->list.clear();
+        groups->of.clear();
+        for (const RoonObject *grp : g.resolveItems(g.object(b->ref("Groups")))) {
+            const RoonObject *il = g.object(grp->ref("Items"));
+            const size_t total = il ? il->items.size() : 0;
+            const size_t most = m_discographyWindow ? size_t(std::max(m_discographyWindow, discography().disco.windows[std::pair(grp->str("Type"), grp->str("CollaboratorName"))])) : SIZE_MAX;
+            if (groups->asked.insert(grp->oid).second) {   // a group hands over its first items only (PerformerAlbumsGroup::Load)
+                const Call load = calls::browserLoad("PerformerAlbumsGroup", 0, int(std::min(il ? std::max<size_t>(total, 1) : 100, most)));
+                m_session->call(grp->oid, load.service, load.method, load.types, load.args,
+                                [](const CallResult &) {}, 20000);
+            }
+            Group group{grp->str("Type"), grp->str("CollaboratorName"), 0, total};
+            for (size_t i = 0; i < std::min(total, most); ++i) {
+                if (!il->items[i].isRef())
+                    continue;
+                ids.push_back(il->items[i].refOid());
+                groups->of.push_back(groups->list.size());
+                ++group.rows;
+            }
+            groups->list.push_back(std::move(group));
+        }
+        return true;
+    };
+    fill.row = [this, groups](size_t at, uint64_t id) -> std::optional<Json> {
+        const ObjectGraph &g = m_session->graph();
+        const RoonObject *item = g.object(id);
+        const uint64_t album = item ? item->ref("Album") : 0;
+        const RoonObject *al = g.object(album);
+        if (al && !al->str("Title").empty())
+            return discographyAlbum(g, *al, m_session->profileId(), groups->list[groups->of[at]].type);
+        return item && item->field("LoadState").toInt() == 3 ? std::optional<Json>(Json()) : std::nullopt;   // Failed: the Core has some without an album
+    };
+    fill.show = [merge, groups](std::vector<Json> rows, bool complete) {
+        Json out = Json::array();
+        int total = 0;
+        size_t at = 0;
+        for (const Group &group : groups->list) {
+            Json albums = Json::array();
+            for (const size_t end = at + group.rows; at < end; ++at)
+                if (!rows[at].is_null())
+                    albums.push_back(std::move(rows[at]));
+            if (albums.empty())
+                continue;
+            total += int(albums.size());
+            const bool more = group.total > group.rows;
+            if (more)
+                total += int(group.total - group.rows);
+            std::string title = discographyGroupText(group.type);
+            if (!group.with.empty())
+                title += " with " + group.with;
+            out.push_back(Json{{"type", group.type}, {"title", title}, {"viewAllTitle", discographyViewAllText(group.type, group.with)},
+                               {"collaborator", group.with}, {"total", int(group.total - group.rows + albums.size())}, {"more", more}, {"albums", std::move(albums)}});
+        }
+        Json add{{"discographyCount", total}, {"discographyLoading", !complete}, {"discographyStatus", "Loaded"},
+                 {"discographyStatusText", ""}, {"discographyStatusDetail", ""}};
+        add["discography"] = std::move(out);
+        merge(std::move(add));
+    };
+    fillRows(std::move(fill));
 }
 
 // ---- Discography: recordings view (DT-69) --------------------------------------------------------------------------------
