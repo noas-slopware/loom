@@ -6,6 +6,7 @@
 // AlbumLite after a rating or pick edit), so rows follow edits without a new query.
 #pragma once
 
+#include "daemon2/LateFree.h"
 #include "daemon2/Models.h"
 
 #include "roon2/intern/Args.h"
@@ -122,6 +123,7 @@ private:
     loom::base::ScopedConnection m_closedConn;
     loom::base::ScopedConnection m_flushConn;
     loom::base::ScopedConnection m_changeConn;
+    LateFree m_free;
     loom::base::Lifetime m_life;
 };
 

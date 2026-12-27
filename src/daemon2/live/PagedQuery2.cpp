@@ -20,6 +20,7 @@ PagedQuery2::PagedQuery2(std::string kind, std::vector<std::string> roles, RowMa
     , m_loop(loop)
     , m_kind(std::move(kind))
     , m_mapper(std::move(mapper))
+    , m_free(loop)
 {
 }
 
@@ -175,7 +176,7 @@ void PagedQuery2::clear()
     m_queryOid = 0;
     m_session = nullptr;
     m_sessionAlive = {};
-    m_rows.clear();
+    m_free.later(Json(std::exchange(m_rows, {})));
     m_total = 0;
     modelReset.emit();
     countChanged.emit();

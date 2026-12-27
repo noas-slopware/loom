@@ -2,7 +2,7 @@
 # props and models, zones and the playback clock (DaemonState), settings, sorts and views (Controller). Links loom_base only.
 add_library(loom_daemon_server STATIC
     Ipc.h Ipc.cpp
-    PropStore.h PropStore.cpp
+    PropStore.h PropStore.cpp LateFree.h LateFree.cpp
     Models.h Models.cpp
     DaemonState.h DaemonState.cpp
     Calls2.h Calls2.cpp

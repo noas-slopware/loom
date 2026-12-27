@@ -2,30 +2,13 @@
 
 namespace loom::daemon2 {
 
-namespace {
-// Whether there are more than `left` values in it.
-bool isBig(const Json &v, int &left)
-{
-    if (--left < 0)
-        return true;
-    if (v.is_structured())
-        for (const Json &x : v)
-            if (isBig(x, left))
-                return true;
-    return false;
-}
-} // namespace
-
 PropStore::PropStore(loom::base::Loop &loop)
     : m_timer(loop)
-    , m_dropTimer(loop)
+    , m_free(loop)
 {
     m_timer.setSingleShot(true);
     m_timer.setInterval(0);
     m_timer.setCallback([this] { flush(); });
-    m_dropTimer.setSingleShot(true);
-    m_dropTimer.setInterval(0);
-    m_dropTimer.setCallback([this] { dropSome(); });
 }
 
 const Json &PropStore::get(std::string_view name) const
@@ -65,7 +48,7 @@ bool PropStore::set(const std::string &name, Json value)
             if (!m_dirty.contains(name))
                 m_dirty.emplace(name, std::move(value));
             else
-                drop(std::move(value));
+                m_free.later(std::move(value));
         }
     }
     announce(name, change);
@@ -82,7 +65,7 @@ bool PropStore::merge(const std::string &name, Json keys)
         for (auto &[k, v] : keys.get_ref<Json::object_t &>())
             if (const auto it = value.find(k); it == value.end() || *it != v) {
                 std::swap(value[k], v);
-                drop(std::move(v));
+                m_free.later(std::move(v));
                 change = true;
             }
     if (change)
@@ -122,44 +105,8 @@ void PropStore::sendAnyway(const std::string &name)
 {
     std::optional<Json> &sent = m_dirty[name];
     if (sent)
-        drop(std::move(*sent));
+        m_free.later(std::move(*sent));
     sent.reset();
-}
-
-void PropStore::drop(Json value)
-{
-    if (int few = 500; !isBig(value, few))
-        return;
-    m_dropped.push_back(std::move(value));
-    if (!m_dropTimer.isActive())
-        m_dropTimer.start();
-}
-
-void PropStore::dropSome()
-{
-    const uint64_t until = loom::base::Loop::nowUsec() + 20000;
-    for (int n = 1; !m_dropped.empty(); ++n) {
-        if (n % 64 == 0 && loom::base::Loop::nowUsec() >= until) {
-            m_dropTimer.start();
-            return;
-        }
-        Json &from = m_dropped.back();
-        if (!from.is_structured() || from.empty()) {
-            m_dropped.pop_back();
-            continue;
-        }
-        Json part;
-        if (from.is_array()) {
-            part = std::move(from.back());
-            from.get_ref<Json::array_t &>().pop_back();
-        } else {
-            part = std::move(from.begin().value());
-            from.erase(from.begin());
-        }
-        if (part.is_structured())
-            m_dropped.push_back(std::move(part));
-    }
-    m_dropped.shrink_to_fit();
 }
 
 void PropStore::schedule()
@@ -178,7 +125,7 @@ std::vector<std::string> PropStore::takeChanges()
         if (!sent || *sent != cur->second)
             changes.push_back(name);
         if (sent)
-            drop(std::move(*sent));
+            m_free.later(std::move(*sent));
     }
     m_dirty.clear();
     return changes;
@@ -189,7 +136,7 @@ void PropStore::flush()
     if (flushed.size() == 0) {
         for (auto &[name, sent] : m_dirty)   // nobody to tell
             if (sent)
-                drop(std::move(*sent));
+                m_free.later(std::move(*sent));
         m_dirty.clear();
         return;
     }
