@@ -26,6 +26,7 @@ E=$(printf '%s\n' "${FILES[@]}" | xargs -P "${JOBS:-$(nproc)}" -I{} bash -c 'one
 cd $B/build || exit 1
 OBJ=(); for f in "${FILES[@]}"; do n=${f#"$W"/}; OBJ+=("$O/${n//\//_}.o"); done
 $CXX -carbon -Wl,--gc-sections -o $N.xcoff "${OBJ[@]}" $B/mbedtls/o/*.o $B/medialibs/fs/*.o -L$B/medialibs/out/lib \
-    -ltag -ltiff -ljpeg -llibpng16_static -lwebpdecoder -lgif -lzlibstatic $LIBS 2>&1 | grep -E 'undefined|error|multiple' | head -20 && exit 1
+    -ltag -ltiff -ljpeg -llibpng16_static -lwebpdecoder -lgif -lzlibstatic $LIBS > $N.link.log 2>&1 ||
+    { grep -E 'undefined|error|multiple' $N.link.log | head -20; echo "FAIL link"; exit 1; }
 $T/bin/MakePEF $N.xcoff -o $N.pef &&
 $T/bin/Rez -DTARGET_API_MAC_CARBON=1 $W/packaging/macos9/app.r -I$T/powerpc-apple-macos/RIncludes "-DCFRAG_NAME=\"$N\"" -o $N.bin -t APPL -c "${CREATOR:-????}" --data $N.pef
