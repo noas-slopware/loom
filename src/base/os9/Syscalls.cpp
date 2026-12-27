@@ -4,11 +4,13 @@
 // name is a '/' on the disk, as in Mac OS X.
 #include "Syscalls.h"
 
+#include "Job.h"
 #include "base/Unicode.h"
 
 #include <Carbon.h>
 #include <UTCUtils.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -16,8 +18,10 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <memory>
+#include <new>
 #include <reent.h>
 #include <string>
+#include <sys/sendfile.h>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -170,7 +174,7 @@ void fillStat(const FSCatalogInfo &c, struct stat *st)
     st->st_ino = static_cast<ino_t>(c.nodeID);
     st->st_dev = static_cast<dev_t>(c.volume);
     st->st_nlink = 1;
-    st->st_size = dir ? 0 : off_t(c.dataLogicalSize);
+    st->st_size = dir ? 0 : off_t(std::min<UInt64>(c.dataLogicalSize, 0x7fffffff));   // longer files are there, but don't open
     gmtDelta();   // keeps g_fileSkew fresh
     st->st_mtime = time_t(c.contentModDate.lowSeconds - kMacToUnix) - g_fileSkew;
     st->st_ctime = st->st_atime = st->st_mtime;
@@ -210,6 +214,32 @@ SInt32 gmtDelta()
     return delta;
 }
 
+// An off_t ends here, so a longer file is none that Loom can work with: it can't be opened, and none is written.
+constexpr SInt64 kMostBytes = 0x7fffffff;
+
+// Reads or writes a megabyte at a time, so that a job's turn can end in between.
+template <typename Call>
+ssize_t inPieces(size_t count, Call call)
+{
+    constexpr size_t kPiece = 1024 * 1024;
+    size_t done = 0;
+    do {
+        if (!loom::base::os9::jobFileTurn()) {
+            errno = ECANCELED;
+            return -1;
+        }
+        const size_t n = std::min(count - done, kPiece);
+        ByteCount now = 0;
+        const OSErr e = call(done, n, &now);
+        done += now;
+        if (e != noErr)
+            return done > 0 || e == eofErr ? ssize_t(done) : fail(e);
+        if (now < n)
+            break;
+    } while (done < count);
+    return ssize_t(done);
+}
+
 } // namespace
 
 namespace loom::base::os9 {
@@ -246,36 +276,69 @@ ssize_t _write_r(struct _reent *, int fd, const void *buf, size_t count)
     if (fd < kFirstFd && !g_log)
         return ssize_t(count);
     ByteCount done = 0;
-    const OSErr e = FSWriteFork(fd < kFirstFd ? g_log : SInt16(fd - kFirstFd), fsAtMark, 0, count, buf, &done);
-    return e == noErr || done > 0 ? ssize_t(done) : fail(e);
+    if (fd < kFirstFd) {
+        const OSErr e = FSWriteFork(g_log, fsAtMark, 0, count, buf, &done);
+        return e == noErr || done > 0 ? ssize_t(done) : fail(e);
+    }
+    const SInt16 fork = SInt16(fd - kFirstFd);
+    if (SInt64 mark; FSGetForkPosition(fork, &mark) == noErr && mark + SInt64(count) > kMostBytes) {
+        errno = EFBIG;
+        return -1;
+    }
+    return inPieces(count, [&](size_t at, size_t n, ByteCount *now) { return FSWriteFork(fork, fsAtMark, 0, n, static_cast<const char *>(buf) + at, now); });
 }
 
 ssize_t _read_r(struct _reent *, int fd, void *buf, size_t count)
 {
     if (fd < kFirstFd)
         return 0;
-    ByteCount done = 0;
-    const OSErr e = FSReadFork(SInt16(fd - kFirstFd), fsAtMark, 0, count, buf, &done);
-    return e == noErr || e == eofErr ? ssize_t(done) : fail(e);
+    return inPieces(count, [&](size_t at, size_t n, ByteCount *now) { return FSReadFork(SInt16(fd - kFirstFd), fsAtMark, 0, n, static_cast<char *>(buf) + at, now); });
 }
 
 ssize_t pread(int fd, void *buf, size_t count, off_t offset)
 {
     const SInt16 fork = SInt16(fd - kFirstFd);
     SInt64 mark;
-    ByteCount done = 0;
-    OSErr e = fd < kFirstFd ? OSErr(rfNumErr) : FSGetForkPosition(fork, &mark);
-    if (e == noErr)
-        e = FSReadFork(fork, fsFromStart, offset, count, buf, &done);
-    if (e == noErr || e == eofErr) {
-        FSSetForkPosition(fork, fsFromStart, mark);   // pread leaves the file where it was
-        return ssize_t(done);
+    if (const OSErr e = fd < kFirstFd ? OSErr(rfNumErr) : FSGetForkPosition(fork, &mark); e != noErr)
+        return fail(e);
+    const ssize_t done = inPieces(count, [&](size_t at, size_t n, ByteCount *now) { return FSReadFork(fork, fsFromStart, SInt64(offset) + at, n, static_cast<char *>(buf) + at, now); });
+    const int why = errno;
+    FSSetForkPosition(fork, fsFromStart, mark);   // pread leaves the file where it was
+    errno = why;
+    return done;
+}
+
+ssize_t sendfile(int out, int in, off_t *offset, size_t count)
+{
+    // A write that makes a file longer costs the File Manager as much as writing half a megabyte.
+    constexpr size_t kMost = 512 * 1024, kLeast = 16 * 1024;
+    size_t part = std::min(count, kMost);
+    std::unique_ptr<char[]> buf;
+    while (!(buf = std::unique_ptr<char[]>(new (std::nothrow) char[part])) && part > kLeast)
+        part /= 2;
+    if (!buf) {
+        errno = ENOMEM;
+        return -1;
     }
-    return fail(e);
+    const ssize_t got = pread(in, buf.get(), part, *offset);
+    if (got <= 0)
+        return got;
+    for (ssize_t done = 0; done < got;) {
+        const ssize_t n = _write_r(_REENT, out, buf.get() + done, size_t(got - done));
+        if (n <= 0)
+            return -1;
+        done += n;
+    }
+    *offset += got;
+    return got;
 }
 
 int _open_r(struct _reent *, const char *path, int flags, int)
 {
+    if (!loom::base::os9::jobFileTurn()) {
+        errno = ECANCELED;
+        return -1;
+    }
     Found f;
     OSErr e = findPath(path, f);
     if (e == noErr && (flags & O_CREAT) && (flags & O_EXCL))
@@ -291,6 +354,11 @@ int _open_r(struct _reent *, const char *path, int flags, int)
         return fail(e);
     if (flags & O_TRUNC)
         FSSetForkSize(fork, fsFromStart, 0);
+    if (SInt64 size; FSGetForkSize(fork, &size) == noErr && size > kMostBytes) {
+        FSCloseFork(fork);
+        errno = EOVERFLOW;
+        return -1;
+    }
     return fork + kFirstFd;
 }
 
@@ -318,6 +386,10 @@ off_t _lseek_r(struct _reent *, int fd, off_t offset, int whence)
     const SInt64 to = offset + (whence == SEEK_SET ? 0 : whence == SEEK_CUR ? pos : size);
     if (to < 0)
         return fail(paramErr);
+    if (to > kMostBytes) {
+        errno = EOVERFLOW;
+        return -1;
+    }
     if (to > size && (e = FSSetForkSize(fork, fsFromStart, to)))
         return fail(e);
     e = FSSetForkPosition(fork, fsFromStart, to);

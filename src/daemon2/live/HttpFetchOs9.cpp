@@ -1,10 +1,11 @@
-// httpFetchAsync() on Mac OS 9: Open Transport and TlsClient on the one loop there is. No thread, so no httpFetch().
+// httpFetchAsync() on Mac OS 9: Open Transport and TlsClient on the one loop there is. httpFetch() is for jobs.
 #include "HttpFetch2.h"
 
 #include "Http1.h"
 #include "base/Log.h"
 #include "base/Loop.h"
 #include "base/Socket.h"
+#include "base/os9/Job.h"
 #include "base/os9/Tls.h"
 
 #include <algorithm>
@@ -126,6 +127,23 @@ void httpFetchAsync(base::Loop &loop, HttpRequest request, std::function<void(st
 {
     fetches().push_back(std::make_unique<Fetch>(loop, std::move(request), std::move(done)));
     startFirst();
+}
+
+std::optional<HttpResponse> httpFetch(const std::string &method, const std::string &url,
+                                      const std::vector<std::pair<std::string, std::string>> &headers, const std::string &body, int timeoutMs)
+{
+    struct Answer {
+        std::optional<HttpResponse> response;
+        base::os9::JobGate here;
+    };
+    const auto answer = std::make_shared<Answer>();   // the fetch may outlive a job that gives up
+    httpFetchAsync(base::Loop::instance(), {.method = method, .url = url, .headers = headers, .body = body, .timeoutMs = timeoutMs},
+                   [answer](std::optional<HttpResponse> r) {
+                       answer->response = std::move(r);
+                       answer->here.open();
+                   });
+    answer->here.wait();
+    return std::move(answer->response);
 }
 
 } // namespace loom::daemon2::net

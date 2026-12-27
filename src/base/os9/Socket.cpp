@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <format>
+#include <utility>
 
 namespace loom::base {
 
@@ -114,6 +115,7 @@ void TcpClient::drop()
     m_in.clear();
     m_inPos = 0;
     m_ended.clear();
+    m_paused = false;
 }
 
 void TcpClient::abort()
@@ -307,7 +309,7 @@ bool TcpClient::deliver()
 {
     const Guard g = m_life.guard();
     const uint64_t until = Loop::nowUsec() + kTurnUsec;
-    while (m_inPos < m_in.size()) {
+    while (m_inPos < m_in.size() && !m_paused) {
         const Bytes part = m_in.substr(m_inPos, kPart);
         m_inPos += part.size();
         if (m_inPos == m_in.size()) {
@@ -320,11 +322,13 @@ bool TcpClient::deliver()
             if (!g || !m_ep)
                 return false;
         }
-        if (m_inPos < m_in.size() && Loop::nowUsec() >= until) {
+        if (m_inPos < m_in.size() && !m_paused && Loop::nowUsec() >= until) {
             m_source->signal();
             return false;
         }
     }
+    if (m_paused)
+        return false;
     if (m_ended.empty())
         return true;
     if (m_closing)
@@ -385,8 +389,21 @@ bool TcpClient::write(std::string_view data)
     return true;
 }
 
+void TcpClient::finishWriting()
+{
+    if (isConnected())
+        OTSndOrderlyDisconnect(m_ep);
+}
+
+void TcpClient::setReading(bool on)
+{
+    if (std::exchange(m_paused, !on) && on && m_source)
+        m_source->signal();
+}
+
 void TcpClient::flush()
 {
+    const bool had = m_outPos < m_out.size();
     while (m_ep && m_outPos < m_out.size()) {
         const OTResult n = OTSnd(m_ep, m_out.data() + m_outPos, m_out.size() - m_outPos, 0);
         if (n == kOTFlowErr)
@@ -407,6 +424,10 @@ void TcpClient::flush()
     if (m_closing && m_ep && !m_timeout.isActive()) {
         OTSndOrderlyDisconnect(m_ep);
         m_timeout.start(2000);   // for the other side to close too; closing the endpoint at once would drop what was sent
+    }
+    if (had && m_ep && onWritten) {
+        const auto cb = onWritten;
+        cb();
     }
 }
 

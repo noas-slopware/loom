@@ -36,12 +36,15 @@ public:
     bool write(std::string_view data);
     size_t bytesToWrite() const { return m_out.size() - m_outPos; }
     void close();   // flush, then close and report disconnected
+    void finishWriting();       // tells the other side that nothing more comes; onData goes on. Call it with nothing queued.
+    void setReading(bool on);   // off: nothing is taken from the network, and the other side has to wait
     void abort();   // close now, no callbacks
 
     std::function<void()> onConnected;
     std::function<void(const Bytes &)> onData;
     std::function<void(const std::string &)> onError;
     std::function<void()> onDisconnected;
+    std::function<void()> onWritten;   // everything that was queued is on its way
 
 private:
     void tryNext();
@@ -66,7 +69,7 @@ private:
     Bytes m_in;   // received, not handed over yet
     size_t m_inPos = 0;
     std::string m_ended;   // why nothing comes after m_in
-    bool m_noDelay = false, m_keepAlive = false, m_closing = false;
+    bool m_noDelay = false, m_keepAlive = false, m_closing = false, m_paused = false;
     Timer m_timeout;
     Lifetime m_life;
 };

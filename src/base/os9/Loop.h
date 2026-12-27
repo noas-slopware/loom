@@ -43,7 +43,7 @@ public:
     bool processEvents(int timeoutMs = 0);
 
     void invokeLater(std::function<void()> fn, Guard guard = {});
-    // There are no other threads to call from; kept so shared code reads the same.
+    // How a job (../Job.h) hands something to the loop. Jobs never run at the same time as it, so nothing is locked.
     void post(std::function<void()> fn) { invokeLater(std::move(fn)); }
     template <typename T>
     void deleteLater(std::unique_ptr<T> p)
