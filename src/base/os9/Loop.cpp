@@ -1,5 +1,7 @@
 #include "../Loop.h"
 
+#include "../Log.h"
+
 #include <Carbon.h>
 
 #include <sys/time.h>
@@ -17,6 +19,22 @@ constexpr uint64_t kSliceUsec = 30000;
 // is unserved a Time Manager task repeats the wake. Nothing is armed the rest of the time.
 constexpr long kRewakeMs = 5;
 ProcessSerialNumber g_psn;
+
+#ifdef LOOM_STEP_TRACE   // ms: test builds report every callback that keeps the Mac waiting longer
+struct Step {
+    const char *kind;
+    uint64_t start = Loop::nowUsec();
+    ~Step()
+    {
+        if (const uint64_t us = Loop::nowUsec() - start; us > LOOM_STEP_TRACE * 1000)
+            logWarning("step: {} took {} ms", kind, us / 1000);
+    }
+};
+#else
+struct Step {
+    const char *kind;
+};
+#endif
 volatile unsigned char g_unserved, g_armed;
 TMTask g_rewake;
 
@@ -112,8 +130,10 @@ bool Loop::runReady()
         }
         Deferred &d = batch[i];
         any = true;
-        if (d.fn && !(d.guarded && !d.guard))
+        if (d.fn && !(d.guarded && !d.guard)) {
+            const Step step{"queued call"};
             d.fn();
+        }
         d.fn = nullptr;
     }
 
@@ -121,7 +141,10 @@ bool Loop::runReady()
     while (!m_timers.empty() && m_timers.begin()->first.first <= due) {
         auto node = m_timers.extract(m_timers.begin());   // the callback may start, stop or destroy its Timer
         any = true;
-        node.mapped()();
+        {
+            const Step step{"timer"};
+            node.mapped()();
+        }
         if (nowUsec() >= end)
             return true;
     }
@@ -134,6 +157,7 @@ bool Loop::runReady()
         s->pending = 0;   // before the call: a notifier that fires during it sets it again
         any = true;
         const auto fn = s->fn;
+        const Step step{"network"};
         fn();
     }
     return any;
@@ -152,8 +176,10 @@ void Loop::waitForEvent(int timeoutMs)
     const uint64_t ticks = waitUs == UINT64_MAX ? 0x7fffffff : std::min<uint64_t>((waitUs * 6 + 99999) / 100000, 0x7fffffff);
     EventRecord ev;
     if (WaitNextEvent(everyEvent, &ev, UInt32(ticks), nullptr) || ev.what == nullEvent) {
-        if (m_onEvent)
+        if (m_onEvent) {
+            const Step step{"event"};
             m_onEvent(ev);
+        }
     }
 }
 
