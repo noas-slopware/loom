@@ -1,0 +1,18 @@
+// libstdc++ has no std::mutex without threads. Loom runs on one cooperative thread here (jobs give back only where they say
+// so, base/os9/Job.h), so there is nothing to lock.
+#pragma once
+#include_next <mutex>
+#ifndef _GLIBCXX_HAS_GTHREADS
+namespace std {
+class mutex {
+public:
+    constexpr mutex() noexcept = default;
+    mutex(const mutex &) = delete;
+    mutex &operator=(const mutex &) = delete;
+    void lock() {}
+    bool try_lock() { return true; }
+    void unlock() {}
+};
+class recursive_mutex : public mutex {};
+} // namespace std
+#endif

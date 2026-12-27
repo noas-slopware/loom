@@ -1,0 +1,83 @@
+diff --git a/PEFTools/MakePEF.cc b/PEFTools/MakePEF.cc
+index e4d7fcadf..b2fc07b65 100755
+--- a/PEFTools/MakePEF.cc
++++ b/PEFTools/MakePEF.cc
+@@ -456,16 +456,20 @@ void mkpef(const std::string& inFn, const std::string& outFn)
+     memset(&dataSectionHeader, 0, sizeof(dataSectionHeader));
+     memset(&loaderSectionHeader, 0, sizeof(loaderSectionHeader));
+     
++    // The Code Fragment Manager can use the code right where the file was loaded, so its place in the file
++    // decides its alignment in memory. Constants sit there too, and AltiVec loads need 16 bytes.
++    const int headerSize = (sizeof(PEFContainerHeader) + 3*sizeof(PEFSectionHeader) + 15) & ~15;
++
+     int textSize = get(xcoffSections[".text"].s_size);
+     textSectionHeader.nameOffset = -1;
+     textSectionHeader.defaultAddress = 0;
+     textSectionHeader.totalLength = textSize;
+     textSectionHeader.unpackedLength = textSize;
+     textSectionHeader.containerLength = textSize;
+-    textSectionHeader.containerOffset = sizeof(PEFContainerHeader) + 3*sizeof(PEFSectionHeader);
++    textSectionHeader.containerOffset = headerSize;
+     textSectionHeader.sectionKind = kPEFCodeSection;
+     textSectionHeader.shareKind = kPEFGlobalShare;
+-    textSectionHeader.alignment = 2;
++    textSectionHeader.alignment = 4;
+ 
+     int dataSize = get(xcoffSections[".data"].s_size);
+     dataSectionHeader.nameOffset = -1;
+@@ -473,10 +477,10 @@ void mkpef(const std::string& inFn, const std::string& outFn)
+     dataSectionHeader.totalLength = dataSize + get(xcoffSections[".bss"].s_size);
+     dataSectionHeader.unpackedLength = dataSize;
+     dataSectionHeader.containerLength = dataSize;
+-    dataSectionHeader.containerOffset = sizeof(PEFContainerHeader) + 3*sizeof(PEFSectionHeader) + textSize;
++    dataSectionHeader.containerOffset = headerSize + textSize;
+     dataSectionHeader.sectionKind = kPEFUnpackedDataSection;
+     dataSectionHeader.shareKind = kPEFProcessShare;
+-    dataSectionHeader.alignment = 2;
++    dataSectionHeader.alignment = 4;    // 16 bytes, like .data in the XCOFF file: AltiVec constants need it
+ 
+     loaderInfoHeader.importedLibraryCount = importLibs.size()-1;
+     loaderInfoHeader.totalImportedSymbolCount = totalImportedSyms;
+@@ -513,13 +517,13 @@ void mkpef(const std::string& inFn, const std::string& outFn)
+     loaderSectionHeader.totalLength = 0;
+     loaderSectionHeader.unpackedLength = 0;
+     loaderSectionHeader.containerLength = loaderInfoHeader.exportHashOffset + exports.size();
+-    loaderSectionHeader.containerOffset = sizeof(PEFContainerHeader) + 3*sizeof(PEFSectionHeader)
++    loaderSectionHeader.containerOffset = headerSize
+                                             + textSize + dataSize;
+     loaderSectionHeader.sectionKind = kPEFLoaderSection;
+     loaderSectionHeader.shareKind = kPEFGlobalShare;
+     loaderSectionHeader.alignment = 2;
+     
+-    std::ofstream out(outFn);
++    std::ofstream out(outFn, std::ios::binary);
+     if(verboseFlag)
+         std::cerr << "Writing Headers..." << std::flush;
+ 
+@@ -531,6 +535,8 @@ void mkpef(const std::string& inFn, const std::string& outFn)
+     out.write((char*)&dataSectionHeader, sizeof(dataSectionHeader));
+     eswap(&loaderSectionHeader);
+     out.write((char*)&loaderSectionHeader, sizeof(loaderSectionHeader));
++    while((int)out.tellp() < headerSize)
++        out.put(0);
+     if(verboseFlag)
+         std::cerr << "done.\nCopying text and data..." << std::flush;
+     {
+diff --git a/binutils/bfd/xcofflink.c b/binutils/bfd/xcofflink.c
+index 647871e1b..6504e232e 100644
+--- a/binutils/bfd/xcofflink.c
++++ b/binutils/bfd/xcofflink.c
+@@ -1998,7 +1998,12 @@ xcoff_link_add_symbols (bfd *abfd, struct bfd_link_info *info)
+ 	      if (sym.n_sclass != C_AIX_WEAKEXT)
+ 	        csect->size = 0;
+ 	      section = csect;
+-	      value = aux.x_csect.x_scnlen.u64;
++	      /* A common symbol's value is its size.  A weak one becomes an
++		 ordinary defined symbol, whose value is its offset in its own
++		 csect: with the size there, every weak [BS] variable landed on
++		 top of the next one.  */
++	      value = (sym.n_sclass == C_AIX_WEAKEXT
++		       ? 0 : aux.x_csect.x_scnlen.u64);
+ 	    }
+ 
+ 	  break;

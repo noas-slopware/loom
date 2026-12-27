@@ -1,0 +1,4 @@
+// newlib leaves timegm() out; Syscalls.cpp has one.
+#pragma once
+#include_next <ctime>
+extern "C" time_t timegm(struct tm *);
