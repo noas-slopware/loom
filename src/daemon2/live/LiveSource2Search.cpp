@@ -991,11 +991,18 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
             if (complete)   // credits' people stream in a batch later; refill then
                 m_albumConn.disconnect();
         };
-        m_albumConn = m_session->graph().flushed.scoped(fill);
-        m_loop.invokeLater([this, fill, oid = m_albumOid] {   // in a turn of its own: all of the above is work enough for one
-            if (m_albumOid == oid)
-                fill();
-        }, life);
+        // In a turn of its own, since all of the above is work enough for one, and once for all the FLUSHes that came by then.
+        const auto fillSoon = [this, life, fill, oid = m_albumOid, waiting = std::make_shared<bool>(false)] {
+            if (std::exchange(*waiting, true))
+                return;
+            m_loop.invokeLater([this, fill, oid, waiting] {
+                *waiting = false;
+                if (m_albumOid == oid)
+                    fill();
+            }, life);
+        };
+        m_albumConn = m_session->graph().flushed.scoped(fillSoon);
+        fillSoon();
     });
 }
 
