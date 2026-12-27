@@ -193,6 +193,7 @@ void TcpClient::tryNext()
         static const OTNotifyUPP upp = NewOTNotifyUPP(notify);
         OTInstallNotifier(m_ep, upp, m_source.get());
         OTSetNonBlocking(m_ep);
+        OTSetAsynchronous(m_ep);   // or OTConnect waits for the other side, non-blocking or not
         InetAddress to;
         OTInitInetAddress(&to, m_port, host);
         TCall call{};
