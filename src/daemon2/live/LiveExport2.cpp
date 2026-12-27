@@ -26,6 +26,9 @@
 #include "roon2/intern/Session.h"
 #include "roon2/intern/Wire.h"
 
+#include "base/Job.h"
+#include "base/JobSocket.h"
+#include "base/Log.h"
 #include "base/Strings.h"
 #include "base/Unicode.h"
 #include "base/System.h"
@@ -37,11 +40,7 @@
 #include <format>
 #include <fstream>
 #include <map>
-#include <netdb.h>
 #include <sstream>
-#include <sys/socket.h>
-#include <thread>
-#include <unistd.h>
 
 namespace loom::daemon2 {
 
@@ -107,88 +106,71 @@ std::string sha1Of(std::string_view s)
     return std::string(reinterpret_cast<const char *>(h.data()), h.size());
 }
 
-// A blocking HTTP/1.0 GET (worker thread) into a file or a buffer. Status "NotAvailable" on anything but 200.
-bool httpGet(const std::string &url, const std::string &toFile, Bytes *toBuffer, std::string &status)
+// An HTTP/1.0 GET into a file, for a job. Status "NotAvailable" on anything but 200 and a whole body.
+bool httpGet(const std::string &url, const std::string &toFile, std::string &status)
 {
+    status = "NotAvailable";
     // http://host:port/path
-    if (!url.starts_with("http://")) {
-        status = "NotAvailable";
+    if (!url.starts_with("http://"))
         return false;
-    }
     const size_t hostStart = 7, slash = url.find('/', hostStart);
     const std::string hostPort = url.substr(hostStart, slash - hostStart), path = slash == std::string::npos ? "/" : url.substr(slash);
     const size_t colon = hostPort.rfind(':');
-    const std::string host = colon == std::string::npos ? hostPort : hostPort.substr(0, colon);
-    const std::string port = colon == std::string::npos ? "80" : hostPort.substr(colon + 1);
-    addrinfo hints{}, *res = nullptr;
-    hints.ai_socktype = SOCK_STREAM;
-    if (::getaddrinfo(host.c_str(), port.c_str(), &hints, &res) != 0 || !res) {
-        status = "NotAvailable";
+    loom::base::JobSocket socket;
+    if (!socket.connect(hostPort.substr(0, colon), colon == std::string::npos ? "80" : hostPort.substr(colon + 1))
+        || !socket.send(std::format("GET {} HTTP/1.0\r\nHost: {}\r\nConnection: close\r\n\r\n", path, hostPort)))
         return false;
-    }
-    int fd = -1;
-    for (addrinfo *a = res; a && fd < 0; a = a->ai_next) {
-        fd = ::socket(a->ai_family, a->ai_socktype | SOCK_CLOEXEC, a->ai_protocol);
-        if (fd >= 0 && ::connect(fd, a->ai_addr, a->ai_addrlen) != 0) {
-            ::close(fd);
-            fd = -1;
-        }
-    }
-    ::freeaddrinfo(res);
-    if (fd < 0) {
-        status = "NotAvailable";
-        return false;
-    }
-    const std::string req = std::format("GET {} HTTP/1.0\r\nHost: {}\r\nConnection: close\r\n\r\n", path, hostPort);
-    if (::send(fd, req.data(), req.size(), MSG_NOSIGNAL) != ssize_t(req.size())) {
-        ::close(fd);
-        status = "NotAvailable";
-        return false;
-    }
     std::string head, buf(65536, '\0');
     std::ofstream out;
-    bool inBody = false, ok = true;
-    ssize_t r;
-    while ((r = ::recv(fd, buf.data(), buf.size(), 0)) > 0) {
-        std::string_view chunk(buf.data(), size_t(r));
-        if (!inBody) {
+    std::optional<int64_t> length;   // what the answer promises
+    int64_t got = 0;
+    long n;
+    while ((n = socket.receive(buf.data(), buf.size())) > 0) {
+        std::string_view chunk(buf.data(), size_t(n));
+        if (!out.is_open()) {
             head.append(chunk);
             const size_t sep = head.find("\r\n\r\n");
             if (sep == std::string::npos)
                 continue;
             const size_t sp = head.find(' ');
-            if (sp == std::string::npos || head.substr(sp + 1, 3) != "200") {
-                ok = false;
-                break;
-            }
-            inBody = true;
+            if (sp == std::string::npos || head.substr(sp + 1, 3) != "200")
+                return false;
             chunk = std::string_view(head).substr(sep + 4);
-            if (!toBuffer) {
-                out.open(toFile, std::ios::binary | std::ios::trunc);
-                if (!out) {
-                    status = "Unauthorized";
-                    ::close(fd);
-                    return false;
-                }
+            for (const std::string &line : loom::base::split(head.substr(0, sep), '\n'))
+                if (loom::base::toLowerAscii(line.substr(0, 15)) == "content-length:")
+                    length = loom::base::parseInt64(loom::base::trimmed(line.substr(15)));
+            out.open(toFile, std::ios::binary | std::ios::trunc);
+            if (!out) {
+                status = "Unauthorized";
+                return false;
             }
-            if (toBuffer)
-                toBuffer->append(chunk);
-            else
-                out.write(chunk.data(), std::streamsize(chunk.size()));
-            continue;
         }
-        if (toBuffer)
-            toBuffer->append(chunk);
-        else
-            out.write(chunk.data(), std::streamsize(chunk.size()));
+        got += int64_t(chunk.size());
+        out.write(chunk.data(), std::streamsize(chunk.size()));
+        if (!out)
+            return false;
     }
-    ::close(fd);
-    if (!ok || !inBody || (out.is_open() && !out.good())) {
-        status = "NotAvailable";
+    if (!out.is_open())
         return false;
-    }
+    out.close();   // the last of it is written here: a full disk may show only now
+    if (n < 0 || out.fail() || (length && got != *length))
+        return false;
+    status.clear();
     return true;
 }
+
+// The downloads' folder: gone with the job, however it ends.
+struct TempDir {
+    const std::string path = (fs::temp_directory_path() / (".roonexportdata-" + loom::base::uuidV4())).string();
+    TempDir() { fs::create_directories(path); }
+    ~TempDir()
+    {
+        std::error_code ec;
+        fs::remove_all(path, ec);
+    }
+    TempDir(const TempDir &) = delete;
+    TempDir &operator=(const TempDir &) = delete;
+};
 
 struct Journal {
     std::map<std::pair<std::string, int>, std::pair<std::string, std::string>> tracks;   // (sooid hex, format) -> (hash, path)
@@ -544,12 +526,12 @@ void LiveSource2::exportStart(int groupId)
             journal->journal = "1\n";
         }
         const std::string coreBase = std::format("http://{}:{}", m_core.host, m_core.httpPort);
-        auto start = [this, alive, dest, cleanUp, playlist, playlistName, jobs, journal, coreBase]() {
+        auto start = [this, alive, fail, dest, cleanUp, playlist, playlistName, jobs, journal, coreBase]() {
             if (alive.expired())
                 return;
             const std::shared_ptr<std::atomic<bool>> cancel = exportState().cancel;
             loom::base::Loop *loop = &m_loop;
-            std::thread([this, alive, dest, cleanUp, playlist, playlistName, jobs, journal, cancel, loop, coreBase]() {
+            loom::base::startJob([this, alive, dest, cleanUp, playlist, playlistName, jobs, journal, cancel, loop, coreBase]() {
                 auto post = [&](Json patch) {
                     loop->post([this, alive, patch] {
                         if (alive.expired())
@@ -561,9 +543,8 @@ void LiveSource2::exportStart(int groupId)
                         exportPublish();
                     });
                 };
-                const std::string tempDir = (fs::temp_directory_path() / (".roonexportdata-" + loom::base::uuidV4())).string();
+                const TempDir temp;
                 std::error_code ec;
-                fs::create_directories(tempDir, ec);
                 std::map<std::string, Bytes> covers;
                 int completed = 0, failed = 0;
                 std::string groupStatus;
@@ -599,10 +580,9 @@ void LiveSource2::exportStart(int groupId)
                     }
                     post(Json{{"current", j.outputPath}});
                     // The file: the Core's HTTP path (a remote broker for loomd, always).
-                    const std::string tmp = tempDir + "/" + loom::base::uuidV4() + ext;
+                    const std::string tmp = temp.path + "/" + loom::base::uuidV4() + ext;
                     std::string status;
-                    if (j.httpPath.empty() || !httpGet(coreBase + j.httpPath, tmp,
-                                                       nullptr, status)) {
+                    if (j.httpPath.empty() || !httpGet(coreBase + j.httpPath, tmp, status)) {
                         j.status = status.empty() ? "NotAvailable" : status;
                         ++failed;
                         post(Json{{"failedTrackCount", failed}});
@@ -732,8 +712,10 @@ void LiveSource2::exportStart(int groupId)
                     const fs::path outPath = fs::path(dest) / j.outputPath;
                     fs::create_directories(outPath.parent_path(), ec);
                     fs::copy_file(tmp, outPath, fs::copy_options::overwrite_existing, ec);
+                    const bool copied = !ec;
                     fs::remove(tmp, ec);
-                    if (ec) {
+                    if (!copied) {
+                        fs::remove(outPath, ec);   // half a file would pass for an exported one next time
                         j.status = "Unauthorized";
                         ++failed;
                         post(Json{{"failedTrackCount", failed}});
@@ -775,7 +757,6 @@ void LiveSource2::exportStart(int groupId)
                     else
                         ++playlistsFailed;
                 }
-                fs::remove_all(tempDir, ec);
                 if (groupStatus.empty())
                     groupStatus = failed + playlistsFailed == 0 ? "Success" : "Failed";
                 loop->post([this, alive, groupStatus, playlistsDone, playlistsFailed, jobs] {
@@ -796,7 +777,13 @@ void LiveSource2::exportStart(int groupId)
                     m_roon.props().set("exportRun", E.status);
                     exportFinished(groupStatus);
                 });
-            }).detach();
+            }, [loop, alive, fail](const std::string &why) {   // out of memory, say
+                loom::base::logWarning("export: {}", why);
+                loop->post([alive, fail] {
+                    if (!alive.expired())
+                        fail("UnexpectedError");
+                });
+            });
         };
         // Library::GetAlbumIdsForTrackIds(IEnumerable<Sooid>, ResultCallback<IList<Tuple<Sooid, long>>>).
         if (journal->addedDirsById.empty()) {

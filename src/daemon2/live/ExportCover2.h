@@ -30,9 +30,9 @@ struct Bitmap {
 // Imagoo Bitmap.FromByteBuffer: nullopt when the data is no image Imagoo decodes.
 std::optional<Bitmap> decodeImage(std::string_view data);
 // libimagescaler scale() on a 4-channel bitmap: Pillow-SIMD's ImagingResample with the Lanczos filter.
-Bitmap resampleRgba(const Bitmap &rgba, int width, int height);
+Bitmap resampleRgba(Bitmap rgba, int width, int height);
 // Imagoo Utils.Scale / Bitmap.Scale: 3 channels go through RGBA and back; 1 channel and targets out of 1..16384 fail.
-std::optional<Bitmap> scaleBitmap(const Bitmap &b, int width, int height);
+std::optional<Bitmap> scaleBitmap(Bitmap b, int width, int height);
 // Imagoo Bitmap.Save(Jpeg): libjpeg-turbo quality 95, baseline, RGB.
 std::optional<loom::base::Bytes> encodeJpeg(const Bitmap &b);
 // ExportTrack.Spin's image block: the bytes to embed, nullopt for no cover.

@@ -6,6 +6,8 @@
 
 #include "base/Bytes.h"
 #include "base/IniSettings.h"
+#include "base/Job.h"
+#include "base/JobSocket.h"
 #include "base/Json.h"
 #include "base/Locale.h"
 #include "base/Loop.h"
@@ -1325,6 +1327,58 @@ TEST_CASE(localeDateTimeMatchesQtUnderTz)
     CHECK_EQ(text(fromDotnetTicks(INT64_MIN | 638000000000000000LL)), "2022-9-29 7:13:20.0 off=32400 json=2022-09-29T07:13:20.000");
     CHECK(!DateTime().isValid());
     CHECK_EQ(dateTimeToJsonString(DateTime()), "");
+}
+
+TEST_CASE(jobs)
+{
+    // The other side: takes 3 MB, answers with 2 MB once the sender is done, closes.
+    const int listener = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t len = sizeof addr;
+    REQUIRE(::bind(listener, reinterpret_cast<sockaddr *>(&addr), len) == 0 && ::listen(listener, 1) == 0);
+    ::getsockname(listener, reinterpret_cast<sockaddr *>(&addr), &len);
+    const std::string port = std::to_string(ntohs(addr.sin_port));
+    std::string up(3000000, '\0'), down(2000000, '\0'), taken;
+    for (size_t i = 0; i < up.size(); ++i)
+        up[i] = char(i * 7 + i / 251);
+    for (size_t i = 0; i < down.size(); ++i)
+        down[i] = char(i * 13 + i / 241);
+    std::thread server([&] {
+        const int fd = ::accept(listener, nullptr, nullptr);
+        char block[8192];
+        for (ssize_t n; (n = ::recv(fd, block, sizeof block, 0)) > 0;)
+            taken.append(block, size_t(n));
+        for (size_t at = 0; at < down.size();)
+            at += size_t(std::max<ssize_t>(::send(fd, down.data() + at, down.size() - at, MSG_NOSIGNAL), 0));
+        ::close(fd);
+    });
+
+    Loop &loop = Loop::instance();
+    std::string got, why;
+    bool sent = false, refused = false;
+    int ended = 0;
+    startJob([&] {
+        JobSocket s;
+        sent = s.connect("127.0.0.1", port) && s.send(up);
+        s.finishSending();
+        char block[5000];
+        for (long n; (n = s.receive(block, sizeof block)) > 0;)
+            got.append(block, size_t(n));
+        ::close(listener);
+        refused = !JobSocket().connect("127.0.0.1", port);
+        loop.post([&] { ++ended; });
+    }, [&](const std::string &) {});
+    startJob([] { throw std::runtime_error("out of luck"); }, [&](const std::string &w) { loop.post([&, w] { why = w; ++ended; }); });
+    for (int i = 0; i < 1000 && ended < 2; ++i)
+        loop.processEvents(20);
+    server.join();
+    CHECK_EQ(ended, 2);
+    CHECK(sent && refused);
+    CHECK(taken == up);
+    CHECK(got == down);
+    CHECK_EQ(why, "out of luck");
 }
 
 TEST_CASE(newerRelease)

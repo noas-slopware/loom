@@ -19,6 +19,8 @@
 #include "roon2/intern/Session.h"
 #include "roon2/intern/Wire.h"
 
+#include "base/Job.h"
+#include "base/JobSocket.h"
 #include "base/Log.h"
 #include "base/Strings.h"
 
@@ -28,9 +30,7 @@
 #include <filesystem>
 #include <format>
 #include <map>
-#include <netdb.h>
-#include <sys/socket.h>
-#include <thread>
+#include <memory>
 #include <unistd.h>
 
 namespace loom::daemon2 {
@@ -80,73 +80,36 @@ std::string machineName()
     return host;
 }
 
-// Import._DoPut: a raw HTTP/1.0 PUT, the body streamed, the answer's body trimmed. Blocking (worker thread).
+// Import._DoPut: a raw HTTP/1.0 PUT, the body streamed, the answer's body trimmed. For a job.
 std::optional<std::string> httpPut(const std::string &host, uint16_t port, const std::string &pathAndQuery, const std::string &file,
                                    const Bytes *data, std::string &error)
 {
-    addrinfo hints{}, *res = nullptr;
-    hints.ai_socktype = SOCK_STREAM;
-    if (::getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &res) != 0 || !res) {
+    loom::base::JobSocket socket;
+    if (!socket.connect(host, std::to_string(port))) {
         error = "NotAvailable";
         return std::nullopt;
     }
-    int fd = -1;
-    for (addrinfo *a = res; a && fd < 0; a = a->ai_next) {
-        fd = ::socket(a->ai_family, a->ai_socktype | SOCK_CLOEXEC, a->ai_protocol);
-        if (fd >= 0 && ::connect(fd, a->ai_addr, a->ai_addrlen) != 0) {
-            ::close(fd);
-            fd = -1;
-        }
-    }
-    ::freeaddrinfo(res);
-    if (fd < 0) {
-        error = "NotAvailable";
+    const std::unique_ptr<std::FILE, int (*)(std::FILE *)> in(data ? nullptr : std::fopen(file.c_str(), "rb"), std::fclose);
+    std::error_code ec;
+    const int64_t length = data ? int64_t(data->size()) : in ? int64_t(fs::file_size(file, ec)) : -1;
+    if (length < 0 || ec) {
+        error = "NotFound";
         return std::nullopt;
     }
-    auto sendAll = [&](const char *p, size_t n) {
-        while (n) {
-            const ssize_t w = ::send(fd, p, n, MSG_NOSIGNAL);
-            if (w <= 0)
-                return false;
-            p += w;
-            n -= size_t(w);
-        }
-        return true;
-    };
-    int64_t length = 0;
-    FILE *in = nullptr;
-    if (data) {
-        length = int64_t(data->size());
-    } else {
-        in = std::fopen(file.c_str(), "rb");
-        std::error_code ec;
-        length = in ? int64_t(fs::file_size(file, ec)) : -1;
-        if (!in || ec) {
-            if (in)
-                std::fclose(in);
-            ::close(fd);
-            error = "NotFound";
-            return std::nullopt;
-        }
-    }
-    const std::string head = std::format("PUT {} HTTP/1.0\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", pathAndQuery, length);
-    bool ok = sendAll(head.data(), head.size());
+    bool ok = socket.send(std::format("PUT {} HTTP/1.0\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", pathAndQuery, length));
+    std::string buf(65536, '\0');
     if (ok && data) {
-        ok = sendAll(data->data(), data->size());
-    } else if (ok) {
-        std::string buf(65536, '\0');
+        ok = socket.send(*data);
+    } else {
         size_t n;
-        while (ok && (n = std::fread(buf.data(), 1, buf.size(), in)) > 0)
-            ok = sendAll(buf.data(), n);
+        while (ok && (n = std::fread(buf.data(), 1, buf.size(), in.get())) > 0)
+            ok = socket.send({buf.data(), n});
     }
-    if (in)
-        std::fclose(in);
-    ::shutdown(fd, SHUT_WR);
-    std::string resp, buf(16384, '\0');
-    ssize_t r;
-    while (ok && (r = ::recv(fd, buf.data(), buf.size(), 0)) > 0)
+    socket.finishSending();
+    std::string resp;
+    long r;
+    while (ok && (r = socket.receive(buf.data(), buf.size())) > 0)
         resp.append(buf.data(), size_t(r));
-    ::close(fd);
     const size_t sep = resp.find("\r\n\r\n");
     const size_t sp = resp.find(' ');
     if (!ok || sep == std::string::npos || sp == std::string::npos || resp.substr(sp + 1, 3) != "200") {
@@ -384,7 +347,8 @@ bool LiveSource2::handleImportCommand(const std::string &command, const Json &ar
         loom::base::Loop *loop = &m_loop;
 
         // 1. MediaFiles (worker): Import._TryGetMediaFiles / _GetMediaFile.
-        std::thread([this, grp = std::move(grp), alive, loop, publish, runNext, stamp]() mutable {
+        const int groupSize = int(grp.files.size());
+        loom::base::startJob([this, grp = std::move(grp), alive, loop, publish, runNext, stamp]() mutable {
             for (ImportFile &f : grp.files) {
                 if (f.mediaFile)
                     continue;
@@ -526,7 +490,7 @@ bool LiveSource2::handleImportCommand(const std::string &command, const Json &ar
                                         const std::string host = m_core.host;
                                         const uint16_t port = m_core.httpPort;
                                         loom::base::Loop *loop = &m_loop;
-                                        std::thread([this, shared, alive, publish, runNext, retry, riOid, tx, host, port, loop]() {
+                                        loom::base::startJob([this, shared, alive, publish, runNext, retry, riOid, tx, host, port, loop]() {
                                             std::vector<Bytes> added;
                                             std::string error;
                                             const std::string txText = guidText(tx);
@@ -637,11 +601,31 @@ bool LiveSource2::handleImportCommand(const std::string &command, const Json &ar
                                                                     (*runNext)();
                                                                 });
                                             });
-                                        }).detach();
+                                        }, [this, alive, loop, retry, riOid, tx](const std::string &why) {
+                                            loom::base::logWarning("import: {}", why);
+                                            loop->post([this, alive, retry, riOid, tx] {
+                                                if (alive.expired())
+                                                    return;
+                                                if (m_session && m_session->state() == Session::State::Ready)
+                                                    m_session->callNoReply(riOid, "RemoteImport", "Cancel", {"Guid"}, Args().guid(tx).data());
+                                                retry("UnexpectedError");
+                                            });
+                                        });
                                     });
                                 });
             });
-        }).detach();
+        }, [this, alive, loop, publish, runNext, groupSize](const std::string &why) {   // out of memory, say
+            loom::base::logWarning("import: {}", why);
+            loop->post([this, alive, publish, runNext, groupSize] {
+                if (alive.expired())
+                    return;
+                importState().completed += groupSize;
+                importState().error = "UnexpectedError";
+                importState().running = false;
+                publish();
+                (*runNext)();
+            });
+        });
     };
     S.runNext();
     return true;

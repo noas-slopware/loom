@@ -427,10 +427,107 @@ Coeffs coeffs(int inSize, double in0, double in1, int outSize)
     return c;
 }
 
-uint8_t clip8(int64_t v, int precision)
+// Sums of 8-bit pixels times 16-bit coefficients, as Pillow keeps them: the whole sum fits 32 bits, a part of it may wrap.
+uint8_t clip8(uint32_t v, int precision)
 {
-    const int64_t r = v >> precision;
+    const int32_t r = int32_t(v) >> precision;
     return uint8_t(r < 0 ? 0 : r > 255 ? 255 : r);
+}
+
+// ImagingResampleInner with the box (0, 0, w, h): the horizontal pass over the rows the vertical pass needs, then the
+// vertical one, on RGBA. An RGB bitmap goes in and comes out as if it had been RGBA in between (alpha 255 in; on the way
+// out ConvertRGBAToRGB(premultiply: true): c * a * 257 + 257 >> 16). The input is let go as soon as it has been read.
+Bitmap resample(Bitmap in, int xsize, int ysize)
+{
+    const bool rgb = in.channels == 3, needH = xsize != in.width, needV = ysize != in.height;
+    if (!needH && !needV && !rgb)
+        return in;
+    Coeffs cv = coeffs(in.height, 0.0, in.height, ysize);
+    Bitmap t;
+    if (needH || rgb) {
+        const Coeffs ch = needH ? coeffs(in.width, 0.0, in.width, xsize) : Coeffs();
+        const int yfirst = cv.bounds[0];
+        const int ylast = cv.bounds[size_t(ysize) * 2 - 2] + cv.bounds[size_t(ysize) * 2 - 1];
+        for (int i = 0; i < ysize; ++i)
+            cv.bounds[size_t(i) * 2] -= yfirst;
+        t.width = xsize;
+        t.height = ylast - yfirst;
+        t.channels = 4;
+        t.px.resize(size_t(t.width) * size_t(t.height) * 4);
+        std::vector<uint8_t> wide(rgb ? size_t(in.width) * 4 : 0);
+        for (int yy = 0; yy < t.height; ++yy) {
+            const uint8_t *row = in.px.data() + size_t(yy + yfirst) * size_t(in.width) * size_t(in.channels);
+            uint8_t *o = t.px.data() + size_t(yy) * size_t(xsize) * 4;
+            if (rgb) {
+                uint8_t *w = needH ? wide.data() : o;
+                for (int x = 0; x < in.width; ++x, w += 4, row += 3) {
+                    w[0] = row[0];
+                    w[1] = row[1];
+                    w[2] = row[2];
+                    w[3] = 255;
+                }
+                if (!needH)
+                    continue;
+                row = wide.data();
+            }
+            for (int xx = 0; xx < xsize; ++xx) {
+                const int xmin = ch.bounds[size_t(xx) * 2], xmax = ch.bounds[size_t(xx) * 2 + 1];
+                const int *k = &ch.k[size_t(xx) * size_t(ch.ksize)];
+                const uint8_t *p = row + size_t(xmin) * 4;
+                const uint32_t half = uint32_t(1) << (ch.precision - 1);
+                uint32_t r = half, g = half, bl = half, al = half;
+                for (int x = 0; x < xmax; ++x, p += 4) {
+                    const uint32_t c = uint32_t(k[x]);
+                    r += p[0] * c;
+                    g += p[1] * c;
+                    bl += p[2] * c;
+                    al += p[3] * c;
+                }
+                o[0] = clip8(r, ch.precision);
+                o[1] = clip8(g, ch.precision);
+                o[2] = clip8(bl, ch.precision);
+                o[3] = clip8(al, ch.precision);
+                o += 4;
+            }
+        }
+        in = Bitmap();
+    } else {
+        t = std::move(in);
+    }
+    if (!needV && !rgb)
+        return t;
+    Bitmap out;
+    out.width = xsize;
+    out.height = ysize;
+    out.channels = rgb ? 3 : 4;
+    out.px.resize(size_t(xsize) * size_t(ysize) * size_t(out.channels));
+    const size_t stride = size_t(xsize) * 4;
+    std::vector<uint32_t> sums(needV ? stride : 0);
+    std::vector<uint8_t> line(rgb && needV ? stride : 0);
+    for (int yy = 0; yy < ysize; ++yy) {
+        uint8_t *o = out.px.data() + size_t(yy) * size_t(xsize) * size_t(out.channels);
+        const uint8_t *from = t.px.data() + size_t(yy) * stride;
+        if (needV) {
+            const int ymin = cv.bounds[size_t(yy) * 2], ymax = cv.bounds[size_t(yy) * 2 + 1];
+            const int *k = &cv.k[size_t(yy) * size_t(cv.ksize)];
+            std::fill(sums.begin(), sums.end(), uint32_t(1) << (cv.precision - 1));
+            for (int y = 0; y < ymax; ++y) {   // row by row: the way the memory lies
+                const uint8_t *p = t.px.data() + size_t(y + ymin) * stride;
+                const uint32_t c = uint32_t(k[y]);
+                for (size_t x = 0; x < stride; ++x)
+                    sums[x] += p[x] * c;
+            }
+            uint8_t *l = rgb ? line.data() : o;
+            for (size_t x = 0; x < stride; ++x)
+                l[x] = clip8(sums[x], cv.precision);
+            from = l;
+        }
+        if (rgb)
+            for (int x = 0; x < xsize; ++x, o += 3, from += 4)
+                for (int c = 0; c < 3; ++c)
+                    o[c] = uint8_t((uint32_t(from[c]) * from[3] * 257 + 257) >> 16);
+    }
+    return out;
 }
 
 // libjpegdds write_jpeg on tightly packed RGB rows.
@@ -472,64 +569,7 @@ std::optional<Bytes> writeJpegRgb(const uint8_t *pixels, int width, int height)
 
 } // namespace
 
-Bitmap resampleRgba(const Bitmap &in, int xsize, int ysize)
-{
-    // ImagingResampleInner with box (0, 0, w, h): horizontal pass over the rows the vertical pass needs, then vertical.
-    const bool needH = xsize != in.width, needV = ysize != in.height;
-    const Coeffs ch = coeffs(in.width, 0.0, in.width, xsize);
-    Coeffs cv = coeffs(in.height, 0.0, in.height, ysize);
-    const int yfirst = cv.bounds[0];
-    const int ylast = cv.bounds[size_t(ysize) * 2 - 2] + cv.bounds[size_t(ysize) * 2 - 1];
-    Bitmap cur = in;
-    if (needH) {
-        for (int i = 0; i < ysize; ++i)
-            cv.bounds[size_t(i) * 2] -= yfirst;
-        Bitmap t;
-        t.width = xsize;
-        t.height = ylast - yfirst;
-        t.channels = 4;
-        t.px.resize(size_t(t.width) * size_t(t.height) * 4);
-        for (int yy = 0; yy < t.height; ++yy) {
-            const uint8_t *row = in.px.data() + size_t(yy + yfirst) * size_t(in.width) * 4;
-            uint8_t *o = t.px.data() + size_t(yy) * size_t(xsize) * 4;
-            for (int xx = 0; xx < xsize; ++xx) {
-                const int xmin = ch.bounds[size_t(xx) * 2], xmax = ch.bounds[size_t(xx) * 2 + 1];
-                const int *k = &ch.k[size_t(xx) * size_t(ch.ksize)];
-                int64_t s[4];
-                for (int b = 0; b < 4; ++b)
-                    s[b] = int64_t(1) << (ch.precision - 1);
-                for (int x = 0; x < xmax; ++x)
-                    for (int b = 0; b < 4; ++b)
-                        s[b] += int64_t(row[size_t(x + xmin) * 4 + size_t(b)]) * k[x];
-                for (int b = 0; b < 4; ++b)
-                    o[size_t(xx) * 4 + size_t(b)] = clip8(s[b], ch.precision);
-            }
-        }
-        cur = std::move(t);
-    }
-    if (needV) {
-        Bitmap t;
-        t.width = xsize;
-        t.height = ysize;
-        t.channels = 4;
-        t.px.resize(size_t(xsize) * size_t(ysize) * 4);
-        const int offset = needH ? 0 : 0;
-        (void)offset;
-        for (int yy = 0; yy < ysize; ++yy) {
-            const int ymin = cv.bounds[size_t(yy) * 2], ymax = cv.bounds[size_t(yy) * 2 + 1];
-            const int *k = &cv.k[size_t(yy) * size_t(cv.ksize)];
-            uint8_t *o = t.px.data() + size_t(yy) * size_t(xsize) * 4;
-            for (int xx = 0; xx < xsize * 4; ++xx) {
-                int64_t s = int64_t(1) << (cv.precision - 1);
-                for (int y = 0; y < ymax; ++y)
-                    s += int64_t(cur.px[size_t(y + ymin) * size_t(cur.width) * 4 + size_t(xx)]) * k[y];
-                o[xx] = clip8(s, cv.precision);
-            }
-        }
-        cur = std::move(t);
-    }
-    return cur;
-}
+Bitmap resampleRgba(Bitmap rgba, int width, int height) { return resample(std::move(rgba), width, height); }
 
 std::optional<Bitmap> decodeImage(std::string_view d)
 {
@@ -549,38 +589,13 @@ std::optional<Bitmap> decodeImage(std::string_view d)
     return std::nullopt;
 }
 
-std::optional<Bitmap> scaleBitmap(const Bitmap &b, int width, int height)
+std::optional<Bitmap> scaleBitmap(Bitmap b, int width, int height)
 {
     if (b.channels != 3 && b.channels != 4)
         return std::nullopt;   // ArgumentException("invalid channels")
     if (width < 1 || height < 1 || width > 16384 || height > 16384)
         return std::nullopt;   // CheckScaleDestination
-    if (b.channels == 4)
-        return resampleRgba(b, width, height);
-    Bitmap rgba;
-    rgba.width = b.width;
-    rgba.height = b.height;
-    rgba.channels = 4;
-    rgba.px.resize(size_t(b.width) * size_t(b.height) * 4);
-    for (size_t i = 0, j = 0; i < b.px.size(); i += 3, j += 4) {
-        rgba.px[j] = b.px[i];
-        rgba.px[j + 1] = b.px[i + 1];
-        rgba.px[j + 2] = b.px[i + 2];
-        rgba.px[j + 3] = 255;
-    }
-    const Bitmap scaled = resampleRgba(rgba, width, height);
-    // ConvertRGBAToRGB(premultiply: true): c * a * 257 + 257 >> 16.
-    Bitmap out;
-    out.width = width;
-    out.height = height;
-    out.channels = 3;
-    out.px.resize(size_t(width) * size_t(height) * 3);
-    for (size_t i = 0, j = 0; j < scaled.px.size(); i += 3, j += 4) {
-        const uint32_t a = scaled.px[j + 3];
-        for (int c = 0; c < 3; ++c)
-            out.px[i + size_t(c)] = uint8_t((uint32_t(scaled.px[j + size_t(c)]) * a * 257 + 257) >> 16);
-    }
-    return out;
+    return resample(std::move(b), width, height);
 }
 
 std::optional<Bytes> encodeJpeg(const Bitmap &b)
@@ -610,7 +625,7 @@ std::optional<Bytes> exportCover(const Bytes &image, std::optional<int> original
 {
     if (!originalWidth || !originalHeight)
         return image;
-    const std::optional<Bitmap> bitmap = decodeImage(std::string_view(image.data(), image.size()));
+    std::optional<Bitmap> bitmap = decodeImage(std::string_view(image.data(), image.size()));
     if (!bitmap || bitmap->width <= 0 || bitmap->height <= 0)
         return std::nullopt;   // Bitmap.FromByteBuffer threw or gave null: Roon's catch drops the cover
     const double num = double(*originalWidth) / double(*originalHeight);
@@ -625,7 +640,7 @@ std::optional<Bytes> exportCover(const Bytes &image, std::optional<int> original
         num3 = int(double(bitmap->height) * num);
         num4 = int(double(num3) / num);
     }
-    const std::optional<Bitmap> scaled = scaleBitmap(*bitmap, num3, num4);
+    const std::optional<Bitmap> scaled = scaleBitmap(std::move(*bitmap), num3, num4);
     if (!scaled)
         return std::nullopt;
     return encodeJpeg(*scaled);

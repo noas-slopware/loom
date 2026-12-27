@@ -13,6 +13,8 @@ add_library(loom_base STATIC
     Signal.h
     Loop.h Loop.cpp
     Socket.h Socket.cpp
+    Job.h Job.cpp
+    JobSocket.h JobSocket.cpp
     WebSocket.h WebSocket.cpp
     IniSettings.h IniSettings.cpp
     Paths.h Paths.cpp
