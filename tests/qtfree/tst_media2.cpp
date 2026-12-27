@@ -21,11 +21,13 @@
 #include <taglib/mpegfile.h>
 #include <taglib/xiphcomment.h>
 
-#include <arpa/inet.h>
 #include <filesystem>
+#ifndef LOOM_OS9   // for the server that httpFetchPlainAndTls runs
+#include <arpa/inet.h>
 #include <openssl/ssl.h>
 #include <sys/socket.h>
 #include <thread>
+#endif
 #include <format>
 #include <fstream>
 #include <unistd.h>
@@ -238,6 +240,7 @@ TEST_CASE(internetDiscoveryWire)
     CHECK_EQ(cacheId({"a"}, {"d"}).size(), size_t(40));
 }
 
+#ifndef LOOM_OS9
 namespace {
 
 // A one-shot local server on 127.0.0.1 (TLS with data/tls's throwaway localhost certificate, or plain) that answers one
@@ -293,6 +296,7 @@ struct LocalServer {
 };
 
 } // namespace
+#endif
 
 TEST_CASE(httpUrlAndRequest)
 {
@@ -355,6 +359,7 @@ TEST_CASE(httpAnswersInPieces)
     CHECK_EQ(reader.take()->headers.at("original-size"), std::string("3x4"));
 }
 
+#ifndef LOOM_OS9
 // HttpFetch2: an answer ends at its Content-Length even when the server keeps the connection open, and https checks the
 // certificate against the CA store (SSL_CERT_FILE here) and the host name.
 TEST_CASE(httpFetchPlainAndTls)
@@ -402,6 +407,8 @@ TEST_CASE(httpFetchPlainAndTls)
         CHECK(!httpFetch("GET", std::format("https://localhost:{}/", tls.port), {}, {}, 5000).has_value());
     }
 }
+
+#endif
 
 // The discovery cache keeps the answer's JSON (commas, quotes, braces) through Loom.conf.
 TEST_CASE(discoveryCacheSurvivesIni)

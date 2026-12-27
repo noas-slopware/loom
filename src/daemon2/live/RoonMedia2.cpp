@@ -2,6 +2,9 @@
 
 #include "base/Strings.h"
 #include "base/WebSocket.h"   // sha1
+#ifdef LOOM_OS9
+#include "base/os9/Syscalls.h"
+#endif
 
 #include <taglib/aifffile.h>
 #include <taglib/attachedpictureframe.h>
@@ -491,13 +494,21 @@ Bytes bufferSignature(std::string_view data)
 bool statTicks(const std::string &path, int64_t &creation, int64_t &lastWrite)
 {
     creation = lastWrite = 0;
+    constexpr int64_t epoch = 621355968000000000LL;   // DateTime(1970-01-01).Ticks
+#ifdef LOOM_OS9
+    std::time_t created, modified;
+    if (!loom::base::os9::fileDates(path.c_str(), created, modified))
+        return false;
+    creation = epoch + int64_t(created) * 10000000;
+    lastWrite = epoch + int64_t(modified) * 10000000;
+#else
     struct statx sx {};
     if (::statx(AT_FDCWD, path.c_str(), 0, STATX_BTIME | STATX_MTIME, &sx) != 0)
         return false;
-    constexpr int64_t epoch = 621355968000000000LL;   // DateTime(1970-01-01).Ticks
     auto ticks = [](const statx_timestamp &t) { return epoch + int64_t(t.tv_sec) * 10000000 + int64_t(t.tv_nsec) / 100; };
     lastWrite = ticks(sx.stx_mtime);
     creation = (sx.stx_mask & STATX_BTIME) ? ticks(sx.stx_btime) : lastWrite;
+#endif
     return true;
 }
 
@@ -1288,29 +1299,31 @@ bool writeTags(const std::string &path, const TagPairs &tags, const Bytes *cover
 {
     const std::string ext = extOf(path);
     if (ext == ".flac") {
-        TagLib::FLAC::File f(path.c_str());
-        if (!f.isValid())
-            return false;
-        writeXiph(f.xiphComment(true), tags);
-        if (cover || !f.pictureList().isEmpty()) {
-            // soom_update_tags' PICTURE block (verified with metaflac on what Roon's writer wrote, for JPEG, PNG, GIF and
-            // other bytes alike): picture type 0 (Other), no MIME type, no description, width / height / depth / colours 0,
-            // the bytes as given; the old pictures go. Without a cover a file that had pictures gets one such block with
-            // no data; one that had none stays without.
-            f.removePictures();
-            auto *p = new TagLib::FLAC::Picture;
-            p->setType(TagLib::FLAC::Picture::Other);
-            p->setMimeType(TagLib::String());
-            p->setDescription(TagLib::String());
-            p->setWidth(0);
-            p->setHeight(0);
-            p->setColorDepth(0);
-            p->setNumColors(0);
-            p->setData(cover ? TagLib::ByteVector(cover->data(), unsigned(cover->size())) : TagLib::ByteVector());
-            f.addPicture(p);
-        }
-        if (!f.save())
-            return false;
+        {
+            TagLib::FLAC::File f(path.c_str());
+            if (!f.isValid())
+                return false;
+            writeXiph(f.xiphComment(true), tags);
+            if (cover || !f.pictureList().isEmpty()) {
+                // soom_update_tags' PICTURE block (verified with metaflac on what Roon's writer wrote, for JPEG, PNG, GIF and
+                // other bytes alike): picture type 0 (Other), no MIME type, no description, width / height / depth / colours 0,
+                // the bytes as given; the old pictures go. Without a cover a file that had pictures gets one such block with
+                // no data; one that had none stays without.
+                f.removePictures();
+                auto *p = new TagLib::FLAC::Picture;
+                p->setType(TagLib::FLAC::Picture::Other);
+                p->setMimeType(TagLib::String());
+                p->setDescription(TagLib::String());
+                p->setWidth(0);
+                p->setHeight(0);
+                p->setColorDepth(0);
+                p->setNumColors(0);
+                p->setData(cover ? TagLib::ByteVector(cover->data(), unsigned(cover->size())) : TagLib::ByteVector());
+                f.addPicture(p);
+            }
+            if (!f.save())
+                return false;
+        }   // closed: Mac OS 9 has one writer to a file at a time
         return flacPicturesBeforeComment(path);
     }
     if (ext == ".mp3") {

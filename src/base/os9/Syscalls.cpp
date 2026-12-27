@@ -4,6 +4,8 @@
 // name is a '/' on the disk, as in Mac OS X.
 #include "Syscalls.h"
 
+#include "base/Unicode.h"
+
 #include <Carbon.h>
 #include <UTCUtils.h>
 
@@ -11,11 +13,15 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <dirent.h>
 #include <fcntl.h>
+#include <memory>
 #include <reent.h>
+#include <string>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <unistd.h>
+#include <vector>
 
 namespace {
 
@@ -72,6 +78,22 @@ bool toName(const char *s, size_t n, HFSUniStr255 &out)
         out.unicode[out.length++] = UniChar(cp == ':' ? '/' : cp);
     }
     return true;
+}
+
+// And back. HFS Plus keeps names taken apart (one Korean syllable as two or three letters); everyone else expects them whole.
+std::string fromName(const HFSUniStr255 &n)
+{
+    std::string s;
+    for (UInt16 i = 0; i < n.length; ++i) {
+        uint32_t cp = n.unicode[i] == '/' ? ':' : n.unicode[i];
+        if (cp >= 0xd800 && cp < 0xdc00 && i + 1 < n.length)
+            cp = 0x10000 + ((cp - 0xd800) << 10) + (n.unicode[++i] - 0xdc00);
+        const int extra = cp < 0x80 ? 0 : cp < 0x800 ? 1 : cp < 0x10000 ? 2 : 3;
+        s += char(extra == 0 ? cp : (0xf0 << (3 - extra) & 0xff) | cp >> 6 * extra);
+        for (int k = extra - 1; k >= 0; --k)
+            s += char(0x80 | (cp >> 6 * k & 0x3f));
+    }
+    return loom::base::normalizeNfc(s);
 }
 
 bool sameName(const HFSUniStr255 &a, const HFSUniStr255 &b)
@@ -192,6 +214,18 @@ SInt32 gmtDelta()
 
 namespace loom::base::os9 {
 
+bool fileDates(const char *path, time_t &created, time_t &modified)
+{
+    Found f;
+    FSCatalogInfo c;
+    if (findPath(path, f) != noErr || FSGetCatalogInfo(&f.ref, kFSCatInfoCreateDate | kFSCatInfoContentMod, &c, nullptr, nullptr, nullptr) != noErr)
+        return false;
+    gmtDelta();
+    created = time_t(c.createDate.lowSeconds - kMacToUnix) - g_fileSkew;
+    modified = time_t(c.contentModDate.lowSeconds - kMacToUnix) - g_fileSkew;
+    return true;
+}
+
 bool logTo(const char *path)
 {
     const int fd = ::open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
@@ -223,6 +257,21 @@ ssize_t _read_r(struct _reent *, int fd, void *buf, size_t count)
     ByteCount done = 0;
     const OSErr e = FSReadFork(SInt16(fd - kFirstFd), fsAtMark, 0, count, buf, &done);
     return e == noErr || e == eofErr ? ssize_t(done) : fail(e);
+}
+
+ssize_t pread(int fd, void *buf, size_t count, off_t offset)
+{
+    const SInt16 fork = SInt16(fd - kFirstFd);
+    SInt64 mark;
+    ByteCount done = 0;
+    OSErr e = fd < kFirstFd ? OSErr(rfNumErr) : FSGetForkPosition(fork, &mark);
+    if (e == noErr)
+        e = FSReadFork(fork, fsFromStart, offset, count, buf, &done);
+    if (e == noErr || e == eofErr) {
+        FSSetForkPosition(fork, fsFromStart, mark);   // pread leaves the file where it was
+        return ssize_t(done);
+    }
+    return fail(e);
 }
 
 int _open_r(struct _reent *, const char *path, int flags, int)
@@ -314,6 +363,78 @@ int _stat_r(struct _reent *, const char *path, struct stat *st)
     return 0;
 }
 int lstat(const char *path, struct stat *st) { return ::stat(path, st); }   // an alias is a file like any other
+
+// "/" lists the volumes. The whole listing is read at once: an iterator of the File Manager skips entries when files are
+// deleted on the way, which remove_all() does.
+struct LoomDir {
+    struct Entry {
+        std::string name;
+        ino_t node;
+        bool folder;
+    };
+    std::vector<Entry> entries;
+    size_t next = 0;
+    dirent entry;
+};
+
+DIR *opendir(const char *path)
+{
+    auto dir = std::make_unique<LoomDir>();
+    if (*path && path[std::strspn(path, "/")] == 0) {
+        HFSUniStr255 name;
+        for (ItemCount i = 1; FSGetVolumeInfo(kFSInvalidVolumeRefNum, i, nullptr, 0, nullptr, &name, nullptr) == noErr; ++i)
+            dir->entries.push_back({fromName(name), 2, true});
+        return dir.release();
+    }
+    Found f;
+    FSCatalogInfo c;
+    FSIterator it;
+    OSErr e = findPath(path, f);
+    if (e == noErr)
+        e = FSGetCatalogInfo(&f.ref, kFSCatInfoNodeFlags, &c, nullptr, nullptr, nullptr);
+    if (e == noErr && !(c.nodeFlags & kFSNodeIsDirectoryMask)) {
+        errno = ENOTDIR;
+        return nullptr;
+    }
+    if (e == noErr)
+        e = FSOpenIterator(&f.ref, kFSIterateFlat, &it);
+    if (e != noErr) {
+        fail(e);
+        return nullptr;
+    }
+    constexpr ItemCount kBatch = 16;   // many with one call, which file servers need
+    const auto infos = std::make_unique<FSCatalogInfo[]>(kBatch);
+    const auto names = std::make_unique<HFSUniStr255[]>(kBatch);
+    while (e == noErr) {   // errFSNoMoreItems comes with the last ones
+        ItemCount n = 0;
+        e = FSGetCatalogInfoBulk(it, kBatch, &n, nullptr, kFSCatInfoNodeFlags | kFSCatInfoNodeID, infos.get(), nullptr, nullptr, names.get());
+        for (ItemCount i = 0; i < n; ++i)
+            dir->entries.push_back({fromName(names[i]), static_cast<ino_t>(infos[i].nodeID), (infos[i].nodeFlags & kFSNodeIsDirectoryMask) != 0});
+    }
+    FSCloseIterator(it);
+    if (e != errFSNoMoreItems) {
+        fail(e);
+        return nullptr;
+    }
+    return dir.release();
+}
+
+dirent *readdir(DIR *dir)
+{
+    if (dir->next == dir->entries.size())
+        return nullptr;
+    const LoomDir::Entry &e = dir->entries[dir->next++];
+    std::memcpy(dir->entry.d_name, e.name.c_str(), e.name.size() + 1);
+    dir->entry.d_type = e.folder ? DT_DIR : DT_REG;
+    dir->entry.d_ino = e.node;
+    return &dir->entry;
+}
+
+int closedir(DIR *dir)
+{
+    delete dir;
+    return 0;
+}
 
 int _mkdir_r(struct _reent *, const char *path, int)
 {
