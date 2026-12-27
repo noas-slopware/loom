@@ -37,39 +37,67 @@ namespace {
 
 using SchemaTable = std::unordered_map<std::string, std::vector<StructMember>>;
 
-const SchemaTable &schemas()
+// The compiled-in schemas are 300 KB of JSON for 400 types, and a session uses a few dozen: the text is only looked
+// through for where each type's array is, and an array is parsed when its type is asked for.
+using SchemaTexts = std::unordered_map<std::string_view, std::string_view>;
+
+// {"<type name>": [[...], ...], ...}: names are plain, without escapes.
+void findSchemas(std::string_view json, SchemaTexts &out)
 {
-    static const SchemaTable table = [] {
-        SchemaTable t;
-        // The generated catalog, then hand-checked types it lacks (see the extra file's comment).
-        for (const std::string_view data : {schemadata::structSchemas(), schemadata::structSchemasExtra()}) {
-            bool ok = false;
-            const Json root = parseJson(data, &ok);
-            if (!ok || !root.is_object()) {
-                logWarning("loom: compiled-in struct schemas don't parse");
-                continue;
-            }
-            for (auto it = root.begin(); it != root.end(); ++it) {
-                if (!it.value().is_array())
-                    continue;
-                std::vector<StructMember> members;
-                for (const Json &m : it.value())
-                    members.push_back({jstr(jat(m, 0)), jstr(jat(m, 1)), jint(jat(m, 2))});
-                t[it.key()] = std::move(members);
-            }
+    std::string_view key;
+    size_t start = 0;
+    int depth = 0;
+    for (size_t i = 0; i < json.size(); ++i) {
+        const char c = json[i];
+        if (c == '"') {
+            const size_t from = ++i;
+            while (i < json.size() && json[i] != '"')
+                i += json[i] == '\\' ? 2 : 1;
+            if (depth == 1)   // a name (or a comment's text; its next name replaces it)
+                key = json.substr(from, i - from);
+        } else if (c == '[' || c == '{') {
+            if (++depth == 2 && c == '[')
+                start = i;
+        } else if (c == ']' || c == '}') {
+            if (--depth == 1 && c == ']')
+                out.insert_or_assign(key, json.substr(start, i + 1 - start));
         }
+    }
+}
+
+const std::vector<StructMember> *schemaOf(const std::string &typeName)
+{
+    static const SchemaTexts texts = [] {
+        SchemaTexts t;
+        // The generated catalog, then hand-checked types it lacks (see the extra file's comment).
+        findSchemas(schemadata::structSchemas(), t);
+        findSchemas(schemadata::structSchemasExtra(), t);
         return t;
     }();
-    return table;
+    static SchemaTable parsed;   // node-based: the pointers handed out stay valid
+    if (const auto it = parsed.find(typeName); it != parsed.end())
+        return &it->second;
+    const auto text = texts.find(typeName);
+    if (text == texts.end())
+        return nullptr;
+    bool ok = false;
+    const Json array = parseJson(text->second, &ok);
+    if (!ok) {
+        logWarning("loom: the compiled-in schema of {} doesn't parse", typeName);
+        return nullptr;
+    }
+    std::vector<StructMember> &members = parsed[typeName];
+    for (const Json &m : array)
+        members.push_back({jstr(jat(m, 0)), jstr(jat(m, 1)), jint(jat(m, 2))});
+    return &members;
 }
 
 } // namespace
 
 const std::vector<StructMember> *structSchema(const std::string &typeName)
 {
-    const auto &t = schemas();
-    if (const auto it = t.find(typeName); it != t.end())
-        return &it->second;
+    if (const std::vector<StructMember> *known = schemaOf(typeName))
+        return known;
     // A closed one-parameter generic ("Sooloos.Broker.Api.EditOptionalRef<string>"): the catalog only
     // has the open type ("EditOptionalRef`1", members typed T). The Core names the closed type with the
     // argument in <> and puts that name in every member (its own DEFTYPEs, probed 2026-11-26:
@@ -85,12 +113,12 @@ const std::vector<StructMember> *structSchema(const std::string &typeName)
     if (arg.find(',') != std::string::npos)
         return nullptr;   // one type parameter only
     const std::string open = typeName.substr(0, lt) + "`1";
-    const auto o = t.find(open);
-    if (o == t.end())
+    const std::vector<StructMember> *generic = schemaOf(open);
+    if (!generic)
         return nullptr;
     static const std::unordered_map<std::string, int> primitive{{"string", 20}, {"int", 0}, {"long", 1}, {"bool", 2}};
     std::vector<StructMember> members;
-    for (StructMember m : o->second) {
+    for (StructMember m : *generic) {
         const size_t sp = m.fullName.find(' ');
         std::string type = m.fullName.substr(0, sp);
         std::string owner = sp == std::string::npos ? m.fullName : m.fullName.substr(sp + 1);

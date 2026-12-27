@@ -19,6 +19,7 @@
 #include "roon2/intern/Localization.h"
 #include "roon2/intern/MoreCalls.h"
 #include "roon2/intern/ObjectGraph.h"
+#include "roon2/intern/SchemaData.h"
 #include "roon2/intern/PageCalls.h"
 #include "roon2/intern/PlaylistCalls.h"
 #include "roon2/intern/ProfileData.h"
@@ -295,6 +296,28 @@ TEST_CASE(readLog)
         g.byType("Node");
     }
     CHECK(!g.current(reads));
+}
+
+TEST_CASE(schemasOneByOne)   // structSchema() parses one type's text at a time: the same as parsing all of it
+{
+    std::map<std::string, Json> all;
+    for (const std::string_view text : {schemadata::structSchemas(), schemadata::structSchemasExtra()}) {
+        const Json root = loom::base::parseJson(text);
+        for (const auto &[name, members] : root.items())
+            if (members.is_array())
+                all[name] = members;
+    }
+    CHECK(all.size() > 380);
+    for (const auto &[name, members] : all) {
+        const std::vector<StructMember> *schema = structSchema(name);
+        REQUIRE(schema);
+        REQUIRE(schema->size() == members.size());
+        for (size_t i = 0; i < members.size(); ++i)
+            CHECK((*schema)[i].fullName == loom::base::jstr(members[i][0]) && (*schema)[i].shortName == loom::base::jstr(members[i][1])
+                  && (*schema)[i].propType == loom::base::jint(members[i][2]));
+    }
+    CHECK(!structSchema("_comment"));
+    CHECK(!structSchema("Sooloos.Broker.Api.NoSuchType"));
 }
 
 TEST_CASE(inlineList)   // ParametricEqualizerSpec.Bands: flexInt(count) + inline structs
