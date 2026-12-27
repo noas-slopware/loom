@@ -24,11 +24,20 @@ Rect middle(int width, int height)
 // The system's caution or note picture.
 class Sign : public View {
 public:
-    Sign(Window &w, short id) : View(w), m_id(id) {}
-    void paint() override { PlotIconID(&frame, kAlignNone, kTransformNone, m_id); }
+    Sign(Window &w, OSType which) : View(w) { GetIconRef(kOnSystemDisk, kSystemIconsCreator, which, &m_icon); }
+    ~Sign() override
+    {
+        if (m_icon)
+            ReleaseIconRef(m_icon);
+    }
+    void paint() override
+    {
+        if (m_icon)
+            PlotIconRef(&frame, kAlignNone, kTransformNone, kIconServicesNormalUsageFlag, m_icon);
+    }
 
 private:
-    short m_id;
+    IconRef m_icon = nullptr;
 };
 
 } // namespace
@@ -58,6 +67,24 @@ void Dialog::sideButton(const std::string &title, std::function<bool()> run)
 {
     button(title, std::move(run));
     m_choices.back().side = true;
+}
+
+void Dialog::needs(Table *list)
+{
+    const bool first = std::none_of(m_choices.begin(), m_choices.end(), [&](const Choice &c) { return c.needs == list; });
+    m_choices.back().needs = list;
+    const auto look = [this, list] {
+        for (const Choice &c : m_choices)
+            if (c.needs == list)
+                c.button->enable(!list->selection().empty());
+    };
+    look();
+    if (first)
+        list->selectionChanged = [look, before = list->selectionChanged] {
+            if (before)
+                before();
+            look();
+        };
 }
 
 void Dialog::watch(std::set<std::string> props, std::function<void()> changed)
@@ -92,7 +119,7 @@ void Dialog::cancel()
 {
     if (m_cancel >= 0)
         press(size_t(m_cancel));
-    else if (m_choices.size() == 1)   // only "Done" or "OK"
+    else if (std::count_if(m_choices.begin(), m_choices.end(), [](const Choice &c) { return !c.side; }) == 1)   // only "Done" or "OK"
         press(0);
 }
 
@@ -226,7 +253,7 @@ void ask(const std::string &question, const std::string &more, std::vector<Answe
 {
     const int width = 380, text = width - 2 * kEdge - 46;
     auto d = std::make_unique<Dialog>("", width, 120);
-    auto *sign = d->add<Sign>(short(caution ? 2 : 1));
+    auto *sign = d->add<Sign>(OSType(caution ? kAlertCautionIcon : kAlertNoteIcon));
     auto *a = d->add<Paragraph>(question);
     auto *b = d->add<Paragraph>(more);
     const int first = a->fit(text), second = more.empty() ? 0 : b->fit(text);

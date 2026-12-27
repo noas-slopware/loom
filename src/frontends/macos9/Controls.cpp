@@ -278,6 +278,14 @@ void PopUp::set(const std::vector<std::string> &items, int current)
     draw();
 }
 
+int PopUp::width() const
+{
+    int w = 0;
+    for (const std::string &s : m_items)
+        w = std::max(w, textWidth(s, kThemeSystemFont));
+    return std::max(80, w + 42);
+}
+
 void PopUp::pressed(ControlPartCode)
 {
     const int now = int(GetControl32BitValue(m_ref)) - 1;

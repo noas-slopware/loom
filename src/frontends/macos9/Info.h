@@ -18,7 +18,9 @@ class BlockWindow : public Window {
 public:
     BlockWindow(const std::string &title, const Rect &where, std::set<std::string> props, std::function<std::vector<Block>()> blocks, std::string empty);
     void layout() override;
+    ~BlockWindow() override;
     void refresh();
+    std::function<void()> closed;
 
 private:
     Page *m_page;

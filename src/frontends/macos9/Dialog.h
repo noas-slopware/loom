@@ -5,6 +5,7 @@
 #include "Controls.h"
 #include "Page.h"
 #include "Scroller.h"
+#include "Table.h"
 #include "TextField.h"
 
 #include <functional>
@@ -22,6 +23,7 @@ public:
     void button(const std::string &title, std::function<bool()> run);
     void cancelButton(const std::string &title = "Cancel", std::function<void()> run = {});
     void sideButton(const std::string &title, std::function<bool()> run);   // at the left end
+    void needs(Table *list);   // the button made last is there for the selected line
     void watch(std::set<std::string> props, std::function<void()> changed);   // while the dialog is open
     void watch(std::function<bool(const std::set<std::string> &)> which, std::function<void()> changed);
     std::function<void()> beforePress;   // of any button but Cancel
@@ -40,6 +42,7 @@ private:
         Button *button;
         std::function<bool()> run;
         bool side;
+        Table *needs = nullptr;
     };
     std::vector<Choice> m_choices;
     int m_cancel = -1;

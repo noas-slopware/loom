@@ -174,9 +174,7 @@ and Stop.
 | Loom's own RAAT output | a later stage |
 | Loom ARC | not in this port. Settings > Roon ARC stays, it belongs to the Core |
 
-**Sharing.** The dialog shows the card or the text, with Copy, Save…, Mastodon and Bluesky. The last two open the same page
-as everywhere else in the browser of the Internet control panel. Browsers of the time may not get through to either site,
-so the dialog also shows that page's address as a QR code for a phone.
+**Sharing.** A link or a text can be copied, a picture card copied or saved. Mastodon and Bluesky are not in this port.
 
 **Lyrics** are Roon's. The current line is highlighted and the text scrolls by lines.
 

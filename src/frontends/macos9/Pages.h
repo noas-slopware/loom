@@ -54,6 +54,7 @@ private:
     const Json &prop() const;
     Json rowsOf(const std::string &model, int most);
     bool known(const std::string &model);
+    void moreOf(const std::string &model, const std::string &block, Json args);
     void shelf(const std::string &service, const std::string &method, int count, const Json &more = Json::object());
     std::string chosen(const std::string &what, const std::string &otherwise) const;
     Action choice(const std::string &what, const std::string &otherwise, std::vector<std::pair<std::string, std::string>> options);

@@ -1,6 +1,8 @@
 #include "AlbumParts.h"
 
 #include "App.h"
+#include "Dialog.h"
+#include "Files.h"
 #include "FormRows.h"
 #include "Images.h"
 #include "Info.h"
@@ -9,6 +11,7 @@
 #include "Sheets.h"
 
 #include "daemon2/Ipc.h"
+#include "daemon2/live/HttpFetch2.h"
 
 #include <algorithm>
 #include <format>
@@ -30,20 +33,57 @@ std::string many(int n, const char *what) { return std::to_string(n) + " " + wha
 // One picture, as large as the window.
 class PictureWindow : public Window {
 public:
-    PictureWindow(const std::string &key, const std::string &title) : Window(Kind::Document, title, box(80, 60, 420, 420)), m_view(add<Shown>(key))
+    PictureWindow(const std::string &key, const std::string &title, bool keep) : Window(Kind::Document, "Picture", box(80, 60, 420, 420)), m_view(add<Shown>(key))
     {
         minWidth = minHeight = 160;
+        setTitle(title, "Picture");
+        if (!keep)
+            return;
+        minWidth = 220;
+        m_save = add<Button>("Save…", [this, key] { save(key); });
+        m_copy = add<Button>("Copy", [key] {
+            if (Images::get().copy({key, kSide}))
+                App::get().message("Picture copied.");
+            else
+                ask("The picture couldn't be copied.", "", {{"OK"}});
+        });
     }
     void layout() override
     {
         const Rect r = size();
-        m_view->place(rect(0, 0, r.right, r.bottom - 15));
+        m_view->place(rect(0, 0, r.right, r.bottom - (m_save ? 40 : 15)));
+        if (!m_save)
+            return;
+        m_save->place(box(12, r.bottom - 30, m_save->width(), 20));
+        m_copy->place(box(24 + m_save->width(), r.bottom - 30, m_copy->width(), 20));
     }
 
 private:
+    static constexpr int kSide = 800;
+
+    // The file as the Core made it, not what was scaled for the window.
+    void save(const std::string &url)
+    {
+        m_save->enable(false);
+        daemon2::net::httpFetchAsync(base::Loop::instance(), {.url = url, .timeoutMs = 30000}, [this, g = m_life.guard()](std::optional<daemon2::net::HttpResponse> r) {
+            if (!g)
+                return;
+            m_save->enable(true);
+            if (!r || r->status != 200 || r->body.empty()) {
+                ask("The picture couldn't be loaded.", "", {{"OK"}});
+                return;
+            }
+            const bool jpeg = r->body.starts_with("\xff\xd8");
+            // The dialog runs its own event loop: not from in here.
+            base::Loop::instance().invokeLater([body = std::move(r->body), jpeg] {
+                saveFile("Save the picture as:", jpeg ? "Loom Picture.jpg" : "Loom Picture.png", body, jpeg ? 'JPEG' : 'PNGf', 'ogle');
+            }, g);
+        });
+    }
+
     class Shown : public View {
     public:
-        Shown(Window &w, std::string key) : View(w), m_key(std::move(key), 800)
+        Shown(Window &w, std::string key) : View(w), m_key(std::move(key), kSide)
         {
             Images::get().want(this, {m_key});
             Images::get().arrived.connect(m_life, [this](const ImageKey &k) {
@@ -65,27 +105,29 @@ private:
         base::Lifetime m_life;
     };
     Shown *m_view;
+    Button *m_save = nullptr, *m_copy = nullptr;
+    base::Lifetime m_life;
 };
 
 } // namespace
 
-void showPicture(const std::string &key, const std::string &title)
+void showPicture(const std::string &key, const std::string &title, bool keep)
 {
     if (!key.empty())
-        App::get().show(std::make_unique<PictureWindow>(key, title.empty() ? "Picture" : title));
+        App::get().show(std::make_unique<PictureWindow>(key, title.empty() ? "Picture" : title, keep));
 }
 
-void albumPictures(const std::string &oid, const std::string &title)
+void albumPictures(const std::string &oid)
 {
     call("albumImages", Json{{"oid", oid}});
-    const ListDialog l = listDialog(title, 460, 280, {{"Image", 200, [](const Json &r) { return jstr(r, "title"); }},
-                                                      {"Size", 100, [](const Json &r) { return jint(r, "width") ? std::format("{} x {}", jint(r, "width"), jint(r, "height")) : std::string(); }},
-                                                      {"Kind", 110, [](const Json &r) { return jstr(r, "subtitle").empty() ? jstr(r, "format") : jstr(r, "subtitle"); }}}, false);
+    const ListDialog l = listDialog("Images", 460, 280, {{"Image", 200, [](const Json &r) { return jstr(r, "title"); }},
+                                                         {"Size", 100, [](const Json &r) { return jint(r, "width") ? std::format("{} x {}", jint(r, "width"), jint(r, "height")) : std::string(); }},
+                                                         {"Kind", 110, [](const Json &r) { return jstr(r, "subtitle").empty() ? jstr(r, "format") : jstr(r, "subtitle"); }}}, false);
     const auto fill = [l, oid] {
         const Json &a = prop("albumImages");
         const bool here = jstr(a, "oid") == oid;
         const Json all = here ? asArray(jget(a, "images")) : Json::array();
-        l.note->set(!here || jbool(a, "loading") ? "Loading…" : all.empty() ? "This album has no images." : many(int(all.size()), "image"));
+        l.note->set(!here || jbool(a, "loading") ? "Loading…" : all.empty() ? "Loom has no images for this album." : many(int(all.size()), "image"));
         l.table->rows.setList(all);
     };
     const auto show = [l] {
@@ -100,13 +142,16 @@ void albumPictures(const std::string &oid, const std::string &title)
             App::get().close(l.dialog);
     };
     l.dialog->button("Show", show);
+    l.dialog->needs(l.table);
     l.dialog->cancelButton("Done");
-    if (jbool(prop("albumImages"), "supportsSetMain") || jstr(prop("albumImages"), "oid") != oid)
+    if (jbool(prop("albumImages"), "supportsSetMain") || jstr(prop("albumImages"), "oid") != oid) {
         l.dialog->sideButton("Set as Cover…", [l, oid] {
             if (const Json r = chosenRow(l.table); !r.empty() && jbool(prop("albumImages"), "supportsSetMain"))
                 ask("Are you sure you want to set this image as the album cover?", "", {{"Set as Cover", [oid, id = jget(r, "id")] { call("albumSetMainImage", Json{{"oid", oid}, {"image", id}}); }}, {"Cancel"}});
             return false;
         });
+        l.dialog->needs(l.table);
+    }
     l.dialog->watch(std::set<std::string>{"albumImages"}, fill);
     l.dialog->layout();
     fill();
@@ -159,11 +204,13 @@ void albumVersions()
             call("versionsMakePrimary", Json{{"oid", oids[0]}});
         return false;
     });
+    l.dialog->needs(l.table);
     l.dialog->sideButton("Remove from Group", [chosen] {
         for (const std::string &oid : chosen("grouped"))
             call("versionsRemove", Json{{"oid", oid}});
         return false;
     });
+    l.dialog->needs(l.table);
     l.dialog->watch(std::set<std::string>{"album"}, fill);
     l.dialog->layout();
     fill();
@@ -193,6 +240,7 @@ void discVersions(int disc, const std::string &albumKey)
             App::get().close(l.dialog);
     };
     l.dialog->button("Open", open);
+    l.dialog->needs(l.table);
     l.dialog->cancelButton("Cancel", [] { call("discVersionsClear"); });
     l.dialog->watch(std::set<std::string>{"album"}, fill);
     l.dialog->layout();

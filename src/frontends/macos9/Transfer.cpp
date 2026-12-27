@@ -119,6 +119,7 @@ void importMusic(const std::vector<std::string> &paths)
                       choice("to", "Copy to", places, *to, [to, asked, &d](const Json &v) {
                           *asked = true;
                           *to = v.is_string() ? v.get<std::string>() : std::string();
+                          call("importLocationSet", Json{{"oid", *to}});
                           d.redo();
                       })};
         if (const std::string n = jstr(all, "notice"); !n.empty())

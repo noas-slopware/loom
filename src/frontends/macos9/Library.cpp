@@ -69,7 +69,7 @@ void chooseCoreFolder(bool dropbox, std::function<void(const std::string &, cons
                 rows.push_back({{"name", jstr(e, "name")}, {"more", jbool(e, "restricted") ? "restricted" : ""}, {"drive", jstr(b, "drive")}, {"entry", jstr(e, "oid")}});
         } else {
             for (const Json &d : asArray(jget(b, "drives")))
-                rows.push_back({{"name", jstr(d, "title")}, {"more", jstr(d, "subtitle")}, {"drive", jstr(d, "oid")}, {"entry", jstr(d, "root")}});
+                rows.push_back({{"name", jstr(d, "title")}, {"more", jstr(d, "subtitle")}, {"drive", jstr(d, "oid")}, {"entry", jstr(d, "root")}, {"share", jint(d, "type") == 1}});
         }
         l.table->rows.setList(std::move(rows));
         l.note->set(!inside() ? "Drives" : jbool(b, "restricted") ? "Using this folder is not recommended in Roon." : jstr(b, "path"));
@@ -102,6 +102,17 @@ void chooseCoreFolder(bool dropbox, std::function<void(const std::string &, cons
             SysBeep(1);
         return false;
     });
+    // A network share that was added once can go again.
+    l.dialog->sideButton("Remove Drive…", [l, inside] {
+        const Json r = chosenRow(l.table);
+        if (inside() || !jbool(r, "share")) {
+            SysBeep(1);
+            return false;
+        }
+        ask("Are you sure you want to remove " + jstr(r, "name") + "?", "", {{"Cancel"}, {"Remove", [drive = jstr(r, "drive")] { call("storageRemoveShare", Json{{"drive", drive}}); }}});
+        return false;
+    });
+    l.dialog->needs(l.table);
     l.dialog->watch(std::set<std::string>{"storageBrowse"}, fill);
     l.dialog->layout();
     fill();
@@ -325,6 +336,7 @@ void genreMappings()
             SysBeep(1);
         return false;
     });
+    l.dialog->needs(l.table);
     l.dialog->sideButton("About Mappings", [] {
         ask("Genre mappings let you customize Roon's handling of the genre tags embedded in your files.",
             "These mappings only affect how your genres are displayed in Roon, and your files are not modified. To see mapped genres in Roon, turn on \"Use genres extracted from file tags\" in Import Settings.", {{"OK"}}, false);
@@ -471,6 +483,42 @@ void backupSchedule(const Json &s)
     });
 }
 
+// How far the Server is with it.
+static void deleting()
+{
+    showForm("Delete Backup", 380, 110, {"backups"}, [](FormDialog &) {
+        const Json &d = jget(prop("backups"), "deleting");
+        const bool stalled = jbool(d, "stalled"), done = jbool(d, "done");
+        const double percent = jdouble(d, "percent");
+        Rows_ rows = {note(stalled ? "Stalled due to network issues" : !jstr(d, "text").empty() ? jstr(d, "text") : done ? "Deleted." : "Deleting selected backup files")};
+        if (!done && percent > 0)
+            rows.push_back(fact("Progress", std::format("{}%", std::lround(percent))));
+        if (!done)
+            rows.push_back(buttons({{"Stop", [] { call("backupDeleteCancel"); }}, {"Retry", [] { call("backupDeleteRetry"); }, stalled}}));
+        return rows;
+    }, [](FormDialog &d) {
+        d.button("Hide", [] {
+            call("backupDeleteClose");
+            return true;
+        });
+    });
+}
+
+static void restoring()
+{
+    showForm("Restoring Backup", 380, 100, {"backups"}, [](FormDialog &) {
+        const Json &r = jget(prop("backups"), "restore");
+        const std::string end = jstr(r, "resultText"), now = jstr(r, "text");
+        return Rows_{note(!end.empty() ? end : !now.empty() ? now : "Preparing")};
+    }, [](FormDialog &d) {
+        d.button("OK", [] {
+            if (!jstr(jget(prop("backups"), "restore"), "resultText").empty())
+                call("backupRestoreClear");
+            return true;
+        });
+    });
+}
+
 void backupList(const std::string &location)
 {
     const ListDialog l = listDialog("Backups", 420, 280, {{"Name", 210, [](const Json &r) { return jstr(r, "name").empty() ? jstr(r, "backupName") : jstr(r, "name"); }}, {"Date", 140, [](const Json &r) { return jstr(r, "date"); }}}, false);
@@ -486,7 +534,9 @@ void backupList(const std::string &location)
                 SysBeep(1);
                 return false;
             }
-            ask(question, more, {{"Cancel"}, {method == std::string("backupDelete") ? "Delete" : "Restore", [=] {
+            const bool deletes = method == std::string("backupDelete");
+            ask(question, more, {{"Cancel"}, {deletes ? "Delete" : "Restore", [=] {
+                                                  deletes ? deleting() : restoring();
                                                   call(method, Json{{"location", location}, {"machineId", jstr(b, "machineId")}, {"backupName", jstr(b, "backupName").empty() ? jstr(b, "name") : jstr(b, "backupName")}});
                                               }}});
             return false;
@@ -496,8 +546,8 @@ void backupList(const std::string &location)
         releaseFolders();
         return true;
     });
-    act("Restore…", "Restore this backup?", "Roon will restore this backup and relaunch.", "backupRestore");
-    act("Delete…", "Delete this backup?", "You can't undo this.", "backupDelete");
+    act("Restore…", "Restore this backup?", "This can take a while and can’t be undone. All changes since this backup was made will be lost.", "backupRestore");
+    act("Delete…", "Delete this backup?", "This can take a while and can’t be undone.", "backupDelete");
     l.dialog->watch(std::set<std::string>{"backups"}, fill);
     l.dialog->layout();
     fill();
@@ -720,9 +770,7 @@ void chooseServer()
                                                                        {"Address", 100, [](const Json &r) { return jstr(r, "host"); }}}, false);
     const auto fill = [l] {
         const Json cores = asArray(prop("cores"));
-        l.note->set(!jstr(prop("coreVersionMismatch"), "text").empty() ? jstr(prop("coreVersionMismatch"), "text")
-                    : cores.empty()                                    ? "No Roon Server found. Make sure it is running and on the same network, or enter its address."
-                                                                       : "Servers on your network");
+        l.note->set(cores.empty() ? "No Roon Server found. Make sure it is running and on the same network, or enter its address." : "Servers on your network");
         l.table->rows.setList(cores);
     };
     const auto connect = [l](const Json &r) {
@@ -736,6 +784,7 @@ void chooseServer()
             App::get().close(l.dialog);
     };
     l.dialog->button("Connect", [l, connect] { return connect(chosenRow(l.table)); });
+    l.dialog->needs(l.table);
     l.dialog->cancelButton();
     l.dialog->sideButton("Look Again", [] {
         call("rescan");
@@ -745,9 +794,58 @@ void chooseServer()
         askText("Roon Server Address", "Address:", "", "Connect", [](const std::string &h) { call("connectManualCore", Json{{"host", base::trimmed(h)}}); });
         return false;
     });
-    l.dialog->watch(std::set<std::string>{"cores", "coreId", "coreVersionMismatch"}, fill);
+    l.dialog->watch(std::set<std::string>{"cores", "coreId"}, fill);
     l.dialog->layout();
     fill();
+}
+
+// ---- a Server of another version: Roon's words, and the button that updates it from here
+
+std::string updateText(const Json &u)
+{
+    const std::string s = jstr(u, "status");
+    const Json &p = jget(u, "progress");
+    return s == "upToDate"      ? "You have the latest version installed."
+           : s == "checking"    ? "Checking for an update…"
+           : s == "available"   ? "An update is ready to be downloaded."
+           : s == "downloading" ? "Downloading…" + (p.is_number() && p.get<double>() > 0 ? std::format(" {}%", std::lround(p.get<double>())) : std::string())
+           : s == "installing"  ? "Installing…"
+           : s == "pending"     ? "An update is awaiting relaunch."
+           : s == "error"       ? "There was an error checking for an update."
+                                : "";
+}
+
+void versionMismatch()
+{
+    call("coreVersionCheck");
+    showForm("Roon Server", 440, 230, {"coreVersionMismatch"}, [](FormDialog &) {
+        const Json &m = prop("coreVersionMismatch"), &its = jget(m, "serverUpdates");
+        if (!jbool(m, "active"))
+            return Rows_{note("Loom and your Roon Server understand each other again.")};
+        const std::string screen = jstr(m, "screen"), version = jstr(jget(its, "currentVersion"), "displayValue");
+        Rows_ rows = {screen == "softwareUpdateNeeded"   ? head("Software update needed", "Loom is trying to connect, but it looks like one or more devices on your network need a software update.")
+                      : screen == "legacy"               ? head("One of your devices is running Roon Legacy", "Loom needs a Roon Server of the current generation.")
+                      : screen == "upgrade"              ? head("Time for an upgrade", "Install a new version of Roon Server to continue.")
+                                                         : head("Incompatible versions", "Loom is trying to connect, but your Roon Server is running a different version."),
+                      fact(jstr(m, "coreName").empty() ? "Roon Server" : jstr(m, "coreName"), version.empty() ? jstr(m, "serverBranchLabel") : version + ", " + jstr(m, "serverBranchLabel"))};
+        std::vector<Action> actions;
+        if (jbool(m, "updateNowVisible"))
+            actions.push_back({jstr(its, "status") == "pending" ? "Relaunch" : "Update Now", [] { call("coreVersionUpdate"); }});
+        if (jbool(m, "retryNowVisible"))
+            actions.push_back({"Retry Now", [] { call("coreVersionCheck"); }});
+        const std::string state = updateText(its);
+        if (!actions.empty())
+            rows.push_back(buttons(std::move(actions), "", state));
+        else if (!state.empty())
+            rows.push_back(note(state));
+        return rows;
+    }, [](FormDialog &d) {
+        d.button("OK", {});
+        d.sideButton("Choose a Server…", [] {
+            chooseServer();
+            return true;
+        });
+    });
 }
 
 // ---- the first steps

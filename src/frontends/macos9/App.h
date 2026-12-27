@@ -40,6 +40,7 @@ public:
     void showNowPlaying();
     void showMuse();
     void toasts();
+    void shareLink(const Json &l);
     void handle(const EventRecord &e);
     void showInfo(const std::string &which);   // "signalPath", "activity", "messages"
     void show(std::unique_ptr<Dialog> d);
@@ -72,6 +73,8 @@ private:
     std::vector<std::unique_ptr<Browser>> m_browsers;
     std::vector<std::unique_ptr<Dialog>> m_dialogs;
     std::vector<std::unique_ptr<Window>> m_others;
+    bool m_mismatch = false;
+    std::string m_link;            // the share link that was opened last
     bool m_toFolder = false;
     std::unique_ptr<PlayerWindow> m_player;
     std::unique_ptr<QueueWindow> m_queue;

@@ -9,8 +9,8 @@
 
 namespace loom::macos9 {
 
-void albumPictures(const std::string &oid, const std::string &title);
-void showPicture(const std::string &key, const std::string &title);   // large, in a window
+void albumPictures(const std::string &oid);
+void showPicture(const std::string &key, const std::string &title, bool keep = false);   // large, in a window; `keep`: with Save and Copy
 void albumVersions();                                                 // of the open album
 void discVersions(int disc, const std::string &albumKey);
 Entries albumDocuments();                                             // of the open album

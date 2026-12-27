@@ -5,7 +5,6 @@
 #include "Dialog.h"
 #include "Pages.h"
 
-#include "base/ShareTargets.h"
 #include "daemon2/Ipc.h"
 
 #include <InternetConfig.h>
@@ -240,6 +239,23 @@ void copyText(const std::string &utf8)
 
 void shareItem(const std::string &kind, const std::string &oid, const Json &header)
 {
+    const auto picture = [kind, oid, header] {
+        Json about{{"title", jstr(header, "title")}, {"artist", jstr(header, "subtitle")}};
+        const Json &page = Backend::get().prop(kind == "artist" ? "artist" : "album");   // more is known of what is open
+        if (kind != "track" && (jstr(page, "oid") == oid || oid.empty())) {
+            about["title"] = jstr(page, kind == "artist" ? "name" : "title");
+            about["artist"] = jstr(page, "artist");
+            about["date"] = jstr(page, "date");
+            about["genres"] = jget(page, "genres");
+        }
+        shareCard(kind, oid.empty() ? jstr(page, "oid") : oid, about);
+        return true;
+    };
+    // A Core without links has the picture only.
+    if (!jbool(Backend::get().prop("shareSupport"), "linkSharing")) {
+        picture();
+        return;
+    }
     std::string about = jstr(header, "title");
     if (kind != "artist" && !about.empty() && !jstr(header, "subtitle").empty())
         about += " by " + jstr(header, "subtitle");
@@ -249,33 +265,13 @@ void shareItem(const std::string &kind, const std::string &oid, const Json &head
     auto *what = raw->add<Paragraph>(about);
     auto *link = raw->add<TextField>();
     const auto url = [] { return jstr(Backend::get().prop("shareLink"), "url"); };
-    const auto post = [url, about](const char *service, const char *name) {
-        return [=] {
-            if (!openInBrowser(share::composeUrl(service, (about.empty() ? "" : about + "\n") + url())))
-                ask("Loom couldn't open your Internet browser.", std::string("Copy the link instead and paste it on ") + name + ".", {{"OK"}});
-            return false;
-        };
-    };
     raw->button("Copy Link", [url] {
         copyText(url());
         App::get().message("Link copied.");
         return true;
     });
     raw->cancelButton("Cancel");
-    raw->sideButton("Mastodon", post("mastodon", "Mastodon"));
-    raw->sideButton("Bluesky", post("bluesky", "Bluesky"));
-    raw->sideButton("Picture…", [kind, oid, header] {
-        Json about{{"title", jstr(header, "title")}, {"artist", jstr(header, "subtitle")}};
-        const Json &page = Backend::get().prop(kind == "artist" ? "artist" : "album");   // more is known of what is open
-        if (jstr(page, "oid") == oid || oid.empty()) {
-            about["title"] = jstr(page, kind == "artist" ? "name" : "title");
-            about["artist"] = jstr(page, "artist");
-            about["date"] = jstr(page, "date");
-            about["genres"] = jget(page, "genres");
-        }
-        shareCard(kind, oid.empty() ? jstr(page, "oid") : oid, about);
-        return true;
-    });
+    raw->sideButton("Picture…", picture);
     const auto fill = [=] {
         const Json &s = Backend::get().prop("shareLink");
         link->set(jbool(s, "failed") ? "Roon couldn't make a link for this." : url().empty() ? "Getting the link…" : url());

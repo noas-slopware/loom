@@ -125,6 +125,7 @@ void manage()
             askText("Rename Bookmark", "Name:", jstr(r, "name"), "Rename", [id = jstr(r, "id")](const std::string &n) { call("bookmarkRename", Json{{"id", id}, {"name", n}}); });
         return false;
     });
+    l.dialog->needs(l.table);
     l.dialog->sideButton("Delete", [l] {
         std::vector<std::string> ids;
         for (const int i : l.table->selection())
@@ -134,6 +135,7 @@ void manage()
                 {{"Delete", [ids] { call("bookmarkDelete", Json{{"ids", ids}}); }}, {"Cancel"}});
         return false;
     });
+    l.dialog->needs(l.table);
     l.dialog->watch(std::set<std::string>{"bookmarks"}, fill);
     l.dialog->layout();
     fill();

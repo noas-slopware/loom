@@ -588,10 +588,11 @@ void Browser::layout()
     for (View *v : {static_cast<View *>(m_filterLabel), static_cast<View *>(m_filter)})
         v->show(hasFilter());
     m_focusOn->show(can(Command::Focus));
-    m_focusOn->place(box(left + (pop ? 198 : 10), kHeader + 4, 66, 20));
+    const int popped = pop ? 60 + m_sort->width() + 8 : 10;
+    m_focusOn->place(box(left + popped, kHeader + 4, 66, 20));
     for (View *v : {static_cast<View *>(m_sortLabel), static_cast<View *>(m_sort)})
         v->show(pop);
-    int x = left + (m_focusOn->shown() ? 72 : 0) + (pop ? 198 : 10);
+    int x = left + (m_focusOn->shown() ? 72 : 0) + popped;
     for (size_t i = 0; i < m_buttons.size(); ++i) {
         const bool there = i < m_actions.size();
         m_buttons[i]->show(there);
@@ -602,13 +603,16 @@ void Browser::layout()
         x += w + 8;
     }
     if (hasFilter()) {
-        const int field = std::max<int>(r.right - 168, x + 46);
+        // Too narrow for both: the field explains itself.
+        const bool named = r.right - 8 - (x + 46) >= 80;
+        const int field = std::max<int>(r.right - 168, named ? x + 46 : x);
+        m_filterLabel->show(named);
         m_filterLabel->place(rect(field - 46, kHeader + 6, field - 4, kHeader + 22));
         m_filter->place(rect(field, kHeader + 3, r.right - 8, kHeader + 25));
     }
     if (pop) {
         m_sortLabel->place(box(left + 8, kHeader + 6, 48, 16));
-        m_sort->place(box(left + 60, kHeader + 4, 130, 20));
+        m_sort->place(box(left + 60, kHeader + 4, m_sort->width(), 20));
     }
     m_list->show(m_showSources);
     if (m_showSources)

@@ -20,6 +20,8 @@ void authorizations();
 void extensionSettings(const std::string &oid);
 void signIn(const std::string &service);
 void chooseServer();
+void versionMismatch();                 // the Server and Loom can't talk; updates it from here
+std::string updateText(const Json &updates);
 void onboardingChanged();   // opens and closes the first steps
 
 } // namespace loom::macos9

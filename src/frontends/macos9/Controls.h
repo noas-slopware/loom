@@ -103,6 +103,7 @@ public:
     ~PopUp() override;
     void set(const std::vector<std::string> &items, int current);
     int current() const { return m_current; }
+    int width() const;   // that its longest title needs
     void chosen(std::function<void(int)> fn) { m_chosen = std::move(fn); }
 
 protected:

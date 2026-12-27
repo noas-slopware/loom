@@ -491,6 +491,16 @@ void zoneSettings()
         const Json outputs = asArray(jget(z, "outputs"));
         Rows_ rows = {field("name", outputs.size() > 1 ? "Grouped zone name" : "Zone name", jstr(s, "name").empty() ? jstr(z, "name") : jstr(s, "name"), [set](const std::string &n) { set("name")(base::trimmed(n)); })};
         std::vector<Option> options;
+        // The pictures Roon's own clients show for this zone.
+        static constexpr const char *kIcons[] = {"default", "sofa", "chair", "livingroom", "bedroom", "bed", "bunkbed", "desk", "desk2", "desk3", "diningroom", "bookshelf", "fireplace", "hometheater", "theater", "theater2", "tv",
+                                                 "listeningroom", "gameroom", "silverware", "coffee", "pan", "shower", "sink", "toilet", "bathtub", "bar", "beermug", "martini", "artistcanvas", "garage", "garden", "grill",
+                                                 "weights", "basketball", "football", "hoop", "animalhead", "dog", "bed2", "trophy", "pool", "jacuzzi", "patio", "house", "rooftop", "doghouse", "saw", "car",
+                                                 "earbuds", "headphones", "boombox", "tablet", "phone", "laptop", "woman", "man", "boy", "girl"};
+        for (const char *k : kIcons)
+            options.push_back({std::string_view(k) == "default" ? "Default icon" : k, k});
+        const std::string icon = jstr(jget(prop("zoneSetup"), "zone"), "iconKey");
+        rows.push_back(choice("icon", "Zone icon", options, icon.empty() ? "default" : icon, [](const Json &v) { call("zoneIcon", Json{{"key", v}}); }));
+        options.clear();
         if (jbool(s, "analysisSupported")) {
             for (int i = 0; i <= 10; ++i)
                 options.push_back({counted(i, "second"), i});
@@ -515,6 +525,8 @@ void zoneSettings()
             rows.push_back(head(jstr(e, "name")));
             for (const Json &o : outputs)
                 if (outputName(o) == jstr(e, "name") || outputs.size() == 1) {
+                    if (outputs.size() > 1)   // of a zone with only this one, the zone's name is its name
+                        rows.push_back(field("output" + jstr(o, "id"), "Zone name", outputName(o), [id = jstr(o, "id")](const std::string &n) { call("outputRename", Json{{"output", id}, {"name", base::trimmed(n)}}); }));
                     for (const auto &[label, key] : {std::pair{"Type", "typeText"}, {"Device", "device"}, {"Address", "deviceInfo"}})
                         if (!jstr(o, key).empty())
                             rows.push_back(fact(label, jstr(o, key)));

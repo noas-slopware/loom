@@ -535,20 +535,43 @@ Rows_ about(State &, FormDialog &)
     for (const auto &[label, key] : {std::pair{"Hardware", "hardwareModel"}, {"Serial number", "serialNumber"}, {"Vendor version", "vendorVersion"}, {"IP address", "ipAddress"}})
         if (!jstr(s, key).empty())
             rows.push_back(fact(label, jstr(s, key)));
-    if (!prop("coreVersionMismatch").empty())
-        rows.push_back(note("The server and this client are not on the same version."));
+    if (jbool(prop("coreVersionMismatch"), "active"))
+        rows.push_back(buttons({{"Details…", versionMismatch}}, "", "The server and this client are not on the same version."));
     const std::string state = jstr(u, "status");
-    rows.push_back(head("Updates", state == "upToDate" ? "Your Roon Server is up to date." : state == "available" ? "An update is available: " + jstr(u, "available") : state));
-    std::vector<Action> actions = {{"Check for Updates", [] { call("updatesCheck"); }}};
-    if (state == "available" || state == "downloaded")
+    const bool off = !jbool(u, "supported") || jbool(u, "disabled");
+    rows.push_back(head("Updates", off ? "" : updateText(u)));
+    std::vector<Action> actions = {{"Check for Updates", [] { call("updatesCheck"); }, !off && state != "checking" && state != "downloading" && state != "installing"}};
+    if (state == "available")
         actions.push_back({"Install", [] { call("updatesInstall"); }});
-    if (state == "installed" || jbool(u, "wasJustUpdated"))
+    if (state == "pending")
         actions.push_back({"Relaunch", [] { call("updatesRelaunch"); }});
+    if (jbool(u, "hasChangeLog"))
+        actions.push_back({"Change Log…", [] {
+                               call("updatesChangeLog");
+                               showForm("Change Log", 480, 320, {"updates"}, [](FormDialog &) {
+                                   const std::string log = jstr(prop("updates"), "changeLog");
+                                   return Rows_{note(log.empty() ? "Loading…" : log)};
+                               });
+                           }});
     rows.push_back(buttons(std::move(actions)));
     if (const Json bridges = asArray(jget(prop("roonBridges"), "items")); !bridges.empty()) {
         rows.push_back(head("Roon Bridges"));
-        for (const Json &b : bridges)
+        for (const Json &b : bridges) {
+            const Json &its = jget(b, "updates");
+            const auto act = [id = jstr(b, "uniqueId")](const char *action) { return [id, action] { call("roonBridgeUpdate", Json{{"uniqueId", id}, {"action", action}}); }; };
             rows.push_back(fact(jstr(b, "machineName"), (jbool(b, "connected") ? "Connected, " : "Offline, ") + jstr(b, "ipAddress") + ", " + jstr(b, "osVersion")));
+            if (const std::string v = jstr(jget(its, "currentVersion"), "displayValue"); !v.empty())
+                rows.push_back(fact("Version", v));
+            std::vector<Action> doing;
+            if (jbool(its, "supported"))
+                doing.push_back({"Check for Updates", act("check"), jstr(its, "status") != "checking"});
+            if (jbool(its, "installVisible"))
+                doing.push_back({"Install", act("install")});
+            if (jbool(its, "relaunchVisible"))
+                doing.push_back({"Relaunch", act("relaunch")});
+            if (!doing.empty())
+                rows.push_back(buttons(std::move(doing), "", updateText(its)));
+        }
         rows.push_back(buttons({{"Refresh", [] { call("roonBridgesRefresh"); }}}));
     }
     rows.push_back(head("Loom"));

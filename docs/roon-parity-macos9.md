@@ -1213,7 +1213,7 @@ working in QEMU against a real Core; `not exercised <file:line>` when the code i
 | Feature | Where | Status |
 |---|---|---|
 | Your Year On Record, with its pictures and music | Your Year On Record window | planned |
-| Share on Mastodon and Bluesky, on every share dialog | Share dialog | planned |
+| Share on Mastodon and Bluesky, on every share dialog | none | n/a (cut from this port by Noa) |
 | News about a new Loom version | Activity window | planned |
 | Album credits page | Album page | planned |
 | Loom ARC | none | n/a (not in this port) |

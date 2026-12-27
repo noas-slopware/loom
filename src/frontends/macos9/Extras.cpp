@@ -187,6 +187,10 @@ void essentialsDialog(const std::string &artist, int at)
         call("essentialsDeckClear");
         return true;
     };
+    l.table->selectionChanged = [l] {
+        if (const auto s = l.table->selection(); !s.empty())
+            call("essentialsDeckLoad", Json{{"focus", s[0]}});
+    };
     l.dialog->button("Play/Stop", play);
     l.dialog->cancelButton("Done", [done] { done(); });
     l.dialog->sideButton("Album", [l, done] {
@@ -196,15 +200,13 @@ void essentialsDialog(const std::string &artist, int at)
         App::get().open("album", Json{{"key", key}});
         return done();
     });
+    l.dialog->needs(l.table);
     l.dialog->sideButton("Listen Later", [l] {
         if (const Json r = chosenRow(l.table); jbool(r, "listenLaterReady"))
             call("essentialsListenLater", Json{{"index", jget(r, "index")}});
         return false;
     });
-    l.table->selectionChanged = [l] {
-        if (const auto s = l.table->selection(); !s.empty())
-            call("essentialsDeckLoad", Json{{"focus", s[0]}});
-    };
+    l.dialog->needs(l.table);
     l.dialog->watch(std::set<std::string>{"essentialsDeck"}, fill);
     l.dialog->layout();
     fill();
@@ -323,10 +325,12 @@ void shareCard(const std::string &kind, const std::string &oid, const Json &abou
     const auto rows = [=](FormDialog &d) {
         const Json &s = prop("shareCard");
         std::vector<FormRow> f;
-        if (const std::string e = jstr(s, "error"); !e.empty())
-            f.push_back(note(e));
-        f.push_back(field("comment", "Comment:", c->comment, [c](const std::string &t) { c->comment = t; }));
-        f.push_back(field("name", "Your name:", c->author, [c](const std::string &t) { c->author = t; }));
+        if (jbool(s, "failed") || !jstr(s, "error").empty())
+            f.push_back(note("Roon couldn't make the picture."));
+        else if (jbool(s, "generating"))
+            f.push_back(note("Making the picture…"));
+        f.push_back(field("comment", "Comment", c->comment, [c](const std::string &t) { c->comment = t; }));
+        f.push_back(field("name", "Your name", c->author, [c](const std::string &t) { c->author = t; }));
         if (!jstr(about, "artist").empty() || kind == "artist")
             f.push_back(check("Share artist", c->artist, [c](bool on) { c->artist = on; }));
         if (kind != "artist")
@@ -393,12 +397,14 @@ void shareCard(const std::string &kind, const std::string &oid, const Json &abou
             return false;
         });
         d.cancelButton("Done", [] { call("shareCardClose"); });
-        d.watch(std::set<std::string>{"shareCard"}, [c, title = jstr(about, "title")] {
+        d.enableDefault(false);
+        d.watch(std::set<std::string>{"shareCard"}, [c, title = jstr(about, "title"), d = &d] {
             const Json &s = prop("shareCard");
+            d->enableDefault(jbool(s, "ready") && !jbool(s, "generating"));
             if (!c->asked || !jbool(s, "generated") || jstr(s, "imageUrl").empty())
                 return;
             c->asked = false;
-            showPicture(jstr(s, "imageUrl"), title);
+            showPicture(jstr(s, "imageUrl"), title, true);
             call("shareCardShared");
         });
     });

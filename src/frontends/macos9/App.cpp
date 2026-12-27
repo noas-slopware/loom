@@ -112,7 +112,27 @@ App::App() : prefs(base::paths::stateDir() + "/Mac OS.conf"), backend(base::path
             toasts();
         if (names.contains("onboarding"))
             onboardingChanged();
+        if (names.contains("coreVersionMismatch"))
+            if (const bool is = base::jbool(backend.prop("coreVersionMismatch"), "active"); is != std::exchange(m_mismatch, is) && is)
+                versionMismatch();
+        if (names.contains("shareLinkOpen"))
+            shareLink(backend.prop("shareLinkOpen"));
     });
+}
+
+// Where a share link leads, once the Server has told.
+void App::shareLink(const Json &l)
+{
+    if (l.empty() || base::jbool(l, "loading") || jstr(l, "url") == std::exchange(m_link, jstr(l, "url")))
+        return;
+    const std::string album = jstr(l, "albumKey"), artist = jstr(l, "artistKey");
+    const Json &e = jget(l, "error");
+    if (!album.empty())
+        open("album", Json{{"key", album}});
+    else if (!artist.empty())
+        open("artist", Json{{"key", artist}});
+    else
+        ask(jstr(e, "title").empty() ? "Loom can’t open this link." : jstr(e, "title"), jstr(e, "text"), {{"OK"}});
 }
 
 App::~App()
@@ -385,8 +405,11 @@ void App::showInfo(const std::string &which)
             w = std::make_unique<BlockWindow>("Activity", at, std::set<std::string>{"alerts", "exports"}, activityBlocks, "Nothing needs your attention.");
         else if (which == "year")
             w = std::make_unique<YearWindow>(place(which, box(60, 60, 540, 380)));
-        else
-            w = std::make_unique<BlockWindow>("Messages", at, std::set<std::string>{"coreMessages"}, messageBlocks, "No messages.");
+        else {
+            auto messages = std::make_unique<BlockWindow>("Messages", at, std::set<std::string>{"coreMessages"}, messageBlocks, "No messages.");
+            messages->closed = [] { Backend::get().call("messagesSeen"); };   // new until they have been looked at
+            w = std::move(messages);
+        }
     }
     w->bring();
 }
@@ -528,6 +551,7 @@ Entries App::fileMenu()
             {.text = "Import Music…", .run = [] { chooseMusic(false); }, .key = 'I', .modifiers = kMenuShiftModifier},
             {.text = "Import Folder…", .run = [] { chooseMusic(true); }},
             line(),
+            {.text = "Open Share Link…", .run = [this] { askText("Open Share Link", "Link:", "", "Open", [this](const std::string &l) { m_link.clear(); Backend::get().call("openShareLink", Json{{"url", base::trimmed(l)}}); }); }},
             {.text = "Choose Roon Server…", .run = [] { chooseServer(); }},
             line(),
             {.text = "Quit", .run = [] { base::Loop::instance().quit(); }, .key = 'Q'}};

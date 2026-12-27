@@ -64,7 +64,9 @@ void showParts(const std::string &id)
     l.table->open = [play](int, bool) { play("playNow"); };
     l.dialog->button("Done", {});
     l.dialog->sideButton("Play Now", [play] { return play("playNow"); });
+    l.dialog->needs(l.table);
     l.dialog->sideButton("Play From Here", [play] { return play("playFromHere"); });
+    l.dialog->needs(l.table);
     l.dialog->watch(std::set<std::string>{"queueParts"}, fill);
     l.dialog->layout();
     fill();
@@ -124,9 +126,11 @@ QueueWindow::QueueWindow(Rect where) : Window(Kind::Document, "Queue", where)
     m_table->take = [this](const Dragged &d, int row) {
         const Rows &rows = m_table->rows;
         if (d.from == m_table) {
-            for (const std::string &id : d.rows)
-                if (const std::string on = jstr(rows.row(row < 0 ? rows.count() - 1 : row), "id"); on != id)
-                    App::get().backend.call("moveQueueItem", Json{{"id", id}, {"on", on}});
+            // They take the place of the row they are dropped on: after it on the way down, before it on the way up.
+            const std::string on = jstr(rows.row(row < 0 ? rows.count() - 1 : row), "id");
+            const auto at = m_table->selection();
+            if (std::find(d.rows.begin(), d.rows.end(), on) == d.rows.end())
+                App::get().backend.call("queueMoveItems", Json{{"ids", d.rows}, {"where", row < 0 || (!at.empty() && at[0] < row) ? "after" : "before"}, {"relativeTo", on}});
             return;
         }
         // Up to the track that plays: next. Anywhere below: the end.

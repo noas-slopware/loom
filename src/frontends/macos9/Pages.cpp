@@ -471,6 +471,16 @@ Json Pages::rowsOf(const std::string &model, int most)
     return out;
 }
 
+// The next page of a shelf that shows everything it has.
+void Pages::moreOf(const std::string &model, const std::string &block, Json args)
+{
+    const auto r = m_rows.find(model);
+    if (r == m_rows.end() || !whole || !whole(block) || r->second->count() >= std::min(200, r->second->total()) || !m_asked.insert(model + "+" + std::to_string(r->second->count())).second)
+        return;
+    args["more"] = true;
+    call("shelf", args);
+}
+
 bool Pages::known(const std::string &model) { return !m_rows.contains(model) || !m_rows[model]->loading(); }
 
 void Pages::shelf(const std::string &service, const std::string &method, int n, const Json &more)
@@ -591,8 +601,7 @@ Pages::Blocks Pages::album()
                                      rate.sub.push_back({.text = stars(s), .run = [oid, s] { call("albumRating", Json{{"oid", oid}, {"stars", s}}); }, .checked = mineStars == s});
                                  e.push_back(std::move(rate));
                                  e.push_back({.text = "-"});
-                                 const std::string title = jstr(prop(), "title");
-                                 e.push_back({.text = "Images…", .run = [oid, title] { albumPictures(oid, title); }});
+                                 e.push_back({.text = "Images…", .run = [oid] { albumPictures(oid); }});
                                  if (Entries docs = albumDocuments(); !docs.empty())
                                      e.push_back({.text = "Documents", .run = {}, .sub = std::move(docs)});
                                  if (asArray(jget(prop(), "versions")).size() > 1)
@@ -885,8 +894,8 @@ Pages::Blocks Pages::artist()
         add(out, {.kind = Block::Kind::Text, .id = "bio0", .title = "Biography", .text = editorial(jget(a, "bio")), .show = 6});
     }
     std::vector<std::pair<std::string, Rich>> f = {
-        {group ? "Formed" : "Born", plain(joined({jstr(a, "born"), jstr(a, "from")}))},
-        {group ? "Disbanded" : "Died", plain(joined({jstr(a, "died"), jstr(a, "agedText"), jstr(a, "diedPlace")}))},
+        {group ? "Formed" : "Born", plain(joined({jstr(a, "born"), jstr(a, "from"), jstr(a, "died").empty() ? jstr(a, "agedText") : ""}))},
+        {group ? "Disbanded" : "Died", plain(joined({jstr(a, "died"), jstr(a, "died").empty() ? "" : jstr(a, "agedText"), jstr(a, "diedPlace")}))},
         {"Also known as", plain(jstr(a, "aka"))},
         {"Member of", people(jget(a, "memberOf"))}};
     for (const Json &r : asArray(jget(a, "relatives")))
@@ -937,7 +946,7 @@ Pages::Blocks Pages::artist()
         const bool up = jbool(order, "ascending");
         const auto by = [](const std::string &s, bool ascending) { return [=] { call("artistLibrarySort", Json{{"sort", s}, {"ascending", ascending}}); }; };
         const auto entry = [&](const char *id, const char *text) { return Entry{.text = text, .run = by(id, std::string_view(id) != "Popularity"), .checked = sort == id}; };
-        out.push_back({.kind = Block::Kind::Buttons, .id = "librarysort", .actions = {{.title = "My Library", .run = {}, .menu = [=] {
+        out.push_back({.kind = Block::Kind::Buttons, .id = "librarysort", .actions = {{.title = "View", .run = {}, .menu = [=] {
             return Entries{entry("Popularity", "Popularity"), entry("ReleaseDate", "Release date"), entry("Title", "Title"), {.text = "-"}, {.text = "Ascending", .run = by(sort, !up), .checked = up}};
         }}}});
     }
@@ -1463,9 +1472,9 @@ Pages::Blocks Pages::discover()
         const Json &rows = jget(jget(d, "shelves"), s.key);
         Block b = std::string_view(s.kind) == "track" ? tracks(s.key, s.title, rows) : covers(s.key, s.title, rows, s.kind, std::string_view(s.kind) == "artist" ? Icon::Artist : std::string_view(s.kind) == "work" ? Icon::Work : Icon::Album);
         if (b.kind == Block::Kind::Covers)
-            b.cell = [](const Json &r) {
+            b.cell = [heading = std::string(s.title)](const Json &r) {
                 CellText t = cellOf(r);
-                if (const std::string c = jstr(r, "caption"); !c.empty())
+                if (const std::string c = jstr(r, "caption"); !c.empty() && c != heading)
                     t.subtitle = c;
                 return t;
             };
@@ -1526,7 +1535,8 @@ Pages::Blocks Pages::service()
             for (const Shelf &s : t.shelves) {
                 const std::string model = "shelf:" + id + "/" + s.method, kind = s.kind;
                 shelf(id, s.method, 12);
-                const Json rows = rowsOf(model, 60);
+                const Json rows = rowsOf(model, 200);
+                moreOf(model, s.method, {{"service", id}, {"method", s.method}, {"key", id + "/" + s.method}});
                 if (jbool(jget(status, model.c_str()), "failed")) {
                     add(out, {.kind = Block::Kind::Text, .id = s.method, .title = s.title, .text = plain("Error loading content")});
                 } else if (!rows.empty()) {

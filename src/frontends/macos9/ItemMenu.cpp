@@ -64,8 +64,6 @@ void focusBrowser(const std::string &page, const std::string &column, const std:
 bool leftOut(const Json &e, const std::string &kind)
 {
     const std::string id = jstr(e, "id");
-    if (id == "share")
-        return !jbool(Backend::get().prop("shareSupport"), "linkSharing");
     return id.starts_with("arc") || id == "contributeEssentials" || (id == "edit" && !canEdit(kind));
 }
 

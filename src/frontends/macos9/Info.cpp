@@ -3,6 +3,7 @@
 #include "App.h"
 #include "Dialog.h"
 #include "Pages.h"
+#include "Sheets.h"
 
 #include "base/Strings.h"
 #include "daemon2/Ipc.h"
@@ -142,6 +143,12 @@ BlockWindow::BlockWindow(const std::string &title, const Rect &where, std::set<s
 
 void BlockWindow::refresh() { m_page->set(m_blocks()); }
 
+BlockWindow::~BlockWindow()
+{
+    if (closed)
+        closed();
+}
+
 void BlockWindow::layout()
 {
     const Rect r = size();
@@ -218,14 +225,25 @@ std::vector<Block> messageBlocks()
 {
     std::vector<Block> out;
     const Json &m = Backend::get().prop("coreMessages");
-    const auto add = [&](const Json &x, const std::string &id) {
-        if (!jstr(x, "title").empty() || !jstr(x, "text").empty())
-            out.push_back({.kind = Block::Kind::Text, .id = id, .title = jstr(x, "title"), .text = plain(jstr(x, "text"))});
+    const auto call = [](const char *method, const std::string &oid) { Backend::get().call(method, Json{{"oid", oid}}); };
+    const auto add = [&](const Json &x, const char *part) {
+        const Json &t = jget(x, part);
+        const std::string oid = jstr(x, "oid"), url = jstr(t, "actionUrl"), label = jstr(t, "actionLabel");
+        if (!t.is_object() || (jstr(t, "title").empty() && jstr(t, "body").empty()))
+            return;
+        out.push_back({.kind = Block::Kind::Text, .id = part + oid, .title = jstr(t, "title") + (jbool(x, "isNew") ? " (New)" : ""), .text = plain(jstr(t, "body"))});
+        Block b{.kind = Block::Kind::Buttons, .id = std::string("do") + part + oid};
+        if (!url.empty())
+            b.actions.push_back({label.empty() ? "Open" : label, [=] {
+                                     openInBrowser(url);
+                                     call("messageEngaged", oid);
+                                 }});
+        b.actions.push_back({"Dismiss", [=] { call("messageDismiss", oid); }});
+        out.push_back(std::move(b));
     };
     add(jget(m, "hero"), "hero");
-    int n = 0;
     for (const Json &x : asArray(jget(m, "items")))
-        add(x, "item" + std::to_string(n++));
+        add(x, "notification");
     return out;
 }
 

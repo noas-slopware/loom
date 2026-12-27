@@ -29,6 +29,7 @@ public:
     void forget(const void *who) { want(who, {}); }
     // Centred in `r`, in its own shape. False: not there yet, nothing was drawn.
     bool draw(const ImageKey &key, const Rect &r);
+    bool copy(const ImageKey &key);   // to the clipboard, as large as it was fetched
 
     base::Signal<const ImageKey &> arrived;   // also when there is no such picture
 

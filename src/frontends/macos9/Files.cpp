@@ -1,6 +1,7 @@
 #include "Files.h"
 
 #include "App.h"
+#include "Dialog.h"
 
 #include "base/Loop.h"
 #include "base/Strings.h"
@@ -81,6 +82,46 @@ std::vector<std::string> chooseFiles(const std::string &message, const std::vect
     if (NavGetFile(nullptr, &reply, &o, eventUPP, nullptr, filterUPP, nullptr, nullptr) != noErr)
         return {};
     return paths(reply);
+}
+
+bool saveFile(const std::string &message, const std::string &name, const std::string &bytes, OSType type, OSType creator)
+{
+    static const NavEventUPP eventUPP = NewNavEventUPP(events);
+    NavDialogOptions o = options(message);
+    CopyCStringToPascal(name.substr(0, 31).c_str(), o.savedFileName);
+    NavReplyRecord reply{};
+    if (NavPutFile(nullptr, &reply, &o, eventUPP, type, creator, nullptr) != noErr || !reply.validRecord)
+        return true;
+    AEKeyword key;
+    DescType got;
+    FSSpec spec;
+    Size size;
+    OSErr err = AEGetNthPtr(&reply.selection, 1, typeFSS, &key, &got, &spec, sizeof spec, &size);
+    if (err == noErr) {
+        // The dialog has asked about replacing. What is there keeps its place and gets new contents.
+        err = FSpCreate(&spec, creator, type, reply.keyScript);
+        const bool made = err == noErr;
+        short file = 0;
+        if (made || err == dupFNErr)
+            err = FSpOpenDF(&spec, fsWrPerm, &file);
+        if (err == noErr) {
+            long n = long(bytes.size());
+            err = SetEOF(file, 0);
+            if (err == noErr)
+                err = FSWrite(file, &n, bytes.data());
+            if (const OSErr closed = FSClose(file); err == noErr)
+                err = closed;
+            FlushVol(nullptr, spec.vRefNum);
+        }
+        if (err == noErr)
+            NavCompleteSave(&reply, kNavTranslateInPlace);
+        else if (made)
+            FSpDelete(&spec);
+    }
+    NavDisposeReply(&reply);
+    if (err != noErr)
+        ask("The file couldn't be saved.", err == dskFulErr ? "The disk is full." : err == wPrErr || err == vLckdErr ? "The disk is locked." : "Error " + std::to_string(err) + ".", {{"OK"}});
+    return err == noErr;
 }
 
 std::string chooseFolder(const std::string &message)

@@ -5,7 +5,6 @@
 #include "FormRows.h"
 #include "Sheets.h"
 
-#include "base/ShareTargets.h"
 #include "base/Strings.h"
 #include "daemon2/Ipc.h"
 
@@ -99,21 +98,10 @@ std::string shareLine(const Json &page)
     return std::format("My Year On Record {}\n", jint(year(), "year")) + base::replaceAll(base::replaceAll(jstr(page, "eyebrow"), "Your ", "My "), " your ", " my ") + ": " + jstr(page, "fact");
 }
 
-Entries shareMenu(const Json &page)
+void copyPage(const Json &page)
 {
-    const std::string text = shareLine(page);
-    const auto post = [text](const char *service, const char *name) {
-        return [=] {
-            if (!openInBrowser(share::composeUrl(service, text)))
-                ask("Loom couldn't open your Internet browser.", std::string("Copy the text instead and paste it on ") + name + ".", {{"OK"}});
-        };
-    };
-    return {{.text = "Copy Text", .run = [text] {
-                 copyText(text);
-                 App::get().message("Copied.");
-             }},
-            {.text = "Share on Mastodon", .run = post("mastodon", "Mastodon")},
-            {.text = "Share on Bluesky", .run = post("bluesky", "Bluesky")}};
+    copyText(shareLine(page));
+    App::get().message("Copied.");
 }
 
 } // namespace
@@ -128,10 +116,11 @@ YearWindow::YearWindow(const Rect &where) : Window(Window::Kind::Document, "Your
     m_page->empty = "Getting your year ready.";
     m_back = add<Button>("Previous", [this] { turn(-1); });
     m_next = add<Button>("Next", [this] { turn(1); });
-    m_share = add<Button>("Share", [this] {
+    m_share = add<Button>("Copy Text", [this] {
         const Json &pages = jget(year(), "pages");
-        if (m_at < int(pages.size()))
-            popUpMenu(mouse(), shareMenu(pages[size_t(m_at)]));
+        if (m_at >= int(pages.size()))
+            return;
+        copyPage(pages[size_t(m_at)]);
     });
     // One of the year's most played tracks plays quietly with it, on this Mac.
     m_music = add<Button>("Music", [] {});
@@ -165,9 +154,10 @@ void YearWindow::layout()
     const int y = r.bottom - kFoot + 12, right = r.right - 24;
     m_next->place(box(right - 74, y, 74, 20));
     m_back->place(box(right - 160, y, 74, 20));
-    m_share->place(box(14, y, 74, 20));
-    m_music->place(box(94, y, 78, 20));
-    m_where->place(rect(m_music->shown() ? 180 : 96, y + 2, right - 168, y + 18));
+    m_share->place(box(14, y, m_share->width(), 20));
+    const int after = 14 + m_share->width() + 8;
+    m_music->place(box(after, y, 78, 20));
+    m_where->place(rect(m_music->shown() ? after + 86 : after, y + 2, right - 168, y + 18));
 }
 
 void YearWindow::background()
@@ -238,7 +228,7 @@ std::vector<Block> YearWindow::blocks() const
         s.text("Now share the love. Choose a line to share it.", "Thanks for listening.");
         Block lines{.kind = BlockKind::Facts, .id = "lines"};
         for (const Json &p : pages)
-            lines.facts.push_back({jstr(p, "eyebrow"), {Span{jstr(p, "fact"), [p](bool) { popUpMenu(mouse(), shareMenu(p)); }}}});
+            lines.facts.push_back({jstr(p, "eyebrow"), {Span{jstr(p, "fact"), [p](bool) { copyPage(p); }}}});
         s.out.push_back(std::move(lines));
         return s.out;
     }

@@ -301,6 +301,7 @@ void discList(const std::string &album)
             l.table->open(at[0], false);
         return false;
     });
+    l.dialog->needs(l.table);
     l.dialog->watch(std::set<std::string>{"editInfo"}, fill);
     l.dialog->layout();
     fill();
@@ -1106,6 +1107,28 @@ Json tagOwner(const std::string &oid)
     return jstr(prop("tagInfo"), "oid") == oid && jbool(prop("tagInfo"), "shared") ? Json("") : Json();
 }
 
+void copyToFolder(const std::string &oid, const std::string &title)
+{
+    auto name = std::make_shared<std::string>(title), folder = std::make_shared<std::string>();
+    showForm("Copy Playlist", 400, 110, {"playlistFolders"}, [name, folder](FormDialog &d) {
+        std::vector<Option> places = {{"Top level", ""}};
+        for (const Json &f : asArray(prop("playlistFolders")))
+            if (jbool(f, "custom") || jbool(f, "isRoonFolder"))
+                places.push_back({jstr(f, "name"), jstr(f, "id")});
+        return Rows_{field("name", "Name", *name, [name](const std::string &t) { *name = base::trimmed(t); }),
+                     choice("folder", "Copy to", places, *folder, [folder, &d](const Json &v) {
+                         *folder = v.is_string() ? v.get<std::string>() : std::string();
+                         d.redo();
+                     })};
+    }, [oid, title, name, folder](FormDialog &d) {
+        d.button("Copy", [=] {
+            call("copyPlaylistToFolder", Json{{"oid", oid}, {"name", name->empty() ? title : *name}, {"folder", *folder}});
+            return true;
+        });
+        d.cancelButton();
+    });
+}
+
 void playlistEditor(const std::string &oid, const Json &hint)
 {
     call("playlistExtras", Json{{"oid", oid}});
@@ -1128,6 +1151,7 @@ void playlistEditor(const std::string &oid, const Json &hint)
             if (jbool(f, "custom") || jbool(f, "isRoonFolder"))
                 folders.push_back({jstr(f, "name"), jstr(f, "id")});
         rows.push_back(choice("folder", "Folder", folders, Json(jstr(row, "folderId")), [oid](const Json &v) { call("movePlaylist", Json{{"oid", oid}, {"folderId", v}}); }));
+        rows.push_back(buttons({{"Copy to Folder…", [oid, title] { copyToFolder(oid, title); }}}));
         if (jbool(extras, "supportsCover")) {
             std::vector<Action> actions = {{"Choose Picture…", [oid] {
                                                 if (const std::string path = pictureFile(); !path.empty())

@@ -158,6 +158,43 @@ void Images::makeRoom()
     }
 }
 
+bool Images::copy(const ImageKey &key)
+{
+    const auto at = m_images.find(key);
+    if (at == m_images.end() || !at->second.world)
+        return false;
+    const Image &image = at->second;
+    CGrafPtr port;
+    GDHandle device;
+    GetGWorld(&port, &device);
+    SetGWorld(image.world, nullptr);
+    ForeColor(blackColor);
+    BackColor(whiteColor);
+    const Rect r = box(0, 0, image.cover.width, image.cover.height);
+    OpenCPicParams p{};
+    p.srcRect = r;
+    p.hRes = p.vRes = 72L << 16;
+    p.version = -2;
+    const PicHandle pic = OpenCPicture(&p);   // nothing is drawn while it records
+    if (pic) {
+        ClipRect(&r);
+        const BitMap *bits = GetPortBitMapForCopyBits(image.world);
+        CopyBits(bits, bits, &r, &r, srcCopy, nullptr);
+        ClosePicture();
+    }
+    const bool good = pic && QDError() == noErr && !EmptyRect(&(*pic)->picFrame);
+    SetGWorld(port, device);
+    ScrapRef scrap;
+    OSStatus err = good ? ClearCurrentScrap() : OSStatus(memFullErr);
+    if (err == noErr && (err = GetCurrentScrap(&scrap)) == noErr) {
+        HLock(Handle(pic));
+        err = PutScrapFlavor(scrap, kScrapFlavorTypePicture, kScrapFlavorMaskNone, GetHandleSize(Handle(pic)), *pic);
+    }
+    if (pic)
+        KillPicture(pic);
+    return err == noErr;
+}
+
 bool Images::draw(const ImageKey &key, const Rect &r)
 {
     const auto at = m_images.find(key);
