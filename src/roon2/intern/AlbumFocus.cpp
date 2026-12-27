@@ -1,4 +1,5 @@
 #include "AlbumFocus.h"
+#include "HistogramRows.h"
 
 #include "ObjectGraph.h"
 #include "Wire.h"
@@ -373,25 +374,6 @@ std::string objectName(const ObjectGraph &g, const Value &v, const NameFn &name,
     if (column == "genres" || column == "tags")
         return o->str("Name");
     return name(*o);
-}
-
-using Row = std::pair<Json, bool>;
-
-Json byCount(std::vector<Row> &rows)
-{
-    std::stable_sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) {
-        const int ca = jint(a.first, "count"), cb = jint(b.first, "count");
-        if (ca != cb)
-            return ca > cb;
-        if (a.second != b.second)
-            return a.second;
-        return localeAwareCompare(jstr(a.first, "text"), jstr(b.first, "text")) < 0;
-    });
-    Json out = Json::array();
-    for (auto &r : rows)
-        out.push_back(std::move(r.first));
-    rows.clear();
-    return out;
 }
 
 Json slice(const Json &arr, size_t from, size_t to)

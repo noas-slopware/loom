@@ -1,4 +1,5 @@
 #include "DetailBrowse.h"
+#include "HistogramRows.h"
 
 #include "ObjectGraph.h"
 #include "Wire.h"
@@ -150,34 +151,6 @@ std::string modeOf(const Json &modes, const std::string &column, const std::stri
 {
     const std::string m = jstr(modes, column);
     return m == "any" || m == "all" ? m : fallback;
-}
-
-using Row = std::pair<Json, bool>;   // value row, IsPriority
-
-Json byCount(std::vector<Row> &rows)
-{
-    struct Key {
-        int count;
-        bool priority;
-        const std::string *text;
-        Json *row;
-    };
-    std::vector<Key> keys;
-    keys.reserve(rows.size());
-    for (Row &r : rows)
-        keys.push_back({jint(r.first, "count"), r.second, r.first["text"].get_ptr<const std::string *>(), &r.first});
-    std::stable_sort(keys.begin(), keys.end(), [](const Key &a, const Key &b) {
-        if (a.count != b.count)
-            return a.count > b.count;
-        if (a.priority != b.priority)
-            return a.priority;
-        return localeAwareCompare(*a.text, *b.text) < 0;
-    });
-    Json out = Json::array();
-    out.get_ref<Json::array_t &>().reserve(keys.size());
-    for (const Key &k : keys)
-        out.push_back(std::move(*k.row));
-    return out;
 }
 
 Json valueRow(std::string id, std::string text, int count)

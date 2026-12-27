@@ -1,4 +1,5 @@
 #include "BrowserFocus.h"
+#include "HistogramRows.h"
 
 #include "ObjectGraph.h"
 #include "Wire.h"
@@ -310,8 +311,7 @@ Json specColumns(const std::vector<ColSpec> &specs, const ObjectGraph &g, const 
                             {"more", remote ? "remote" : values.size() > limit ? "local" : ""}, {"empty", "No " + title}});
     };
     for (const ColSpec &s : specs) {
-        using Row = std::pair<Json, bool>;
-        std::vector<Row> rows;
+                std::vector<Row> rows;
         for (const Hist &h : hist(g, info, s.infoField, complete)) {
             if (h.count < 1)
                 continue;
@@ -328,18 +328,7 @@ Json specColumns(const std::vector<ColSpec> &specs, const ObjectGraph &g, const 
                 rows.push_back({value(h.value.toString(), h.value.toString(), h.count), h.priority});
             }
         }
-        std::stable_sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) {
-            const int ca = jint(a.first, "count"), cb = jint(b.first, "count");
-            if (ca != cb)
-                return ca > cb;
-            if (a.second != b.second)
-                return a.second;
-            return localeAwareCompare(jstr(a.first, "text"), jstr(b.first, "text")) < 0;
-        });
-        Json values = Json::array();
-        for (const auto &r : rows)
-            values.push_back(r.first);
-        add(s.id, s.title, values, 6, s.modeMember != nullptr, s.moreMethod != nullptr);
+        add(s.id, s.title, byCount(rows), 6, s.modeMember != nullptr, s.moreMethod != nullptr);
     }
     // The extra columns (Inspector and its range link) go before Tags, as Roon draws them.
     Json ordered = Json::array();
