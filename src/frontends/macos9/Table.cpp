@@ -38,25 +38,15 @@ Table::Table(Window &w, std::vector<Column> columns) : ControlView(w), m_columns
     cc.version = kDataBrowserLatestCustomCallbacks;
     InitDataBrowserCustomCallbacks(&cc);
     cc.u.v1.drawItemCallback = cellUPP;
+    static const auto hitUPP = NewDataBrowserHitTestUPP(hit);
+    static const auto trackUPP = NewDataBrowserTrackingUPP(track);
+    // Without these two a click on a cell that is drawn here counts as one beside every row.
+    cc.u.v1.hitTestCallback = hitUPP;
+    cc.u.v1.trackingCallback = trackUPP;
     SetDataBrowserCustomCallbacks(c, &cc);
-    for (size_t i = 0; i < m_columns.size(); ++i) {
-        const Str title(m_columns[i].title);
-        DataBrowserListViewColumnDesc d{};
-        d.propertyDesc.propertyID = kFirst + i;
-        d.propertyDesc.propertyType = kDataBrowserCustomType;
-        d.propertyDesc.propertyFlags = kDataBrowserListViewSelectionColumn | kDataBrowserListViewMovableColumn | (m_columns[i].sort.empty() ? 0 : kDataBrowserListViewSortableColumn);
-        d.headerBtnDesc.version = kDataBrowserListViewLatestHeaderDesc;
-        d.headerBtnDesc.minimumWidth = 24;
-        d.headerBtnDesc.maximumWidth = 900;
-        d.headerBtnDesc.titleString = title;
-        d.headerBtnDesc.initialOrder = kDataBrowserOrderIncreasing;
-        d.headerBtnDesc.btnFontStyle.flags = kControlUseFontMask | kControlUseJustMask;
-        d.headerBtnDesc.btnFontStyle.font = kControlFontViewSystemFont;
-        d.headerBtnDesc.btnFontStyle.just = m_columns[i].just;
-        d.headerBtnDesc.btnContentInfo.contentType = kControlContentTextOnly;
-        AddDataBrowserListViewColumn(c, &d, kDataBrowserListViewAppendColumn);
-        SetDataBrowserTableViewNamedColumnWidth(c, kFirst + i, UInt16(m_columns[i].width));
-    }
+    for (size_t i = 0; i < m_columns.size(); ++i)
+        if (m_columns[i].shown)
+            addColumn(i, kDataBrowserListViewAppendColumn);
     SetDataBrowserTableViewRowHeight(c, kRow);
     SetDataBrowserListViewHeaderBtnHeight(c, kHeader);
     SetDataBrowserHasScrollBars(c, false, true);
@@ -70,16 +60,60 @@ Table::Table(Window &w, std::vector<Column> columns) : ControlView(w), m_columns
     });
 }
 
-void Table::refill()
+// The Data Browser still reports that the selection goes, so its control goes first.
+Table::~Table()
 {
     m_quiet = true;
-    RemoveDataBrowserItems(m_ref, kDataBrowserNoItem, 0, nullptr, kDataBrowserItemNoProperty);
-    m_count = rows.count();
-    std::vector<DataBrowserItemID> ids(size_t(m_count), 0);
-    for (int i = 0; i < m_count; ++i)
-        ids[size_t(i)] = DataBrowserItemID(i + 1);
-    if (m_count)
-        AddDataBrowserItems(m_ref, kDataBrowserNoItem, UInt32(m_count), ids.data(), kDataBrowserItemNoProperty);
+    dispose();
+}
+
+void Table::addColumn(size_t i, UInt32 at)
+{
+    const Str title(m_columns[i].title);
+    DataBrowserListViewColumnDesc d{};
+    d.propertyDesc.propertyID = kFirst + i;
+    d.propertyDesc.propertyType = kDataBrowserCustomType;
+    d.propertyDesc.propertyFlags = kDataBrowserListViewSelectionColumn | kDataBrowserListViewMovableColumn | (m_columns[i].sort.empty() ? 0 : kDataBrowserListViewSortableColumn);
+    d.headerBtnDesc.version = kDataBrowserListViewLatestHeaderDesc;
+    d.headerBtnDesc.minimumWidth = 24;
+    d.headerBtnDesc.maximumWidth = 900;
+    d.headerBtnDesc.titleString = title;
+    d.headerBtnDesc.initialOrder = kDataBrowserOrderIncreasing;
+    d.headerBtnDesc.btnFontStyle.flags = kControlUseFontMask | kControlUseJustMask;
+    d.headerBtnDesc.btnFontStyle.font = kControlFontViewSystemFont;
+    d.headerBtnDesc.btnFontStyle.just = m_columns[i].just;
+    d.headerBtnDesc.btnContentInfo.contentType = kControlContentTextOnly;
+    AddDataBrowserListViewColumn(m_ref, &d, at);
+    SetDataBrowserTableViewNamedColumnWidth(m_ref, kFirst + i, UInt16(m_columns[i].width));
+}
+
+void Table::showColumn(size_t i, bool on)
+{
+    if (m_columns[i].shown == on)
+        return;
+    m_columns[i].shown = on;
+    if (on)
+        addColumn(i, UInt32(std::count_if(m_columns.begin(), m_columns.begin() + long(i), [](const Column &c) { return c.shown; })));
+    else
+        RemoveDataBrowserTableViewColumn(m_ref, kFirst + i);
+    placed();
+    redraw();
+}
+
+void Table::refill()
+{
+    // Items are places, so only the number of them changes. Taking all away and bringing the same ones back leaves the
+    // Data Browser unable to select any.
+    m_quiet = true;
+    clearSelection();
+    const int was = std::exchange(m_count, rows.count());
+    std::vector<DataBrowserItemID> ids;
+    for (int i = std::min(was, m_count); i < std::max(was, m_count); ++i)
+        ids.push_back(DataBrowserItemID(i + 1));
+    if (m_count > was)
+        AddDataBrowserItems(m_ref, kDataBrowserNoItem, UInt32(ids.size()), ids.data(), kDataBrowserItemNoProperty);
+    else if (m_count < was)
+        RemoveDataBrowserItems(m_ref, kDataBrowserNoItem, UInt32(ids.size()), ids.data(), kDataBrowserItemNoProperty);
     m_quiet = false;
     later();
     if (selectionChanged)
@@ -107,6 +141,8 @@ void Table::placed()
     int all = 0, fixed = 0;
     std::vector<UInt16> widths(m_columns.size());
     for (size_t i = 0; i < widths.size(); ++i) {
+        if (!m_columns[i].shown)
+            continue;
         GetDataBrowserTableViewNamedColumnWidth(m_ref, kFirst + i, &widths[i]);
         (m_columns[i].width <= 64 ? fixed : all) += widths[i];
     }
@@ -116,10 +152,10 @@ void Table::placed()
     int left = share;
     size_t last = 0;
     for (size_t i = 0; i < widths.size(); ++i)
-        if (m_columns[i].width > 64)
+        if (m_columns[i].shown && m_columns[i].width > 64)
             last = i;
     for (size_t i = 0; i < widths.size(); ++i) {
-        if (m_columns[i].width <= 64)
+        if (!m_columns[i].shown || m_columns[i].width <= 64)
             continue;
         const int n = i == last ? left : std::max(24, widths[i] * share / all);
         SetDataBrowserTableViewNamedColumnWidth(m_ref, kFirst + i, UInt16(std::max(24, n)));
@@ -250,7 +286,14 @@ void Table::select(int i)
         reveal(i);
 }
 
-void Table::clearSelection() { SetDataBrowserSelectedItems(m_ref, 0, nullptr, kDataBrowserItemsAssign); }
+void Table::clearSelection()
+{
+    std::vector<DataBrowserItemID> ids;
+    for (const int i : selection())
+        ids.push_back(DataBrowserItemID(i + 1));
+    if (!ids.empty())
+        SetDataBrowserSelectedItems(m_ref, UInt32(ids.size()), ids.data(), kDataBrowserItemsRemove);
+}
 void Table::reveal(int i) { RevealDataBrowserItem(m_ref, DataBrowserItemID(i + 1), kFirst, kDataBrowserRevealOnly); }
 
 void Table::showSort(const std::string &key, bool ascending)

@@ -74,7 +74,7 @@ void Scroller::scrollTo(int offset)
         return;
     }
     const RgnHandle rest = NewRgn();
-    NormalizeThemeDrawingState();
+    ground();
     ScrollRect(&r, 0, short(-by), rest);
     // More than the strip when another window lay over the part that moved.
     Rect bare;
@@ -91,13 +91,20 @@ void Scroller::reveal(int top, int bottom)
         scrollTo(std::min(top, bottom - heightOf(frame)));
 }
 
+void Scroller::ground()
+{
+    NormalizeThemeDrawingState();   // white and black, not the window's background
+    if (dialogGround)
+        SetThemeBackground(window.active() ? kThemeBrushDialogBackgroundActive : kThemeBrushDialogBackgroundInactive, 32, true);
+}
+
 void Scroller::paintRange(int top, int bottom)
 {
     const Rect r = inner(), part = rect(r.left, std::max<int>(r.top, r.top + top - m_offset), r.right, std::min<int>(r.bottom, r.top + bottom - m_offset));
     if (EmptyRect(&part))
         return;
     const Clip clip(part);
-    NormalizeThemeDrawingState();   // white and black, not the window's background
+    ground();
     EraseRect(&part);
     paintContent(rect(r.left, r.top - m_offset, r.right, r.bottom), part.top - r.top + m_offset, part.bottom - r.top + m_offset);
 }

@@ -12,8 +12,6 @@ public:
 
     void layout() override;
     void background() override;
-    bool can(Command c) const override { return c == Command::Close; }
-    void run(Command c) override;
 
 private:
     void refresh();

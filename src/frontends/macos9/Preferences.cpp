@@ -1,0 +1,623 @@
+#include "Preferences.h"
+
+#include "App.h"
+#include "Devices.h"
+#include "FormRows.h"
+#include "Library.h"
+#include "Sheets.h"
+
+#include "base/Strings.h"
+#include "daemon2/Ipc.h"
+
+#include <algorithm>
+#include <cmath>
+#include <ctime>
+#include <format>
+#include <memory>
+
+namespace loom::macos9 {
+
+using base::jbool;
+using base::jdouble;
+using base::jget;
+using base::jint;
+using base::jstr;
+using daemon2::asArray;
+
+namespace {
+
+using Rows_ = std::vector<FormRow>;
+const Json &prop(const std::string &name) { return Backend::get().prop(name); }
+void call(const std::string &method, const Json &args = Json::object()) { Backend::get().call(method, args); }
+void setSetting(const std::string &key, const Json &value) { call("setSetting", Json{{"key", key}, {"value", value}}); }
+std::string text(const std::string &name) { return prop(name).is_string() ? prop(name).get<std::string>() : std::string(); }
+bool yes(const std::string &name) { return prop(name).is_boolean() && prop(name).get<bool>(); }
+
+FormRow setting(const char *label, const std::string &key, const char *help = "") { return check(label, yes(key), [key](bool on) { setSetting(key, on); }, help); }
+FormRow pref(const char *label, const std::string &key, const char *help = "") { return check(label, jbool(prop("prefs"), key), [key](bool on) { setSetting("prefs." + key, on); }, help); }
+
+struct State {
+    std::set<std::string> devices;   // groups of audio devices shown whole
+    std::string category;            // Play Actions
+};
+
+// ---- lists to turn on and off and to put in order: languages, editorial sources, play actions
+
+void orderedList(const std::string &title, const std::string &help, std::set<std::string> props, std::function<Json()> get, std::function<std::string(const Json &)> name, std::function<void(const Json &)> set,
+                 std::function<Json()> defaults = {})
+{
+    auto d = std::make_unique<Dialog>(title, 380, 290);
+    Dialog *raw = d.get();
+    auto *text = raw->add<Paragraph>(help);
+    auto *list = raw->add<CheckList>();
+    const auto fill = [list, get, name] {
+        std::vector<CheckList::Line> lines;
+        for (const Json &x : get())
+            lines.push_back({name(x), "", jbool(x, "enabled") ? 1 : 0});
+        list->set(std::move(lines));
+    };
+    list->toggle = [get, set](int i) {
+        Json all = get();
+        if (size_t(i) < all.size()) {
+            all[size_t(i)]["enabled"] = !jbool(all[size_t(i)], "enabled");
+            set(all);
+        }
+    };
+    const auto move = [list, get, set](int by) {
+        return [list, get, set, by] {
+            Json all = get();
+            const int at = list->current(), to = at + by;
+            if (at < int(all.size()) && to >= 0 && to < int(all.size())) {
+                std::swap(all[size_t(at)], all[size_t(to)]);
+                list->setCurrent(to);
+                set(all);
+            }
+            return false;
+        };
+    };
+    raw->framed = {list};
+    raw->button("Done", {});
+    raw->sideButton("Move Up", move(-1));
+    raw->sideButton("Move Down", move(1));
+    if (defaults)
+        raw->sideButton("Defaults", [set, defaults] {
+            set(defaults());
+            return false;
+        });
+    raw->arrange = [text, list](Rect r) {
+        const int h = text->fit(widthOf(r));
+        text->place(box(r.left, r.top, widthOf(r), h));
+        list->place(rect(r.left, r.top + h + 8, r.right, r.bottom));
+    };
+    raw->watch(std::move(props), fill);
+    fill();
+    App::get().show(std::move(d));
+    raw->focus(list);
+}
+
+// ---- the panels
+
+Rows_ general(State &, FormDialog &)
+{
+    const Json &server = prop("serverSettings"), &prefs = prop("prefs"), &core = prop("corePrefs");
+    const std::string name = jstr(jget(server, "server"), "name");
+    Rows_ rows = {head("Server"), fact("Roon Server", name.empty() ? text("coreName") : name), buttons({{"Disconnect", [] { call("disconnectCore"); }}})};
+    rows.push_back(head("Library"));
+    rows.push_back(pref("Show hidden tracks and albums", "showHidden", "Hidden tracks and albums are not shown in Roon by default."));
+    rows.push_back(pref("Folder browser shows cover art when available", "folderArt"));
+    rows.push_back(choice("composers", "Show composer credits", {{"Less", "less"}, {"Default", "default"}, {"More", "more"}, {"Always", "always"}},
+                          text("composerCredits").empty() ? "default" : text("composerCredits"), [](const Json &v) { setSetting("composerCredits", v); }));
+    rows.push_back(buttons({{"Show Essentials for All Artists", [] { call("essentialsShowAll"); }}}));
+    const auto ordered = [](const char *title, const char *key, const char *label) {
+        return [title, key = std::string(key), label] {
+            orderedList(title, "Those with a check mark are used, the first in the list before the others.", {key}, [key] { return Json(asArray(prop(key))); }, [label](const Json &x) { return jstr(x, label); },
+                        [key](const Json &all) { setSetting(key, all); });
+        };
+    };
+    rows.push_back(buttons({{"Languages…", ordered("Languages for Artist and Album Names", "nameLanguages", "native")}, {"Editorial Sources…", ordered("Editorial Sources", "editorialList", "name")}}));
+    rows.push_back(head("Album page"));
+    rows.push_back(setting("Show track numbers", "showTrackNumbers"));
+    rows.push_back(setting("Show playlist links", "showPlaylistLinks"));
+    rows.push_back(setting("Show tag links", "showTagLinks"));
+    rows.push_back(pref("Show library counts for recordings", "libraryCounts"));
+    rows.push_back(buttons({{"Customize Album Display…", [] {
+                                 showForm("Customize Album Display", 360, 320, {"prefs"}, [](FormDialog &) {
+                                     Rows_ all = {note("What is shown on albums:")};
+                                     for (const auto &[key, label] : {std::pair{"albumFavorite", "Favorite"}, {"albumBanned", "Banned"}, {"albumListenLater", "Listen Later"}, {"albumPick", "Pick badge"}, {"albumRating", "Rating"},
+                                                                     {"albumInLibrary", "In library"}, {"albumTidal", "TIDAL"}, {"albumQobuz", "Qobuz"}, {"albumKkbox", "KKBOX"}, {"albumNugs", "nugs"}, {"albumMqa", "MQA"},
+                                                                     {"albumExplicit", "Explicit"}, {"albumCompilation", "Compilation"}, {"albumLive", "Live"}, {"albumBootleg", "Bootleg"}, {"albumFormat", "Format"},
+                                                                     {"albumLoudness", "Dynamic range"}, {"albumVersion", "Version"}})
+                                         all.push_back(pref(label, key));
+                                     return all;
+                                 });
+                             }}}));
+    rows.push_back(head("Artist page"));
+    rows.push_back(pref("Show Drops creation suggestions", "dropsCreationSuggestions"));
+    rows.push_back(head("Sorting"));
+    const auto order = [&](const char *label, const char *key, const char *otherwise, const std::vector<Option> &options) {
+        rows.push_back(choice(key, label, options, jstr(prefs, key).empty() ? otherwise : jstr(prefs, key), [key](const Json &v) { setSetting(std::string("prefs.") + key, v); }));
+    };
+    order("Album dates", "albumDates", "original", {{"Original release date", "original"}, {"Release date", "release"}});
+    order("Artists by", "artistSort", "first", {{"First name", "first"}, {"Last name", "last"}});
+    order("Composers by", "composerSort", "last", {{"First name", "first"}, {"Last name", "last"}});
+    order("Compilations by", "compilationSort", "title", {{"Album title", "title"}, {"\"Various Artists\"", "various"}});
+    const Json &genres = prop("subgenreOrder");
+    rows.push_back(choice("subgenres", "Subgenres by", {{"Albums, most first", Json{{"order", "albums"}, {"ascending", false}}}, {"Name, A to Z", Json{{"order", "name"}, {"ascending", true}}}},
+                          Json{{"order", jstr(genres, "order") == "name" ? "name" : "albums"}, {"ascending", jstr(genres, "order") == "name"}}, [](const Json &v) { setSetting("subgenreOrder", v); }));
+    for (const auto &[key, label] : {std::pair{"playlistsSort", "My Playlists by"}, {"railPlaylistsSort", "Playlists at the left by"}})
+        rows.push_back(choice(key, label, {{"Name", "name"}, {"Number of tracks", "tracks"}, {"Length", "length"}, {"Date modified", "modified"}}, jstr(prop(key), "key"), [key](const Json &v) { setSetting(key, Json{{"key", v}}); }));
+    rows.push_back(head("Listen Later"));
+    rows.push_back(setting("Show Listen Later on Home", "listenLaterOnHome"));
+    const Json &later = prop("listenLaterPrefs");
+    std::vector<Option> minutes, percent;
+    for (int m : {1, 2, 5, 10, 15, 20, 30})
+        minutes.push_back({std::format("{} minute{}", m, m == 1 ? "" : "s"), m * 60});
+    for (int p : {10, 25, 50, 75, 90})
+        percent.push_back({std::format("{}% of the item", p), p});
+    rows.push_back(choice("llTime", "Mark as played after", minutes, jint(later, "duration"), [](const Json &v) { call("listenLaterThreshold", Json{{"key", "duration"}, {"value", v}}); }));
+    rows.push_back(choice("llPart", "Or after", percent, int(std::lround(jdouble(later, "percent") * 100)), [](const Json &v) { call("listenLaterThreshold", Json{{"key", "percent"}, {"value", v.get<int>() / 100.0}}); }));
+    rows.push_back(head("Streaming content preferences"));
+    if (const Json &s = jget(server, "streaming"); jbool(s, "supported"))
+        rows.push_back(choice("service", "Preferred service", optionsOf(jget(s, "options")), jget(s, "value"), [](const Json &v) { call("corePreferredStreamingService", Json{{"value", v}}); }));
+    rows.push_back(check("Prefer edited versions (\"Clean\")", jbool(core, "preferEdited"), [](bool on) { call("corePref", Json{{"key", "preferEdited"}, {"value", on}}); }, "This does not block access to explicit content."));
+    rows.push_back(choice("mqa", "MQA", {{"Prefer over anything else", "Prefer"}, {"Better than CD, not as good as hi-res", "Default"}, {"Worse than CD, not as bad as lossy", "Avoid"}, {"Prefer anything else", "ReallyAvoid"}},
+                          jget(core, "mqa"), [](const Json &v) { call("corePref", Json{{"key", "mqa"}, {"value", v}}); }));
+    return rows;
+}
+
+std::string scanned(double ms)
+{
+    if (ms <= 0)
+        return "Never scanned";
+    const int m = int((double(std::time(nullptr)) * 1000 - ms) / 60000);
+    return "Last scanned " + (m < 2 ? "just now" : m < 120 ? std::format("{} minutes ago", m) : m < 2880 ? std::format("{} hours ago", m / 60) : std::format("{} days ago", m / 1440));
+}
+
+Rows_ storage(State &, FormDialog &)
+{
+    const Json &s = prop("storage");
+    Rows_ rows = {head("Folders", "Roon will monitor folders for new music. Your files are left in the folder and won't be copied or modified in any way, unless you explicitly choose to add or delete them from your library."),
+                  buttons({{"Add Folder…", [] { chooseCoreFolder(false, [](const std::string &entry, const std::string &) { storageOptions(Json::object(), entry); }); }}, {"Add Network Share…", [] { addShare(); }}})};
+    for (const Json &l : asArray(jget(s, "locations"))) {
+        const std::string oid = jstr(l, "oid"), path = jstr(l, "path");
+        std::string state = jbool(l, "isScanning") ? "Scanning now…" : !jbool(l, "isOnline") ? (jstr(l, "offlineReason").empty() ? "Offline" : jstr(l, "offlineReason"))
+                          : jbool(l, "realTime") ? "Watching for new files in real time" : scanned(jdouble(l, "lastScanMs"));
+        if (jint(l, "musicFileCount") && jbool(l, "isOnline"))
+            state += std::format(", {} tracks imported", jint(l, "musicFileCount"));
+        rows.push_back(head(jstr(l, "name"), (path.empty() ? "" : path + "\n") + state));
+        std::vector<Action> actions;
+        if (jbool(l, "canEditLocation") || jbool(l, "canEditOptions"))
+            actions.push_back({"Edit…", [l] { storageOptions(l, ""); }});
+        if (jbool(l, "canRescan"))
+            actions.push_back({"Force Rescan", [oid] { call("storageRescan", Json{{"oid", oid}}); }});
+        if (jbool(l, "canEnableDisable"))
+            actions.push_back({jbool(l, "isEnabled") ? "Disable" : "Enable", [oid, on = jbool(l, "isEnabled")] { call(on ? "storageDisable" : "storageEnable", Json{{"oid", oid}}); }});
+        if (jbool(l, "canRemove"))
+            actions.push_back({"Remove…", [oid] {
+                                   ask("Remove this folder?", "Roon will stop watching this folder and its tracks leave your library. Your files are not deleted.", {{"Cancel"}, {"Remove", [oid] { call("storageRemove", Json{{"oid", oid}}); }}});
+                               }});
+        if (!actions.empty())
+            rows.push_back(buttons(std::move(actions)));
+    }
+    if (const Json &it = jget(s, "itunes"); jbool(it, "supported") && !asArray(jget(it, "locations")).empty()) {
+        rows.push_back(head("iTunes libraries (Roon 1.2 and older)"));
+        for (const Json &l : asArray(jget(it, "locations")))
+            rows.push_back(buttons({{"Remove…", [oid = jstr(l, "oid")] {
+                                         ask("Remove this iTunes library?", "Roon has a new and improved way to import your iTunes library and playlists. Because the older one has been replaced, removing this library cannot be undone.",
+                                             {{"Cancel"}, {"Remove", [oid] { call("storageRemove", Json{{"oid", oid}}); }}});
+                                     }}}, jstr(l, "name"), jbool(l, "isOnline") ? "" : jstr(l, "offlineReason")));
+    }
+    rows.push_back(head("Import location", jstr(s, "importLocationMissingText")));
+    std::vector<Option> places;
+    Json now;
+    for (const Json &l : asArray(jget(s, "importLocations"))) {
+        places.push_back({jstr(l, "name") + (jstr(l, "freeText").empty() ? "" : " (" + jstr(l, "freeText") + ")"), jstr(l, "oid")});
+        if (jbool(l, "current"))
+            now = jstr(l, "oid");
+    }
+    rows.push_back(choice("import", "Import files to", places, now, [](const Json &v) { call("storageSetImportLocation", Json{{"oid", v}}); }));
+    return rows;
+}
+
+Rows_ services(State &, FormDialog &)
+{
+    Rows_ rows;
+    for (const Json &s : asArray(prop("serviceLogins"))) {
+        const std::string id = jstr(s, "id"), name = jstr(s, "name"), to = jstr(s, "connectedTo");
+        rows.push_back(head(name, to.empty() ? "" : "Connected to your " + to + "."));
+        rows.push_back(fact("Status", jstr(s, "statusText") + (jstr(s, "username").empty() ? "" : ", " + jstr(s, "username"))));
+        for (const char *more : {"upgradeText", "signInNote"})
+            if (!jstr(s, more).empty())
+                rows.push_back(note(jstr(s, more)));
+        if (jbool(s, "canDisable"))
+            rows.push_back(check("Enable " + name, jstr(s, "status") != "Disabled", [id](bool on) { call("serviceEnable", Json{{"id", id}, {"on", on}}); }));
+        if (const Json &q = jget(s, "streamingQuality"); jbool(q, "supported"))
+            rows.push_back(choice("quality" + id, "Streaming quality", optionsOf(jget(q, "options")), jget(q, "value"), [id](const Json &v) { call("serviceSetStreamQuality", Json{{"id", id}, {"value", v}}); }));
+        else if (!jstr(q, "emptyText").empty())
+            rows.push_back(note(jstr(q, "emptyText")));
+        if (jget(s, "scrobbleRadio").is_boolean())
+            rows.push_back(check("Scrobble tracks from Live Radio", jbool(s, "scrobbleRadio"), [id](bool on) { call("profileScrobbleRadio", Json{{"service", id}, {"on", on}}); }));
+        if (const Json &l = jget(s, "librarySync"); jbool(l, "supported"))
+            rows.push_back(buttons({{jbool(l, "syncing") ? "Syncing…" : "Sync Library Now", [id] { call("serviceSyncLibrary", Json{{"id", id}}); }, !jbool(l, "syncing")}}, "", jstr(l, "text")));
+        std::vector<Action> actions;
+        if (jbool(s, "canSignIn"))
+            actions.push_back({"Log In…", [id] { signIn(id); }});
+        if (jbool(s, "canRetry"))
+            actions.push_back({"Retry", [id] { call("serviceRetry", Json{{"id", id}}); }});
+        if (jbool(s, "canSignOut")) {
+            const bool mine = to == "profile";
+            actions.push_back({mine ? "Disconnect…" : "Log Out…", [id, name, mine] {
+                                   ask((mine ? "Disconnect " : "Log out of ") + name + "?", mine ? "What you play in this profile isn't scrobbled any more." : "This logs your Roon Server out, for every app that uses it.",
+                                       {{"Cancel"}, {mine ? "Disconnect" : "Log Out", [id] { call("serviceSignOut", Json{{"id", id}}); }}});
+                               }});
+        }
+        if (!actions.empty())
+            rows.push_back(buttons(std::move(actions)));
+    }
+    if (rows.empty())
+        rows.push_back(note("No services."));
+    return rows;
+}
+
+Rows_ setup(State &, FormDialog &)
+{
+    const Json &s = jget(prop("serverSettings"), "setup"), &account = jget(prop("serverSettings"), "account");
+    const bool in = jstr(account, "status") == "LoggedIn";
+    Rows_ rows = {head("Account"), fact("Signed in as", in ? jstr(account, "email") : "Not signed in")};
+    if (in)
+        rows.push_back(buttons({{"Log Out…", [] {
+                                     ask("Log out of Roon?", "This signs your Roon Server out of its account, for every app that uses it. Nothing plays until someone logs in again.", {{"Cancel"}, {"Log Out", [] { call("accountSignOut"); }}});
+                                 }}}));
+    rows.push_back(head("Roon Server"));
+    rows.push_back(field("server", "Server name", jstr(s, "name"), [](const std::string &n) { call("coreSetMachineName", Json{{"name", base::trimmed(n)}}); }));
+    const auto on = [&](const char *key, const char *label, const char *method) {
+        if (const Json &x = jget(s, key); jbool(x, "supported"))
+            rows.push_back(check(label, jbool(x, "enabled"), [method](bool v) { call(method, Json{{"on", v}}); }));
+    };
+    on("remotes", "Accept connections from remotes", "coreSetEnableServer");
+    on("squeezebox", "Enable Squeezebox support", "coreSetEnableSqueezebox");
+    if (jbool(jget(s, "hqplayer"), "supported"))
+        rows.push_back(buttons({{"Add HQPlayer…", [] { askText("Add HQPlayer", "Address:", "", "Add", [](const std::string &h) { call("coreAddHqPlayer", Json{{"host", base::trimmed(h)}}); }); }}}));
+    if (const Json &sc = jget(s, "songcast"); jbool(sc, "supported")) {
+        std::vector<Option> nets;
+        for (const Json &x : asArray(jget(sc, "subnets")))
+            nets.push_back({x.is_string() ? x.get<std::string>() : jstr(x, "name"), x.is_string() ? x : Json(jstr(x, "name"))});
+        rows.push_back(choice("subnet", "Linn streaming subnet", nets, jget(sc, "subnet"), [](const Json &v) { call("coreSetSongcastSubnet", Json{{"subnet", v}}); }));
+    }
+    if (const Json &u = jget(s, "update"); jbool(u, "supported"))
+        rows.push_back(choice("updates", "Updates", {{"Automatic: compatible updates", "AutoCompatible"}, {"Automatic: all updates", "Auto"}, {"Manual", "Manual"}}, jget(u, "mode"), [](const Json &v) { call("coreSetUpdateMode", Json{{"mode", v}}); }));
+    rows.push_back(head("Roon OS"));
+    const Json &os = prop("roonOs");
+    rows.push_back(buttons({{jbool(os, "searching") ? "Searching…" : "Find Roon OS", [] { call("roonOsScan"); }, !jbool(os, "searching")}}));
+    for (const Json &d : asArray(jget(os, "items")))
+        rows.push_back(fact(jstr(d, "name"), jstr(d, "ip")));
+    rows.push_back(head("This Mac"));
+    rows.push_back(pref("Roon Radio notifications", "radioNotifications"));
+    return rows;
+}
+
+Rows_ arc(State &, FormDialog &)
+{
+    const Json &a = jget(prop("serverSettings"), "arc");
+    if (!jbool(a, "supported"))
+        return {note("Roon ARC is not available on this Server.")};
+    const bool testing = jbool(a, "testing"), ready = jbool(a, "ready");
+    const std::string status = jstr(a, "status");
+    Rows_ rows = {head("Roon ARC", "Roon ARC lets you listen to your library away from home."), fact("Status", testing ? "Testing…" : ready ? "Ready" : "Not ready"),
+        note(testing ? "Checking accessibility of Roon Server." : ready ? "Roon ARC can securely access your Roon Server."
+             : status == "ManualPortInUse" ? std::format("Port {} is already in use. Either change the listening port or close any applications which may be using this port.", jint(a, "port"))
+             : status == "NoInternet" ? "Unable to test Roon ARC access. Check your Internet connection."
+             : "Roon ARC was unable to securely access your Roon Server.")};
+    if (!testing && !ready && !jbool(a, "upnp"))
+        rows.push_back(note("Please ensure UPnP is enabled on all routers so Roon can automatically configure your network for ARC."));
+    for (const auto &[label, key] : {std::pair{"External address", "externalIp"}, {"Tailscale", "tailscaleText"}, {"Last test", "testStatus"}})
+        if (!jstr(a, key).empty())
+            rows.push_back(fact(label, jstr(a, key)));
+    rows.push_back(buttons({{jbool(a, "testing") ? "Testing…" : "Perform Connectivity Test", [] { call("arcTestConnectivity"); }, !jbool(a, "testing")}}));
+    rows.push_back(head("Listening port", "1024 to 65535, 0 for off, empty for automatic."));
+    rows.push_back(field("port", "Port", jint(a, "port") ? std::to_string(jint(a, "port")) : "", [](const std::string &t) {
+        const auto n = base::parseInt32(base::trimmed(t));
+        call("arcSetPort", Json{{"port", n ? Json(*n) : Json(nullptr)}});
+    }));
+    rows.push_back(buttons({{"Reset", [] { call("arcSetPort", Json{{"port", nullptr}}); }}}));
+    if (const std::string why = jstr(a, "reason"); !ready && !why.empty()) {
+        rows.push_back(head("Diagnostics data for Roon Support"));
+        rows.push_back(note(why));
+        rows.push_back(buttons({{"Copy", [why] { copyText(why); }}}));
+    }
+    return rows;
+}
+
+void profileDialog(const Json &p)
+{
+    struct Draft {
+        std::string name, birth;
+    };
+    auto st = std::make_shared<Draft>(Draft{jstr(p, "name"), jstr(p, "birthDate")});
+    const std::string oid = jstr(p, "oid").empty() ? jstr(p, "id") : jstr(p, "oid");
+    showForm(oid.empty() ? "New Profile" : "Edit Profile", 400, 150, {}, [st](FormDialog &d) {
+        d.enableDefault(!base::trimmed(st->name).empty());
+        FormRow birth = field("birth", "Birth date", st->birth, [st](const std::string &t) { st->birth = base::trimmed(t); });
+        birth.help = "YYYYMMDD, or empty.";
+        return Rows_{field("name", "Name", st->name, [st, &d](const std::string &t) {
+                         st->name = t;
+                         d.enableDefault(!base::trimmed(t).empty());
+                     }), birth};
+    }, [st, oid](FormDialog &d) {
+        d.button(oid.empty() ? "Create" : "Save", [st, oid] {
+            if (base::trimmed(st->name).empty())
+                return false;
+            Json a{{"name", base::trimmed(st->name)}, {"birthDate", st->birth}};
+            if (!oid.empty())
+                a["oid"] = oid;
+            call(oid.empty() ? "createProfile" : "editProfile", a);
+            return true;
+        });
+        d.cancelButton();
+    });
+}
+
+Rows_ profiles(State &, FormDialog &)
+{
+    std::vector<Option> all;
+    Json now;
+    for (const Json &p : asArray(prop("profiles"))) {
+        all.push_back({jstr(p, "name"), jstr(p, "id")});
+        if (jstr(p, "id") == text("profileId"))
+            now = p;
+    }
+    return {head("Profiles", "Favorites, tags, history and playlists belong to a profile."), choice("profile", "Profile", all, text("profileId"), [](const Json &v) { call("profile", Json{{"id", v}}); }),
+            buttons({{"New…", [] { profileDialog(Json::object()); }}, {"Edit…", [now] { profileDialog(now); }, now.is_object()}, {"Delete…", [now] {
+                          ask("Delete the profile \"" + jstr(now, "name") + "\"?", "Its history and tags go with it.",
+                              {{"Cancel"}, {"Delete", [oid = jstr(now, "oid").empty() ? jstr(now, "id") : jstr(now, "oid")] { call("deleteProfile", Json{{"oid", oid}}); }}});
+                      }, now.is_object() && all.size() > 1}})};
+}
+
+Rows_ playActions(State &, FormDialog &)
+{
+    Rows_ rows = {head("Play actions", "The buttons of the play menu for each kind of item. The first one is the default.")};
+    const Json &labels = jget(prop("playActions"), "labels");
+    const auto label = [labels](const std::string &how) { return jstr(labels, how).empty() ? how : jstr(labels, how); };
+    for (const Json &c : asArray(jget(prop("playActions"), "categories"))) {
+        std::string list;
+        for (const Json &i : asArray(jget(c, "items")))
+            list += (list.empty() ? "" : ", ") + label(jstr(i));
+        const auto set = [id = jstr(c, "id")](const Json &items) { setSetting("playActions", Json{{"id", id}, {"items", items}}); };
+        // The ones in use first, in their order, then the others.
+        const auto get = [id = jstr(c, "id")](const char *used) {
+            Json out = Json::array();
+            for (const Json &x : asArray(jget(prop("playActions"), "categories")))
+                if (jstr(x, "id") == id) {
+                    const Json items = asArray(jget(x, used));
+                    for (const Json &i : items)
+                        out.push_back({{"how", jstr(i)}, {"enabled", true}});
+                    for (const Json &v : asArray(jget(x, "valid")))
+                        if (std::find(items.begin(), items.end(), v) == items.end())
+                            out.push_back({{"how", jstr(v)}, {"enabled", false}});
+                }
+            return out;
+        };
+        const auto put = [set](const Json &all) {
+            Json items = Json::array();
+            for (const Json &x : all)
+                if (jbool(x, "enabled"))
+                    items.push_back(jstr(x, "how"));
+            set(items);
+        };
+        rows.push_back(buttons({{"Customize…", [name = jstr(c, "name"), get, put, label] {
+                                     orderedList("Play Actions: " + name, "Those with a check mark are in the menu.", {"playActions"}, [get] { return get("items"); }, [label](const Json &x) { return label(jstr(x, "how")); }, put,
+                                                 [get] { return get("defaults"); });
+                                 }}}, jstr(c, "name"), list));
+    }
+    return rows;
+}
+
+Rows_ library(State &, FormDialog &)
+{
+    const Json &maps = prop("libraryMappings"), &status = prop("libraryStatus"), &analysis = jget(prop("libraryMaintenance"), "analysis"), &can = jget(maps, "supported");
+    const auto supported = [&](const char *what) { return !can.is_object() || can.empty() || jbool(can, what); };
+    Rows_ rows = {head("Library", jint(status, "hiddenTrackCount") || jint(status, "hiddenAlbumCount") ? std::format("{} hidden albums, {} hidden tracks", jint(status, "hiddenAlbumCount"), jint(status, "hiddenTrackCount")) : "")};
+    rows.push_back(buttons({{"Import Settings…", [] { importSettings(); }}}, "", "Settings relating to how your music files are imported into Roon."));
+    if (supported("genres"))
+        rows.push_back(buttons({{"Genre Mappings…", [] { genreMappings(); }}}, "", "Map genres embedded in your music files to genres within Roon."));
+    if (supported("skippedFiles"))
+        rows.push_back(buttons({{"Skipped Files…", [] { skippedFiles(); }}}, "", "See a list of files that Roon skipped while importing."));
+    rows.push_back(buttons({{"Clean Up Library…", [] {
+                                 ask("Clean up the library?", "Files that are gone from their folders leave the library, with their edits and history.", {{"Cancel"}, {"Clean Up", [] { call("libraryCleanUp", Json{{"unusedFiles", true}}); }}});
+                             }}}));
+    if (jbool(analysis, "supported")) {
+        const std::string speed = jstr(analysis, "speed");
+        rows.push_back(head("Audio analysis", "Music files in your library are analyzed to enable volume leveling, crossfade, and waveform displays."));
+        if (jbool(analysis, "working"))
+            rows.push_back(note(std::format("{} of {} analyzed. {}", jint(analysis, "completedItems"), jint(analysis, "totalItems"), jstr(analysis, "pausedUntilText"))));
+        // One menu for what it runs at and when.
+        std::vector<Option> speeds = {{"Scheduled", Json{{"speed", "Scheduled"}}}, {"Off", Json{{"speed", "Off"}}}, {"Throttled", Json{{"speed", "Normal"}}}};
+        for (int n = 1; n <= (jbool(analysis, "parallelSupported") ? std::max(1, jint(analysis, "parallelMax")) : 1); ++n)
+            speeds.push_back({std::format("Fast ({} core{})", n, n == 1 ? "" : "s"), Json{{"speed", "Fast"}, {"parallel", n}}});
+        FormRow background = choice("background", "Background", speeds, speed == "Fast" ? Json{{"speed", "Fast"}, {"parallel", std::max(1, jint(analysis, "parallel"))}} : Json{{"speed", speed}}, [](const Json &v) {
+            const auto send = [v] { call("analysisSet", v); };
+            if (jstr(v, "speed") == "Off")
+                ask("Turn off background audio analysis?", "Crossfading, volume leveling, and waveform displays depend on audio analysis. Disabling background analysis may cause them to stop working.", {{"Cancel"}, {"Turn Off", send}});
+            else if (jstr(v, "speed") == "Fast")
+                ask("Turn on fast audio analysis?", "Fast audio analysis requires substantial resources and may cause your PC's fan to run.", {{"Cancel"}, {"Turn On", send}});
+            else
+                send();
+        });
+        background.help = speed == "Scheduled" ? "Audio files will be analyzed according to your background work schedule." : "Analysis can happen at any time, including during playback.";
+        rows.push_back(std::move(background));
+        if (jbool(analysis, "onDemandSupported"))
+            rows.push_back(choice("ondemand", "On demand", {{"Off", "Off"}, {"Normal", "Normal"}, {"Fast", "Fast"}}, jget(analysis, "onDemand"), [](const Json &v) { call("analysisSet", Json{{"onDemand", v}}); }));
+        std::vector<Option> hours;
+        for (int h = 0; h < 24; ++h)
+            hours.push_back({std::format("{}:00 {}", h % 12 ? h % 12 : 12, h < 12 ? "AM" : "PM"), h});
+        const int from = jint(analysis, "scheduleStart") / 3600, to = jint(analysis, "scheduleEnd") / 3600;
+        const auto times = [](int a, int b) { call("analysisSet", Json{{"scheduleStart", a * 3600}, {"scheduleEnd", b * 3600}, {"scheduleDisabled", false}}); };
+        rows.push_back(head("Background work schedule", jbool(analysis, "scheduleDisabled") ? "The schedule is disabled." : ""));
+        rows.push_back(choice("from", "From", hours, from, [times, to](const Json &v) { times(v.get<int>(), to); }));
+        rows.push_back(choice("to", "To", hours, to, [times, from](const Json &v) { times(from, v.get<int>()); }));
+    }
+    for (const auto &[what, list, kind, title] : {std::tuple{"performers", "artists", "artist", "Merged artists"}, {"works", "works", "work", "Merged compositions"}})
+        if (jbool(can, what) && !asArray(jget(maps, list)).empty()) {
+            rows.push_back(head(title));
+            for (const Json &m : asArray(jget(maps, list)))
+                rows.push_back(buttons({{"Unmerge", [kind, src = jstr(jget(m, "source"), "id")] { call("unmerge", Json{{"kind", kind}, {"sources", Json::array({src})}}); }}},
+                                       jstr(jget(m, "source"), "name"), "Merged into " + jstr(jget(m, "target"), "name")));
+        }
+    return rows;
+}
+
+Rows_ backups(State &, FormDialog &)
+{
+    const Json &b = prop("backups"), &now = jget(b, "immediate");
+    Rows_ rows = {head("Scheduled backups")};
+    if (asArray(jget(b, "schedules")).empty())
+        rows.push_back(note("You do not have any scheduled backups configured."));
+    for (const Json &s : asArray(jget(b, "schedules"))) {
+        const std::string oid = jstr(s, "oid");
+        const int at = jint(s, "secondsAfterMidnightLocal"), days = std::max(1, jint(s, "secondsBetweenBackups") / 86400);
+        rows.push_back(note(std::format("{}\nEvery {} at {}:{:02} {}, {} kept.", jstr(jget(s, "location"), "path"), days == 1 ? "day" : std::to_string(days) + " days", at / 3600 % 12 ? at / 3600 % 12 : 12, at / 60 % 60, at < 43200 ? "AM" : "PM", jint(s, "backupsKept"))));
+        rows.push_back(buttons({{"Edit…", [s] { backupSchedule(s); }},
+                                {"Back Up Now…", [oid] { ask("Back up the database now?", "", {{"Back Up", [oid] { call("backupNowAutomatic", Json{{"oid", oid}}); }}, {"Cancel"}}); }},
+                                {"Remove…", [oid] {
+                                     ask("Are you sure you want to remove this backup destination?", "This will not remove any backup files.", {{"Cancel"}, {"Remove", [oid] { call("backupScheduleRemove", Json{{"oid", oid}}); }}});
+                                 }}}));
+    }
+    rows.push_back(buttons({{"Add a Schedule…", [] { backupSchedule(Json::object()); }}}));
+    rows.push_back(head("Backup now"));
+    if (!jstr(now, "state").empty())
+        rows.push_back(fact("Status", jstr(now, "state") + (jget(now, "percent").is_null() ? "" : std::format(", {}%", jint(now, "percent")))));
+    if (!jstr(now, "lastFailedError").empty())
+        rows.push_back(note(jstr(now, "lastFailedError")));
+    rows.push_back(buttons({{"Choose Folder…", [] {
+                                 chooseCoreFolder(true, [](const std::string &entry, const std::string &path) {
+                                     ask("Back up the database now?", path, {{"Back Up", [entry] {
+                                                                                  call("backupNowManual", Json{{"entry", entry}});
+                                                                                  releaseFolders();
+                                                                              }}, {"Cancel", releaseFolders}});
+                                 });
+                             }}}));
+    if (jbool(b, "restoreSupported")) {
+        rows.push_back(head("Restore or delete", jstr(jget(b, "restore"), "text")));
+        rows.push_back(buttons({{"Find Backups…", [] {
+                                     chooseCoreFolder(true, [](const std::string &entry, const std::string &) {
+                                         call("backupsFind", Json{{"location", entry}});
+                                         backupList(entry);
+                                     });
+                                 }}}));
+    }
+    if (const std::string deleting = jstr(jget(b, "deleting"), "text"); !deleting.empty())
+        rows.push_back(note(deleting));
+    return rows;
+}
+
+Rows_ extensions(State &, FormDialog &)
+{
+    Rows_ rows = {head("Extensions"), setting("Approve Loom's own extensions by itself", "autoApproveExtensions"),
+                  buttons({{"Authorizations…", [] { authorizations(); }}})};
+    if (asArray(prop("extensions")).empty())
+        rows.push_back(note("No extensions found."));
+    for (const Json &e : asArray(prop("extensions"))) {
+        const std::string oid = jstr(e, "oid");
+        const std::string act = jbool(e, "needsAuthorization") || jbool(e, "userDisabled") ? "Enable" : jbool(e, "needsPairing") ? "Pair" : "Disable";
+        std::vector<Action> actions = {{act, [oid, act] { call(act == "Enable" ? "authorizeExtension" : act == "Pair" ? "pairExtension" : "deauthorizeExtension", Json{{"oid", oid}}); }}};
+        if (jbool(e, "supportsSettings"))
+            actions.push_back({"Settings…", [oid] { extensionSettings(oid); }});
+        rows.push_back(buttons(std::move(actions), jstr(e, "name"), jstr(e, "version") + (jstr(e, "status").empty() ? "" : "\n" + jstr(e, "status"))));
+    }
+    return rows;
+}
+
+Rows_ about(State &, FormDialog &)
+{
+    const Json &u = prop("updates"), &s = jget(prop("serverSettings"), "server");
+    Rows_ rows = {head("Roon Server"), fact("Version", jstr(u, "current").empty() ? text("coreVersion") : jstr(u, "current"))};
+    for (const auto &[label, key] : {std::pair{"Hardware", "hardwareModel"}, {"Serial number", "serialNumber"}, {"Vendor version", "vendorVersion"}, {"IP address", "ipAddress"}})
+        if (!jstr(s, key).empty())
+            rows.push_back(fact(label, jstr(s, key)));
+    if (!prop("coreVersionMismatch").empty())
+        rows.push_back(note("The server and this client are not on the same version."));
+    const std::string state = jstr(u, "status");
+    rows.push_back(head("Updates", state == "upToDate" ? "Your Roon Server is up to date." : state == "available" ? "An update is available: " + jstr(u, "available") : state));
+    std::vector<Action> actions = {{"Check for Updates", [] { call("updatesCheck"); }}};
+    if (state == "available" || state == "downloaded")
+        actions.push_back({"Install", [] { call("updatesInstall"); }});
+    if (state == "installed" || jbool(u, "wasJustUpdated"))
+        actions.push_back({"Relaunch", [] { call("updatesRelaunch"); }});
+    rows.push_back(buttons(std::move(actions)));
+    if (const Json bridges = asArray(jget(prop("roonBridges"), "items")); !bridges.empty()) {
+        rows.push_back(head("Roon Bridges"));
+        for (const Json &b : bridges)
+            rows.push_back(fact(jstr(b, "machineName"), (jbool(b, "connected") ? "Connected, " : "Offline, ") + jstr(b, "ipAddress") + ", " + jstr(b, "osVersion")));
+        rows.push_back(buttons({{"Refresh", [] { call("roonBridgesRefresh"); }}}));
+    }
+    rows.push_back(head("Loom"));
+    rows.push_back(fact("Version", LOOM_VERSION));
+    return rows;
+}
+
+struct Panel {
+    const char *title;
+    Rows_ (*rows)(State &, FormDialog &);
+    std::set<std::string> props;
+    const char *load = nullptr;   // what it needs from the Core
+};
+
+const std::vector<Panel> &panels()
+{
+    static const std::vector<Panel> all = {
+        {"General", general, {"serverSettings", "coreName", "prefs", "corePrefs", "composerCredits", "showTrackNumbers", "showPlaylistLinks", "showTagLinks", "subgenreOrder", "playlistsSort", "railPlaylistsSort", "listenLaterOnHome", "listenLaterPrefs"}},
+        {"Storage", storage, {"storage"}},
+        {"Services", services, {"serviceLogins"}},
+        {"Setup", setup, {"serverSettings", "roonOs", "prefs"}},
+        {"Roon ARC", arc, {"serverSettings"}},
+        {"Profiles", profiles, {"profiles", "profileId"}},
+        {"Play Actions", playActions, {"playActions"}},
+        {"Library", library, {"libraryMaintenance", "libraryMappings", "libraryStatus"}, "maintenanceLoad"},
+        {"Audio", [](State &s, FormDialog &d) { return audioRows(s.devices, [&d] { d.redo(); }); }, {"audioDevices"}},
+        {"Displays", [](State &, FormDialog &) { return displayRows(); }, {"displays", "webDisplayUrl", "currentZone"}},
+        {"Backups", backups, {"backups"}},
+        {"Extensions", extensions, {"extensions", "autoApproveExtensions"}},
+        {"About", about, {"updates", "serverSettings", "roonBridges", "coreVersion", "coreVersionMismatch"}}};
+    return all;
+}
+
+} // namespace
+
+void preferences(const std::string &panel)
+{
+    static size_t shown = 0;   // the one that was open last
+    for (size_t i = 0; i < panels().size(); ++i)
+        if (panel == panels()[i].title)
+            shown = i;
+    call("coreLoad");
+    if (panels()[shown].load)
+        call(panels()[shown].load);
+    auto state = std::make_shared<State>();
+    showForm("Preferences", 600, 350, {}, [state](FormDialog &d) { return panels()[shown].rows(*state, d); }, [](FormDialog &d) {
+        auto *list = d.add<CheckList>();
+        std::vector<CheckList::Line> lines;
+        for (const Panel &p : panels())
+            lines.push_back({p.title, "", -1});
+        list->set(std::move(lines));
+        list->setCurrent(int(shown));
+        list->picked = [&d](int i) {
+            if (size_t(i) == shown)
+                return;
+            d.form->commit();
+            shown = size_t(i);
+            if (panels()[shown].load)
+                call(panels()[shown].load);
+            d.form->restart();
+            d.redo();
+        };
+        d.framed = {list};
+        d.button("Done", {});
+        d.watch([](const std::set<std::string> &names) { return std::any_of(names.begin(), names.end(), [](const std::string &n) { return panels()[shown].props.contains(n); }); }, [&d] { d.redo(); });
+        d.arrange = [&d, list](Rect r) {
+            list->place(rect(r.left, r.top, r.left + 120, r.bottom));
+            d.form->place(rect(r.left + 126, 1, d.size().right, r.bottom + 4));
+        };
+    });
+}
+
+} // namespace loom::macos9

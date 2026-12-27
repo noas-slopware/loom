@@ -1,0 +1,416 @@
+#include "ItemMenu.h"
+
+#include "App.h"
+#include "Dialog.h"
+#include "Editors.h"
+#include "Focus.h"
+#include "Pages.h"
+#include "Sheets.h"
+#include "Table.h"
+
+#include "base/Strings.h"
+#include "daemon2/Ipc.h"
+
+#include <algorithm>
+#include <memory>
+
+namespace loom::macos9 {
+
+using base::jbool;
+using base::jget;
+using base::jint;
+using base::jstr;
+using daemon2::asArray;
+
+namespace {
+
+void call(const std::string &method, const Json &args = Json::object()) { Backend::get().call(method, args); }
+
+std::string plainKind(const std::string &k) { return k == "composer" ? "artist" : k; }
+
+// {oid} for one, {oids} for more, neither for the open page's own.
+Json target(const std::string &kind, const std::vector<std::string> &oids)
+{
+    Json a{{"kind", kind}};
+    if (oids.size() > 1)
+        a["oids"] = oids;
+    else
+        a["oid"] = oids.empty() ? std::string() : oids[0];
+    return a;
+}
+
+void act(const std::string &kind, const std::vector<std::string> &oids, const std::string &action, Json args = Json::object())
+{
+    Json a = target(kind, oids);
+    a["action"] = action;
+    a["args"] = std::move(args);
+    call("itemAction", a);
+}
+
+void focusBrowser(const std::string &page, const std::string &column, const std::string &id, const std::string &text)
+{
+    const Json view{{"focus", Json::array({Json{{"column", column}, {"id", id}, {"text", text}, {"exclude", false}}})}, {"favorites", false}, {"filter", ""}};
+    setView(page, view);
+    App::get().open(page);
+}
+
+// The entries that have nothing behind them on this Mac (yet).
+bool leftOut(const Json &e, const std::string &kind)
+{
+    const std::string id = jstr(e, "id");
+    if (id == "share")
+        return !jbool(Backend::get().prop("shareSupport"), "linkSharing");
+    return id.starts_with("arc") || id == "contributeEssentials" || id == "export" || (id == "edit" && !canEdit(kind));
+}
+
+void runEntry(const Json &tm, const Json &e, const std::vector<std::string> &oids)
+{
+    App &app = App::get();
+    const std::string id = jstr(e, "id"), kind = jstr(tm, "kind"), ck = plainKind(kind), title = jstr(tm, "title");
+    const Json &c = jget(e, "call"), &open = jget(e, "open"), &hint = jget(tm, "hint");
+    const std::string oid = oids.empty() ? std::string() : oids[0];
+    if (id == "addTag") {
+        pickTags(kind == "queue" ? "queue" : ck, oids);
+    } else if (id == "removeFromTag") {
+        call("loadTagsFor", target(ck, oids));
+        call("tagItem", Json{{"tag", jstr(hint, "tagOid")}, {"on", false}});
+    } else if (id == "removeFromPlaylist") {
+        act(kind, oids, "removeFromPlaylist", Json{{"item", jstr(hint, "playlistItem")}});
+    } else if (id == "goAlbum") {
+        app.open("album", Json{{"key", jstr(open, "key")}});
+    } else if (id == "goArtist" || id == "goComposer" || id == "goPerformer") {
+        app.open("artist", jstr(open, "key").empty() ? Json{{"oid", jstr(open, "oid")}} : Json{{"key", jstr(open, "key")}});
+    } else if (id == "goWork") {
+        app.open("work", Json{{"key", jstr(open, "key")}});
+    } else if (id == "viewAlbums" || id == "viewTracks") {
+        focusBrowser(id == "viewAlbums" ? "albums" : "tracks", kind == "composer" ? "composers" : "performers", jstr(open, "performer"), title);
+    } else if (id == "edit") {
+        Json about = hint.is_object() ? hint : Json::object();
+        about["title"] = title;
+        editItems(kind, oids, about);
+    } else if (id == "deleteTag") {
+        const size_t n = std::max<size_t>(1, oids.size());
+        ask(n == 1 ? "Are you sure you want to delete the tag “" + title + "”?" : "Are you sure you want to delete " + std::to_string(n) + " tags?", "The music stays in your library.",
+            {{"Cancel"}, {"Delete", [oids, oid, n] {
+                              n == 1 ? call("deleteTag", Json{{"oid", oid}}) : call("deleteTags", Json{{"oids", oids}});
+                              call("loadList", Json{{"name", "tags"}});
+                          }}});
+    } else if (id == "deletePlaylist") {
+        const size_t n = std::max<size_t>(1, oids.size());
+        ask(n == 1 ? "Are you sure you want to delete the playlist “" + title + "”?" : "Are you sure you want to delete " + std::to_string(n) + " playlists?", "",
+            {{"Cancel"}, {"Delete", [oids, oid, n] { n == 1 ? call("deletePlaylist", Json{{"oid", oid}}) : call("deletePlaylists", Json{{"oids", oids}}); }}});
+    } else if (id == "copy") {
+        askText("Copy Playlist", "Name of the copy:", title + " (copy)", "Copy", [oids](const std::string &name) { act("playlist", oids, "copy", Json{{"name", name}}); });
+    } else if (id == "share" || id == "shareLink") {
+        const Json &args = jget(c, "args");
+        const std::string k = jstr(args, "kind");
+        shareItem(k.empty() ? (ck == "album" || ck == "artist" ? ck : "track") : k, jstr(args, "oid").empty() ? oid : jstr(args, "oid"), jget(jget(tm, "menu"), "header"));
+    } else if (id == "goFolder") {
+        app.goToFolder(jstr(c, "method"), jget(c, "args"));
+    } else if (c.is_object()) {
+        call(jstr(c, "method"), jget(c, "args"));
+    } else if (open.is_object()) {
+        openItem(open, jstr(open, "page"), false);
+    }
+}
+
+} // namespace
+
+ItemMenu::ItemMenu()
+{
+    m_soon.setSingleShot(true);
+    m_soon.setInterval(300);
+    m_soon.setCallback([this] { request(); });
+    Backend::get().changed.connect(m_life, [this](const std::set<std::string> &names) {
+        if (names.contains("trackMenu"))
+            answered();
+    });
+}
+
+void ItemMenu::about(Chosen c)
+{
+    if (c == m_now)
+        return;
+    m_now = std::move(c);
+    m_menu = Json::object();
+    m_wait.clear();
+    m_open = false;
+    m_now.kind.empty() ? m_soon.stop() : m_soon.start();
+}
+
+void ItemMenu::contextual(Chosen c, Point where)
+{
+    if (c.kind.empty())
+        return;
+    if (c == m_now && ready()) {
+        contextualMenu(where, build(m_menu));
+        return;
+    }
+    m_now = std::move(c);
+    m_menu = Json::object();
+    m_where = where;
+    m_soon.stop();
+    request();
+    m_open = true;
+}
+
+void ItemMenu::request()
+{
+    Json a = target(m_now.kind, m_now.oids);
+    if (!m_now.all.empty()) {
+        a.erase("oid");
+        a["page"] = m_now.all;
+        a["all"] = true;
+    }
+    Json hint = m_now.hint;
+    hint["smallscreen"] = false;
+    hint["req"] = m_wait = std::to_string(++m_count);   // comes back as trackMenu.req
+    a["hint"] = hint;
+    call("itemMenu", a);
+}
+
+void ItemMenu::answered()
+{
+    const Json &tm = Backend::get().prop("trackMenu");
+    if (m_wait.empty() || jstr(tm, "req") != m_wait || !jget(tm, "menu").is_object())
+        return;
+    m_menu = tm;
+    m_menu["hint"] = m_now.hint;
+    if (std::exchange(m_open, false))
+        contextualMenu(m_where, build(m_menu));
+}
+
+Entries ItemMenu::entries() const
+{
+    if (ready())
+        return build(m_menu);
+    return {{.text = m_now.kind.empty() ? "Nothing Selected" : "One Moment…", .run = {}, .enabled = false}};
+}
+
+Entries ItemMenu::build(const Json &tm) const
+{
+    const Json &menu = jget(tm, "menu"), &head = jget(menu, "header");
+    const std::string kind = jstr(tm, "kind"), ck = plainKind(kind), heart = jstr(head, "heart");
+    std::vector<std::string> oids = m_now.oids;
+    if (!m_now.all.empty())
+        for (const Json &o : asArray(jget(tm, "oids")))
+            oids.push_back(o.is_string() ? o.get<std::string>() : std::to_string(o.get<uint64_t>()));
+    if (oids.empty() && !jstr(tm, "oid").empty())
+        oids = {jstr(tm, "oid")};
+    const std::string oid = oids.empty() ? std::string() : oids[0];
+    Entries out;
+    for (const Json &p : asArray(jget(menu, "play"))) {
+        const std::string how = jstr(p, "how");
+        out.push_back({.text = jstr(p, "label"), .run = [tm, kind, oid, oids, how] {
+                           const Json &hint = jget(tm, "hint");
+                           const bool from = how.ends_with("FromHere");
+                           if (from && hint.contains("trackIndex"))
+                               call("playAlbumTrack", Json{{"index", jget(hint, "trackIndex")}, {"how", how}});
+                           else if (from && !jstr(hint, "playlistItem").empty())
+                               call("playPlaylist", Json{{"how", how}, {"from", jstr(hint, "playlistItem")}, {"playlist", ""}});
+                           else if (oids.size() > 1)
+                               call("playSelection", Json{{"kind", kind}, {"oids", oids}, {"how", how}});
+                           else if (kind == "album")
+                               call("playAlbum", Json{{"key", jstr(tm, "albumKey").empty() ? oid : jstr(tm, "albumKey")}, {"how", how}});
+                           else if (kind == "playlist")
+                               call("playPlaylist", Json{{"how", how}, {"from", ""}, {"playlist", oid}});
+                           else if (kind == "work")
+                               call("playWork", Json{{"how", how}, {"oid", oid}});
+                           else
+                               act(kind, oids, how);
+                       }});
+    }
+    if (!out.empty())
+        out.push_back(line());
+    if (!heart.empty())
+        out.push_back({.text = "Favorite", .run = [ck, oids, heart] { act(ck, oids, heart); }, .checked = heart != "favorite"});
+    for (const Json &q : asArray(jget(menu, "quick"))) {
+        const std::string id = jstr(q, "id");
+        const bool selected = jbool(q, "selected");
+        out.push_back({.text = jstr(q, "label") + (id == "playlist" || id == "tag" ? "…" : ""), .run = [tm, id, kind, ck, oid, oids, selected] {
+                           if (id == "library" && kind == "station") {
+                               const auto change = [oid](bool on) { call("stationLibrary", Json{{"oid", oid}, {"add", on}}); };
+                               if (selected)
+                                   ask("Are you sure you want to remove 1 station from your library?", "", {{"Cancel"}, {"Delete Station", [change] { change(false); }}});
+                               else
+                                   change(true);
+                           } else if (id == "library") {
+                               selected ? call("previewDelete", target(ck, oids)) : act(ck, oids, "addLibrary");
+                           } else if (id == "playlist") {
+                               pickPlaylist(ck, oids);
+                           } else if (id == "listenLater") {
+                               if (!selected && !jbool(tm, "listenLater")) {
+                                   act(ck, oids, "listenLater");
+                               } else if (oids.size() > 1) {
+                                   act(ck, oids, "removeListenLater");
+                               } else {
+                                   const bool queue = kind == "queue";
+                                   call("removeListenLater", Json{{"kind", queue ? "track" : ck}, {"oid", queue ? jstr(tm, "trackOid") : oid}, {"title", jstr(tm, "title")}});
+                               }
+                           } else {
+                               pickTags(kind == "queue" ? "queue" : ck, oids);
+                           }
+                       }, .enabled = jbool(q, "enabled")});
+    }
+    bool first = true;
+    for (const Json &e : asArray(jget(menu, "entries"))) {
+        if (leftOut(e, kind))
+            continue;
+        if (std::exchange(first, false) && !out.empty())
+            out.push_back(line());
+        out.push_back({.text = jstr(e, "label") + (jstr(e, "id") == "addTag" ? "…" : ""), .run = [tm, e, oids] { runEntry(tm, e, oids); }});
+    }
+    return out;
+}
+
+// ---- tags
+
+void pickTags(const std::string &kind, const std::vector<std::string> &oids)
+{
+    call("loadTagsFor", target(kind, oids));
+    auto d = std::make_unique<Dialog>("Add to Tag", 320, 280);
+    Dialog *raw = d.get();
+    auto *list = raw->add<CheckList>();
+    raw->button("Done", [] { return true; });
+    raw->sideButton("New Tag…", [] {
+        askText("New Tag", "Name:", "", "Create", [](const std::string &name) { call("createTag", Json{{"name", name}, {"forAlbum", true}}); });
+        return false;
+    });
+    raw->framed = {list};
+    list->empty = "No tags yet";
+    raw->arrange = [list](Rect r) { list->place(r); };
+    const auto fill = [list] {
+        std::vector<CheckList::Line> lines;
+        for (const Json &t : asArray(Backend::get().prop("tags")))
+            lines.push_back({jstr(t, "name"), jbool(t, "shared") ? "" : jstr(t, "profileName"), jbool(t, "checked") ? 1 : jbool(t, "partial") ? 2 : 0});
+        list->set(std::move(lines));
+    };
+    list->toggle = [](int i) {
+        const Json &tags = Backend::get().prop("tags");
+        if (tags.is_array() && size_t(i) < tags.size())
+            call("tagTarget", Json{{"tag", jstr(tags[size_t(i)], "oid")}, {"on", !jbool(tags[size_t(i)], "checked")}});
+    };
+    raw->watch({"tags"}, fill);
+    fill();
+    App::get().show(std::move(d));
+    raw->focus(list);
+}
+
+// ---- playlists
+
+namespace {
+
+// Roon looks for duplicates before it adds; its words and buttons come with the answer.
+void addTo(const std::string &kind, const std::vector<std::string> &oids, const std::string &playlist, const std::string &name)
+{
+    const bool made = playlist.empty();
+    const auto add = [=](bool onlyNew) {
+        Json args = made ? Json{{"name", name}} : Json{{"playlist", playlist}};
+        if (onlyNew)
+            args["excludeDuplicates"] = true;
+        act(kind, oids, made ? "newPlaylist" : "playlist", args);
+    };
+    if (oids.empty() || kind == "tag" || kind == "genre") {
+        add(false);
+        return;
+    }
+    struct Wait {
+        base::Lifetime life;
+        bool done = false;
+    };
+    static std::unique_ptr<Wait> wait;   // one question at a time
+    wait = std::make_unique<Wait>();
+    Backend::get().changed.connect(wait->life, [=](const std::set<std::string> &names) {
+        const Json pd = Backend::get().prop("playlistDuplicates");
+        if (wait->done || !names.contains("playlistDuplicates") || !pd.is_object() || jstr(pd, "playlist") != playlist || (made && jstr(pd, "name") != name))
+            return;
+        wait->done = true;
+        call("clearPlaylistDuplicates");
+        if (jint(pd, "duplicates") <= 0) {
+            add(false);
+            return;
+        }
+        std::vector<Answer> answers;
+        for (const Json &b : asArray(jget(pd, "buttons"))) {
+            const std::string a = jstr(b, "action");
+            answers.push_back({jstr(b, "label"), a == "add" ? std::function<void()>([add] { add(false); }) : a == "addNew" ? std::function<void()>([add] { add(true); }) : std::function<void()>()});
+        }
+        if (answers.empty())
+            answers = {{"Skip Duplicates", [add] { add(true); }}, {"Add Anyway", [add] { add(false); }}};
+        answers.push_back({"Cancel"});
+        ask(firstOf(pd, {"text", "title"}), jstr(pd, "detail"), std::move(answers));
+    });
+    Json c = made ? Json{{"newPlaylist", true}, {"name", name}} : Json{{"playlist", playlist}};
+    c["kind"] = kind == "artist" ? "performers" : kind == "playlist" ? "playlists" : kind == "performance" ? "performances" : "media";
+    c["oids"] = oids;
+    call("checkPlaylistDuplicates", c);
+}
+
+} // namespace
+
+void newPlaylist()
+{
+    askText("New Playlist", "Name:", "", "Create", [](const std::string &name) { call("createPlaylist", Json{{"name", name}}); });
+}
+
+void pickPlaylist(const std::string &kind, const std::vector<std::string> &oids)
+{
+    auto d = std::make_unique<Dialog>("Add to Playlist", 400, 300);
+    Dialog *raw = d.get();
+    auto *order = raw->add<PopUp>([](int) {});
+    auto *find = raw->add<TextField>();
+    auto *findLabel = raw->add<Label>(kThemeSmallSystemFont, teFlushRight);
+    findLabel->set("Filter:");
+    auto *list = raw->add<Table>(std::vector<Column>{{"Playlist", 220, [](const Json &r) { return jstr(r, "title"); }}, {"Contents", 130, [](const Json &r) { return jstr(r, "subtitle"); }}});
+    const auto recent = std::make_shared<bool>(true);
+    const auto fill = [=] {
+        const std::string q = base::toLowerAscii(base::trimmed(find->text()));
+        std::vector<Json> v;
+        for (const Json &p : asArray(Backend::get().prop("playlistRows"))) {
+            const bool editable = !p.contains("editable") || jbool(p, "editable");
+            if (editable && !jbool(p, "smart") && (q.empty() || base::toLowerAscii(jstr(p, "title")).find(q) != std::string::npos))
+                v.push_back(p);
+        }
+        const auto when = [](const Json &p) { return jget(p, "modified").is_number() ? jget(p, "modified").get<int64_t>() : 0; };
+        std::stable_sort(v.begin(), v.end(), [&](const Json &a, const Json &b) { return *recent ? when(a) > when(b) : jstr(a, "sortKey") < jstr(b, "sortKey"); });
+        list->rows.setList(Json(std::move(v)));
+        raw->enableDefault(false);
+    };
+    order->set({"Recent", "By Name"}, 0);
+    order->chosen([=](int i) {
+        *recent = i == 0;
+        fill();
+    });
+    find->changed = fill;
+    raw->button("Add", [=] {
+        const auto s = list->selection();
+        if (s.empty())
+            return false;
+        addTo(kind, oids, jstr(list->rows.row(s[0]), "oid"), "");
+        return true;
+    });
+    raw->cancelButton();
+    if (kind != "artist" && kind != "playlist")
+        raw->sideButton("New Playlist…", [=] {
+            askText("New Playlist", "Name:", base::trimmed(find->text()), "Create", [=](const std::string &name) {
+                addTo(kind, oids, "", name);
+                App::get().close(raw);
+            });
+            return false;
+        });
+    list->selectionChanged = [=] { raw->enableDefault(!list->selection().empty()); };
+    list->open = [raw](int, bool) { raw->press(0); };
+    raw->arrange = [=](Rect r) {
+        order->place(box(r.left, r.top + 1, 110, 20));
+        findLabel->place(rect(r.right - 210, r.top + 3, r.right - 164, r.top + 19));
+        find->place(rect(r.right - 160, r.top, r.right, r.top + 22));
+        list->place(rect(r.left, r.top + 30, r.right, r.bottom));
+    };
+    raw->framed = {list};
+    raw->watch({"playlistRows"}, fill);
+    fill();
+    App::get().show(std::move(d));
+    raw->focus(find);
+}
+
+} // namespace loom::macos9

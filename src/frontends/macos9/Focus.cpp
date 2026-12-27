@@ -1,0 +1,373 @@
+#include "Focus.h"
+
+#include "App.h"
+#include "Dialog.h"
+#include "Table.h"
+
+#include "base/Strings.h"
+#include "daemon2/Ipc.h"
+
+#include <algorithm>
+#include <memory>
+
+namespace loom::macos9 {
+
+using base::jbool;
+using base::jget;
+using base::jint;
+using base::jstr;
+using daemon2::asArray;
+
+namespace {
+
+void call(const std::string &method, const Json &args = Json::object()) { Backend::get().call(method, args); }
+
+// What an applied value is called on its own.
+std::string chipText(const std::string &column, const Json &v)
+{
+    const std::string text = jstr(v, "text");
+    if (column == "played")
+        return jstr(v, "id") == "7300" ? "Played" : "Played in the last " + base::toLowerAscii(text);
+    if (column == "added")
+        return "Added in the last " + base::toLowerAscii(text);
+    return text;
+}
+
+void askRange(const std::string &title, int least, int most, std::function<void(int, int)> then)
+{
+    auto d = std::make_unique<Dialog>(title, 300, 116);
+    Dialog *raw = d.get();
+    auto *from = raw->add<TextField>(), *to = raw->add<TextField>();
+    auto *a = raw->add<Label>(kThemeSystemFont, teFlushRight), *b = raw->add<Label>(kThemeSystemFont, teFlushRight);
+    a->set("From:");
+    b->set("To:");
+    from->set(std::to_string(least));
+    to->set(std::to_string(most));
+    raw->button("OK", [=] {
+        const auto x = base::parseInt32(base::trimmed(from->text())), y = base::parseInt32(base::trimmed(to->text()));
+        if (!x || !y || *x > *y) {
+            SysBeep(1);
+            return false;
+        }
+        then(*x, *y);
+        return true;
+    });
+    raw->cancelButton();
+    raw->arrange = [=](Rect r) {
+        a->place(box(r.left, r.top + 9, 50, 16));
+        from->place(box(r.left + 55, r.top + 6, 70, 22));
+        b->place(box(r.left + 135, r.top + 9, 40, 16));
+        to->place(box(r.left + 180, r.top + 6, 70, 22));
+    };
+    App::get().show(std::move(d));
+    raw->focus(from);
+    from->selectAll();
+}
+
+// The window of the panel: what can be chosen on the left, its values on the right.
+struct FocusPanel {
+    std::string page, column;
+    bool exclude = false;
+    std::vector<Json> values;   // as they are listed
+    Table *columns;
+    CheckList *list;
+    PopUp *how, *match;
+    Label *matchLabel, *summary;
+    TextField *find;
+    Label *findLabel;
+    Dialog *dialog;
+
+    Json focus() const { return asArray(jget(viewOf(page), "focus")); }
+
+    const Json &open() const
+    {
+        static const Json none = Json::object();
+        const Json &all = Backend::get().prop("focusColumns");
+        if (all.is_array())
+            for (const Json &c : all)
+                if (jstr(c, "id") == column)
+                    return c;
+        return none;
+    }
+
+    // Everything but the applied value `id` of the open column (or all of the column).
+    Json without(const std::string &id, bool whole) const
+    {
+        Json out = Json::array();
+        for (const Json &x : focus())
+            if (jstr(x, "column") != column || (!whole && jstr(x, "id") != id))
+                out.push_back(x);
+        return out;
+    }
+
+    void columnsChanged()
+    {
+        Json rows = Json::array();
+        const Json applied = focus();
+        for (const Json &c : asArray(Backend::get().prop("focusColumns"))) {
+            const auto n = std::count_if(applied.begin(), applied.end(), [&](const Json &x) { return jstr(x, "column") == jstr(c, "id"); });
+            rows.push_back(Json{{"id", jstr(c, "id")}, {"title", jstr(c, "title")}, {"n", n ? std::to_string(n) : std::string()}});
+        }
+        const auto was = columns->selection();
+        columns->rows.setList(rows);
+        if (!rows.empty())
+            columns->select(was.empty() ? 0 : std::min(was[0], int(rows.size()) - 1));
+    }
+
+    bool searched() const { return jstr(open(), "more") == "remote"; }
+
+    void fill()
+    {
+        const Json &c = open();
+        const Json &more = Backend::get().prop("focusMore");
+        const bool all = searched() && jstr(more, "column") == column;
+        const Json &full = jget(c, "all");
+        const Json &source = all && !(jbool(more, "loading") && asArray(jget(more, "rows")).empty()) ? jget(more, "rows") : full.is_array() && !full.empty() ? full : jget(c, "values");
+        values.clear();
+        for (const Json &v : asArray(source))
+            values.push_back(v);
+        if (const Json &bits = jget(c, "bitrate"); jint(bits, "max") > 0)
+            values.push_back(Json{{"kind", "bitrate"}, {"text", "Bit rate of lossy files"}, {"rangeMin", jint(bits, "min")}, {"rangeMax", jint(bits, "max")}});
+        if (column == "decade")
+            if (const Json years = asArray(jget(c, "years")); years.size() > 1) {
+                int least = 9999, most = 0;
+                for (const Json &y : years)
+                    least = std::min(least, jint(y, "year")), most = std::max(most, jint(y, "year"));
+                values.push_back(Json{{"kind", "years"}, {"text", "Years"}, {"rangeMin", least}, {"rangeMax", most}});
+            }
+        const Json applied = focus();
+        // What is applied stays in sight, also when it isn't among the values that came.
+        for (const Json &x : applied)
+            if (jstr(x, "column") == column && !x.contains("min") && std::none_of(values.begin(), values.end(), [&](const Json &v) { return jstr(v, "id") == jstr(x, "id"); }))
+                values.insert(values.begin(), x);
+        std::vector<CheckList::Line> lines;
+        for (const Json &v : values) {
+            const std::string kind = jstr(v, "kind");
+            const bool range = kind == "range" || kind == "bitrate" || kind == "years";
+            CheckList::Line l{jstr(v, "text")};
+            if (range)
+                l.note = std::to_string(jint(v, "rangeMin")) + " to " + std::to_string(jint(v, "rangeMax")) + "…";
+            else if (jint(v, "count") > 0)
+                l.note = std::to_string(jint(v, "count"));
+            for (const Json &x : applied) {
+                const std::string of = jstr(x, "column");
+                const bool same = range ? of == (kind == "bitrate" ? "bitrate" : column) && x.contains("min") : of == column && jstr(x, "id") == jstr(v, "id");
+                if (!same)
+                    continue;
+                l.state = jbool(x, "exclude") ? 2 : 1;
+                if (range)
+                    l.note = std::to_string(jint(x, "min")) + " to " + std::to_string(jint(x, "max"));
+                else if (jbool(x, "exclude"))
+                    l.note = "left out";
+            }
+            lines.push_back(std::move(l));
+        }
+        list->empty = all && jbool(more, "loading") ? "Loading…" : jstr(c, "empty").empty() ? "Nothing to show" : jstr(c, "empty");
+        list->set(std::move(lines));
+        const std::string mode = jstr(jget(viewOf(page), "modes"), column);
+        const bool modes = c.contains("mode") && !jstr(c, "mode").empty();
+        match->set({"All", "Any"}, (mode.empty() ? jstr(c, "mode") : mode) == "any" ? 1 : 0);
+        match->show(modes);
+        matchLabel->show(modes);
+        find->show(searched());
+        findLabel->show(searched());
+        const std::string text = focusText(viewOf(page));
+        summary->set(text.empty() ? "Everything is shown." : "Shown: " + text);
+    }
+
+    void openColumn()
+    {
+        const auto s = columns->selection();
+        const std::string id = s.empty() ? std::string() : jstr(columns->rows.row(s[0]), "id");
+        if (id.empty() || id == column)
+            return;
+        column = id;
+        find->set("");
+        list->scrollTo(0);
+        if (searched())
+            call("focusMore", Json{{"column", column}, {"filter", ""}});
+        fill();
+        const Rect all = dialog->size();
+        dialog->layout();
+        InvalWindowRect(dialog->ref(), &all);
+    }
+
+    void toggle(int i)
+    {
+        const Json v = values[size_t(i)];
+        const std::string kind = jstr(v, "kind"), id = jstr(v, "id");
+        if (kind == "range" || kind == "bitrate" || kind == "years") {
+            const std::string of = kind == "bitrate" ? "bitrate" : column;
+            Json rest = Json::array(), now;
+            for (const Json &x : focus())
+                (jstr(x, "column") == of && x.contains("min") ? now = x : (rest.push_back(x), now));
+            if (!now.is_null()) {   // it was on: off
+                changeView(page, "focus", rest);
+                return;
+            }
+            askRange(jstr(v, "text"), jint(v, "rangeMin"), jint(v, "rangeMax"), [page = page, of, rest, text = jstr(v, "text"), kind](int a, int b) mutable {
+                const std::string range = a == b ? std::to_string(a) : std::to_string(a) + " to " + std::to_string(b);
+                rest.push_back(Json{{"column", of}, {"id", std::to_string(a) + "-" + std::to_string(b)}, {"text", kind == "bitrate" ? "Lossy " + range + " kbps" : kind == "years" ? range : text + " " + range},
+                                    {"exclude", false}, {"min", a}, {"max", b}});
+                changeView(page, "focus", rest);
+            });
+            return;
+        }
+        bool on = false, out = false;
+        for (const Json &x : focus())
+            if (jstr(x, "column") == column && jstr(x, "id") == id)
+                on = true, out = jbool(x, "exclude");
+        const bool multi = !open().contains("multi") || jbool(open(), "multi");
+        Json f = without(id, !multi);
+        if (!on || out != exclude)
+            f.push_back(Json{{"column", column}, {"id", id}, {"text", chipText(column, v)}, {"exclude", exclude}});
+        changeView(page, "focus", f);
+    }
+};
+
+} // namespace
+
+Json viewOf(const std::string &page)
+{
+    const Backend &b = Backend::get();
+    return daemon2::asObject(page == "albums" ? b.prop("albumsView") : jget(b.prop("browserViews"), page));
+}
+
+void setView(const std::string &page, const Json &view)
+{
+    if (page == "albums")
+        Backend::get().state.setAlbumsView(view);
+    else
+        call("browserView", Json{{"page", page}, {"view", view}});
+}
+
+void changeView(const std::string &page, const std::string &member, const Json &value)
+{
+    Json v = viewOf(page);
+    v[member] = value;
+    setView(page, v);
+}
+
+std::string focusText(const Json &view)
+{
+    std::string out;
+    for (const Json &x : asArray(jget(view, "focus")))
+        out += (out.empty() ? "" : ", ") + std::string(jbool(x, "exclude") ? "not " : "") + jstr(x, "text");
+    return out;
+}
+
+void focusDialog(const std::string &page)
+{
+    const auto p = std::make_shared<FocusPanel>();
+    p->page = page;
+    call("watchFocus", Json{{"page", page}, {"on", true}});
+    auto d = std::make_unique<Dialog>("Focus", 540, 340);
+    Dialog *raw = p->dialog = d.get();
+    p->columns = raw->add<Table>(std::vector<Column>{{"Focus On", 114, [](const Json &r) { return jstr(r, "title"); }}, {"", 40, [](const Json &r) { return jstr(r, "n"); }, {}, teFlushRight}});
+    p->list = raw->add<CheckList>();
+    p->how = raw->add<PopUp>([p](int i) { p->exclude = i == 1; });
+    p->how->set({"Show Only", "Leave Out"}, 0);
+    p->matchLabel = raw->add<Label>(kThemeSystemFont, teFlushRight);
+    p->matchLabel->set("Match:");
+    p->match = raw->add<PopUp>([p](int i) {
+        Json modes = daemon2::asObject(jget(viewOf(p->page), "modes"));
+        modes[p->column] = i == 1 ? "any" : "all";
+        changeView(p->page, "modes", modes);
+    });
+    p->findLabel = raw->add<Label>(kThemeSystemFont, teFlushRight);
+    p->findLabel->set("Find:");
+    p->find = raw->add<TextField>();
+    const auto soon = std::make_shared<base::Timer>();
+    soon->setSingleShot(true);
+    soon->setInterval(500);
+    soon->setCallback([q = p.get()] { call("focusMore", Json{{"column", q->column}, {"filter", base::trimmed(q->find->text())}}); });
+    p->find->changed = [soon] { soon->start(); };
+    p->summary = raw->add<Label>(kThemeSmallSystemFont);
+    p->columns->selectionChanged = [q = p.get()] { q->openColumn(); };
+    p->list->toggle = [q = p.get()](int i) { q->toggle(i); };
+    raw->framed = {p->columns, p->list};
+    raw->button("Done", [page] {
+        call("watchFocus", Json{{"page", page}, {"on", false}});
+        return true;
+    });
+    raw->sideButton("Show Everything", [page] {
+        changeView(page, "focus", Json::array());
+        return false;
+    });
+    if (jbool(Backend::get().prop("features"), "smartPlaylists") && (page == "albums" || page == "tracks"))
+        raw->sideButton("Make Smart Playlist…", [page] {
+            askText("New Smart Playlist", "Name:", "", "Create", [page](const std::string &name) {
+                Json a{{"name", name}};
+                if (page == "tracks")
+                    a["page"] = "tracks";
+                call("createSmartPlaylist", a);
+            });
+            return false;
+        });
+    raw->arrange = [q = p.get()](Rect r) {
+        const int left = r.left + 176;
+        q->columns->place(rect(r.left, r.top, left - 12, r.bottom - 24));
+        q->how->place(box(left, r.top, 110, 20));
+        int right = r.right;
+        if (q->match->shown()) {
+            q->match->place(box(right - 66, r.top, 66, 20));
+            q->matchLabel->place(box(right - 122, r.top + 2, 50, 16));
+            right -= 126;
+        }
+        if (q->find->shown()) {
+            q->find->place(rect(left + 156, r.top - 1, right, r.top + 21));
+            q->findLabel->place(box(left + 112, r.top + 2, 38, 16));
+        }
+        q->list->place(rect(left, r.top + 28, r.right, r.bottom - 24));
+        q->summary->place(rect(r.left, r.bottom - 14, r.right, r.bottom));
+    };
+    raw->watch({"focusColumns", "focusMore", "albumsView", "browserViews"}, [q = p.get()] {
+        q->columnsChanged();
+        q->fill();
+    });
+    p->columnsChanged();
+    p->openColumn();
+    p->fill();
+    App::get().show(std::move(d));
+    raw->focus(p->columns);
+}
+
+// ---- columns
+
+void columnsDialog(const std::string &page, Table *table)
+{
+    auto d = std::make_unique<Dialog>("Columns", 260, 300);
+    Dialog *raw = d.get();
+    auto *list = raw->add<CheckList>();
+    const auto fill = [=] {
+        std::vector<CheckList::Line> lines;
+        for (const Column &c : table->columns())
+            lines.push_back({c.title, "", c.shown ? 1 : 0, &c != &table->columns().front()});
+        list->set(std::move(lines));
+    };
+    list->toggle = [=](int i) {
+        table->showColumn(size_t(i), !table->columns()[size_t(i)].shown);
+        std::string hidden;
+        for (const Column &c : table->columns())
+            hidden += c.shown ? "1" : "0";
+        App::get().prefs.setValue("columns/" + page, hidden);
+        App::get().prefs.sync();
+        fill();
+    };
+    raw->framed = {list};
+    raw->button("Done", {});
+    raw->arrange = [list](Rect r) { list->place(r); };
+    fill();
+    App::get().show(std::move(d));
+    raw->focus(list);
+}
+
+void playView(const std::string &page, const std::string &how)
+{
+    if (page == "albums")
+        call("playAlbumsView", Json{{"how", how}});
+    else
+        call("playBrowserView", Json{{"page", page}, {"how", how}});
+}
+
+} // namespace loom::macos9

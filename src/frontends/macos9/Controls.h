@@ -24,6 +24,7 @@ public:
     bool click(const EventRecord &e, Point p) override;
 
 protected:
+    void dispose();             // for a control that calls back while it goes
     void made(ControlRef c);   // hidden until it has a place
     virtual void pressed(ControlPartCode) {}
 
@@ -94,6 +95,7 @@ public:
     ~PopUp() override;
     void set(const std::vector<std::string> &items, int current);
     int current() const { return m_current; }
+    void chosen(std::function<void(int)> fn) { m_chosen = std::move(fn); }
 
 protected:
     void pressed(ControlPartCode part) override;

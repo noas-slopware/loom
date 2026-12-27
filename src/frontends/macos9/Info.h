@@ -1,0 +1,61 @@
+// Windows that only show: Now Playing, the signal path, activity, the Core's messages.
+#pragma once
+
+#include "Controls.h"
+#include "Page.h"
+
+#include "client2/Text.h"
+
+#include <functional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace loom::macos9 {
+
+// A window of blocks, made anew when one of `props` changes.
+class BlockWindow : public Window {
+public:
+    BlockWindow(const std::string &title, const Rect &where, std::set<std::string> props, std::function<std::vector<Block>()> blocks, std::string empty);
+    void layout() override;
+    void refresh();
+
+private:
+    Page *m_page;
+    std::set<std::string> m_props;
+    std::function<std::vector<Block>()> m_blocks;
+    base::Lifetime m_life;
+};
+
+std::vector<Block> signalPathBlocks();
+std::vector<Block> activityBlocks();
+std::vector<Block> messageBlocks();
+
+class Waveform;
+
+class NowPlayingWindow : public Window {
+public:
+    explicit NowPlayingWindow(const Rect &where);
+    ~NowPlayingWindow() override;
+    void layout() override;
+    void background() override;
+    Chosen chosen() const override;
+
+private:
+    void refresh();
+    void readLyrics();
+    void tick();
+    std::vector<Block> blocks() const;
+
+    PopUp *m_which;
+    Button *m_customize;
+    Waveform *m_wave;
+    Page *m_page;
+    std::vector<std::string> m_pages;   // the ones Roon shows, in its order
+    std::string m_shown = "Nowplaying", m_track;
+    std::vector<client2::LyricLine> m_lines;
+    int m_line = -1;
+    base::Lifetime m_life;
+};
+
+} // namespace loom::macos9

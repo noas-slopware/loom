@@ -31,6 +31,8 @@ protected:
     void redrawContent(int top, int bottom);
     Rect inner() const;      // without the bar
     int lineHeight = 16;
+    bool dialogGround = false;   // on a dialog's background, not on white
+    void ground();               // the background's colours again
 
 private:
     static pascal void barAction(ControlRef bar, ControlPartCode part);

@@ -357,7 +357,7 @@ bool Session::isReadOnlyMethod(const std::string &m)
     // folder browser's recursive selection; only the Virtual*Query types have a Select); nothing in the library changes.
     static const char *const exact[] = {"Load", "UnifiedSearch", "UnifiedAutocomplete", "RetainPage", "ReleasePage",
                                         "Dispose", "Destroy", "ChannelQuery", "GenreQuery", "Select", "SelectAll", "SelectNone",
-                                        "PerformerQuery", "CreditRoleQuery", "PlaceQuery", "CountryQuery", "LabelQuery",
+                                        "TagQuery", "PerformerQuery", "CreditRoleQuery", "PlaceQuery", "CountryQuery", "LabelQuery",
                                         "AutomaticSearch", "UserSearch", "FileSearch"};
     for (const char *e : exact)
         if (m == e)

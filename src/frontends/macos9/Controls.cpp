@@ -6,10 +6,12 @@
 
 namespace loom::macos9 {
 
-ControlView::~ControlView()
+ControlView::~ControlView() { dispose(); }
+
+void ControlView::dispose()
 {
     if (m_ref)
-        DisposeControl(m_ref);
+        DisposeControl(std::exchange(m_ref, nullptr));
 }
 
 void ControlView::made(ControlRef c)

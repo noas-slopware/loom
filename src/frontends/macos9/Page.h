@@ -19,6 +19,30 @@ struct Span {
 };
 using Rich = std::vector<Span>;
 
+// Wrapped text: pieces of one line and one span.
+struct Piece {
+    int x, line, width;
+    std::string text;
+    int span;
+};
+const int kTextLine = 15;   // its height
+// How many lines `text` takes at `width`; no more than `most` (0: all), `cut` when there would be more.
+int wrapText(const Rich &text, int width, int most, std::vector<Piece> &out, int &script, bool &cut);
+
+// Text of some lines on the window's background.
+class Paragraph : public View {
+public:
+    Paragraph(Window &w, std::string text) : View(w), m_text{{std::move(text)}} {}
+    int fit(int width);   // the height it needs then
+    void set(std::string text) { m_text = {{std::move(text)}}; }   // then fit()
+    void paint() override;
+
+private:
+    Rich m_text;
+    std::vector<Piece> m_pieces;
+    int m_script = 0;
+};
+
 struct Action {
     std::string title;
     std::function<void()> run;
@@ -45,6 +69,7 @@ struct Block {
     int show = 0;                  // lines before "Show more", 0: all. For covers: rows.
     // Covers and Tracks. A track row with "_head" is a heading in the list, "_link" its link's number in `links`.
     Json rows = Json::array();
+    std::string rowKind = {};     // their kind, where the rows don't say it themselves
     std::function<CellText(const Json &)> cell = {};
     std::vector<Column> columns = {};
     std::function<bool(const Json &)> dimmed = {}, bold = {};
@@ -61,9 +86,10 @@ public:
 
     void set(std::vector<Block> blocks);
     void restart();   // another page: from the top, nothing opened or selected
-    std::vector<Json> selection() const;
+    bool blank() const { return m_blocks.empty(); }
+    std::vector<Json> selection() const;   // with their kind in "kind"
     void clearSelection();
-    void revealRow(const std::string &block, const std::string &oid);   // and selects it
+    void revealRow(const std::string &block, const std::string &oid, bool select = true);
     std::function<void()> selectionChanged;
     std::function<void(Point global)> menu;
     std::string empty;   // while there are no blocks
@@ -82,11 +108,6 @@ protected:
     void scrolled() override;
 
 private:
-    struct Piece {
-        int x, line, width;
-        std::string text;
-        int span;
-    };
     struct Laid {   // a block at the width of the view
         int top = 0, height = 0, body = 0;   // body: where it starts below the heading
         std::vector<std::vector<Piece>> texts;   // Text: one; Head: one for each line; Facts: one for each value
@@ -102,7 +123,6 @@ private:
 
     void arrange();
     void lay(const Block &b, Laid &l, int width) const;
-    int wrap(const Rich &text, int width, int most, std::vector<Piece> &out, int &script, bool &cut) const;
     void paintRich(const std::vector<Piece> &pieces, const Rich &text, int script, int left, int top, int from, int to) const;
     void paintBlock(size_t i, const Rect &r, int top, int bottom);
     const Span *linkAt(size_t block, Point p) const;

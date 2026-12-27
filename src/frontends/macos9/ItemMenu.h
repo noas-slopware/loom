@@ -1,0 +1,55 @@
+// The menu of what is selected (or of the open page), as the backend builds it, and what its entries do.
+#pragma once
+
+#include "Menu.h"
+
+#include "base/Json.h"
+#include "base/Loop.h"
+#include "base/Signal.h"
+
+#include <set>
+#include <string>
+#include <vector>
+
+namespace loom::macos9 {
+
+using base::Json;
+
+struct Chosen {
+    std::string kind;                 // "album", "track" ...; empty: nothing
+    std::vector<std::string> oids;    // none: the open page's own
+    Json hint = Json::object();       // where: {context, tagOid, playlistItem ...}
+    std::string all = {};             // instead of `oids`: everything on this library page
+    std::string of = {};              // the open page, to tell one album's own menu from the next one's
+    bool operator==(const Chosen &) const = default;
+};
+
+class ItemMenu {
+public:
+    ItemMenu();
+
+    void about(Chosen c);                    // asked for once the selection has stood still
+    void contextual(Chosen c, Point where);  // opened when the answer is there
+    Entries entries() const;
+    bool ready() const { return !m_menu.empty(); }
+
+private:
+    void request();
+    void answered();
+    Entries build(const Json &answer) const;
+
+    Chosen m_now;
+    Json m_menu = Json::object();   // the answer about m_now
+    std::string m_wait;
+    int m_count = 0;
+    bool m_open = false;
+    Point m_where{};
+    base::Timer m_soon;
+    base::Lifetime m_life;
+};
+
+void pickTags(const std::string &kind, const std::vector<std::string> &oids);
+void pickPlaylist(const std::string &kind, const std::vector<std::string> &oids);
+void newPlaylist();
+
+} // namespace loom::macos9

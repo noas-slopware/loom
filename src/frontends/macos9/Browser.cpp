@@ -1,6 +1,7 @@
 #include "Browser.h"
 
 #include "App.h"
+#include "Focus.h"
 #include "Text.h"
 
 #include "daemon2/Ipc.h"
@@ -30,6 +31,14 @@ std::string number(const Json &row, const char *name)
     return n > 0 ? std::to_string(n) : std::string();
 }
 
+std::string names(const Json &row, const char *list)
+{
+    std::string out;
+    for (const Json &p : daemon2::asArray(jget(row, list)))
+        out += (out.empty() ? "" : ", ") + (p.is_string() ? p.get<std::string>() : jstr(p, "name"));
+    return out;
+}
+
 Column length() { return {"Time", 46, [](const Json &r) { return clock(jint(r, "length")); }, "length", teFlushRight}; }
 
 } // namespace
@@ -40,34 +49,43 @@ struct Browser::Spec {
     std::string kind;                     // what a row opens
     std::string sorts;                    // the page of `sorts`, `browserViews` and `browserJump`; empty: none
     std::string list;                     // loadList, when the rows aren't there by themselves
-    std::vector<Column> columns = {};     // none: a grid
+    std::vector<Column> columns = {};     // of the list
     std::string empty = "Nothing here yet";
+    bool covers = false;                  // icons, unless a list is wanted
 };
 
 const std::vector<Browser::Spec> &Browser::specs()
 {
     static const std::vector<Spec> all = {
-        {"albums", "Albums", "albums", "album", "albums", "album", "albums", "", {}, "No albums"},
-        {"artists", "Artists", "artists", "artist", "artists", "artist", "artists", "", {}, "No artists"},
-        {"composers", "Composers", "library:composers", "composer", "composers", "artist", "composers", "", {}, "No composers"},
-        {"genres", "Genres", "list:genres", "genre", "genres", "genre", "genres", "genres", {}, "No genres"},
-        {"tags", "Tags", "list:tags", "tag", "tags", "tag", "tags", "tags", {}, "No tags"},
-        {"playlists", "Playlists", "playlists", "playlist", "playlists", "playlist", "playlists", "", {}, "No playlists"},
-        {"myliveradio", "My Live Radio", "list:myliveradio", "station", "stations", "station", "", "myliveradio", {}, "No stations"},
+        {"albums", "Albums", "albums", "album", "albums", "album", "albums", "", {{"Album", 220, field("title"), "title"}, {"Artist", 170, field("artist"), "artist"}, {"Format", 130, field("format")}}, "No albums", true},
+        {"artists", "Artists", "artists", "artist", "artists", "artist", "artists", "", {{"Artist", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "No artists", true},
+        {"composers", "Composers", "library:composers", "composer", "composers", "composer", "composers", "", {{"Composer", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "No composers", true},
+        {"genres", "Genres", "list:genres", "genre", "genres", "genre", "genres", "genres", {{"Genre", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "No genres", true},
+        {"tags", "Tags", "list:tags", "tag", "tags", "tag", "tags", "tags", {{"Tag", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "No tags", true},
+        {"playlists", "Playlists", "playlists", "playlist", "playlists", "playlist", "playlists", "", {{"Playlist", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "No playlists", true},
+        {"myliveradio", "My Live Radio", "list:myliveradio", "station", "stations", "station", "", "myliveradio", {{"Station", 220, [](const Json &r) { return cellOf(r).title; }}, {"Details", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "No stations", true},
         {"tracks", "Tracks", "library:tracks", "track", "tracks", "track", "tracks", "",
          {{"Track", 170, field("title"), "title"},
           length(),
           {"Album Artist", 120, field("artist"), "album_artist"},
           {"Album", 140, field("albumTitle"), "album"},
           {"Date", 60, field("date"), "date"},
-          {"Plays", 36, [](const Json &r) { return number(r, "plays"); }, "plays", teFlushRight}},
+          {"Plays", 36, [](const Json &r) { return number(r, "plays"); }, "plays", teFlushRight},
+          {"Track Artist", 120, [](const Json &r) { return names(r, "artists"); }, "artist", teFlushLeft, false},
+          {"Composer", 120, field("composer"), "composer", teFlushLeft, false},
+          {"Added", 80, field("dateAdded"), "added", teFlushLeft, false},
+          {"Last Played", 80, field("lastPlayed"), "last_played", teFlushLeft, false},
+          {"Dynamic Range", 60, field("dynamicRange"), "dynamic_range", teFlushRight, false},
+          {"Path", 200, field("path"), "path", teFlushLeft, false}},
          "No tracks"},
         {"compositions", "Compositions", "library:works", "composition", "compositions", "work", "works", "",
          {{"Composition", 190, field("title"), "title"},
           {"Composer", 130, field("subtitle"), "composer"},
           {"Date", 60, field("date"), "date"},
           {"Form", 90, field("form"), "form"},
-          {"Recordings", 64, [](const Json &r) { const std::string t = jstr(r, "trailing"); return t.substr(0, t.find(' ')); }, "recordings", teFlushRight}},
+          {"Recordings", 64, [](const Json &r) { const std::string t = jstr(r, "trailing"); return t.substr(0, t.find(' ')); }, "recordings", teFlushRight},
+          {"Period", 90, field("period"), "period", teFlushLeft, false},
+          {"Instrumentation", 120, field("instrumentation"), "instrumentation", teFlushLeft, false}},
          "No compositions"},
         {"history", "History", "library:history", "play", "plays", "track", "", "",
          {{"Track", 180, field("title")},
@@ -127,6 +145,7 @@ Browser::Browser(Rect where) : Window(Kind::Document, "Loom", where), m_pages([t
         if (m_spec && i >= 0 && i < int(m_sortKeys.size()))
             Backend::get().call("chooseSort", Json{{"page", m_spec->sorts}, {"key", m_sortKeys[size_t(i)]}});
     });
+    m_focusOn = add<Button>("Focus…", [this] { run(Command::Focus); });
     m_filterLabel = add<Label>(kThemeSmallSystemFont, teFlushRight);
     m_filterLabel->set("Filter:");
     m_filter = add<TextField>();
@@ -151,6 +170,7 @@ Browser::Browser(Rect where) : Window(Kind::Document, "Loom", where), m_pages([t
     m_page = add<Page>();
     m_page->show(false);
     m_page->selectionChanged = [this] { status(); };
+    m_page->menu = m_grid->menu = [this](Point p) { App::get().item.contextual(chosen(), p); };
     m_status = add<Label>(kThemeSmallSystemFont, teCenter);
     m_unsay.setSingleShot(true);
     m_unsay.setCallback([this] {
@@ -212,14 +232,19 @@ void Browser::showPlace(const Place &p)
     m_pages.open(p.page, p.args);
     if (!blocks)
         load();
-    const bool grid = m_spec && m_spec->columns.empty();
+    const bool grid = icons();
     if (m_spec && !grid) {
         Table *&t = m_tables[m_spec->page];
         if (!t) {
-            t = add<Table>(m_spec->columns);
+            std::vector<Column> columns = m_spec->columns;
+            const std::string kept = App::get().prefs.stringValue("columns/" + m_spec->page);
+            for (size_t i = 0; i < columns.size() && kept.size() == columns.size(); ++i)
+                columns[i].shown = kept[i] == '1';
+            t = add<Table>(std::move(columns));
             t->open = [this](int i, bool apart) { openRow(m_table->rows.row(i), m_spec->kind, apart); };
             t->sort = [this](const std::string &key) { Backend::get().call("chooseSort", Json{{"page", m_spec->sorts}, {"key", key}}); };
             t->selectionChanged = [this] { status(); };
+            t->menu = [this](Point p) { App::get().item.contextual(chosen(), p); };
             t->jump = [this](const std::string &typed) { jump(typed); };
             t->dimmed = [](const Json &r) { return jget(r, "available").is_boolean() && !jbool(r, "available"); };
             t->rows.reset.connect(m_life, [this] { status(); });
@@ -342,6 +367,20 @@ void Browser::changed(const std::set<std::string> &names)
     if (!m_spec || m_spec->sorts.empty())
         return;
     const Backend &b = Backend::get();
+    if (names.contains("browserJump") && m_jumping) {
+        const Json &j = b.prop("browserJump");
+        if (jstr(j, "page") == m_spec->sorts && jget(j, "index").is_number() && jint(j, "index") >= 0) {
+            m_jumping = false;
+            const int i = jint(j, "index");
+            if (m_table) {
+                m_table->select(i);
+                m_table->reveal(i);
+            } else {
+                m_grid->select(i);
+                m_grid->reveal(i);
+            }
+        }
+    }
     if (names.contains("sorts") || names.contains("sortOptionsAll")) {
         const Json now = jget(b.prop("sorts"), m_spec->sorts);
         std::vector<std::string> titles;
@@ -358,24 +397,20 @@ void Browser::changed(const std::set<std::string> &names)
             m_table->showSort(jstr(now, "key"), jbool(now, "asc"));
     }
     if ((names.contains("browserViews") || names.contains("albumsView")) && focus() != m_filter)
-        m_filter->set(jstr(m_spec->sorts == "albums" ? b.prop("albumsView") : jget(b.prop("browserViews"), m_spec->sorts), "filter"));
+        m_filter->set(jstr(viewOf(m_spec->sorts), "filter"));
+    if (names.contains("browserViews") || names.contains("albumsView"))
+        status();
 }
 
 void Browser::filter(const std::string &text)
 {
-    if (!m_spec || m_spec->sorts.empty())
-        return;
-    Backend &b = Backend::get();
-    if (m_spec->sorts == "albums") {
-        Json view = daemon2::asObject(b.prop("albumsView"));
-        view["filter"] = text;
-        b.state.setAlbumsView(view);
-    } else {
-        Json view = daemon2::asObject(jget(b.prop("browserViews"), m_spec->sorts));
-        view["filter"] = text;
-        b.call("browserView", Json{{"page", m_spec->sorts}, {"view", view}});
-    }
+    if (!library().empty())
+        changeView(library(), "filter", text);
 }
+
+std::string Browser::library() const { return m_spec ? m_spec->sorts : std::string(); }
+bool Browser::icons() const { return m_spec && m_spec->covers && !App::get().prefs.boolValue("list/" + m_spec->page); }
+bool Browser::favorites() const { return !library().empty() && jbool(viewOf(library()), "favorites"); }
 
 void Browser::jump(const std::string &typed)
 {
@@ -388,7 +423,8 @@ void Browser::jump(const std::string &typed)
     char text[256] = {};
     CFStringGetCString(s, text, sizeof text, kCFStringEncodingUTF8);
     CFRelease(s);
-    if (!m_spec->sorts.empty())
+    m_jumping = !m_spec->sorts.empty();
+    if (m_jumping)
         Backend::get().call("browserJump", Json{{"page", m_spec->sorts}, {"text", std::string(text)}});
 }
 
@@ -423,11 +459,17 @@ void Browser::status()
         text = !n && r->loading() ? "Loading…" : std::to_string(n) + " " + (n == 1 ? m_spec->singular : m_spec->plural);
         if (chosen)
             text += ", " + std::to_string(chosen) + " selected";
+        if (!library().empty()) {
+            const std::string focused = focusText(viewOf(library()));
+            text += (favorites() ? ", only favorites" : "") + (focused.empty() ? "" : ", in Focus: " + focused);
+        }
     } else if (text.empty() && m_page->shown()) {
         if (const size_t n = m_page->selection().size())
             text = std::to_string(n) + " selected";
     }
     m_status->set(text);
+    if (Window::front() == this)
+        App::get().item.about(chosen());
 }
 
 void Browser::layout()
@@ -439,15 +481,18 @@ void Browser::layout()
     const int search = std::min(170, widthOf(r) / 3);
     m_heading->place(rect(68, 8, r.right - search - 20, 26));
     m_search->place(rect(r.right - search - 8, 6, r.right - 8, 28));
-    const bool second = m_spec && !m_spec->sorts.empty(), pop = second && m_spec->columns.empty();
+    const bool second = m_spec && !m_spec->sorts.empty(), pop = second && icons();
     const int left = m_showSources ? kSources : 0, top = kHeader + (second ? kSecond : 0), bottom = r.bottom - kStatus;
     for (View *v : {static_cast<View *>(m_filterLabel), static_cast<View *>(m_filter)})
         v->show(second);
+    m_focusOn->show(can(Command::Focus));
+    m_focusOn->place(box(left + (pop ? 198 : 10), kHeader + 4, 66, 20));
     for (View *v : {static_cast<View *>(m_sortLabel), static_cast<View *>(m_sort)})
         v->show(pop);
     if (second) {
-        m_filterLabel->place(rect(r.right - 214, kHeader + 6, r.right - 172, kHeader + 22));
-        m_filter->place(rect(r.right - 168, kHeader + 3, r.right - 8, kHeader + 25));
+        const int field = std::max<int>(r.right - 168, left + (pop ? 316 : 128));
+        m_filterLabel->place(rect(field - 46, kHeader + 6, field - 4, kHeader + 22));
+        m_filter->place(rect(field, kHeader + 3, r.right - 8, kHeader + 25));
     }
     if (pop) {
         m_sortLabel->place(box(left + 8, kHeader + 6, 48, 16));
@@ -490,6 +535,79 @@ void Browser::opened()
         load();
 }
 
+// ---- the Item menu
+
+Chosen Browser::chosen() const
+{
+    const std::string &page = m_place.page;
+    const Backend &b = Backend::get();
+    std::vector<Json> rows;
+    if (m_page->shown())
+        rows = m_page->selection();
+    else if (const Rows *r = this->rows())
+    {
+        const std::vector<int> at = selection();
+        static const std::set<std::string> whole = {"albums", "tracks", "artists", "composers", "works"};
+        if (at.size() > 1 && int(at.size()) == r->total() && whole.contains(library()))
+            return {.kind = m_spec->kind, .hint = Json{{"context", library() == "tracks" ? "tracks" : "grid"}}, .all = library()};
+        for (const int i : at) {
+            Json row = r->row(i);
+            if (row.empty()) {   // not until it has come
+                m_table ? m_table->rows.want(i, 1) : m_grid->rows.want(i, 1);
+                return {};
+            }
+            rows.push_back(std::move(row));
+        }
+    }
+    Chosen c;
+    if (rows.empty()) {   // the page itself
+        const std::string oid = page == "playlist" ? jstr(m_place.args, "oid") : page == "genre" ? jstr(b.prop("genre"), "oid") : page == "tag" ? jstr(b.prop("tagInfo"), "oid") : std::string();
+        if ((page == "album" || page == "artist" || page == "work" || !oid.empty()) && (!m_page->shown() || (m_pages.mine() && !m_page->blank()))) {
+            c.kind = page;
+            c.of = m_place.args.dump();
+            if (!oid.empty())
+                c.oids = {oid};
+            c.hint = Json{{"context", page + "Page"}};
+        }
+        return c;
+    }
+    static const std::map<std::string, std::string> contexts = {{"tracks", "tracks"}, {"playlist", "playlistItem"}, {"mix", "tracks"}, {"history", "history"}, {"listenlater", "listenLater"},
+                                                                {"folder", "folder"}, {"home", "home"}, {"search", "search"}, {"tag", "tagItem"}};
+    const auto context = contexts.find(page);
+    c.hint = Json{{"context", context == contexts.end() ? "grid" : context->second}};
+    for (const Json &r : rows) {   // of one kind: the first one's
+        std::string kind = m_page->shown() || m_spec->kind.empty() ? jstr(r, "kind") : m_spec->kind;
+        const bool ofAlbum = kind == "albumTrack";
+        if (ofAlbum)
+            kind = "track";
+        if (kind == "show")
+            kind = "album";
+        const std::string oid = jstr(r, "oid");
+        if (oid.empty() || kind.empty() || (!c.kind.empty() && kind != c.kind))
+            continue;
+        c.kind = kind;
+        c.oids.push_back(oid);
+        if (rows.size() > 1)
+            continue;
+        c.hint["title"] = firstOf(r, {"title", "name"});
+        if (ofAlbum) {
+            c.hint["context"] = "albumTrack";
+            c.hint["trackIndex"] = jget(r, "_i");
+            Json credited = Json::array();
+            for (const char *list : {"performedBy", "composedBy"})
+                for (const Json &p : daemon2::asArray(jget(r, list)))
+                    if (!jstr(p, "oid").empty() && std::none_of(credited.begin(), credited.end(), [&](const Json &x) { return jstr(x, "oid") == jstr(p, "oid"); }))
+                        credited.push_back(p);
+            c.hint["credited"] = std::move(credited);
+        }
+        if (page == "playlist")
+            c.hint["playlistItem"] = jstr(r, "key");
+    }
+    if (page == "tag")
+        c.hint["tagOid"] = jstr(b.prop("tagInfo"), "oid");
+    return c.oids.empty() ? Chosen() : c;
+}
+
 // ---- commands
 
 Entries Browser::sortEntries()
@@ -514,8 +632,12 @@ bool Browser::can(Command c) const
     case Command::Filter: return m_spec && !m_spec->sorts.empty();
     case Command::Find:
     case Command::SourceList:
-    case Command::Refresh:
-    case Command::Close: return true;
+    case Command::Refresh: return true;
+    case Command::Focus: return !library().empty() && library() != "genres" && library() != "tags" && library() != "playlists";
+    case Command::Favorites: return !library().empty() && library() != "genres";
+    case Command::Columns: return m_table != nullptr;
+    case Command::AsIcons:
+    case Command::AsList: return m_spec && m_spec->covers;
     default: return false;
     }
 }
@@ -541,7 +663,15 @@ void Browser::run(Command c)
         break;
     }
     case Command::Refresh: load(); break;
-    case Command::Close: App::get().close(this); break;
+    case Command::Focus: focusDialog(library()); break;
+    case Command::Favorites: changeView(library(), "favorites", !favorites()); break;
+    case Command::Columns: columnsDialog(m_spec->page, m_table); break;
+    case Command::AsIcons:
+    case Command::AsList:
+        App::get().prefs.setValue("list/" + m_spec->page, c == Command::AsList);
+        App::get().prefs.sync();
+        showPlace(m_place);
+        break;
     default: break;
     }
 }

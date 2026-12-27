@@ -15,11 +15,13 @@ struct Column {
     std::function<std::string(const Json &)> text;
     std::string sort = {};   // the backend's name for this order; empty: not sortable
     SInt16 just = teFlushLeft;
+    bool shown = true;
 };
 
 class Table : public ControlView {
 public:
     Table(Window &w, std::vector<Column> columns);
+    ~Table() override;
 
     Rows rows;
     std::function<void(int, bool newWindow)> open;
@@ -28,6 +30,9 @@ public:
     std::function<void(Point global)> menu;
     std::function<void(const std::string &)> jump;
     std::function<bool(const Json &)> dimmed, bold;
+
+    const std::vector<Column> &columns() const { return m_columns; }
+    void showColumn(size_t i, bool on);
 
     std::vector<int> selection() const;
     void select(int i);
@@ -49,6 +54,9 @@ private:
     static pascal Boolean less(ControlRef, DataBrowserItemID, DataBrowserItemID, DataBrowserPropertyID);
     static pascal void notify(ControlRef, DataBrowserItemID, DataBrowserItemNotification);
     static pascal void cell(ControlRef, DataBrowserItemID, DataBrowserPropertyID, DataBrowserItemState, const Rect *, SInt16, Boolean);
+    static pascal Boolean hit(ControlRef, DataBrowserItemID, DataBrowserPropertyID, const Rect *, const Rect *) { return true; }
+    static pascal DataBrowserTrackingResult track(ControlRef, DataBrowserItemID, DataBrowserPropertyID, const Rect *, Point, EventModifiers) { return kDataBrowserContentHit; }
+    void addColumn(size_t i, UInt32 at);
     void refill();
     void later();
     int rowAt(Point p) const;

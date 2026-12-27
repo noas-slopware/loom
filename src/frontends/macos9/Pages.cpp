@@ -185,7 +185,7 @@ Rich editorial(const Json &source)
 
 Block covers(std::string id, std::string title, const Json &rows, std::string kind, Icon icon = Icon::Album, int show = 1)
 {
-    Block b{.kind = Block::Kind::Covers, .id = std::move(id), .title = std::move(title), .icon = icon, .show = show, .rows = asArray(rows), .cell = cellOf};
+    Block b{.kind = Block::Kind::Covers, .id = std::move(id), .title = std::move(title), .icon = icon, .show = show, .rows = asArray(rows), .rowKind = kind, .cell = cellOf};
     b.open = [kind = std::move(kind)](const Json &row, bool apart) { openItem(row, kind, apart); };
     return b;
 }
@@ -203,7 +203,7 @@ std::function<std::string(const Json &)> field(const char *name)
 
 Block tracks(std::string id, std::string title, const Json &rows)
 {
-    Block b{.kind = Block::Kind::Tracks, .id = std::move(id), .title = std::move(title), .rows = asArray(rows)};
+    Block b{.kind = Block::Kind::Tracks, .id = std::move(id), .title = std::move(title), .rows = asArray(rows), .rowKind = "track"};
     b.columns = {{"", 200, field("title")},
                  {"", 140, [](const Json &r) { return firstOf(r, {"artist", "subtitle"}); }},
                  {"", 140, [](const Json &r) { return firstOf(r, {"albumTitle", "detail", "album"}); }},
@@ -572,7 +572,7 @@ Pages::Blocks Pages::album()
 
     // The tracks, with a heading for each disc, composition and section.
     const bool discs = jbool(a, "multiDisc"), mixed = jbool(a, "mixedFormats");
-    Block t{.kind = Block::Kind::Tracks, .id = "tracks", .title = "Tracks"};
+    Block t{.kind = Block::Kind::Tracks, .id = "tracks", .title = "Tracks", .rowKind = "albumTrack"};
     t.rows = Json::array();
     std::string disc, work;
     const Json &list = jget(a, "tracks");
@@ -656,7 +656,7 @@ Pages::Blocks Pages::album()
                     {"Catalog", plain(jstr(a, "catalogNumber"))}}));
 
     if (const Json &v = jget(a, "versions"); v.is_array() && v.size() > 1) {
-        Block b{.kind = Block::Kind::Tracks, .id = "versions", .title = "Versions", .closed = true, .rows = v};
+        Block b{.kind = Block::Kind::Tracks, .id = "versions", .title = "Versions", .closed = true, .rows = v, .rowKind = "album"};
         b.columns = {{"", 200, field("title")}, {"", 100, field("version")}, {"", 130, [](const Json &r) { return firstOf(r, {"formatText", "format"}); }}, {"", 62, field("tracksText"), {}, teFlushRight}};
         b.bold = [](const Json &r) { return jbool(r, "current"); };
         b.open = [](const Json &r, bool apart) { openItem(r, "album", apart); };
@@ -845,7 +845,7 @@ Pages::Blocks Pages::work()
                         }}}});
     if (how == "albums")
         add(out, covers("albums", "All recordings", jget(w, "albums"), "album", Icon::Album, 0));
-    Block b{.kind = Block::Kind::Tracks, .id = "recordings", .title = "All recordings", .rows = how == "albums" ? Json::array() : asArray(jget(w, "rows"))};
+    Block b{.kind = Block::Kind::Tracks, .id = "recordings", .title = "All recordings", .rows = how == "albums" ? Json::array() : asArray(jget(w, "rows")), .rowKind = "performance"};
     b.columns = {{"", 180, [](const Json &r) { return firstOf(r, {"performers", "title"}); }},
                  {"", 150, field("album")},
                  {"", 110, [](const Json &r) { return firstOf(r, {"performed", "released"}); }},

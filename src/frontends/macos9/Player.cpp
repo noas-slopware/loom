@@ -156,6 +156,5 @@ void PlayerWindow::background()
     }
 }
 
-void PlayerWindow::run(Command) { App::get().close(this); }
 
 } // namespace loom::macos9

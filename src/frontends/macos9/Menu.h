@@ -12,7 +12,7 @@ namespace loom::macos9 {
 // What more than one place can do, or what depends on the window in front.
 enum class Command {
     None,
-    Open, OpenNew, Close, Edit, FileInfo, Import, Export, Share, Delete,
+    Open, OpenNew, Edit, FileInfo, Import, Export, Share, Delete,
     Undo, Cut, Copy, Paste, Clear, SelectAll, SelectNone, Find, Filter,
     AsIcons, AsList, Columns, Focus, Favorites, SourceList, Refresh,
     Back, Forward,

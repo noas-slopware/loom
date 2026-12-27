@@ -10,7 +10,7 @@ using base::jstr;
 
 namespace {
 
-const int kMargin = 12, kHeading = 22, kLine = 15, kRow = 18, kArt = 160;
+const int kMargin = 12, kHeading = 22, kLine = kTextLine, kRow = 18, kArt = 160;
 const int kSide = 100, kCell = 124, kCellHeight = 146, kLabels = 120;
 const RGBColor kBlue = {0x0000, 0x0000, 0xCCCC}, kGrey = {0x6666, 0x6666, 0x6666}, kPale = {0xDDDD, 0xDDDD, 0xDDDD};
 
@@ -33,6 +33,89 @@ bool clings(std::string_view c)
 }
 
 } // namespace
+
+// The words of `text` on lines of `width`: how many lines. After `most` it stops (0: never).
+int wrapText(const Rich &text, int width, int most, std::vector<Piece> &out, int &script, bool &cut)
+{
+    std::string all;
+    for (const Span &s : text)
+        all += s.text;
+    script = textScript(all);
+    const int space = textWidth(" ", kThemeViewsFont, ScriptCode(script));
+    int x = 0, line = 0;
+    cut = false;
+    const auto newLine = [&] {
+        x = 0;
+        ++line;
+        return !most || line < most;
+    };
+    for (size_t s = 0; s < text.size(); ++s) {
+        const std::string &t = text[s].text;
+        for (size_t at = 0; at < t.size();) {
+            if (t[at] == '\n') {
+                ++at;
+                if (!newLine()) {
+                    cut = true;
+                    return line;
+                }
+                continue;
+            }
+            if (t[at] == ' ') {
+                ++at;
+                if (x) {
+                    x += space;
+                    if (!out.empty() && out.back().line == line && out.back().span == int(s)) {
+                        out.back().text += ' ';
+                        out.back().width += space;
+                    }
+                }
+                continue;
+            }
+            size_t end = at;
+            while (end < t.size() && t[end] != ' ' && t[end] != '\n') {
+                const std::string_view c(t.data() + end, std::min(characterLength(static_cast<unsigned char>(t[end])), t.size() - end));
+                const bool alone = standsAlone(c);
+                if (alone && end > at)
+                    break;
+                end += c.size();
+                if (alone) {
+                    if (end < t.size() && clings(std::string_view(t.data() + end, std::min(characterLength(static_cast<unsigned char>(t[end])), t.size() - end))))
+                        end += std::min(characterLength(static_cast<unsigned char>(t[end])), t.size() - end);
+                    break;
+                }
+            }
+            const std::string word = t.substr(at, end - at);
+            const int w = textWidth(word, kThemeViewsFont, ScriptCode(script));
+            if (x && x + w > width && !newLine()) {
+                cut = true;
+                return line;
+            }
+            if (x && !out.empty() && out.back().line == line && out.back().span == int(s)) {
+                out.back().text += word;
+                out.back().width += w;
+            } else {
+                out.push_back({x, line, w, word, int(s)});
+            }
+            x += w;
+            at = end;
+        }
+    }
+    return line + (x || out.empty() ? 1 : 0);
+}
+
+int Paragraph::fit(int width)
+{
+    const Port port(window.port());
+    bool cut;
+    m_pieces.clear();
+    return wrapText(m_text, width, 0, m_pieces, m_script, cut) * kTextLine;
+}
+
+void Paragraph::paint()
+{
+    for (const Piece &p : m_pieces)
+        drawText(p.text, box(frame.left + p.x, frame.top + p.line * kTextLine, p.width + 4, kTextLine), kThemeViewsFont, teFlushLeft, ScriptCode(m_script));
+}
 
 Page::Page(Window &w) : Scroller(w)
 {
@@ -118,82 +201,13 @@ void Page::arrange()
     scrolled();
 }
 
-// The words of `text` on lines of `width`: how many lines. After `most` it stops (0: never).
-int Page::wrap(const Rich &text, int width, int most, std::vector<Piece> &out, int &script, bool &cut) const
-{
-    std::string all;
-    for (const Span &s : text)
-        all += s.text;
-    script = textScript(all);
-    const int space = textWidth(" ", kThemeViewsFont, ScriptCode(script));
-    int x = 0, line = 0;
-    cut = false;
-    const auto newLine = [&] {
-        x = 0;
-        ++line;
-        return !most || line < most;
-    };
-    for (size_t s = 0; s < text.size(); ++s) {
-        const std::string &t = text[s].text;
-        for (size_t at = 0; at < t.size();) {
-            if (t[at] == '\n') {
-                ++at;
-                if (!newLine()) {
-                    cut = true;
-                    return line;
-                }
-                continue;
-            }
-            if (t[at] == ' ') {
-                ++at;
-                if (x) {
-                    x += space;
-                    if (!out.empty() && out.back().line == line && out.back().span == int(s)) {
-                        out.back().text += ' ';
-                        out.back().width += space;
-                    }
-                }
-                continue;
-            }
-            size_t end = at;
-            while (end < t.size() && t[end] != ' ' && t[end] != '\n') {
-                const std::string_view c(t.data() + end, std::min(characterLength(static_cast<unsigned char>(t[end])), t.size() - end));
-                const bool alone = standsAlone(c);
-                if (alone && end > at)
-                    break;
-                end += c.size();
-                if (alone) {
-                    if (end < t.size() && clings(std::string_view(t.data() + end, std::min(characterLength(static_cast<unsigned char>(t[end])), t.size() - end))))
-                        end += std::min(characterLength(static_cast<unsigned char>(t[end])), t.size() - end);
-                    break;
-                }
-            }
-            const std::string word = t.substr(at, end - at);
-            const int w = textWidth(word, kThemeViewsFont, ScriptCode(script));
-            if (x && x + w > width && !newLine()) {
-                cut = true;
-                return line;
-            }
-            if (x && !out.empty() && out.back().line == line && out.back().span == int(s)) {
-                out.back().text += word;
-                out.back().width += w;
-            } else {
-                out.push_back({x, line, w, word, int(s)});
-            }
-            x += w;
-            at = end;
-        }
-    }
-    return line + (x || out.empty() ? 1 : 0);
-}
-
 void Page::lay(const Block &b, Laid &l, int width) const
 {
     const auto addText = [&](const Rich &text, int w, int most, int top) {
         l.texts.emplace_back();
         l.scripts.push_back(smRoman);
         bool cut = false;
-        const int n = wrap(text, w, most, l.texts.back(), l.scripts.back(), cut);
+        const int n = wrapText(text, w, most, l.texts.back(), l.scripts.back(), cut);
         l.cut |= cut;
         l.tops.push_back(top);
         l.lines.push_back(n);
@@ -617,22 +631,29 @@ void Page::setSelection(std::set<Item> s)
 std::vector<Json> Page::selection() const
 {
     std::vector<Json> out;
-    for (const Item &i : m_selection)
-        out.push_back(m_blocks[size_t(i.first)].rows[size_t(i.second)]);
+    for (const Item &i : m_selection) {
+        const Block &b = m_blocks[size_t(i.first)];
+        out.push_back(b.rows[size_t(i.second)]);
+        if (!b.rowKind.empty())
+            out.back()["kind"] = b.rowKind;
+    }
     return out;
 }
 
 void Page::clearSelection() { setSelection({}); }
 
-void Page::revealRow(const std::string &block, const std::string &oid)
+void Page::revealRow(const std::string &block, const std::string &oid, bool select)
 {
     for (size_t b = 0; b < m_blocks.size(); ++b)
         if (m_blocks[b].id == block)
             for (int r = 0; r < m_laid[b].shown; ++r)
                 if (jstr(m_blocks[b].rows[size_t(r)], "oid") == oid) {
-                    m_anchor = {int(b), r};
-                    setSelection({m_anchor});
-                    const Rect c = itemBox(m_anchor);
+                    const Item at = {int(b), r};
+                    if (select) {
+                        m_anchor = at;
+                        setSelection({at});
+                    }
+                    const Rect c = itemBox(at);
                     reveal(c.top - 40, c.bottom + 40);
                     return;
                 }

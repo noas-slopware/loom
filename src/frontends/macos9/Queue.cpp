@@ -46,6 +46,7 @@ QueueWindow::QueueWindow(Rect where) : Window(Kind::Document, "Queue", where)
     m_table->bold = [](const Json &r) { return jstr(r, "kind") == "now"; };
     m_table->dimmed = [](const Json &r) { return jstr(r, "kind") == "played" || jstr(r, "kind") == "skipped"; };
     m_table->open = [this](int i, bool) { App::get().backend.call("queueFrom", Json{{"id", jstr(m_table->rows.row(i), "id")}}); };
+    m_table->menu = [this](Point p) { App::get().item.contextual(chosen(), p); };
     m_table->rows.setModel("queue");
     m_table->rows.reset.connect(m_life, [this] {
         m_current = -1;
@@ -101,12 +102,21 @@ void QueueWindow::background()
     DrawThemeWindowHeader(&head, active() ? kThemeStateActive : kThemeStateInactive);
 }
 
-void QueueWindow::run(Command c)
+Chosen QueueWindow::chosen() const
 {
-    if (c == Command::Close) {
-        App::get().close(this);
-        return;
+    Chosen c;
+    for (int i : m_table->selection())
+        if (const std::string id = jstr(m_table->rows.row(i), "id"); !id.empty())
+            c.oids.push_back(id);
+    if (!c.oids.empty()) {
+        c.kind = "queue";
+        c.hint = Json{{"context", "queue"}, {"queueItem", true}};
     }
+    return c;
+}
+
+void QueueWindow::run(Command)
+{
     for (int i : m_table->selection())
         App::get().backend.call("itemAction", Json{{"kind", "queue"}, {"oid", jstr(m_table->rows.row(i), "id")}, {"action", "remove"}, {"args", Json::object()}});
 }

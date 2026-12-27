@@ -40,7 +40,7 @@ void View::draw()
 
 Window::Window(Kind kind, const std::string &title, Rect where)
 {
-    WindowAttributes a = kWindowCloseBoxAttribute | kWindowCollapseBoxAttribute;
+    WindowAttributes a = kind == Kind::Modal ? kWindowNoAttributes : kWindowCloseBoxAttribute | kWindowCollapseBoxAttribute;
     if (kind == Kind::Document)
         a |= kWindowFullZoomAttribute | kWindowResizableAttribute;
     BitMap screen;
@@ -50,7 +50,7 @@ Window::Window(Kind kind, const std::string &title, Rect where)
     room.bottom = short(room.bottom - 18);   // the Control Strip
     const int w = std::min(widthOf(where), widthOf(room)), h = std::min(heightOf(where), heightOf(room));
     where = box(std::clamp<int>(where.left, room.left, room.right - w), std::clamp<int>(where.top, room.top, room.bottom - h), w, h);
-    CreateNewWindow(kind == Kind::Utility ? kFloatingWindowClass : kDocumentWindowClass, a, &where, &m_ref);
+    CreateNewWindow(kind == Kind::Utility ? kFloatingWindowClass : kind == Kind::Modal ? kMovableModalWindowClass : kDocumentWindowClass, a, &where, &m_ref);
     SetWRefCon(m_ref, long(this));
     SetThemeWindowBackground(m_ref, kThemeBrushDialogBackgroundActive, false);
     ControlRef root;
@@ -204,13 +204,13 @@ bool Window::handle(const EventRecord &e)
                 if (v->shown() && v->takesFocus())
                     stops.push_back(v.get());
             if (stops.empty())
-                return false;
+                return otherKey(c);
             const auto at = std::find(stops.begin(), stops.end(), m_focus);
             const size_t n = stops.size(), i = at == stops.end() ? 0 : size_t(at - stops.begin()) + (e.modifiers & shiftKey ? n - 1 : 1);
             focus(stops[i % n]);
             break;
         }
-        return false;
+        return otherKey(c);
     }
     default:
         break;

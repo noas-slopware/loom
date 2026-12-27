@@ -1,18 +1,30 @@
 #include "App.h"
 
 #include "Browser.h"
+#include "Devices.h"
+#include "Dialog.h"
+#include "Focus.h"
+#include "Info.h"
+#include "Library.h"
+#include "Muse.h"
 #include "Player.h"
+#include "Preferences.h"
 #include "Queue.h"
+#include "Sheets.h"
 #include "Text.h"
+#include "YearOnRecord.h"
 #include "Zones.h"
 
 #include "base/Log.h"
+#include "daemon2/Ipc.h"
 #include "base/Loop.h"
 #include "base/Paths.h"
 #include "base/System.h"
 #include "base/os9/Tls.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <format>
 
 #ifdef LOOM_TEST
 // Test builds: a profile of its own and no writes, before anything starts; then what is to be tried.
@@ -48,7 +60,7 @@ pascal OSErr appleEvent(const AppleEvent *e, AppleEvent *, long)
 
 } // namespace
 
-App::App() : backend(base::paths::configFile()), images(pictureRoom())
+App::App() : prefs(base::paths::stateDir() + "/Mac OS.conf"), backend(base::paths::configFile()), images(pictureRoom())
 {
     g_app = this;
     RegisterAppearanceClient();
@@ -60,12 +72,26 @@ App::App() : backend(base::paths::configFile()), images(pictureRoom())
     backend.changed.connect(m_life, [this](const std::set<std::string> &names) {
         if (names.contains("playFeedback"))
             message(jstr(backend.prop("playFeedback"), "text"));
+        if (const Json &f = backend.prop("folderInfo"); names.contains("folderInfo") && m_toFolder && !jstr(f, "location").empty()) {
+            m_toFolder = false;
+            open("folder", Json{{"location", jstr(f, "location")}, {"path", jstr(f, "path")}});
+        }
+        sheetsChanged(names);
+        if (names.contains("alerts"))
+            toasts();
+        if (names.contains("onboarding"))
+            onboardingChanged();
     });
 }
 
 App::~App()
 {
     m_life.reset();
+    m_dialogs.clear();
+    m_others.clear();
+    m_infos.clear();
+    m_nowPlaying.reset();
+    m_muse.reset();
     m_zones.reset();
     m_queue.reset();
     m_player.reset();
@@ -79,16 +105,14 @@ void App::run()
 {
     base::Loop &loop = base::Loop::instance();
     loop.setEventHandler([this](const EventRecord &e) { handle(e); });
-    browser()->go("albums");
-    browser()->bring();
-    showPlayer();
-    browser()->bring();
+    restore();
     backend.start();
 #ifdef LOOM_TEST
     loomTestStarted(*this);
 #endif
     loop.run();
     loop.setEventHandler({});
+    keepPlaces();
     backend.stop();
 }
 
@@ -103,7 +127,9 @@ void App::handle(const EventRecord &e)
     case keyDown:
     case autoKey: {
         if (e.modifiers & cmdKey) {
-            if (e.what == keyDown)
+            if (char(e.message & charCodeMask) == '.' && !m_dialogs.empty())
+                m_dialogs.back()->cancel();
+            else if (e.what == keyDown)
                 menuKey(e);
             break;
         }
@@ -125,6 +151,9 @@ void App::handle(const EventRecord &e)
     default:
         break;
     }
+    if (e.what == mouseDown || e.what == keyDown || e.what == activateEvt)
+        if (Window *w = Window::front(); w && m_dialogs.empty())
+            item.about(w->chosen());
 }
 
 void App::clicked(const EventRecord &e)
@@ -138,6 +167,10 @@ void App::clicked(const EventRecord &e)
     Window *w = Window::of(ref);
     if (!w)
         return;
+    if (!m_dialogs.empty() && w != m_dialogs.back().get()) {   // the dialog wants its answer first
+        SysBeep(1);
+        return;
+    }
     switch (part) {
     case inContent:
         // The first click in a window behind only brings it to the front.
@@ -159,6 +192,87 @@ void App::clicked(const EventRecord &e)
 }
 
 // ---- windows
+
+namespace {
+
+std::string placeText(const Window *w)
+{
+    Rect r;
+    GetWindowBounds(w->ref(), kWindowContentRgn, &r);
+    return std::format("{} {} {} {}", r.left, r.top, widthOf(r), heightOf(r));
+}
+
+Rect placeFrom(const std::string &text, const Rect &otherwise)
+{
+    int x, y, w, h;
+    return std::sscanf(text.c_str(), "%d %d %d %d", &x, &y, &w, &h) == 4 ? box(x, y, w, h) : otherwise;
+}
+
+} // namespace
+
+Rect App::place(const std::string &name, const Rect &otherwise) const { return placeFrom(prefs.stringValue("windows/" + name), otherwise); }
+
+void App::keepPlace(const Window *w)
+{
+    const char *name = w == m_player.get() ? "player" : w == m_queue.get() ? "queue" : w == m_zones.get() ? "zones" : w == m_nowPlaying.get() ? "nowPlaying" : w == m_muse.get() ? "muse" : nullptr;
+    for (const auto &[which, i] : m_infos)
+        if (i.get() == w)
+            name = which.c_str();
+    if (name)
+        prefs.setValue(std::string("windows/") + name, placeText(w));
+}
+
+// What is open, for the next launch.
+void App::keepPlaces()
+{
+    std::string open;
+    for (const auto &[which, i] : m_infos)
+        keepPlace(i.get());
+    for (const Window *w : {static_cast<Window *>(m_player.get()), static_cast<Window *>(m_queue.get()), static_cast<Window *>(m_zones.get()), static_cast<Window *>(m_nowPlaying.get()), static_cast<Window *>(m_muse.get())})
+        if (w) {
+            keepPlace(w);
+            open += w == m_player.get() ? "player " : w == m_queue.get() ? "queue " : w == m_zones.get() ? "zones " : w == m_muse.get() ? "muse " : "now ";
+        }
+    prefs.setValue("windows/open", open);
+    Json browsers = Json::array();
+    for (WindowRef r = GetFrontWindowOfClass(kDocumentWindowClass, false); r; r = GetNextWindowOfClass(r, kDocumentWindowClass, false))
+        if (const auto *b = dynamic_cast<Browser *>(Window::of(r))) {
+            Json args = b->args();
+            const bool lasts = args.empty() || !jstr(args, "key").empty() || args.contains("terms");   // an oid is good for one connection
+            args.erase("oid");
+            browsers.push_back(Json{{"place", placeText(b)}, {"page", lasts ? b->page() : "albums"}, {"args", lasts ? args : Json::object()}});
+        }
+    prefs.setValue("windows/browsers", browsers.dump());
+    prefs.sync();
+}
+
+void App::restore()
+{
+    const Json browsers = Json::parse(prefs.stringValue("windows/browsers"), nullptr, false);
+    if (browsers.is_array())
+        for (size_t i = browsers.size(); i-- > 0;) {   // the front one last
+            m_browsers.push_back(std::make_unique<Browser>(placeFrom(jstr(browsers[i], "place"), box(12, 44, 760, 540))));
+            m_browsers.back()->go(jstr(browsers[i], "page"), daemon2::asObject(jget(browsers[i], "args")));
+            m_browsers.back()->bring();
+        }
+    if (m_browsers.empty()) {
+        browser()->go("albums");
+        browser()->bring();
+    }
+    Browser *front = browser();
+    const std::string open = prefs.stringValue("windows/open", "player");
+    if (open.find("queue") != std::string::npos)
+        showQueue();
+    if (open.find("zones") != std::string::npos)
+        showZones();
+    if (open.find("muse ") != std::string::npos)
+        showMuse();
+    if (open.find("now ") != std::string::npos)
+        showNowPlaying();
+    if (open.find("player") != std::string::npos)
+        showPlayer();
+    front->bring();
+}
 
 Browser *App::newBrowser()
 {
@@ -186,26 +300,87 @@ void App::open(const std::string &page, const Json &args, bool newWindow)
 void App::showPlayer()
 {
     if (!m_player)
-        m_player = std::make_unique<PlayerWindow>(Point{420, 200});
+    {
+        const Rect r = place("player", box(200, 420, 0, 0));
+        m_player = std::make_unique<PlayerWindow>(Point{r.top, r.left});
+    }
     m_player->bring();
 }
 
 void App::showQueue()
 {
     if (!m_queue)
-        m_queue = std::make_unique<QueueWindow>(box(120, 80, 440, 340));
+        m_queue = std::make_unique<QueueWindow>(place("queue", box(120, 80, 440, 340)));
     m_queue->bring();
 }
 
 void App::showZones()
 {
     if (!m_zones)
-        m_zones = std::make_unique<ZonesWindow>(box(100, 110, 460, 280));
+        m_zones = std::make_unique<ZonesWindow>(place("zones", box(100, 110, 460, 280)));
     m_zones->bring();
+}
+
+void App::showNowPlaying()
+{
+    if (!m_nowPlaying)
+        m_nowPlaying = std::make_unique<NowPlayingWindow>(place("nowPlaying", box(60, 70, 520, 380)));
+    m_nowPlaying->bring();
+}
+
+void App::showMuse()
+{
+    if (!m_muse)
+        m_muse = std::make_unique<MuseWindow>(place("muse", box(40, 60, 560, 380)));
+    m_muse->bring();
+}
+
+// What Roon says for a moment goes to the status line, each once.
+void App::toasts()
+{
+    for (const Json &t : daemon2::asArray(jget(backend.prop("alerts"), "toasts")))
+        if (const std::string id = jget(t, "id").is_string() ? jstr(t, "id") : jget(t, "id").dump(); m_toasted.insert(id).second && !jstr(t, "text").empty())
+            message(jstr(t, "text"));
+}
+
+void App::showInfo(const std::string &which)
+{
+    auto &w = m_infos[which];
+    if (!w) {
+        const Rect at = place(which, box(140, 100, 420, 300));
+        if (which == "signalPath")
+            w = std::make_unique<BlockWindow>("Signal Path", at, std::set<std::string>{"signalPath"}, signalPathBlocks, "Nothing is playing.");
+        else if (which == "activity")
+            w = std::make_unique<BlockWindow>("Activity", at, std::set<std::string>{"alerts", "exports"}, activityBlocks, "Nothing needs your attention.");
+        else if (which == "year")
+            w = std::make_unique<YearWindow>(place(which, box(60, 60, 540, 380)));
+        else
+            w = std::make_unique<BlockWindow>("Messages", at, std::set<std::string>{"coreMessages"}, messageBlocks, "No messages.");
+    }
+    w->bring();
+}
+
+void App::show(std::unique_ptr<Dialog> d)
+{
+    m_dialogs.push_back(std::move(d));
+    m_dialogs.back()->bring();
+}
+
+void App::show(std::unique_ptr<Window> w)
+{
+    m_others.push_back(std::move(w));
+    m_others.back()->bring();
+}
+
+void App::goToFolder(const std::string &method, const Json &args)
+{
+    m_toFolder = true;
+    backend.call(method, args);
 }
 
 void App::close(Window *w)
 {
+    keepPlace(w);
     // Not while one of its own controls is still at work.
     HideWindow(w->ref());
     base::Loop::instance().invokeLater([this, w] {
@@ -215,8 +390,14 @@ void App::close(Window *w)
             m_queue.reset();
         else if (m_zones.get() == w)
             m_zones.reset();
-        else
-            std::erase_if(m_browsers, [w](const auto &b) { return b.get() == w; });
+        else if (m_nowPlaying.get() == w)
+            m_nowPlaying.reset();
+        else if (m_muse.get() == w)
+            m_muse.reset();
+        std::erase_if(m_infos, [w](const auto &i) { return i.second.get() == w; });
+        std::erase_if(m_browsers, [w](const auto &b) { return b.get() == w; });
+        std::erase_if(m_dialogs, [w](const auto &d) { return d.get() == w; });
+        std::erase_if(m_others, [w](const auto &o) { return o.get() == w; });
     }, m_life.guard());
 }
 
@@ -259,28 +440,61 @@ Entry App::command(const std::string &text, Command c, char key, UInt8 modifiers
             }, .enabled = w && w->canRun(c), .key = key, .modifiers = modifiers, .glyph = glyph};
 }
 
+static void about()
+{
+    auto d = std::make_unique<Dialog>("About Loom", 320, 150);
+    Dialog *raw = d.get();
+    auto *name = raw->add<Label>(kThemeSystemFont, teCenter);
+    auto *more = raw->add<Paragraph>("A remote for Roon. Not made by Roon Labs, nor with their help.\nFree software under the GPL, version 3 or later.");
+    name->set(std::string("Loom ") + LOOM_VERSION);
+    raw->button("OK", {});
+    raw->arrange = [=](Rect r) {
+        name->place(rect(r.left, r.top + 4, r.right, r.top + 22));
+        more->place(box(r.left, r.top + 32, widthOf(r), more->fit(widthOf(r))));
+    };
+    App::get().show(std::move(d));
+}
+
 std::vector<MenuTitle> App::menus()
 {
-    return {{"", [] { return Entries{{"About Loom…", [] { SysBeep(1); }}}; }},
+    std::vector<MenuTitle> all = {{"", [] { return Entries{{"About Loom…", [] { about(); }}}; }},
             {"File", [this] { return fileMenu(); }},
             {"Edit", [this] { return editMenu(); }},
             {"View", [this] { return viewMenu(); }},
             {"Go", [this] { return goMenu(); }},
+            {"Item", [this] { return item.entries(); }},
             {"Controls", [this] { return controlsMenu(); }},
             {"Zone", [this] { return zoneMenu(); }},
             {"Window", [this] { return windowMenu(); }}};
+    // While a dialog is open only the Edit menu is of use.
+    for (MenuTitle &t : all)
+        if (t.title != "Edit")
+            t.entries = [this, entries = std::move(t.entries)] {
+                Entries e = entries();
+                if (!m_dialogs.empty())
+                    for (Entry &x : e)
+                        x.enabled = false;
+                return e;
+            };
+    return all;
 }
 
 Entries App::fileMenu()
 {
-    return {{.text = "New Browser Window", .run = [this] {
+    return {{.text = "New Playlist…", .run = [] { newPlaylist(); }, .key = 'N'},
+            {.text = "New Browser Window", .run = [this] {
                  Browser *b = newBrowser();
                  b->go("albums");
                  b->bring();
              }, .key = 'N', .modifiers = kMenuOptionModifier},
             command("Open", Command::Open, 'O'),
             command("Open in New Window", Command::OpenNew, 'O', kMenuShiftModifier),
-            command("Close", Command::Close, 'W'),
+            {.text = "Close", .run = [this] {
+                 if (Window *w = Window::front(); w && w->closing())
+                     close(w);
+             }, .enabled = Window::front() != nullptr, .key = 'W'},
+            line(),
+            {.text = "Choose Roon Server…", .run = [] { chooseServer(); }},
             line(),
             {.text = "Quit", .run = [] { base::Loop::instance().quit(); }, .key = 'Q'}};
 }
@@ -303,7 +517,9 @@ Entries App::editMenu()
             command("Select None", Command::SelectNone, 'A', kMenuShiftModifier),
             line(),
             command("Find…", Command::Find, 'F'),
-            command("Filter This Page", Command::Filter, 'F', kMenuShiftModifier)};
+            command("Filter This Page", Command::Filter, 'F', kMenuShiftModifier),
+            line(),
+            {.text = "Preferences…", .run = [] { preferences(); }, .enabled = m_dialogs.empty(), .key = ';'}};
 }
 
 Entries App::viewMenu()
@@ -311,15 +527,24 @@ Entries App::viewMenu()
     auto *b = dynamic_cast<Browser *>(Window::front());
     Entries sorts = b ? b->sortEntries() : Entries();
     const bool any = !sorts.empty();
-    return {{.text = "Sort By", .run = {}, .enabled = any, .sub = std::move(sorts)},
+    return {{.text = "as Icons", .run = [b] { b->run(Command::AsIcons); }, .enabled = b && b->can(Command::AsIcons), .checked = b && b->icons()},
+            {.text = "as List", .run = [b] { b->run(Command::AsList); }, .enabled = b && b->can(Command::AsList), .checked = b && b->can(Command::AsList) && !b->icons()},
             line(),
-            command("Hide or Show Source List", Command::SourceList),
+            {.text = "Sort By", .run = {}, .enabled = any, .sub = std::move(sorts)},
+            command("Columns…", Command::Columns),
+            {.text = "Show Only Favorites", .run = [b] { b->run(Command::Favorites); }, .enabled = b && b->can(Command::Favorites), .checked = b && b->favorites()},
+            command("Focus…", Command::Focus, 'J'),
+            line(),
+            command(b && !b->showsSources() ? "Show Source List" : "Hide Source List", Command::SourceList),
             command("Refresh", Command::Refresh, 'R')};
 }
 
 Entries App::goMenu()
 {
-    Entries out = {command("Back", Command::Back, '['), command("Forward", Command::Forward, ']'), line()};
+    Entries out = {command("Back", Command::Back, '['), command("Forward", Command::Forward, ']'), line(),
+                   {.text = "Now Playing", .run = [this] { showNowPlaying(); }, .key = 'L'}, line()};
+    if (yearOnRecordOffered())
+        out.insert(out.end() - 1, {.text = "Your Year On Record", .run = [this] { showInfo("year"); }});
     if (!m_browsers.empty())
         for (const Source &s : browser()->sources()) {
             if (s.id.empty() || s.id.starts_with("playlist:"))
@@ -340,6 +565,11 @@ Entries App::controlsMenu()
     const auto repeat = [&](const char *text, const char *mode) {
         return Entry{.text = text, .run = [this, mode] { backend.call("loop", Json{{"mode", mode}}); }, .checked = loop == mode};
     };
+    Entries all;
+    if (auto *b = dynamic_cast<Browser *>(Window::front()); b && !b->library().empty())
+        for (const auto &[how, text] : {std::pair{"now", "Play Now"}, {"shuffle", "Shuffle"}, {"next", "Add Next"}, {"queue", "Queue"}, {"radio", "Start Radio"}})
+            if (b->library() != "albums" || std::string(how) != "radio")
+                all.push_back({.text = text, .run = [page = b->library(), how = std::string(how)] { playView(page, how); }});
     const bool shuffle = jbool(z, "shuffle"), radio = jbool(backend.prop("radioInfo"), "auto");
     return {{.text = plays ? "Pause" : "Play", .run = [this] { playPause(); }, .enabled = some},
             {.text = "Stop", .run = to("stop"), .enabled = some, .key = '.'},
@@ -349,6 +579,8 @@ Entries App::controlsMenu()
             {.text = "Volume Up", .run = [this] { volumeStep(true); }, .enabled = some, .key = char(kUpArrowCharCode), .glyph = kMenuUpArrowGlyph},
             {.text = "Volume Down", .run = [this] { volumeStep(false); }, .enabled = some, .key = char(kDownArrowCharCode), .glyph = kMenuDownArrowGlyph},
             {.text = "Mute", .run = [this] { mute(); }, .enabled = some, .key = char(kDownArrowCharCode), .modifiers = kMenuOptionModifier, .glyph = kMenuDownArrowGlyph},
+            line(),
+            {.text = "Play Everything in View", .run = {}, .enabled = !all.empty(), .sub = all},
             line(),
             {.text = "Shuffle", .run = [this, shuffle] { backend.call("shuffle", Json{{"on", !shuffle}}); }, .enabled = some, .checked = shuffle},
             {.text = "Repeat", .run = {}, .enabled = some, .sub = {repeat("Off", "disabled"), repeat("All", "loop"), repeat("One", "loop_one")}},
@@ -366,6 +598,14 @@ Entries App::zoneMenu()
     if (out.empty())
         out.push_back({.text = "No Zones", .run = {}, .enabled = false});
     out.push_back(line());
+    const bool some = !now.empty();
+    out.push_back({.text = "Group Zones…", .run = [] { groupZones(); }, .enabled = some});
+    out.push_back({.text = "Transfer to Zone…", .run = [] { transferZone(); }, .enabled = some});
+    out.push_back({.text = "Zone Settings…", .run = [] { zoneSettings(); }, .enabled = some});
+    out.push_back({.text = "Device Setup…", .run = [] { deviceSetup(); }, .enabled = some});
+    out.push_back({.text = "Sleep Timer…", .run = [] { sleepTimer(); }, .enabled = some});
+    out.push_back({.text = "Displays…", .run = [] { displays(); }});
+    out.push_back(line());
     out.push_back({.text = "Pause All Zones", .run = [this] { backend.call("pauseAllZones"); }});
     return out;
 }
@@ -380,8 +620,13 @@ Entries App::windowMenu()
                             b->go("albums");
                         b->bring();
                     }, .key = '2'},
+                   {.text = "Now Playing", .run = [this] { showNowPlaying(); }, .key = '3'},
                    {.text = "Queue", .run = [this] { showQueue(); }, .key = '4'},
-                   {.text = "Zones", .run = [this] { showZones(); }, .key = '5'}};
+                   {.text = "Zones", .run = [this] { showZones(); }, .key = '5'},
+                   {.text = "MUSE", .run = [this] { showMuse(); }, .key = '6'},
+                   {.text = "Activity", .run = [this] { showInfo("activity"); }, .key = '7'},
+                   {.text = "Messages", .run = [this] { showInfo("messages"); }, .key = '8'},
+                   {.text = "Signal Path", .run = [this] { showInfo("signalPath"); }}};
     if (m_browsers.size() > 1) {
         out.push_back(line());
         for (const auto &b : m_browsers)

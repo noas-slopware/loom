@@ -1,4 +1,5 @@
 #include "../Paths.h"
+#include "Syscalls.h"
 
 #include <Carbon.h>
 
@@ -34,12 +35,11 @@ void appendUtf8(std::string &out, const HFSUniStr255 &name)
     }
 }
 
-// The Preferences folder of the running system, whatever language it is in.
-std::string preferencesFolder()
+} // namespace
+} // namespace loom::base::paths
+
+std::string loom::base::os9::pathOf(FSRef ref)
 {
-    FSRef ref;
-    if (FSFindFolder(kOnSystemDisk, kPreferencesFolderType, kCreateFolder, &ref) != noErr)
-        return {};
     std::string path;
     for (;;) {
         FSCatalogInfo info;
@@ -48,12 +48,22 @@ std::string preferencesFolder()
         if (FSGetCatalogInfo(&ref, kFSCatInfoNodeID, &info, &name, nullptr, &parent) != noErr)
             return {};
         std::string part = "/";
-        appendUtf8(part, name);
+        paths::appendUtf8(part, name);
         path.insert(0, part);
         if (info.nodeID == fsRtDirID)
             return path;
         ref = parent;
     }
+}
+
+namespace loom::base::paths {
+namespace {
+
+// The Preferences folder of the running system, whatever language it is in.
+std::string preferencesFolder()
+{
+    FSRef ref;
+    return FSFindFolder(kOnSystemDisk, kPreferencesFolderType, kCreateFolder, &ref) == noErr ? os9::pathOf(ref) : std::string();
 }
 
 } // namespace

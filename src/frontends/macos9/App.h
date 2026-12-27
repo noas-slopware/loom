@@ -3,8 +3,12 @@
 
 #include "Backend.h"
 #include "Images.h"
+#include "ItemMenu.h"
 #include "Window.h"
 
+#include "base/IniSettings.h"
+
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -12,6 +16,10 @@
 namespace loom::macos9 {
 
 class Browser;
+class Dialog;
+class BlockWindow;
+class MuseWindow;
+class NowPlayingWindow;
 class PlayerWindow;
 class QueueWindow;
 class ZonesWindow;
@@ -29,7 +37,15 @@ public:
     void showPlayer();
     void showQueue();
     void showZones();
+    void showNowPlaying();
+    void showMuse();
+    void toasts();
+    void handle(const EventRecord &e);
+    void showInfo(const std::string &which);   // "signalPath", "activity", "messages"
+    void show(std::unique_ptr<Dialog> d);
+    void show(std::unique_ptr<Window> w);   // any other one, until it is closed
     void close(Window *w);
+    void goToFolder(const std::string &method, const Json &args);
     void message(const std::string &text);   // in the status line of the browser in front
 
     // The zone chosen now, {} when there is none.
@@ -38,20 +54,31 @@ public:
     void volumeStep(bool up);
     void mute();
 
+    base::IniSettings prefs;   // of these windows: columns, places
     Backend backend;
     Images images;
+    ItemMenu item;   // of what is chosen in the window in front
 
 private:
-    void handle(const EventRecord &e);
+    Rect place(const std::string &name, const Rect &otherwise) const;
+    void keepPlace(const Window *w);
+    void keepPlaces(), restore();
     void clicked(const EventRecord &e);
     std::vector<MenuTitle> menus();
     Entries fileMenu(), editMenu(), viewMenu(), goMenu(), controlsMenu(), zoneMenu(), windowMenu();
     Entry command(const std::string &text, Command c, char key = 0, UInt8 modifiers = 0, short glyph = 0);
 
     std::vector<std::unique_ptr<Browser>> m_browsers;
+    std::vector<std::unique_ptr<Dialog>> m_dialogs;
+    std::vector<std::unique_ptr<Window>> m_others;
+    bool m_toFolder = false;
     std::unique_ptr<PlayerWindow> m_player;
     std::unique_ptr<QueueWindow> m_queue;
     std::unique_ptr<ZonesWindow> m_zones;
+    std::unique_ptr<NowPlayingWindow> m_nowPlaying;
+    std::unique_ptr<MuseWindow> m_muse;
+    std::map<std::string, std::unique_ptr<Window>> m_infos;
+    std::set<std::string> m_toasted;
     base::Lifetime m_life;
 };
 

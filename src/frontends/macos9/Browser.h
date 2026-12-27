@@ -31,8 +31,12 @@ public:
     bool canBack() const { return m_at > 0; }
     bool canForward() const { return m_at + 1 < int(m_history.size()); }
     const std::string &page() const { return m_place.page; }
+    const Json &args() const { return m_place.args; }
     void say(const std::string &text);   // for some seconds
     Entries sortEntries();
+    std::string library() const;   // the page's name in `sorts` and the views; empty: none
+    bool icons() const, favorites() const;
+    bool showsSources() const { return m_showSources; }
     const std::vector<Source> &sources() const { return m_sources; }
 
     void layout() override;
@@ -40,6 +44,7 @@ public:
     void opened() override;
     bool can(Command c) const override;
     void run(Command c) override;
+    Chosen chosen() const override;
 
 private:
     struct Spec;
@@ -65,12 +70,13 @@ private:
     Place m_place;
     const Spec *m_spec = nullptr;
     std::vector<Source> m_sources;
-    bool m_showSources = true;
+    bool m_showSources = true, m_jumping = false;
 
     BevelButton *m_back, *m_forward;
     Label *m_heading, *m_status, *m_sortLabel, *m_filterLabel;
     TextField *m_search, *m_filter;
     PopUp *m_sort;
+    Button *m_focusOn;
     std::vector<std::string> m_sortKeys;
     SourceList *m_list;
     Rows m_playlists;

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Backend.h"
+#include "ItemMenu.h"
 #include "Menu.h"
 #include "Ui.h"
 
@@ -48,7 +49,7 @@ private:
 
 class Window {
 public:
-    enum class Kind { Document, Fixed, Utility };
+    enum class Kind { Document, Fixed, Utility, Modal };
     // `where`: the content on the screen; moved and cut to fit on it.
     Window(Kind kind, const std::string &title, Rect where);
     virtual ~Window();
@@ -90,6 +91,8 @@ public:
     virtual void opened() {}     // came to the front
     virtual bool can(Command) const { return false; }
     virtual void run(Command) {}
+    virtual Chosen chosen() const { return {}; }   // what the Item menu is about
+    virtual bool otherKey(char) { return false; }   // that no view wanted
     virtual bool closing() { return true; }   // the close box; false: stay
 
     int minWidth = 200, minHeight = 100;

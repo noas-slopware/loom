@@ -58,6 +58,8 @@ public:
     static int64_t nowMs() { return int64_t(nowUsec() / 1000); }
 
     // The application's handler for Mac events (mouse, keys, updates, high-level events).
+    // For a dialog of the system that has its own event loop: what is due now, without looking for events.
+    void runPending() { runReady(); }
     void setEventHandler(std::function<void(const EventRecord &)> fn) { m_onEvent = std::move(fn); }
 
     // Something an interrupt-level notifier marks ready. signal() is the only member such code may call: it stores a

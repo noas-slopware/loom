@@ -12,8 +12,9 @@ public:
 
     void layout() override;
     void background() override;
-    bool can(Command c) const override { return c == Command::Close || (c == Command::Delete && !m_table->selection().empty()); }
+    bool can(Command c) const override { return c == Command::Delete && !m_table->selection().empty(); }
     void run(Command c) override;
+    Chosen chosen() const override;
 
 private:
     void refresh();

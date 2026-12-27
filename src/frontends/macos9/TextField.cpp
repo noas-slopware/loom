@@ -171,6 +171,13 @@ void TextField::focused(bool on)
     TXNFocus(m_text, on);
     TXNActivate(m_text, m_frame, on && window.active() ? kScrollBarsAlwaysActive : kScrollBarsSyncWithFocus);
     on && window.active() ? m_caret.start() : m_caret.stop();
+    if (!on && left)
+        left();
+}
+
+void TextField::secret(bool on)
+{
+    TXNEchoMode(m_text, 0x2022, CreateTextEncoding(kTextEncodingUnicodeDefault, kTextEncodingDefaultVariant, kTextEncodingDefaultFormat), on);
 }
 
 void TextField::activated(bool)

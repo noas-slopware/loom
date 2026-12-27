@@ -115,6 +115,5 @@ void ZonesWindow::layout()
     m_mute->place(box(258, top + 39, m_mute->width(), 18));
 }
 
-void ZonesWindow::run(Command) { App::get().close(this); }
 
 } // namespace loom::macos9

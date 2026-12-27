@@ -4,6 +4,10 @@
 #include <stdlib.h>
 #include <sys/stat.h>
 
+#include <string>
+
+struct FSRef;
+
 // Left out of newlib's headers for this target.
 extern "C" int lstat(const char *path, struct stat *st);
 extern "C" time_t timegm(struct tm *t);
@@ -12,6 +16,8 @@ inline int mkostemp(char *path, int) { return mkstemp(path); }
 
 namespace loom::base::os9 {
 
+// The path of a file or folder that the system named, empty when it is gone.
+std::string pathOf(FSRef ref);
 // Where stdout and stderr go from now on; until then they are dropped.
 bool logTo(const char *path);
 // When a file was made and last changed. False when there is none.

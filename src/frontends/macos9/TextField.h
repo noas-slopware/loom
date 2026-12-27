@@ -23,6 +23,8 @@ public:
     void selectAll();
     std::function<void()> entered;   // Return in a field of one line
     std::function<void()> changed;
+    std::function<void()> left;      // the focus went elsewhere
+    void secret(bool on);            // bullets instead of what is typed
 
     void placed() override;
     void paint() override;
