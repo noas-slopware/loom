@@ -32,15 +32,15 @@ LoomApi::LoomApi(ipc::Server &server, loom::daemon2::DaemonState &state, loom::d
     on("loomReleaseCheck", [this](const Json &args, Reply reply) {
         const std::string current = jstr(args, "current");
         reply(true, Json::object());
-        if (current.empty())
-            return;
-        http::Request r;
-        r.url = kReleasesUrl;
-        r.headers = {{"User-Agent", "Loom"}, {"Accept", "application/vnd.github+json"}};
-        http::Client::instance().send(std::move(r), [this, current, g = m_life.guard()](http::Response &answer) {
-            if (g && answer.ok())
-                m_state.props.set("loomRelease", releaseNews(parseJson(std::string(answer.body.begin(), answer.body.end())), current));
-        });
+        checkRelease(current, [g = m_life.guard()](const std::string &url, auto done) {
+            http::Request r;
+            r.url = url;
+            r.headers = {{"User-Agent", "Loom"}, {"Accept", "application/vnd.github+json"}};
+            http::Client::instance().send(std::move(r), [g, done = std::move(done)](http::Response &answer) {
+                if (g)
+                    done(answer.status, std::string(answer.body.begin(), answer.body.end()));
+            });
+        }, [this](Json news) { m_state.props.set("loomRelease", std::move(news)); });
     });
     m_state.commandRequested.connect(m_life, [this](const std::string &method, const Json &args) {
         dispatch(method, args, [](bool, const Json &) {});

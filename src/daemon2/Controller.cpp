@@ -153,14 +153,18 @@ bool settingValid(const IniSettings &s, std::string_view key)
 // QJsonDocument::fromJson(bytes).array() / .object().
 Json parsedArray(std::string_view text)
 {
-    const Json j = parseJsonQt(text);
-    return j.is_array() ? j : Json::array();
+    Json j = parseJsonQt(text);
+    if (!j.is_array())
+        return Json::array();
+    return j;
 }
 
 Json parsedObject(std::string_view text)
 {
-    const Json j = parseJsonQt(text);
-    return j.is_object() ? j : Json::object();
+    Json j = parseJsonQt(text);
+    if (!j.is_object())
+        return Json::object();
+    return j;
 }
 
 // Roon's own client keeps this in Settings/localized_name_preferences (JSON). DuxRoon starts

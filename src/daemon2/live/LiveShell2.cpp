@@ -543,14 +543,13 @@ bool LiveSource2::handleShellCommand(const std::string &command, const Json &arg
 {
     // Settings > About in an AppImage: needs no server.
     if (command == "loomReleaseCheck") {
-        const std::string current = jstr(args, "current");
-        if (current.empty())
-            return true;
-        net::HttpRequest ask{.url = loom::base::kReleasesUrl, .headers = {{"User-Agent", "Loom"}, {"Accept", "application/vnd.github+json"}}, .timeoutMs = 20000};
-        net::httpFetchAsync(m_loop, std::move(ask), [this, alive = m_life.guard(), current](std::optional<net::HttpResponse> r) {
-            if (alive && r && r->status == 200)
-                m_roon.props().set("loomRelease", loom::base::releaseNews(loom::base::parseJson(r->body), current));
-        });
+        loom::base::checkRelease(jstr(args, "current"), [this, alive = m_life.guard()](const std::string &url, auto done) {
+            net::HttpRequest ask{.url = url, .headers = {{"User-Agent", "Loom"}, {"Accept", "application/vnd.github+json"}}, .timeoutMs = 20000};
+            net::httpFetchAsync(m_loop, std::move(ask), [alive, done = std::move(done)](std::optional<net::HttpResponse> r) {
+                if (alive && r)
+                    done(r->status, r->body);
+            });
+        }, [this](Json news) { m_roon.props().set("loomRelease", std::move(news)); });
         return true;
     }
     static const std::set<std::string> mine{"bookmarkAdd", "bookmarkRename", "bookmarkDelete", "bookmarkMove", "messageSeen",

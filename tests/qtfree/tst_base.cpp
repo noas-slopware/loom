@@ -1329,14 +1329,33 @@ TEST_CASE(localeDateTimeMatchesQtUnderTz)
 
 TEST_CASE(newerRelease)
 {
-    const Json list = parseJson(R"([{"tag_name":"v1.0.0-beta.10","draft":true},{"tag_name":"v1.0.0-beta.9","draft":false,"html_url":"https://example.com/x"},
-        {"tag_name":"v1.0.0-beta.8","draft":false},{"tag_name":"v1.0.0-beta.7","draft":false}])");
-    CHECK_EQ(jstr(releaseNews(list, "v1.0.0-beta.7"), "newest"), std::string("v1.0.0-beta.9"));
-    CHECK_EQ(jstr(releaseNews(list, "v1.0.0-beta.7"), "url"), std::string("https://github.com/noas-slopware/loom/releases/tag/v1.0.0-beta.9"));
-    CHECK_EQ(jstr(releaseNews(list, "v1.0.0-beta.9"), "newest"), std::string());
-    CHECK_EQ(jstr(releaseNews(list, "v0.0.1"), "newest"), std::string());   // gone from the list: nothing to say
-    CHECK_EQ(jstr(releaseNews(list, ""), "newest"), std::string());
-    CHECK_EQ(jstr(releaseNews(parseJson(R"({"message":"rate limit"})"), "v1.0.0-beta.7"), "newest"), std::string());
+    // What `current` is told when GitHub answers these, and how often it was asked.
+    int asked = 0;
+    const auto told = [&asked](const std::string &current, int listStatus, const std::string &list, int tagStatus) {
+        std::string out = "nothing";
+        asked = 0;
+        checkRelease(current, [&](const std::string &url, auto done) {
+            ++asked;
+            if (url == kNewestReleaseUrl)
+                done(listStatus, list);
+            else if (url == kReleaseByTagUrl + current)
+                done(tagStatus, "{}");
+        }, [&out](Json news) { out = dumpJson(news); });
+        return out;
+    };
+    const std::string newest = R"([{"tag_name":"v1.0.0-beta.9","html_url":"https://example.com/x"}])";
+    CHECK_EQ(told("v1.0.0-beta.7", 200, newest, 200),
+             std::string(R"({"current":"v1.0.0-beta.7","newest":"v1.0.0-beta.9","url":"https://github.com/noas-slopware/loom/releases/tag/v1.0.0-beta.9"})"));
+    CHECK_EQ(asked, 2);
+    CHECK_EQ(told("v1.0.0-beta.9", 200, newest, 200), std::string(R"({"current":"v1.0.0-beta.9","newest":"","url":""})"));
+    CHECK_EQ(asked, 1);
+    CHECK_EQ(told("v0.0.1", 200, newest, 404), std::string(R"({"current":"v0.0.1","newest":"","url":""})"));   // never released
+    CHECK_EQ(told("v1.0.0-beta.7", 200, newest, 403), std::string("nothing"));   // the rate limit
+    CHECK_EQ(told("v1.0.0-beta.7", 403, R"({"message":"rate limit"})", 200), std::string("nothing"));
+    CHECK_EQ(told("v1.0.0-beta.7", 200, "[]", 200), std::string("nothing"));
+    CHECK_EQ(told("", 200, newest, 200), std::string("nothing"));
+    CHECK_EQ(told("../../x", 200, newest, 200), std::string("nothing"));
+    CHECK_EQ(asked, 0);
 }
 
 TEST_CASE(shareComposePages)

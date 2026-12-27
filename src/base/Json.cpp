@@ -182,13 +182,17 @@ Json parseJson(std::string_view text, bool *ok)
     const bool good = !j.is_discarded();
     if (ok)
         *ok = good;
-    return good ? j : Json();
+    if (!good)
+        return {};
+    return j;   // moved: `good ? j : Json()` would copy the whole document
 }
 
 Json parseJsonObject(std::string_view text)
 {
     Json j = parseJson(text);
-    return j.is_object() ? j : Json::object();
+    if (!j.is_object())
+        return Json::object();
+    return j;
 }
 
 } // namespace loom::base

@@ -576,7 +576,7 @@ Every page has `kind`, `eyebrow` (its small heading) and `fact` (its one-line su
 
 ## A newer Loom
 
-`loomReleaseCheck {current}` (`current` = a release tag, "v1.0.0-beta.8") reads the project's release list on GitHub and fills prop `loomRelease {current, newest, url}`; `newest` is empty while `current` is the newest, or when the list doesn't have it. Without an answer the prop stays as it was. Only the AppImages ask, when Settings > About opens: packages and Flatpaks are updated by their own tools. Works without a server, and in `arcd` too.
+`loomReleaseCheck {current}` (`current` = a release tag, "v1.0.0-beta.8") asks GitHub for the project's newest release and fills prop `loomRelease {current, newest, url}`; `newest` is empty while `current` is the newest, or was never released. Without an answer the prop stays as it was. Only the AppImages ask, when Settings > About opens: packages and Flatpaks are updated by their own tools. Works without a server, and in `arcd` too.
 
 ## Updates (Roon Server)
 
