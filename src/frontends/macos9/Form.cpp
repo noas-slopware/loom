@@ -392,7 +392,8 @@ bool Form::clickContent(const EventRecord &e, Point p)
             const auto boxes = buttonBoxes(i);
             for (size_t k = 0; k < boxes.size(); ++k)
                 if (PtInRect(p, &boxes[k]) && row.actions[k].enabled) {
-                    m_at = int(i);
+                    if (std::exchange(m_at, int(i)) != int(i))
+                        redraw();   // the frame around the last one goes
                     press(i, k);
                     return true;
                 }

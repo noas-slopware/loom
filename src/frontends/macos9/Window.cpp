@@ -45,8 +45,16 @@ void View::place(const Rect &r)
 {
     if (EqualRect(&r, &frame))
         return;
+    // Where it was and where it is, with the border a list has around it.
+    const auto around = [this] {
+        const Rect all = inset(frame, -3, -3);
+        if (m_shown && !EmptyRect(&frame))
+            InvalWindowRect(window.ref(), &all);
+    };
+    around();
     frame = r;
     placed();
+    around();
 }
 
 void View::show(bool on)
