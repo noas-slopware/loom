@@ -424,6 +424,7 @@ void Browser::forward()
 
 void Browser::showPlace(const Place &p)
 {
+    const Still still(*this);
     m_place = p;
     m_spec = spec(p.page == "all" && jstr(p.args, "kind") == "track" ? "alltracks" : p.page);
     if (p.page == "all") {
@@ -509,6 +510,7 @@ void Browser::showPlace(const Place &p)
         t->empty = m_spec->empty;
         t->rows.filter("");
         t->rows.setModel(m_spec->model);
+        t->about(p.args.dump());
         folderRows();
     }
     if (grid) {

@@ -8,6 +8,7 @@
 #include <sys/time.h>
 
 #include <algorithm>
+#include <cstdio>
 
 namespace loom::base {
 
@@ -182,6 +183,11 @@ void Loop::waitForEvent(int timeoutMs)
             entropyNote(UInt32(ev.message) ^ UInt32(ev.where.h) << 16 ^ UInt32(ev.where.v));
         if (m_onEvent) {
             const Step step{"event"};
+#ifdef LOOM_STEP_TRACE
+            static char what[60];
+            std::snprintf(what, sizeof what, "kind %d, message %lx, at %d,%d", ev.what, static_cast<unsigned long>(ev.message), ev.where.h, ev.where.v);
+            g_what = what;
+#endif
             m_onEvent(ev);
         }
     }

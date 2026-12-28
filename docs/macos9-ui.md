@@ -238,3 +238,8 @@ The Lyrics window has a larger text size, which it remembers.
 | `Browser`, `Player`, `Queue`, … | the windows and their pages |
 
 Limits: no step over 80 ms on the G3 in QEMU, drawing included.
+Over it, with a library of 6,750 tracks: opening Tracks or going back to Home takes 95 ms, a turn of Home's timer 95, and a list
+that loses thousands of rows at once (a filter on Tracks) 176, most of it one call that empties the Data Browser.
+
+The Data Browser gets no compare callback. It would call it for every pair while rows go in, half a second for Tracks, and the
+backend has sorted them already. `Table::rowOf` and `itemOf` turn the numbers round for a descending column.

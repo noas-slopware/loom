@@ -142,8 +142,9 @@ Json Rows::row(int i) const
 void Rows::want(int from, int n)
 {
     from = std::max(0, from);
+    n = std::min(n, count() - from);
     if (m_model && n > 0 && m_words.empty())
-        m_model->ensureRange(from, std::min(n, count() - from));
+        m_model->ensureRange(from, n);
 }
 
 } // namespace loom::macos9

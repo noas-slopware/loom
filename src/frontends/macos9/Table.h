@@ -48,6 +48,7 @@ public:
 
     std::vector<int> selection() const;
     void select(int i);
+    void about(const std::string &what);   // the page it is for: another one starts at the top
     void selectAll(const std::vector<int> &rows);   // these and no others
     void clearSelection();
     void reveal(int i, int above = -1);   // `above`: always scrolls, with so many rows before it
@@ -65,7 +66,6 @@ public:
 
 private:
     static pascal OSStatus data(ControlRef, DataBrowserItemID, DataBrowserPropertyID, DataBrowserItemDataRef, Boolean set);
-    static pascal Boolean less(ControlRef, DataBrowserItemID, DataBrowserItemID, DataBrowserPropertyID);
     static pascal void notify(ControlRef, DataBrowserItemID, DataBrowserItemNotification);
     static pascal void cell(ControlRef, DataBrowserItemID, DataBrowserPropertyID, DataBrowserItemState, const Rect *, SInt16, Boolean);
     static pascal Boolean hit(ControlRef, DataBrowserItemID, DataBrowserPropertyID, const Rect *, const Rect *) { return true; }
@@ -78,9 +78,14 @@ private:
     void refill();
     void later();
     int rowAt(Point p) const;
+    bool turned() const;
+    int rowOf(DataBrowserItemID item) const;
+    DataBrowserItemID itemOf(int row) const;
 
     std::vector<Column> m_columns;
     const std::vector<Column> m_made;
+    bool m_none = false;
+    std::string m_about;
     int m_count = 0, m_from = 0, m_to = -1;   // rows drawn that hadn't come
     bool m_pending = false, m_quiet = false;
     std::vector<ImageKey> m_pictures;   // the ones drawn last that hadn't come

@@ -29,11 +29,10 @@ Table::Table(Window &w, std::vector<Column> columns) : ControlView(w), m_columns
     cb.version = kDataBrowserLatestCallbacks;
     InitDataBrowserCallbacks(&cb);
     static const auto dataUPP = NewDataBrowserItemDataUPP(data);
-    static const auto lessUPP = NewDataBrowserItemCompareUPP(less);
     static const auto notifyUPP = NewDataBrowserItemNotificationUPP(notify);
     static const auto cellUPP = NewDataBrowserDrawItemUPP(cell);
     cb.u.v1.itemDataCallback = dataUPP;
-    cb.u.v1.itemCompareCallback = lessUPP;
+    // No itemCompareCallback: the backend sorts, and with one 7000 rows take half a second longer, twice. See rowOf.
     cb.u.v1.itemNotificationCallback = notifyUPP;
     static const auto addUPP = NewDataBrowserAddDragItemUPP(addToDrag);
     static const auto acceptUPP = NewDataBrowserAcceptDragUPP(accept);
@@ -178,11 +177,29 @@ void Table::setLayout(const std::string &text)
 
 void Table::refill()
 {
-    // Items are places, so only the number of them changes. Taking all away and bringing the same ones back leaves the
-    // Data Browser unable to select any.
+    // Items are places, so only the number of them changes.
     m_quiet = true;
     clearSelection();
-    const int was = std::exchange(m_count, rows.count());
+    // The same rows in another order come at once. They stay, blank, until it is known that there are none.
+    if (m_count && !rows.count() && !m_none) {
+        m_quiet = false;
+        later();
+        base::Loop::instance().invokeLater([this] {
+            if (rows.count() || rows.loading())
+                return;
+            m_none = true;
+            refill();
+            m_none = false;
+        }, m_life.guard());
+        return;
+    }
+    int was = std::exchange(m_count, rows.count());
+    // One by one takes five times as long as all of them.
+    if ((was - m_count) * 5 > was) {
+        RemoveDataBrowserItems(m_ref, kDataBrowserNoItem, 0, nullptr, kDataBrowserItemNoProperty);
+        SetDataBrowserScrollPosition(m_ref, 0, 0);
+        was = 0;
+    }
     std::vector<DataBrowserItemID> ids;
     for (int i = std::min(was, m_count); i < std::max(was, m_count); ++i)
         ids.push_back(DataBrowserItemID(i + 1));
@@ -241,14 +258,6 @@ void Table::placed()
 
 pascal OSStatus Table::data(ControlRef, DataBrowserItemID, DataBrowserPropertyID, DataBrowserItemDataRef, Boolean) { return errDataBrowserPropertyNotSupported; }
 
-// The backend sorts. The browser turns the order round for a descending column, so this does too.
-pascal Boolean Table::less(ControlRef c, DataBrowserItemID a, DataBrowserItemID b, DataBrowserPropertyID)
-{
-    DataBrowserSortOrder order = kDataBrowserOrderIncreasing;
-    GetDataBrowserSortOrder(c, &order);
-    return order == kDataBrowserOrderDecreasing ? a > b : a < b;
-}
-
 pascal void Table::notify(ControlRef c, DataBrowserItemID item, DataBrowserItemNotification what)
 {
     Table *self = of(c);
@@ -258,9 +267,9 @@ pascal void Table::notify(ControlRef c, DataBrowserItemID item, DataBrowserItemN
     switch (what) {
     case kDataBrowserItemDoubleClicked:
         // Not in here: it may take this very table away.
-        loop.invokeLater([self, item, apart = (GetCurrentKeyModifiers() & cmdKey) != 0] {
+        loop.invokeLater([self, row = self->rowOf(item), apart = (GetCurrentKeyModifiers() & cmdKey) != 0] {
             if (self->open)
-                self->open(int(item) - 1, apart);
+                self->open(row, apart);
         }, self->m_life.guard());
         break;
     case kDataBrowserSelectionSetChanged:
@@ -317,7 +326,7 @@ pascal Boolean Table::receive(ControlRef c, DragReference, DataBrowserItemID ite
     Table *self = of(c);
     if (!accept(c, nullptr, item))
         return false;
-    base::Loop::instance().invokeLater([self, what = macos9::dragged(), row = int(item) - 1] {
+    base::Loop::instance().invokeLater([self, what = macos9::dragged(), row = self->rowOf(item)] {
         if (self->take)
             self->take(what, row);
     }, self->m_life.guard());
@@ -329,7 +338,7 @@ pascal void Table::cell(ControlRef c, DataBrowserItemID item, DataBrowserPropert
 {
     Table *self = of(c);
     const size_t column = property - kFirst;
-    const int i = int(item) - 1;
+    const int i = self->rowOf(item);
     if (column >= self->m_columns.size())
         return;
     RGBColor back, fore;
@@ -394,6 +403,17 @@ void Table::over()
     drawMessage(rows.loading() ? "Loading…" : empty, rect(frame.left + 8, frame.top + kHeader + 40, frame.right - 20, frame.top + kHeader + 56));
 }
 
+// Items are numbered from the top. For a descending column the browser turns the list round, and the backend has sorted
+// the rows that way already, so there the last item is the first row.
+bool Table::turned() const
+{
+    DataBrowserSortOrder order = kDataBrowserOrderIncreasing;
+    GetDataBrowserSortOrder(m_ref, &order);
+    return order == kDataBrowserOrderDecreasing;
+}
+int Table::rowOf(DataBrowserItemID item) const { return item == kDataBrowserNoItem ? -1 : turned() ? m_count - int(item) : int(item) - 1; }
+DataBrowserItemID Table::itemOf(int row) const { return DataBrowserItemID(turned() ? m_count - row : row + 1); }
+
 std::vector<int> Table::selection() const
 {
     std::vector<int> out;
@@ -401,7 +421,7 @@ std::vector<int> Table::selection() const
     if (GetDataBrowserItems(m_ref, kDataBrowserNoItem, false, kDataBrowserItemIsSelected, h) == noErr) {
         const auto *ids = reinterpret_cast<const DataBrowserItemID *>(*h);
         for (Size i = 0, n = GetHandleSize(h) / Size(sizeof *ids); i < n; ++i)
-            out.push_back(int(ids[i]) - 1);
+            out.push_back(rowOf(ids[i]));
     }
     DisposeHandle(h);
     std::sort(out.begin(), out.end());
@@ -412,12 +432,12 @@ void Table::selectAll(const std::vector<int> &rows)
 {
     std::vector<DataBrowserItemID> ids;
     for (const int i : rows)
-        ids.push_back(DataBrowserItemID(i + 1));
+        ids.push_back(itemOf(i));
     ids.empty() ? SetDataBrowserSelectedItems(m_ref, 0, nullptr, kDataBrowserItemsAssign) : SetDataBrowserSelectedItems(m_ref, UInt32(ids.size()), ids.data(), kDataBrowserItemsAssign);
 }
 void Table::select(int i)
 {
-    const DataBrowserItemID id = DataBrowserItemID(i + 1);
+    const DataBrowserItemID id = itemOf(i);
     if (i >= 0 && i < m_count && SetDataBrowserSelectedItems(m_ref, 1, &id, kDataBrowserItemsAssign) == noErr)
         reveal(i);
 }
@@ -426,7 +446,7 @@ void Table::clearSelection()
 {
     std::vector<DataBrowserItemID> ids;
     for (const int i : selection())
-        ids.push_back(DataBrowserItemID(i + 1));
+        ids.push_back(itemOf(i));
     if (!ids.empty())
         SetDataBrowserSelectedItems(m_ref, UInt32(ids.size()), ids.data(), kDataBrowserItemsRemove);
 }
@@ -448,6 +468,12 @@ void Table::reveal(int i, int above)
     to = std::max(0, std::min(to, m_count * kPitch - room));
     if (to != int(top))
         SetDataBrowserScrollPosition(m_ref, UInt32(to), left);
+}
+
+void Table::about(const std::string &what)
+{
+    if (std::exchange(m_about, what) != what)
+        SetDataBrowserScrollPosition(m_ref, 0, 0);
 }
 
 void Table::showSort(const std::string &key, bool ascending)

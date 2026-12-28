@@ -23,12 +23,13 @@ void ControlView::made(ControlRef c)
 
 void ControlView::placed()
 {
-    if (!shown() || EmptyRect(&frame)) {
-        HideControl(m_ref);
-        return;
-    }
-    SetControlBounds(m_ref, &frame);
-    ShowControl(m_ref);
+    const bool on = shown() && !EmptyRect(&frame);
+    if (on)
+        SetControlBounds(m_ref, &frame);
+    if (window.still())
+        SetControlVisibility(m_ref, on, false);
+    else
+        on ? ShowControl(m_ref) : HideControl(m_ref);
 }
 
 void ControlView::enable(bool on)

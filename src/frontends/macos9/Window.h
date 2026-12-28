@@ -70,6 +70,15 @@ public:
     CGrafPtr port() const { return GetWindowPort(m_ref); }
     Rect size() const;   // the content, from 0, 0
     bool active() const { return m_active; }
+    // While one of these lives nothing is drawn as it changes: whoever made it has the whole window drawn afterwards.
+    struct Still {
+        explicit Still(Window &w) : window(w) { ++w.m_still; }
+        ~Still() { --window.m_still; }
+        Still(const Still &) = delete;
+        Still &operator=(const Still &) = delete;
+        Window &window;
+    };
+    bool still() const { return m_still > 0; }
     bool floats() const { return m_floats; }
     void bring();
     void setTitle(const std::string &title, const std::string &otherwise = {});   // `otherwise`: where the system can't draw it
@@ -119,6 +128,7 @@ private:
     std::vector<std::unique_ptr<View>> m_views;
     View *m_focus = nullptr;
     bool m_active = false, m_drops = false, m_floats = false;
+    int m_still = 0;
     base::Lifetime m_life;
 };
 

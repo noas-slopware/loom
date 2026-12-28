@@ -431,7 +431,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-98 | Recording row | Composition page | in the code Pages.cpp (Columns name performers, album, date and length; covers omitted in the list.) |
 | DT-99 | Albums list rows | Composition page | in the code Pages.cpp (Album cells carry the date.) |
 | DT-100 | Load and not-found state | Tag page | in the code Pages.cpp (Not-found and error texts.) |
-| DT-101 | Header: mosaic, name, counts | Tag page | in the code Pages.cpp (One sample cover in the page head, with name and counts.) |
+| DT-101 | Header: mosaic, name, counts | Tag page | different Pages.cpp (One sample cover in the page head instead of a mosaic, with name and counts.) |
 | DT-102 | Header buttons: play and More | Tag page | in the code Pages.cpp (More is the Item menu of the page) |
 | DT-103 | Items by kind | Tag page | in the code Pages.cpp |
 | DT-104 | Filter | Tag page | in the code Pages.cpp (Filter This Page filters tag items.) |

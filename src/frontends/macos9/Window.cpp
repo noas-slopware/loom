@@ -66,7 +66,7 @@ void View::redraw()
 
 void View::draw()
 {
-    if (!m_shown || EmptyRect(&frame) || !IsWindowVisible(window.ref()) || IsWindowCollapsed(window.ref()))
+    if (!m_shown || window.still() || EmptyRect(&frame) || !IsWindowVisible(window.ref()) || IsWindowCollapsed(window.ref()))
         return;
     const Port port(window.port());
     const Clip clip(frame);
