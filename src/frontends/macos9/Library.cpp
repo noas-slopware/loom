@@ -815,14 +815,14 @@ void chooseServer()
 {
     call("rescan");
     const ListDialog l = listDialog("Choose a Roon Server", 580, 260, {{"", 40, [](const Json &r) { return std::string(jstr(r, "id") == text("coreId") ? "✓" : ""); }, {}, teCenter},
-                                                                       {"Name", 120, [](const Json &r) { return jstr(r, "name"); }},
-                                                                       {"Status", 120, [](const Json &r) {
+                                                                       {"Name", 110, [](const Json &r) { return jstr(r, "name"); }},
+                                                                       {"Status", 90, [](const Json &r) {
                                                                             const int64_t seen = base::jint64(r, "lastSeenMs");
                                                                             return jstr(r, "statusText") + (jstr(r, "status") == "connectionFailed" && seen ? ", last seen " + dayAndTime(seen) : "");
                                                                         }},
-                                                                       {"Version", 90, [](const Json &r) { return jstr(r, "version"); }},
-                                                                       {"System", 90, [](const Json &r) { return jstr(r, "osVersion"); }},
-                                                                       {"Address", 90, [](const Json &r) { return jstr(r, "host"); }}}, false);
+                                                                       {"Version", 130, [](const Json &r) { return jstr(r, "version"); }},
+                                                                       {"System", 70, [](const Json &r) { return jstr(r, "osVersion"); }},
+                                                                       {"Address", 110, [](const Json &r) { return jstr(r, "host"); }}}, false);
     const auto fill = [l] {
         const Json cores = asArray(prop("cores"));
         l.note->set(cores.empty() ? "No Roon Server found. Make sure it is running and on the same network, or enter its address." : "Servers on your network");
