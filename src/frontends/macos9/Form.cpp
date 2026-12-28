@@ -201,7 +201,7 @@ Rect Form::controlBox(size_t i) const
     const Laid &l = m_laid[i];
     const int left = controlLeft(), right = controlRight() - (row.more ? 26 : 0);
     if (row.kind == Kind::Picture)
-        return rect(kEdge, l.top, right, l.top + l.control);
+        return rect(row.label.empty() ? kEdge : left, l.top, right, l.top + l.control);
     if (row.kind == Kind::Number)
         return box(left, l.top, 74, 22);
     if (row.kind == Kind::Choice) {
@@ -340,7 +340,7 @@ void Form::drawRow(size_t i, const Rect &r)
         break;
     }
     }
-    if (row.kind != Kind::Head && row.kind != Kind::Note && row.kind != Kind::Check && row.kind != Kind::Picture && !row.label.empty()) {
+    if (row.kind != Kind::Head && row.kind != Kind::Note && row.kind != Kind::Check && !row.label.empty()) {
         if (!row.enabled || !active)
             RGBForeColor(&kGrey);
         else

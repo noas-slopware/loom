@@ -285,8 +285,21 @@ Entries ItemMenu::build(const Json &tm) const
 void pickTags(const std::string &kind, const std::vector<std::string> &oids)
 {
     call("loadTagsFor", target(kind, oids));
-    auto d = std::make_unique<Dialog>("Add to Tag", 320, 280);
+    auto d = std::make_unique<Dialog>("Add to Tag", 340, 310);
     Dialog *raw = d.get();
+    struct Shown {
+        std::string group = "mine";
+        std::vector<std::string> groups, names, tags;
+    };
+    const auto st = std::make_shared<Shown>();
+    const auto refill = std::make_shared<std::function<void()>>();
+    auto *whose = raw->add<PopUp>([st, refill](int i) {
+        st->group = st->groups[size_t(i)];
+        (*refill)();
+    });
+    auto *label = raw->add<Label>(kThemeSystemFont, teFlushRight);
+    label->set("Find:");
+    auto *find = raw->add<TextField>();
     auto *list = raw->add<CheckList>();
     raw->button("Done", [] { return true; });
     raw->sideButton("New Tag…", [] {
@@ -294,18 +307,49 @@ void pickTags(const std::string &kind, const std::vector<std::string> &oids)
         return false;
     });
     raw->framed = {list};
-    list->empty = "No tags yet";
-    raw->arrange = [list](Rect r) { list->place(r); };
-    const auto fill = [list] {
+    raw->arrange = [=](Rect r) {
+        whose->place(box(r.left, r.top, 130, 20));
+        label->place(rect(r.left + 134, r.top + 2, r.left + 176, r.top + 18));
+        find->place(rect(r.left + 182, r.top, r.right, r.top + 22));
+        list->place(rect(r.left, r.top + 32, r.right, r.bottom));
+    };
+    const auto fill = [=] {
+        // One's own, those other profiles share, and each profile's.
+        const Json tags = asArray(Backend::get().prop("tags"));
+        const auto groupOf = [](const Json &t) { return jget(t, "mine") != Json(false) ? std::string("mine") : jbool(t, "shared") ? std::string("shared") : "p:" + jstr(t, "profile"); };
+        std::vector<std::string> groups = {"mine"}, names = {"My Tags"};
+        for (const Json &t : tags)
+            if (const std::string g = groupOf(t); std::find(groups.begin(), groups.end(), g) == groups.end()) {
+                groups.push_back(g);
+                names.push_back(g == "shared" ? "Shared Tags" : jstr(t, "profileName").empty() ? "Profile" : jstr(t, "profileName"));
+            }
+        auto at = std::find(groups.begin(), groups.end(), st->group);
+        if (at == groups.end())
+            at = groups.begin();
+        st->group = *at;
+        if (names != st->names)
+            whose->set(names, int(at - groups.begin()));
+        st->groups = groups;
+        st->names = names;
+        const std::string q = base::toLowerAscii(base::trimmed(find->text()));
         std::vector<CheckList::Line> lines;
-        for (const Json &t : asArray(Backend::get().prop("tags")))
-            lines.push_back({jstr(t, "name"), jbool(t, "shared") ? "" : jstr(t, "profileName"), jbool(t, "checked") ? 1 : jbool(t, "partial") ? 2 : 0});
+        st->tags.clear();
+        for (const Json &t : tags)
+            if (groupOf(t) == st->group && (q.empty() || base::toLowerAscii(jstr(t, "name")).find(q) != std::string::npos)) {
+                lines.push_back({jstr(t, "name"), jbool(t, "partial") ? "Some" : "", jbool(t, "checked") ? 1 : jbool(t, "partial") ? 2 : 0});
+                st->tags.push_back(jstr(t, "oid"));
+            }
+        list->empty = q.empty() ? "No tags yet" : "No tag is called that";
         list->set(std::move(lines));
     };
-    list->toggle = [](int i) {
-        const Json &tags = Backend::get().prop("tags");
-        if (tags.is_array() && size_t(i) < tags.size())
-            call("tagTarget", Json{{"tag", jstr(tags[size_t(i)], "oid")}, {"on", !jbool(tags[size_t(i)], "checked")}});
+    *refill = fill;
+    find->changed = fill;
+    list->toggle = [st](int i) {
+        if (size_t(i) >= st->tags.size())
+            return;
+        for (const Json &t : asArray(Backend::get().prop("tags")))
+            if (jstr(t, "oid") == st->tags[size_t(i)])
+                call("tagTarget", Json{{"tag", jstr(t, "oid")}, {"on", !jbool(t, "checked")}});
     };
     raw->watch({"tags"}, fill);
     fill();

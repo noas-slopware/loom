@@ -814,10 +814,15 @@ void signIn(const std::string &id)
 void chooseServer()
 {
     call("rescan");
-    const ListDialog l = listDialog("Choose a Roon Server", 480, 260, {{"", 40, [](const Json &r) { return std::string(jstr(r, "id") == text("coreId") ? "✓" : ""); }, {}, teCenter},
-                                                                       {"Name", 150, [](const Json &r) { return jstr(r, "name"); }},
-                                                                       {"Status", 110, [](const Json &r) { return jstr(r, "statusText"); }},
-                                                                       {"Address", 100, [](const Json &r) { return jstr(r, "host"); }}}, false);
+    const ListDialog l = listDialog("Choose a Roon Server", 580, 260, {{"", 40, [](const Json &r) { return std::string(jstr(r, "id") == text("coreId") ? "✓" : ""); }, {}, teCenter},
+                                                                       {"Name", 120, [](const Json &r) { return jstr(r, "name"); }},
+                                                                       {"Status", 120, [](const Json &r) {
+                                                                            const int64_t seen = base::jint64(r, "lastSeenMs");
+                                                                            return jstr(r, "statusText") + (jstr(r, "status") == "connectionFailed" && seen ? ", last seen " + dayAndTime(seen) : "");
+                                                                        }},
+                                                                       {"Version", 90, [](const Json &r) { return jstr(r, "version"); }},
+                                                                       {"System", 90, [](const Json &r) { return jstr(r, "osVersion"); }},
+                                                                       {"Address", 90, [](const Json &r) { return jstr(r, "host"); }}}, false);
     const auto fill = [l] {
         const Json cores = asArray(prop("cores"));
         l.note->set(cores.empty() ? "No Roon Server found. Make sure it is running and on the same network, or enter its address." : "Servers on your network");
@@ -841,7 +846,17 @@ void chooseServer()
         return false;
     });
     l.dialog->sideButton("Enter Address…", [] {
-        askText("Roon Server Address", "Address:", "", "Connect", [](const std::string &h) { call("connectManualCore", Json{{"host", base::trimmed(h)}}); });
+        askText("Roon Server Address", "Address:", "", "Connect", [](const std::string &h) {
+            const std::string host = base::trimmed(h);
+            if (host.empty() || host.find_first_of(" /\\@") != std::string::npos)
+                return ask("Please enter a valid IP address or host name.", "Like 192.0.2.10 or server.local.", {{"OK"}});
+            call("connectManualCore", Json{{"host", host}});
+        });
+        return false;
+    });
+    l.dialog->sideButton("Help", [] {
+        ask("Need help finding your Roon Server?", "Please check that:\n\n• this Mac is connected to your network,\n• the other device is powered on and connected to your network,\n• Roon is running on the other device,\n"
+            "• Roon on the other device is configured to accept remote connections.\n\nIf everything else is working properly, enter the address of the other device.", {{"OK"}});
         return false;
     });
     l.dialog->watch(std::set<std::string>{"cores", "coreId"}, fill);
@@ -950,8 +965,14 @@ Rows_ stepRows(const std::string &step)
         rows.push_back(buttons({{"Retry", [] { call("accountRetry"); }, free}, {"Not Right Now", [] { call("accountLater"); }}, {"Log Out", [] { call("accountSignOut"); }}}));
     } else if (step == "folders") {
         rows.push_back(head("Add your music", "If you keep your music on a USB drive or NAS, add its folder in Storage. Your files won't be moved or modified in any way."));
-        for (const Json &l : asArray(jget(prop("storage"), "locations")))
-            rows.push_back(note((jstr(l, "name").empty() ? jstr(l, "path") : jstr(l, "name")) + (jbool(l, "isEnabled") ? "" : " (off)")));
+        for (const Json &l : asArray(jget(prop("storage"), "locations"))) {
+            const std::string type = base::toLowerAscii(jstr(l, "type")), oid = jstr(l, "oid"), path = jstr(l, "path");
+            const bool tunes = type == "itunes";
+            if ((tunes || type == "defaultmusicfolder") && jget(l, "canEnableDisable") != Json(false))
+                rows.push_back(check(std::string("Watch for music in the ") + (tunes ? "iTunes music library" : "music folder"), jbool(l, "isEnabled"), [oid](bool on) { call(on ? "storageEnable" : "storageDisable", Json{{"oid", oid}}); }, path));
+            else
+                rows.push_back(note((jstr(l, "name").empty() ? path : jstr(l, "name")) + (jbool(l, "isEnabled") ? "" : " (off)")));
+        }
         rows.push_back(buttons({{"Storage…", [] { preferences("Storage"); }}}));
     } else if (step == "services") {
         rows.push_back(head("Add a music service", "Expand your library with millions of lossless albums from the artists you love. Discover new favorites, and add them to your library with a single click."));

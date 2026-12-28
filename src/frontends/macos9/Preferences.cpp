@@ -487,6 +487,36 @@ Rows_ playActions(State &, FormDialog &)
     return rows;
 }
 
+// Artists or compositions merged into others, to part them again.
+void showMerged(const std::string &title, const std::string &list, const std::string &kind)
+{
+    const auto name = [](const Json &r, const char *side) { return jstr(jget(r, side), "name"); };
+    const ListDialog l = listDialog(title, 460, 290, {{"Merged", 200, [name](const Json &r) { return name(r, "source"); }}, {"Into", 200, [name](const Json &r) { return name(r, "target"); }}}, true);
+    const auto fill = [l, list, name] {
+        const std::string q = base::toLowerAscii(base::trimmed(l.filter->text()));
+        Json rows = Json::array();
+        for (const Json &m : asArray(jget(prop("libraryMappings"), list)))
+            if (q.empty() || base::toLowerAscii(name(m, "source") + "\n" + name(m, "target")).find(q) != std::string::npos)
+                rows.push_back(m);
+        l.note->set(rows.empty() ? (q.empty() ? "Nothing is merged." : "Nothing found.") : "");
+        l.table->rows.setList(std::move(rows));
+    };
+    l.filter->changed = fill;
+    l.dialog->button("Done", {});
+    l.dialog->sideButton("Unmerge", [l, kind] {
+        Json sources = Json::array();
+        for (const int i : l.table->selection())
+            sources.push_back(jstr(jget(l.table->rows.row(i), "source"), "id"));
+        if (!sources.empty())
+            call("unmerge", Json{{"kind", kind}, {"sources", sources}});
+        return false;
+    });
+    l.dialog->needs(l.table);
+    l.dialog->watch(std::set<std::string>{"libraryMappings"}, fill);
+    l.dialog->layout();
+    fill();
+}
+
 // What the library still knows of files that aren't there, each kind with its number: only the ones that are checked go.
 void cleanUp()
 {
@@ -620,10 +650,7 @@ Rows_ library(State &, FormDialog &)
     }
     for (const auto &[what, list, kind, title] : {std::tuple{"performers", "artists", "artist", "Merged artists"}, {"works", "works", "work", "Merged compositions"}})
         if (jbool(can, what) && !asArray(jget(maps, list)).empty()) {
-            rows.push_back(head(title));
-            for (const Json &m : asArray(jget(maps, list)))
-                rows.push_back(buttons({{"Unmerge", [kind, src = jstr(jget(m, "source"), "id")] { call("unmerge", Json{{"kind", kind}, {"sources", Json::array({src})}}); }}},
-                                       jstr(jget(m, "source"), "name"), "Merged into " + jstr(jget(m, "target"), "name")));
+            rows.push_back(buttons({{"Show…", [list = std::string(list), kind = std::string(kind), title = std::string(title)] { showMerged(title, list, kind); }}}, title, std::to_string(asArray(jget(maps, list)).size()) + " merged"));
         }
     return rows;
 }

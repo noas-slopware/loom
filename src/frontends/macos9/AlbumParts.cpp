@@ -290,6 +290,23 @@ void albumVersions()
     fill();
 }
 
+void openVersions(const std::string &key)
+{
+    static std::unique_ptr<base::Lifetime> waiting;
+    if (jstr(prop("album"), "key") == key)   // its versions are looked at already, or its page is
+        return;
+    waiting = std::make_unique<base::Lifetime>();
+    Backend::get().changed.connect(*waiting, [key](const std::set<std::string> &names) {
+        if (!names.contains("album") || jstr(prop("album"), "key") != key || asArray(jget(prop("album"), "versions")).empty())
+            return;
+        base::Loop::instance().invokeLater([] {
+            if (std::exchange(waiting, nullptr))
+                albumVersions();
+        });
+    });
+    App::get().open("album", Json{{"key", key}});
+}
+
 void discVersions(int disc, const std::string &albumKey)
 {
     call("discVersions", Json{{"disc", disc}, {"key", albumKey}});

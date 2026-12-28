@@ -16,6 +16,7 @@ struct Picture {
 };
 void showPictures(std::vector<Picture> all, size_t at);               // the same window, going through several
 void albumVersions();                                                 // of the open album
+void openVersions(const std::string &albumKey);                        // of that album, once its page is there
 void discVersions(int disc, const std::string &albumKey);
 Entries albumDocuments();                                             // of the open album
 

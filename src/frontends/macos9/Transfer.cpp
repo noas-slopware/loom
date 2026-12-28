@@ -132,6 +132,10 @@ void importMusic(const std::vector<std::string> &paths)
             return true;
         });
         d.cancelButton();
+        d.sideButton("Storage…", [] {   // a location to add, or music to watch where it is
+            preferences("Storage");
+            return true;
+        });
     });
 }
 

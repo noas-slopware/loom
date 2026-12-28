@@ -2,10 +2,13 @@
 
 #include "App.h"
 #include "Files.h"
+#include "Images.h"
 #include "Sheets.h"
 
 #include "base/Strings.h"
+#include "base/Loop.h"
 #include "daemon2/Ipc.h"
+#include "daemon2/live/HttpFetch2.h"
 
 #include <algorithm>
 #include <format>
@@ -66,7 +69,7 @@ struct Picker {
     std::function<void()> clear;
     std::function<bool(const Json &)> then;   // false: not this one
     std::string other = {};                   // another button
-    std::function<void(Dialog *)> otherwise = {};
+    std::function<void(Dialog *, const std::string &typed)> otherwise = {};
 };
 void show(Picker p)
 {
@@ -91,7 +94,7 @@ void show(Picker p)
     l.dialog->cancelButton("Cancel", p.clear);
     if (p.otherwise)
         l.dialog->sideButton(p.other, [l, p] {
-            p.otherwise(l.dialog);
+            p.otherwise(l.dialog, base::trimmed(l.filter->text()));
             return false;
         });
     l.dialog->watch(std::set<std::string>{p.prop}, fill);
@@ -108,8 +111,8 @@ void pickArtist(std::function<void(const Json &performer)> then)
               then(jstr(r, "key").empty() ? Json{{"name", jstr(r, "name")}} : Json{{"id", jstr(r, "key")}, {"name", jstr(r, "name")}});
               return true;
           },
-          .other = "Create Artist…", .otherwise = [then](Dialog *d) {
-              askText("Create Artist", "Name:", "", "Create", [then, d](const std::string &n) {
+          .other = "Create Artist…", .otherwise = [then](Dialog *d, const std::string &typed) {
+              askText("Create Artist", "Name:", typed, "Create", [then, d](const std::string &n) {
                   if (base::trimmed(n).empty())
                       return;
                   then(Json{{"name", base::trimmed(n)}});
@@ -119,6 +122,24 @@ void pickArtist(std::function<void(const Json &performer)> then)
 }
 
 Json pickerItems(const Json &p, const char *kind) { return jstr(p, "kind") == kind ? asArray(jget(p, "items")) : Json::array(); }
+
+// One the Server knows, or whatever was typed.
+void pickNamed(const std::string &title, const std::string &kind, std::function<void(const std::string &)> then)
+{
+    show({.title = title, .prop = "editPicker", .columns = {{"Name", 310, [](const Json &r) { return jstr(r, "name"); }}},
+          .load = [kind](const std::string &f) { call("editPicker", Json{{"kind", kind}, {"filter", f}}); },
+          .rows = [kind](const Json &p) { return pickerItems(p, kind.c_str()); }, .clear = [] { call("editPickerClear"); },
+          .then = [then](const Json &r) {
+              then(jstr(r, "name"));
+              return true;
+          },
+          .other = "Use What I Typed", .otherwise = [then](Dialog *d, const std::string &typed) {
+              if (typed.empty())
+                  return SysBeep(1);
+              then(typed);
+              d->cancel();
+          }});
+}
 
 void pickRole(std::function<void(const std::string &)> then)
 {
@@ -146,7 +167,7 @@ void pickParentGenre(const std::string &self, std::function<void(const std::stri
               then(jstr(r, "oid"), jstr(r, "name"));
               return true;
           },
-          .other = "Make Top-Level", .otherwise = [then](Dialog *d) {
+          .other = "Make Top-Level", .otherwise = [then](Dialog *d, const std::string &) {
               then("", "");
               d->cancel();
           }});
@@ -162,8 +183,8 @@ void pickGenre(std::function<void(const std::string &)> then)
               then(jstr(r, "name"));
               return true;
           },
-          .other = "New Genre…", .otherwise = [then](Dialog *d) {
-              askText("New Genre", "Name:", "", "Add", [then, d](const std::string &t) {
+          .other = "New Genre…", .otherwise = [then](Dialog *d, const std::string &typed) {
+              askText("New Genre", "Name:", typed, "Add", [then, d](const std::string &t) {
                   if (base::trimmed(t).empty())
                       return;
                   then(base::trimmed(t));
@@ -214,6 +235,37 @@ void addSources(FormRow &row, const std::string &key, const Json &u, const Pendi
         row.help = jstr((*pending)[key], "pref") == "meta" ? "Will be Roon's." : jstr((*pending)[key], "pref") == "file" ? "Will be the file's." : jstr((*pending)[key], "pref") == "base" ? "Will be the best one." : "Changed.";
 }
 
+// A picture of the Server's as a row; it comes when it has been fetched.
+void addPicture(Rows_ &rows, const std::string &key, const std::string &label, FormDialog &d)
+{
+    struct Preview {
+        base::Lifetime life;
+        ~Preview() { Images::get().forget(this); }
+    };
+    static constexpr int side = 96;
+    const auto p = std::make_shared<Preview>();
+    Images::get().want(p.get(), {{key, side}});
+    Images::get().arrived.connect(p->life, [key, form = d.form](const ImageKey &k) {
+        if (k.first == key)
+            form->redraw();
+    });
+    rows.push_back({.kind = FormRow::Kind::Picture, .label = label, .height = side, .paint = [p, key](const Rect &r) { Images::get().draw({key, side}, rect(r.left, r.top, r.left + side, r.top + side)); }});
+}
+
+// A menu's entry for choosing a country, before what is there.
+void addCountries(FormRow &row, std::function<void(const std::string &)> put)
+{
+    row.more = [put = std::move(put), old = row.more] {
+        Entries out = {{.text = "Choose Country…", .run = [put] { pickNamed("Release Country", "countries", put); }}};
+        if (old) {
+            out.push_back(line());
+            for (Entry &e : old())
+                out.push_back(std::move(e));
+        }
+        return out;
+    };
+}
+
 void addField(Rows_ &rows, const std::string &key, const Json &u, const Pending &pending, FormDialog &d)
 {
     const std::string kind = jstr(u, "kind"), label = jstr(u, "label");
@@ -232,6 +284,8 @@ void addField(Rows_ &rows, const std::string &key, const Json &u, const Pending 
         addSources(r, key, u, pending, d);
         if (kind == "date" && r.help.empty())
             r.help = "YYYY, YYYY-MM or YYYY-MM-DD.";
+        if (key == "country")
+            addCountries(r, [value](const std::string &t) { value(t); });
         rows.push_back(std::move(r));
     } else if (kind == "bool") {
         FormRow r = check(label, now.is_boolean() && now.get<bool>(), value);
@@ -264,6 +318,8 @@ void addField(Rows_ &rows, const std::string &key, const Json &u, const Pending 
                                      };
                                      if (key == "genres")
                                          pickGenre([with](const std::string &t) { with(t); });
+                                     else if (key == "labels")
+                                         pickNamed("Add Label", "labels", with);
                                      else if (kind == "strings")
                                          askText(label, "Value:", "", "Add", [with](const std::string &t) {
                                              if (!base::trimmed(t).empty())
@@ -279,16 +335,36 @@ void addField(Rows_ &rows, const std::string &key, const Json &u, const Pending 
                                  }}}));
     } else if (kind == "image") {
         const Json &v = jget(u, "value").is_object() ? jget(u, "value") : jget(u, "base");
-        const std::string upload = jstr(jget(change, "upload"), "path");
+        const Json &file = jget(change, "upload");
+        const std::string upload = jstr(file, jget(file, "path").is_string() ? "path" : "from"), picture = jstr(v, "key");
+        if (upload.empty() && !picture.empty())
+            addPicture(rows, picture, label, d);
         FormRow r = buttons({{"Choose Picture…", [put] {
                                   if (const std::string path = pictureFile(); !path.empty())
                                       put(Json{{"pref", "edit"}, {"upload", Json{{"path", path}}}});
-                              }}}, label);
+                              }},
+                             {"From an Address…", [put, &d] {
+                                  askText("Picture from the Internet", "Address:", "", "Get", [put, &d](const std::string &typed) {
+                                      const std::string url = base::trimmed(typed);
+                                      if (url.empty())
+                                          return;
+                                      daemon2::net::httpFetchAsync(base::Loop::instance(), {.url = url, .timeoutMs = 30000}, [put, url, g = d.life()](std::optional<daemon2::net::HttpResponse> r) {
+                                          if (!g)
+                                              return;
+                                          if (!r || r->status != 200 || r->body.empty())
+                                              ask("The picture couldn't be loaded.", "", {{"OK"}});
+                                          else
+                                              put(Json{{"pref", "edit"}, {"upload", Json{{"data", base::base64Encode(r->body)}, {"from", url}}}});
+                                      });
+                                  });
+                              }}}, upload.empty() && !picture.empty() ? "" : label);
         addSources(r, key, u, pending, d);
         if (!upload.empty())
             r.help = upload;
         else if (r.help.empty() && jint(v, "width"))
             r.help = std::format("{} x {} pixels", jint(v, "width"), jint(v, "height"));
+        else if (r.help.empty() && picture.empty())
+            r.help = "No image";
         rows.push_back(std::move(r));
     } else if (kind == "grouping") {
         const Json &g = jget(u, "value").is_object() ? jget(u, "value") : jget(u, "base");
@@ -495,10 +571,7 @@ void addListField(Rows_ &rows, const std::string &key, const std::string &label,
                                  if (key == "genres")
                                      return pickGenre([add](const std::string &t) { add(t); });
                                  if (key == "labels")
-                                     return askText(label, "Name:", "", "Add", [add](const std::string &t) {
-                                         if (!base::trimmed(t).empty())
-                                             add(base::trimmed(t));
-                                     });
+                                     return pickNamed("Add Label", "labels", add);
                                  pickArtist([key, add](const Json &performer) {
                                      key == "credits" ? pickRole([add, performer](const std::string &role) { add(Json{{"performer", performer}, {"role", role}}); }) : add(performer);
                                  });
@@ -593,6 +666,8 @@ void metadataEditor(const std::string &kind, const std::vector<std::string> &oid
                 rows.push_back(jget(f, "value").is_boolean() || now.is_boolean() ? check(label, now.is_boolean() && now.get<bool>(), put(key))
                                                                                  : field(key, label, mixed ? "" : shown(now), [run = put(key)](const std::string &t) { run(base::trimmed(t)); }));
                 rows.back().help = mixed ? "They differ." : changed ? "Changed." : "";
+                if (key == "country")
+                    addCountries(rows.back(), [run = put(key)](const std::string &t) { run(t); });
             }
         } else {
             for (const Json &k : asArray(jget(info, "order")))

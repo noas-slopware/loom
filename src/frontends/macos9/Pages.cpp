@@ -1003,11 +1003,22 @@ Pages::Blocks Pages::album()
     const std::string who = jstr(a, "artist");
     if (const std::string line2 = jstr(a, "moreFromArtistTimelineTitle"); !line2.empty())
         add(out, covers("timeline", line2, jget(a, "moreFromArtistTimeline"), "album"));
-    add(out, covers("more", "More from " + (who.empty() ? "this artist" : who) + " in your library", jget(a, "moreFromArtist"), "album"));
+    Json others = Json::array();
+    for (const Json &x : asArray(jget(a, "moreFromArtist")))
+        if (jstr(x, "key") != key)
+            others.push_back(x);
+    add(out, covers("more", "More from " + (who.empty() ? "this artist" : who) + " in your library", others, "album"));
     add(out, covers("recommended", "Recommended for you", jget(a, "recommended"), "album"));
     add(out, covers("similar", "Similar albums", jget(a, "similar"), "album"));
     add(out, covers("collaborators", "More from collaborators", jget(jget(a, "moreFromCollaborators"), "albums"), "album"));
     add(out, covers("performers", "Similar performers", jget(a, "similarPerformers"), "artist", Icon::Artist));
+    int nth = 0;
+    for (const Json &g : asArray(jget(a, "moreFromGenre")))
+        add(out, covers("genre" + std::to_string(nth++), joined({jstr(g, "header"), jstr(g, "title"), jstr(g, "subheader")}, " "), jget(g, "albums"), "album"));
+    const Json &shows = jget(a, "nugsLiveShows");
+    add(out, covers("shows", "Latest: " + jstr(shows, "title"), jget(shows, "latest"), "album"));
+    add(out, covers("popularshows", "Popular: " + jstr(shows, "title"), jget(shows, "popular"), "album"));
+    add(out, covers("fans", "Fans also listened to", jget(jget(a, "nugsFansAlsoListenedTo"), "albums"), "album"));
     return out;
 }
 

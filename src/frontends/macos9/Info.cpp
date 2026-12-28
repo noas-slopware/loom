@@ -257,7 +257,10 @@ std::vector<Block> activityBlocks()
             list.facts.emplace_back(jstr(r, "statusText").empty() ? "Done" : jstr(r, "statusText"),
                                     plain(jstr(r, "location") + (progress.empty() ? "" : "\n" + progress) + (failed.empty() ? "" : "\n" + failed)));
         }
-    if (!list.facts.empty()) {
+    if (list.facts.empty()) {
+        if (exports.is_object())
+            out.push_back({.kind = Block::Kind::Text, .id = "exports", .title = "Exports", .text = plain("No current exports.")});
+    } else {
         out.push_back(std::move(list));
         out.push_back({.kind = Block::Kind::Buttons, .id = "exportButtons", .actions = {
                            {"Pause All", [] { call("exportPauseAll"); }, jbool(exports, "isActive")},

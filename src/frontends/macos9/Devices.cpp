@@ -30,7 +30,7 @@ std::string counted(int n, const char *one) { return std::format("{} {}{}", n, o
 
 // ---- device setup
 
-void productPicker(const std::string &device, const std::string &name, bool enable);
+void productPicker(const std::string &device, const std::string &name, bool enable, bool bridged);
 
 FormRow setupField(const Json &f)
 {
@@ -127,13 +127,18 @@ Rows_ setupRows(const std::string &kind, bool &advanced, FormDialog &d)
     }
     const Json &dev = jget(setup, "device");
     rows.push_back(head(jstr(dev, "deviceName")));
-    if (!jstr(dev, "bridgedDeviceName").empty())
-        rows.push_back(fact("Bridge device", jstr(dev, "bridgedDeviceName")));
-    if (jbool(dev, "supportsProduct")) {
-        const std::string name = jstr(jget(dev, "product"), "name");
-        rows.push_back(fact("Device", name.empty() ? "Unidentified device" : name));
-        rows.push_back(buttons({{"Identify This Device…", [o = jstr(dev, "deviceOid"), n = jstr(dev, "deviceName")] { productPicker(o, n, false); }}}));
-    }
+    // Behind a bridge is the device itself, and both can be told what they are.
+    const bool bridge = jbool(dev, "supportsBridgedProduct");
+    const auto product = [&](const char *label, const char *which, const char *can, const char *called, bool bridged) {
+        const std::string name = jstr(jget(dev, which), "name"), calls = jstr(dev, called);
+        rows.push_back(fact(label, (name.empty() ? "Unidentified device" : name) + (calls.empty() || !bridge ? "" : "\n" + calls)));
+        if (jbool(dev, can))
+            rows.push_back(buttons({{name.empty() ? "Identify This Device…" : "Not Your Device?…", [o = jstr(dev, "deviceOid"), calls, bridged] { productPicker(o, calls, false, bridged); }}}));
+    };
+    if (bridge || jbool(dev, "supportsProduct"))
+        product(bridge ? "Bridge device" : "Audio device", "product", "supportsProduct", "deviceName", false);
+    if (bridge)
+        product("Audio device", "bridgedProduct", "supportsBridgedProduct", "bridgedDeviceName", true);
     bool more = false;
     for (const Json &f : asArray(jget(dev, "fields"))) {
         more = more || jbool(f, "advanced");
@@ -170,21 +175,27 @@ void setupDialog(const std::string &kind)
              });
 }
 
+} // namespace
+
 void setupEndpoint(const std::string &kind, const std::string &endpoint)
 {
     call("zoneSetupBegin", Json{{"endpoint", endpoint}, {"kind", kind}});
     setupDialog(kind);
 }
 
+namespace {
+
 // Roon's device picker: what the Core thinks it may be, then every maker's products.
-void productPicker(const std::string &device, const std::string &name, bool enable)
+void productPicker(const std::string &device, const std::string &name, bool enable, bool bridged)
 {
     struct State {
         std::string filter, vendor;
     };
     auto st = std::make_shared<State>();
-    const auto load = [st, device] {
+    const auto load = [st, device, bridged] {
         Json a = Json::object();
+        if (bridged)
+            a["bridged"] = true;
         if (!st->filter.empty())
             a["filter"] = st->filter;
         if (!st->vendor.empty())
@@ -195,17 +206,17 @@ void productPicker(const std::string &device, const std::string &name, bool enab
     };
     load();
     call("zoneSetupVendors", device.empty() ? Json::object() : Json{{"device", device}});
-    const auto pick = [device, enable](const Json &product) {
-        enable ? call("enableAudioDeviceAs", Json{{"oid", device}, {"product", product}}) : call("zoneSetupIdentify", Json{{"product", product}});
+    const auto pick = [device, enable, bridged](const Json &product) {
+        enable ? call("enableAudioDeviceAs", Json{{"oid", device}, {"product", product}}) : call(bridged ? "zoneSetupIdentifyBridged" : "zoneSetupIdentify", Json{{"product", product}});
     };
     auto chosen = std::make_shared<Json>(nullptr);
-    showForm(enable ? "Enable This Device" : "Find Your Device", 460, 280, {"zoneSetup"}, [st, load, chosen, name, enable](FormDialog &d) {
+    showForm(enable ? "Enable This Device" : "Find Your Device", 460, 280, {"zoneSetup"}, [st, load, chosen, name, enable, bridged](FormDialog &d) {
         Rows_ rows = {note(enable ? "To finish enabling this device, choose your product below so that Roon can use the proper artwork and audio settings for your setup."
                                   : "By selecting your device Roon can use the proper artwork and audio settings for your setup.")};
         const Json &all = prop("zoneSetup");
         if (!name.empty())
             rows.push_back(fact("Device name", name));
-        if (const std::string now = jstr(jget(jget(jget(all, "setup"), "device"), "product"), "name"); !enable && !now.empty())
+        if (const std::string now = jstr(jget(jget(jget(all, "setup"), "device"), bridged ? "bridgedProduct" : "product"), "name"); !enable && !now.empty())
             rows.push_back(fact("Current device", now));
         rows.push_back(field("filter", "Search", st->filter, [st, load, chosen](const std::string &t) {
             st->filter = base::trimmed(t);
@@ -255,7 +266,7 @@ void enableDevice(const Json &d)
     if (jbool(d, "notCertified")) {
         ask("There's a problem with this device.", name + (jstr(d, "ip").empty() ? "" : " (" + jstr(d, "ip") + ")") + "\n\nUnfortunately, the manufacturer has not yet completed certification for this device. Contact your device's manufacturer to find out when they expect this device to be certified for use with Roon.", {{"OK"}});
     } else if (jstr(d, "productState") == "candidate_match") {
-        productPicker(oid, name, true);
+        productPicker(oid, name, true, false);
     } else if (jstr(d, "deviceType") == "AirPlayAudioDevice") {
         const auto enter = [oid, name](const char *what) { askText("Enable " + name, what, "", "Enable", [oid](const std::string &code) { call("enableAudioDevice", Json{{"oid", oid}, {"password", base::trimmed(code)}}); }); };
         if (jbool(d, "requiresPassword"))

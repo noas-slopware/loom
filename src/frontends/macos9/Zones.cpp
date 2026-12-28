@@ -1,6 +1,7 @@
 #include "Zones.h"
 
 #include "App.h"
+#include "Devices.h"
 
 #include "base/Strings.h"
 
@@ -15,7 +16,7 @@ using base::jstr;
 
 namespace {
 
-const int kFoot = 66;
+const int kFoot = 66, kLimits = 32;
 
 std::string level(const Json &o)
 {
@@ -56,12 +57,18 @@ ZonesWindow::ZonesWindow(Rect where) : Window(Kind::Document, "Zones", where)
     m_mute = add<CheckBox>("Mute", [this](bool) { App::get().backend.call("mute", Json{{"output", jstr(m_row, "output")}, {"zone", jstr(m_row, "zone")}}); });
     m_pauseAll = add<Button>("Pause All", [] { App::get().backend.call("pauseAllZones"); });
     m_pauseAll->help = "Pauses the music in every zone.";
+    m_limits = add<Label>(kThemeSmallSystemFont);
+    m_limits->set("Volume limits ensure your music doesn't get too loud.");
+    m_setLimits = add<Button>("Set Limits…", [this] { setupEndpoint("volumeLimits", withoutLimits()); });
+    m_setLimits->help = "Sets how loud the selected zone may get.";
     m_play->help = "Plays or pauses the music in the selected zone.";
     m_volume->help = "Sets how loud the selected zone plays.";
     m_mute->help = "Silences the selected zone. The music goes on.";
     App::get().backend.changed.connect(m_life, [this](const std::set<std::string> &names) {
         if (names.contains("zones") || names.contains("currentZone"))
             refresh();
+        if (names.contains("zoneSetup"))
+            showControls();
     });
     refresh();
     focus(m_table);
@@ -119,6 +126,25 @@ void ZonesWindow::showControls()
     m_level->set(jstr(m_row, "level"));
     m_mute->set(jbool(volume, "muted"));
     m_mute->enable(has);
+    if (const bool now = !withoutLimits().empty(); now != m_suggest) {
+        m_suggest = now;
+        layout();
+        const Rect all = size();
+        InvalWindowRect(ref(), &all);
+    }
+}
+
+// The Server tells about the zone in use only.
+std::string ZonesWindow::withoutLimits() const
+{
+    if (!jbool(m_row, "current"))
+        return {};
+    for (const Json &e : asArray(jget(App::get().backend.prop("zoneSetup"), "endpoints")))
+        if (jbool(e, "supportsVolumeLimits")) {
+            const double soft = jdouble(e, "volumeSoftLimit");
+            return soft >= jdouble(e, "volumeHardLimitMax") || soft <= jdouble(e, "volumeHardLimitMin") ? jstr(e, "oid") : std::string();
+        }
+    return {};
 }
 
 void ZonesWindow::step(const char *dir)
@@ -131,7 +157,11 @@ void ZonesWindow::step(const char *dir)
 void ZonesWindow::layout()
 {
     const Rect r = size();
-    const int top = r.bottom - kFoot;
+    const int top = r.bottom - kFoot - (m_suggest ? kLimits : 0);
+    m_limits->show(m_suggest);
+    m_setLimits->show(m_suggest);
+    m_limits->place(rect(12, top + kFoot + 1, r.right - 24 - m_setLimits->width(), top + kFoot + 15));
+    m_setLimits->place(rect(r.right - 12 - m_setLimits->width(), top + kFoot - 4, r.right - 12, top + kFoot + 16));
     m_table->place(rect(-1, -1, r.right + 1, top));
     m_play->place(box(12, top + 8, 26, 24));
     m_name->place(rect(46, top + 12, r.right - 110, top + 28));

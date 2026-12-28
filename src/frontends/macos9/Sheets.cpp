@@ -3,6 +3,7 @@
 #include "App.h"
 #include "Extras.h"
 #include "Dialog.h"
+#include "FormRows.h"
 #include "Pages.h"
 
 #include "base/ShareTargets.h"
@@ -11,6 +12,8 @@
 #include <InternetConfig.h>
 
 #include <algorithm>
+#include <format>
+#include <map>
 #include <memory>
 
 namespace loom::macos9 {
@@ -174,31 +177,46 @@ Sheet *Sheet::open = nullptr;
 
 // ---- deleting
 
+// Roon has one box for every kind of thing that goes, and one that says it is for good.
 void confirmDelete(int n)
 {
-    auto d = std::make_unique<Dialog>("", 380, 130);
-    Dialog *raw = d.get();
-    auto *text = raw->add<Paragraph>("Are you sure you want to delete " + std::string(n == 1 ? "this track" : "these tracks") + "?");
-    const auto sure = std::make_shared<bool>(false);
-    const auto tick = std::make_shared<CheckBox *>(nullptr);
-    raw->cancelButton("Cancel", [] { call("clearDeletePreview"); });
-    raw->button("Permanently Delete", [sure] {
-        if (!*sure) {
-            ask("Please confirm that you understand this action.", "", {{"OK"}});
-            return false;
-        }
-        call("confirmDelete");
-        return true;
-    });
-    *tick = raw->add<CheckBox>("This action cannot be undone.", [sure, tick](bool on) {
-        *sure = on;
-        (*tick)->set(on);
-    });
-    raw->arrange = [=](Rect r) {
-        text->place(rect(r.left, r.top, r.right, r.top + text->fit(widthOf(r))));
-        (*tick)->place(box(r.left, r.top + 38, widthOf(r), 18));
+    struct Kind {
+        const char *key, *one, *many, *what;
     };
-    App::get().show(std::move(d));
+    static constexpr Kind kinds[] = {{"local", "local file", "local files", "These files will be permanently deleted from your hard drive."},
+                                     {"tidal", "TIDAL track", "TIDAL tracks", "These tracks will be removed from your TIDAL favorites."},
+                                     {"qobuz", "Qobuz track", "Qobuz tracks", "These tracks will be removed from your Qobuz favorites."},
+                                     {"kkbox", "KKBOX track", "KKBOX tracks", "These tracks will be removed from your KKBOX favorites."}};
+    const auto sure = std::make_shared<std::map<std::string, bool>>();
+    const Json counts = jget(Backend::get().prop("deletePreview"), "counts");
+    for (const Kind &k : kinds)
+        if (jint(counts, k.key) > 0)
+            (*sure)[k.key] = false;
+    (*sure)["all"] = false;
+    showForm("", 420, 120 + int(sure->size()) * 44, {}, [sure, counts, n](FormDialog &d) {
+        const auto tick = [sure, &d](const std::string &key) {
+            return [sure, &d, key](bool on) {
+                (*sure)[key] = on;
+                d.redo();
+            };
+        };
+        std::vector<FormRow> rows = {note("Are you sure you want to delete " + std::string(n == 1 ? "this track" : "these tracks") + "?")};
+        for (const Kind &k : kinds)
+            if (const int c = jint(counts, k.key); c > 0)
+                rows.push_back(check(std::format("{} {}", c, c == 1 ? k.one : k.many), (*sure)[k.key], tick(k.key), k.what));
+        rows.push_back(check("This action cannot be undone.", (*sure)["all"], tick("all")));
+        return rows;
+    }, [sure](FormDialog &d) {
+        d.cancelButton("Cancel", [] { call("clearDeletePreview"); });
+        d.button("Permanently Delete", [sure] {
+            if (std::any_of(sure->begin(), sure->end(), [](const auto &x) { return !x.second; })) {
+                ask("Please confirm that you understand this action.", "", {{"OK"}});
+                return false;
+            }
+            call("confirmDelete");
+            return true;
+        });
+    });
 }
 
 bool g_deleting;
@@ -212,22 +230,28 @@ void previewDelete()
     }
     if (std::exchange(g_deleting, true))
         return;
-    auto d = std::make_unique<Dialog>("Delete", 460, 320);
+    const bool streaming = jint(jget(p, "counts"), "local") == 0;   // nothing on a disk: it only leaves the library
+    auto d = std::make_unique<Dialog>(streaming ? "Remove from Library" : "Delete", 460, 320);
     Dialog *raw = d.get();
     auto *text = raw->add<Paragraph>(jstr(p, "summary"));
     auto *list = raw->add<CheckList>();
     raw->cancelButton("Cancel", [] { call("clearDeletePreview"); });
-    raw->button("Delete…", [] {
+    raw->button(streaming ? "Remove" : "Delete…", [] {
         const int n = jint(Backend::get().prop("deletePreview"), "count");
         if (n <= 0)
             return false;
-        confirmDelete(n);
+        if (jint(jget(Backend::get().prop("deletePreview"), "counts"), "local") == 0)
+            call("confirmDelete");
+        else
+            confirmDelete(n);
         return true;
     });
-    const auto fill = [list] {
+    const auto fill = [list, text] {
         std::vector<CheckList::Line> lines;
-        for (const Json &i : asArray(jget(Backend::get().prop("deletePreview"), "items")))
-            lines.push_back({jstr(i, "title") + (jstr(i, "kindLabel").empty() ? "" : " " + jstr(i, "kindLabel")), firstOf(i, {"reason", "artist"}), jbool(i, "selected") ? 1 : 0, jbool(i, "selectable")});
+        const Json &now = Backend::get().prop("deletePreview");
+        text->set(jint(now, "count") > 0 ? jstr(now, "summary") : "Nothing is selected.");
+        for (const Json &i : asArray(jget(now, "items")))
+            lines.push_back({jstr(i, "title") + (jstr(i, "kindLabel").empty() ? "" : " " + jstr(i, "kindLabel")), firstOf(i, {"reason", "artist"}) + (jstr(i, "source").empty() ? "" : " (" + jstr(i, "source") + ")"), jbool(i, "selected") ? 1 : 0, jbool(i, "selectable")});
         list->set(std::move(lines));
     };
     list->toggle = [](int at) {
@@ -280,7 +304,9 @@ void sheetsChanged(const std::set<std::string> &names)
         previewDelete();
     if (names.contains("deleteResult"))
         if (const Json &r = Backend::get().prop("deleteResult"); !asArray(jget(r, "failed")).empty()) {
-            std::string which = jstr(r, "text");
+            const Json &tunes = jget(r, "itunes");
+            std::string which = tunes.is_object() ? jstr(tunes, "text") + "\n" + jstr(tunes, "hint") + "\n" : "";
+            which += jstr(r, "text");
             for (const Json &f : asArray(jget(r, "failed")))
                 which += "\n" + jstr(f, "title") + ": " + jstr(f, "reason");
             ask(jstr(r, "title"), which, {{"OK"}});
