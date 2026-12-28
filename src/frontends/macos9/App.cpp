@@ -42,6 +42,7 @@ namespace loom::macos9 {
 
 using base::jbool;
 using base::jget;
+using base::jint;
 using base::jstr;
 
 namespace {
@@ -165,7 +166,7 @@ void App::shareLink(const Json &l)
     const std::string album = jstr(l, "albumKey"), artist = jstr(l, "artistKey");
     const Json &e = jget(l, "error");
     if (!album.empty())
-        open("album", Json{{"key", album}});
+        open("album", Json{{"key", album}, {"track", jstr(l, "trackKey")}});
     else if (!artist.empty())
         open("artist", Json{{"key", artist}});
     if (!jstr(e, "title").empty() || (album.empty() && artist.empty()))   // the page can be there and still not play here
@@ -477,6 +478,8 @@ void App::toasts()
     for (const Json &t : daemon2::asArray(jget(backend.prop("alerts"), "toasts")))
         if (const std::string id = jget(t, "id").is_string() ? jstr(t, "id") : jget(t, "id").dump(); m_toasted.insert(id).second && !jstr(t, "text").empty()) {
             message(jstr(t, "text"));
+            if (const std::string kind = jstr(t, "kind"); kind.starts_with("playlist_sync") || kind.find("limit") != std::string::npos)
+                ask(jstr(t, "text"), jstr(t, "detail"), {{"OK"}});   // Roon keeps these until they are clicked
             if (m_behind)
                 m_missed = jstr(t, "text");   // again when the user is back
             callUser();
@@ -789,7 +792,12 @@ Entries App::controlsMenu()
             if (b->library() != "albums" || std::string(how) != "radio")
                 all.push_back({.text = text, .run = [page = b->library(), how = std::string(how)] { playView(page, how); }});
     const bool shuffle = jbool(z, "shuffle"), radio = jbool(backend.prop("radioInfo"), "auto");
-    return {{.text = plays ? "Pause" : "Play", .run = [this] { playPause(); }, .enabled = some},
+    // The track that plays.
+    const Json &info = backend.prop("nowPlayingInfo");
+    const std::string track = jstr(info, "oid");
+    const bool liked = jbool(info, "favorite"), banned = jbool(info, "banned");
+    const auto mark = [this, track](const char *what) { return [this, track, what] { backend.call("itemAction", Json{{"kind", "track"}, {"oid", track}, {"action", what}, {"args", Json::object()}}); }; };
+    Entries out = {{.text = plays ? "Pause" : "Play", .run = [this] { playPause(); }, .enabled = some},
             {.text = "Stop", .run = to("stop"), .enabled = some, .key = '.'},
             {.text = skips ? "Skip" : "Next", .run = to(skips ? "skip" : "next"), .enabled = jbool(z, "canNext") || skips, .key = char(kRightArrowCharCode), .glyph = kMenuRightArrowGlyph},
             {.text = "Previous", .run = to("previous"), .enabled = jbool(z, "canPrevious"), .key = char(kLeftArrowCharCode), .glyph = kMenuLeftArrowGlyph},
@@ -803,7 +811,16 @@ Entries App::controlsMenu()
             {.text = "Shuffle", .run = [this, shuffle] { backend.call("shuffle", Json{{"on", !shuffle}}); }, .enabled = some, .checked = shuffle},
             {.text = "Repeat", .run = {}, .enabled = some, .sub = {repeat("Off", "disabled"), repeat("All", "loop"), repeat("One", "loop_one")}},
             {.text = "Roon Radio", .run = [this, id, radio] { backend.call("radio", Json{{"on", !radio}, {"zone", id}}); }, .enabled = some && !jbool(backend.prop("radioInfo"), "paused"), .checked = radio},
-            {.text = "Clear Queue", .run = to("clearQueueAuto"), .enabled = !jstr(backend.prop("queueInfo"), "clearLabel").empty()}};
+            {.text = "Clear Queue", .run = to("clearQueueAuto"), .enabled = !jstr(backend.prop("queueInfo"), "clearLabel").empty()},
+            line(),
+            {.text = "Favorite This Track", .run = mark(liked ? "unfavorite" : "favorite"), .enabled = !track.empty(), .checked = liked},
+            {.text = "Ban This Track", .run = mark(banned ? "unban" : "ban"), .enabled = !track.empty(), .checked = banned}};
+    // What Roon Radio chose can be judged.
+    const int at = jget(backend.prop("queueInfo"), "currentIndex").is_number() ? jint(backend.prop("queueInfo"), "currentIndex") : -1;
+    if (const Model *queue = backend.model("queue"); queue && at >= 0 && jbool(backend.prop("radioInfo"), "supportsFeedback"))
+        if (const Json row = queue->get(at); jbool(row, "fromRadio"))
+            out.push_back({.text = "Thumbs Down…", .run = [id = jstr(row, "id"), title = jstr(row, "title")] { thumbDown(id, title); }});
+    return out;
 }
 
 Entries App::zoneMenu()

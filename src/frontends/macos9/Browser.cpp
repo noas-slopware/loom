@@ -58,6 +58,29 @@ std::string marked(const Json &row)
     return t;
 }
 
+// Whether it is a favorite or banned.
+Column heart()
+{
+    return {"Fav", 38, [](const Json &r) { return std::string(jbool(r, "banned") ? "✕" : jbool(r, "favorite") ? "♥" : ""); }, {}, teCenter};
+}
+
+// What else Roon shows as small pictures.
+Column marks()
+{
+    return {"Marks", 110, [](const Json &r) {
+                std::string out;
+                const auto say = [&](const std::string &what) { out += what.empty() ? "" : (out.empty() ? "" : ", ") + what; };
+                static const std::map<std::string, const char *> services = {{"tidal", "TIDAL"}, {"qobuz", "Qobuz"}, {"kkbox", "KKBOX"}, {"nugs", "nugs"}};
+                say(jbool(r, "banned") ? "Banned" : "");
+                say(jbool(r, "hasLrc") || jbool(r, "hasLyrics") ? "Lyrics" : "");
+                say(jbool(r, "listenLater") ? "Listen Later" : "");
+                if (const auto s = services.find(firstOf(r, {"service", "source"})); s != services.end())
+                    say(s->second);
+                say(jint(r, "parts") > 1 ? std::to_string(jint(r, "parts")) + " parts" : "");
+                return out;
+            }, {}, teFlushLeft, false};
+}
+
 Column length() { return {"Time", 46, [](const Json &r) { return clock(jint(r, "length")); }, "length", teFlushRight}; }
 
 } // namespace
@@ -81,11 +104,14 @@ const std::vector<Browser::Spec> &Browser::specs()
         {"composers", "Composers", "library:composers", "composer", "composers", "composer", "composers", "", {{"Composer", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "No composers", true},
         {"genres", "Genres", "list:genres", "genre", "genres", "genre", "genres", "genres", {{"Genre", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "We didn't find any genres in your library.", true},
         {"tags", "Tags", "list:tags", "tag", "tags", "tag", "tags", "tags", {{"Tag", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "You have no tags.", true},
-        {"playlists", "Playlists", "playlists", "playlist", "playlists", "playlist", "playlists", "", {{"Playlist", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "Your playlists will go here. Create one to get started!", true},
+        {"playlists", "Playlists", "playlists", "playlist", "playlists", "playlist", "playlists", "", {{"Playlist", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}, {"Kind", 90, playlistKind}}, "Your playlists will go here. Create one to get started!", true},
         {"myliveradio", "My Live Radio", "list:myliveradio", "station", "stations", "station", "", "myliveradio", {{"Station", 220, [](const Json &r) { return cellOf(r).title; }}, {"Details", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "You have no radio stations", true},
         {"tracks", "Tracks", "library:tracks", "track", "tracks", "track", "tracks", "",
          {{"Track", 170, marked, "title"},
           length(),
+          heart(),
+          marks(),
+          {"Number", 50, field("number"), "track_number", teFlushRight, false},
           {"Album Artist", 120, field("artist"), "album_artist"},
           {"Album", 140, field("albumTitle"), "album"},
           {"Date", 60, field("date"), "date"},
@@ -99,6 +125,7 @@ const std::vector<Browser::Spec> &Browser::specs()
          "No tracks"},
         {"compositions", "Compositions", "library:works", "composition", "compositions", "work", "works", "",
          {{"Composition", 190, field("title"), "title"},
+          heart(),
           {"Composer", 130, field("subtitle"), "composer"},
           {"Date", 60, field("date"), "date"},
           {"Form", 90, field("form"), "form"},
@@ -107,7 +134,9 @@ const std::vector<Browser::Spec> &Browser::specs()
           {"Instrumentation", 120, field("instrumentation"), "instrumentation", teFlushLeft, false}},
          "No compositions"},
         {"history", "History", "library:history", "play", "plays", "track", "history", "",
-         {{"Track", 180, field("title")},
+         {{"Track", 180, marked},
+          heart(),
+          marks(),
           {"Artist", 130, [](const Json &r) { return firstOf(r, {"artist", "subtitle"}); }},
           {"Album", 130, field("albumTitle")},
           {"Played", 130, [](const Json &r) {
@@ -125,6 +154,9 @@ const std::vector<Browser::Spec> &Browser::specs()
          {{.title = "#", .width = 44, .text = field("number"), .just = teFlushRight, .place = true},
           {"Track", 180, marked},
           {"Time", 46, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight},
+          heart(),
+          marks(),
+          {"Release Date", 80, field("date"), {}, teFlushLeft, false},
           {"Artist", 120, [](const Json &r) { return firstOf(r, {"artist", "subtitle"}); }},
           {"Album", 130, [](const Json &r) { return firstOf(r, {"albumTitle", "album"}); }},
           {"Album Artist", 120, field("albumArtist"), {}, teFlushLeft, false},
@@ -137,13 +169,18 @@ const std::vector<Browser::Spec> &Browser::specs()
           {"Path", 200, field("path"), {}, teFlushLeft, false}},
          "This playlist is empty"},
         {"mix", "Daily Mix", "list:mixItems", "track", "tracks", "track", "", "",
-         {{"Track", 200, field("title")},
+         {{"Track", 200, marked},
           {"Time", 46, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight},
+          heart(),
+          marks(),
           {"Artist", 140, [](const Json &r) { return firstOf(r, {"artist", "subtitle"}); }},
           {"Album", 140, [](const Json &r) { return firstOf(r, {"albumTitle", "album"}); }}},
          "This mix is empty"},
         {"folder", "Folder", "library:folderItems", "item", "items", "", "", "",
-         {{"Name", 190, [](const Json &r) { return firstOf(r, {"title", "name"}); }, "1"},
+         {{.title = "Name", .width = 190, .text = [](const Json &r) { return jstr(r, "kind") == "track" ? marked(r) : firstOf(r, {"title", "name"}); }, .sort = "1",
+           .picture = [](const Json &r) { return App::get().prefs.boolValue("folderCovers") ? jstr(r, "image") : std::string(); }},
+          heart(),
+          marks(),
           {"Artist", 120, [](const Json &r) { return jstr(r, "kind") == "skipped" ? jstr(r, "reasonText") : jstr(r, "artist"); }, "4"},
           {"Album", 120, [](const Json &r) { return firstOf(r, {"albumTitle", "album"}); }, "6"},
           {"Time", 46, field("length"), "2", teFlushRight},
@@ -261,6 +298,8 @@ Browser::Browser(Rect where) : Window(Kind::Document, "Loom Legacy", where), m_p
                 addTo(what.kind, what.oids, s.id.substr(9));
         }, App::get().life());
     };
+    m_showSources = App::get().prefs.value("sourceList", true) != Json(false);
+    m_head = add<PageHead>();
     m_grid = add<Grid>();
     m_grid->show(false);
     m_grid->cell = [this](const Json &r) {
@@ -404,7 +443,7 @@ void Browser::showPlace(const Place &p)
     m_forward->enable(canForward());
     if (p.page == "search")
         m_search->set(jstr(p.args, "terms"));
-    m_grid->setNoted(m_spec && m_spec->kind == "album");
+    m_grid->setNoted(m_spec && (m_spec->kind == "album" || m_spec->page == "playlists"));
     m_grid->icon = !m_spec ? Icon::Album : m_spec->kind == "artist" ? Icon::Artist : m_spec->kind == "playlist" || m_spec->kind == "mix" ? Icon::Playlist : m_spec->kind == "album" ? Icon::Album : Icon::Genre;
     m_list->mark(p.page == "playlist" ? "playlist:" + jstr(p.args, "oid") : p.page);
     if (m_table)
@@ -719,7 +758,21 @@ void Browser::jump(const std::string &typed)
     CFRelease(s);
     m_jumping = !m_spec->sorts.empty();
     if (m_jumping)
-        Backend::get().call("browserJump", Json{{"page", m_spec->sorts}, {"text", std::string(text)}});
+        return void(Backend::get().call("browserJump", Json{{"page", m_spec->sorts}, {"text", std::string(text)}}));
+    // A list in no such order: the first name that begins so.
+    const std::string start = base::toLowerAscii(text);
+    const Rows *in = rows();
+    for (int i = 0; in && i < in->count(); ++i)
+        if (base::toLowerAscii(firstOf(in->row(i), {"title", "name"})).starts_with(start)) {
+            if (m_table) {
+                m_table->select(i);
+                m_table->reveal(i);
+            } else {
+                m_grid->select(i);
+                m_grid->reveal(i);
+            }
+            return;
+        }
 }
 
 // ---- header and status line
@@ -847,9 +900,9 @@ void Browser::layout()
     const int left = m_showSources ? kSources : 0, top = head + (second ? kSecond : 0), bottom = r.bottom - kStatus;
     for (View *v : {static_cast<View *>(m_filterLabel), static_cast<View *>(m_filter)})
         v->show(hasFilter());
-    m_focusOn->show(can(Command::Focus));
+    m_focusOn->show(m_spec && can(Command::Focus));
     // The filter keeps its label and some room, a long sort title is cut instead.
-    int others = (can(Command::Focus) ? 72 : 0) + (hasFilter() ? 46 + 88 : 0) + 68;
+    int others = (m_focusOn->shown() ? 72 : 0) + (hasFilter() ? 46 + 88 : 0) + 68;
     for (size_t i = 0; i < std::min(m_actions.size(), m_buttons.size()); ++i)
         others += m_buttons[i]->width() + 8;
     const int sort = std::max(90, std::min(m_sort->width(), r.right - left - others));
@@ -892,7 +945,10 @@ void Browser::layout()
     const bool trouble = !m_away && !m_troubled.empty();
     m_trouble->show(trouble);
     m_trouble->place(rect(left, top + 1, r.right, bottom));
-    const Rect content = rect(left, top + 1, trouble ? left : r.right, trouble ? top + 1 : bottom);
+    const bool about = !m_head->empty() && !trouble;
+    m_head->show(about);
+    m_head->place(rect(left, top, r.right, top + PageHead::kHeight));
+    const Rect content = rect(left, top + 1 + (about ? PageHead::kHeight : 0), trouble ? left : r.right, trouble ? top + 1 : bottom);
     m_grid->place(content);
     m_page->place(content);
     if (m_table)
@@ -1099,7 +1155,9 @@ void Browser::bar()
         m_buttons[i]->setMenu(m_actions[i].menu);
         m_buttons[i]->enable(m_actions[i].enabled);
     }
-    if (titles == m_titles)
+    const bool had = !m_head->empty();
+    m_head->set(b.pictures, b.about, std::move(b.press));
+    if (titles == m_titles && had != m_head->empty())
         return;
     m_titles = std::move(titles);
     layout();
@@ -1110,12 +1168,28 @@ void Browser::bar()
 void Browser::folderRows()
 {
     const std::string folder = m_place.page == "playlists" ? jstr(m_place.args, "folder") : std::string();
-    if (folder.empty())
+    if (folder.empty()) {
+        if (m_place.page == "playlists" && !(Backend::get().prop("playlistsError").is_string() && Backend::get().prop("playlistsError").get<std::string>().empty()) && Backend::get().prop("playlistsError").is_string())
+            (m_table ? m_table->empty : m_grid->empty) = "An error has occurred.";
         return;
+    }
     Json in = Json::array();
     for (const Json &p : daemon2::asArray(Backend::get().prop("playlistRows")))
         if (jstr(p, "folderId") == folder)
             in.push_back(p);
+    const Json folders = daemon2::asArray(Backend::get().prop("playlistFolders"));
+    const auto at = std::find_if(folders.begin(), folders.end(), [&](const Json &f) { return jstr(f, "id") == folder; });
+    std::string none = "No playlists here yet! Create a new playlist, or browse to another folder.";
+    if (at == folders.end()) {
+        none = folders.empty() ? "Loading…" : "This folder has been deleted. Please select another.";
+    } else if (const int type = jint(*at, "folderType"); type >= 5) {   // of a service, which shows nothing without its account
+        static const std::map<int, const char *> services = {{5, "tidal"}, {6, "qobuz"}, {7, "kkbox"}};
+        if (const auto s = services.find(type); s != services.end())
+            for (const Json &l : daemon2::asArray(Backend::get().prop("serviceLogins")))
+                if (jstr(l, "id") == s->second && l.contains("signedIn") && !jbool(l, "signedIn"))
+                    none = "You aren't signed in to " + jstr(l, "name") + ". Sign in under Services in Preferences.";
+    }
+    (m_table ? m_table->empty : m_grid->empty) = none;
     (m_table ? m_table->rows : m_grid->rows).setList(std::move(in));
 }
 
@@ -1145,7 +1219,7 @@ bool Browser::can(Command c) const
     case Command::SourceList:
     case Command::Refresh: return true;
     case Command::FilterColumns: return library() == "tracks" || library() == "works";
-    case Command::Focus: return !library().empty() && library() != "genres" && library() != "tags" && library() != "playlists" && library() != "history";
+    case Command::Focus: return (!m_spec && m_place.page == "album") || !library().empty() && library() != "genres" && library() != "tags" && library() != "playlists" && library() != "history";
     case Command::Favorites: return (!m_spec && m_place.page == "album") || (!library().empty() && library() != "genres" && library() != "history" && library() != "tags");
     case Command::Columns: return m_table != nullptr;
     case Command::AsIcons:
@@ -1188,6 +1262,8 @@ void Browser::run(Command c)
         break;
     case Command::SourceList: {
         m_showSources = !m_showSources;
+        App::get().prefs.setValue("sourceList", m_showSources);   // the next windows are like this one
+        App::get().prefs.sync();
         layout();
         const Rect r = size();
         InvalWindowRect(ref(), &r);
@@ -1203,7 +1279,7 @@ void Browser::run(Command c)
             removeFromPlaylist(items);
         break;
     }
-    case Command::Focus: focusDialog(library()); break;
+    case Command::Focus: m_spec ? focusDialog(library()) : m_pages.albumFocus(); break;
     case Command::FilterColumns: columnFilters(library()); break;
     case Command::Favorites:
         if (!m_spec) {

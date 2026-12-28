@@ -1,5 +1,6 @@
 #include "PageBar.h"
 
+#include "AlbumParts.h"
 #include "App.h"
 #include "Browser.h"
 #include "Dialog.h"
@@ -8,6 +9,7 @@
 #include "FormRows.h"
 #include "ItemMenu.h"
 #include "Sheets.h"
+#include "Text.h"
 
 #include "base/Strings.h"
 #include "daemon2/Ipc.h"
@@ -78,6 +80,19 @@ std::string sortedBy(const Json &criteria)
     return it == names.end() ? "" : it->second;
 }
 
+// The pictures of the first rows, each once.
+std::vector<std::string> firstCovers(const char *model)
+{
+    std::vector<std::string> out;
+    if (const Model *m = Backend::get().model(model))
+        for (int i = 0; i < std::min(m->count(), 40) && out.size() < 4; ++i)
+            if (const std::string key = jstr(m->get(i), "image"); !key.empty() && std::find(out.begin(), out.end(), key) == out.end())
+                out.push_back(key);
+    if (out.size() < 4 && !out.empty())
+        out.resize(1);
+    return out;
+}
+
 PageBar playlistBar(const std::string &oid)
 {
     const Json &info = prop("playlistInfo"), &extras = prop("playlistExtras");
@@ -129,6 +144,25 @@ PageBar playlistBar(const std::string &oid)
             part("sorted by " + sort);
     }
     bar.note = base::join(parts, ", ");
+    const bool here = jstr(extras, "oid") == oid;
+    const std::string cover = here && jbool(extras, "hasCustomCover") ? jstr(extras, "cover") : "";
+    bar.pictures = cover.empty() ? firstCovers("list:playlist") : std::vector<std::string>{cover};
+    if (!cover.empty())
+        bar.press = [cover, title = jstr(info, "title")] { showPicture(cover, title); };
+    static const std::map<std::string, const char *> services = {{"tidal", "TIDAL"}, {"qobuz", "Qobuz"}, {"kkbox", "KKBOX"}, {"itunes", "iTunes"}};
+    const Json &type = jget(extras, "type");
+    const auto of = services.find(here && type.is_string() ? base::toLowerAscii(type.get<std::string>()) : "");
+    std::vector<std::string> first = {many(jint(info, "tracks"), "track")};
+    if (const int n = jint(info, "length"); n > 0)
+        first.push_back(lasting(n));
+    if (of != services.end())
+        first.push_back(of->second);
+    else if (here && jbool(extras, "editorial"))
+        first.push_back("a playlist by Roon");
+    bar.about = base::join(first, ", ");
+    for (const char *k : {"coverError", "description", "readOnlyNote"})
+        if (const std::string t = here ? jstr(extras, k) : ""; !t.empty())
+            bar.about += "\n" + t;
     return bar;
 }
 
@@ -140,12 +174,21 @@ PageBar mixBar(const std::string &oid)
         return bar;
     bar.actions = {playMenu([oid](const std::string &how) { call("playHome", Json{{"kind", "mix"}, {"oid", oid}, {"how", how}}); }),
                    {"Save as Playlist…", [oid, name = jstr(mix, "saveName")] {
-                        askText("Save as Playlist", "Name:", name, "Save", [oid](const std::string &n) { call("saveMix", Json{{"oid", oid}, {"name", n}}); });
+                        askPlaylist("Save as Playlist", "Save", name, "", [oid](const std::string &n, const std::string &folder) { call("saveMix", Json{{"oid", oid}, {"name", n}, {"folder", folder}}); });
                     }}};
     std::string like;
     for (const Json &t : asArray(jget(mix, "touchstones")))
         like += (like.empty() ? "music similar to " : ", ") + (t.is_string() ? t.get<std::string>() : jstr(t, "name"));
-    bar.note = !jstr(mix, "error").empty() ? jstr(mix, "error") : !jstr(mix, "itemsError").empty() ? jstr(mix, "itemsError") : !jstr(mix, "saveError").empty() ? jstr(mix, "saveError") : like;
+    bar.note = !jstr(mix, "error").empty() ? jstr(mix, "error") : !jstr(mix, "itemsError").empty() ? jstr(mix, "itemsError") : !jstr(mix, "saveError").empty() ? jstr(mix, "saveError") : "";
+    bar.pictures = firstCovers("list:mixItems");
+    if (const std::string of = jstr(mix, "image"); !of.empty()) {
+        bar.pictures = {of};
+        bar.press = [of, title = jstr(mix, "title")] { showPicture(of, title); };
+    }
+    if (jint(mix, "trackCount"))
+        bar.about = many(jint(mix, "trackCount"), "track") + ", " + lasting(jint(mix, "lengthSeconds"));
+    if (!like.empty())
+        bar.about += (bar.about.empty() ? "M" : "\nM") + like.substr(1);
     return bar;
 }
 
@@ -247,7 +290,7 @@ PageBar playlistsBar(const std::string &folder)
         if (jstr(f, "id") == folder && !folder.empty())
             here = f;
     PageBar bar;
-    bar.actions = {{"New Playlist…", [] { newPlaylist(); }},
+    bar.actions = {{"New Playlist…", [in = changeable(here) ? folder : ""] { newPlaylist(in); }},
                    {"Folders", {}, true, [folder, here] {
                         Entries out = {{.text = "All Playlists", .run = [] { App::get().open("playlists"); }, .checked = folder.empty()}};
                         const Json folders = asArray(prop("playlistFolders"));
@@ -323,6 +366,56 @@ PageBar historyBar(const Browser &b)
 }
 
 } // namespace
+
+PageHead::PageHead(Window &w) : View(w)
+{
+    Images::get().arrived.connect(m_life, [this](const ImageKey &key) {
+        if (key.second == side() && std::find(m_pictures.begin(), m_pictures.end(), key.first) != m_pictures.end())
+            redraw();
+    });
+}
+
+bool PageHead::set(const std::vector<std::string> &pictures, const std::string &about, std::function<void()> press)
+{
+    m_press = std::move(press);
+    if (pictures == m_pictures && about == m_about)
+        return false;
+    m_pictures = pictures;
+    m_about = about;
+    std::vector<ImageKey> keys;
+    for (const std::string &p : m_pictures)
+        keys.emplace_back(p, side());
+    Images::get().want(this, std::move(keys));
+    redraw();
+    return true;
+}
+
+void PageHead::paint()
+{
+    int left = frame.left + 8;
+    const int top = frame.top + 4, n = side();
+    for (size_t i = 0; i < m_pictures.size(); ++i)
+        Images::get().draw({m_pictures[i], n}, box(left + int(i % 2) * n, top + int(i / 2) * n, n, n));
+    if (!m_pictures.empty())
+        left += 64 + 10;
+    std::vector<Piece> pieces;
+    int script = 0;
+    bool cut = false;
+    const int most = (kHeight - 8) / kTextLine;
+    wrapText({{m_about}}, frame.right - left - 10, most, pieces, script, cut);
+    ForeColor(blackColor);
+    for (const Piece &p : pieces)
+        drawText(cut && p.line == most - 1 && &p == &pieces.back() ? p.text + "…" : p.text, box(left + p.x, top + p.line * kTextLine, frame.right - left - p.x - 4, kTextLine), kThemeViewsFont, teFlushLeft, ScriptCode(script));
+}
+
+bool PageHead::click(const EventRecord &, Point p)
+{
+    const Rect art = box(frame.left + 8, frame.top + 4, 64, 64);
+    if (!m_press || !PtInRect(p, &art))
+        return false;
+    m_press();
+    return true;
+}
 
 PageBar pageBar(const Browser &b)
 {

@@ -62,7 +62,14 @@ Table::Table(Window &w, std::vector<Column> columns) : ControlView(w), m_columns
     SetDataBrowserListViewHeaderBtnHeight(c, kHeader);
     SetDataBrowserHasScrollBars(c, false, true);
     SetDataBrowserSelectionFlags(c, kDataBrowserDragSelect | kDataBrowserCmdTogglesSelection);
-    rows.reset.connect(m_life, [this] { refill(); });
+    rows.reset.connect(m_life, [this] {
+        m_pictures.clear();
+        refill();
+    });
+    Images::get().arrived.connect(m_life, [this](const ImageKey &key) {
+        if (std::erase(m_pictures, key))
+            redraw();
+    });
     rows.changed.connect(m_life, [this](int, int) {
         if (rows.count() != m_count)
             refill();
@@ -75,6 +82,7 @@ Table::Table(Window &w, std::vector<Column> columns) : ControlView(w), m_columns
 Table::~Table()
 {
     m_quiet = true;
+    Images::get().forget(this);
     dispose();
 }
 
@@ -358,7 +366,20 @@ pascal void Table::cell(ControlRef c, DataBrowserItemID item, DataBrowserPropert
         GetPort(&port);
         const bool strong = self->bold && self->bold(row);
         const Style face = GetPortTextFace(port);
-        drawText(col.place ? std::to_string(i + 1) : col.text(row), inset(*r, 2, 0), strong ? kThemeSmallEmphasizedSystemFont : kThemeViewsFont, col.just);
+        Rect at = inset(*r, 2, 0);
+        if (col.picture) {
+            if (const std::string key = col.picture(row); !key.empty()) {
+                const ImageKey want{key, 16};
+                if (!Images::get().draw(want, box(at.left, at.top + (heightOf(at) - 16) / 2, 16, 16)) && std::find(self->m_pictures.begin(), self->m_pictures.end(), want) == self->m_pictures.end()) {
+                    if (self->m_pictures.size() == 60)   // more than fit on a screen
+                        self->m_pictures.erase(self->m_pictures.begin());
+                    self->m_pictures.push_back(want);
+                    base::Loop::instance().invokeLater([self] { Images::get().want(self, self->m_pictures); }, self->m_life.guard());
+                }
+            }
+            at.left += 20;
+        }
+        drawText(col.place ? std::to_string(i + 1) : col.text(row), at, strong ? kThemeSmallEmphasizedSystemFont : kThemeViewsFont, col.just);
         TextFace(face);
     }
     RGBBackColor(&back);

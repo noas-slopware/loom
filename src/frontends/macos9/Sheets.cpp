@@ -1,4 +1,5 @@
 #include "Sheets.h"
+#include "Editors.h"
 
 #include "App.h"
 #include "Extras.h"
@@ -69,7 +70,18 @@ public:
                 m_page->set({{.kind = Block::Kind::Text, .id = "none", .title = title, .text = plain("No lyrics found for this track.")}});
                 return;
             }
+            const bool large = App::get().prefs.boolValue("largeLyrics");
+            Rich about;
+            if (const std::string album = jstr(s, "albumTitle"), key = jstr(s, "albumKey"); !album.empty() && !key.empty())
+                about = {{"on "}, {album, [key](bool apart) { App::get().open("album", Json{{"key", key}}, apart); }}, {"\n"}};
+            about.push_back({large ? "Smaller text" : "Larger text", [this, large](bool) {
+                                 App::get().prefs.setValue("largeLyrics", !large);
+                                 App::get().prefs.sync();
+                                 fill();
+                             }});
+            out.push_back({.kind = Block::Kind::Text, .id = "about", .text = std::move(about)});
             out.push_back({.kind = Block::Kind::Text, .id = "lyrics", .title = title, .text = plain(jstr(s, "text") + (by.empty() ? "" : "\n\n" + by) + "\n")});
+            out.back().large = large;
             if (const std::string whose = jstr(s, "licensedBy"), url = jstr(s, "licenseUrl"); !whose.empty())
             {
                 Span by{whose};
@@ -90,6 +102,8 @@ public:
                                    copyText(path);
                                    App::get().message("Copied to the Clipboard.");
                                }}}});
+            if (const Json file = jget(s, "file"); !asArray(jget(file, "fileTags")).empty())
+                out.push_back({.kind = Block::Kind::Text, .id = "tags", .text = {{"File tags", [file](bool) { fileTags(file); }}}});
             if (const std::string url = jstr(s, "url"); !url.empty())
                 out.push_back({.kind = Block::Kind::Text, .id = "url", .text = {{"View on " + (jstr(s, "service").empty() ? "the service" : jstr(s, "service")), [url](bool) { openInBrowser(url); }}}});
         } else {

@@ -28,7 +28,7 @@ struct Piece {
 };
 const int kTextLine = 15;   // its height
 // How many lines `text` takes at `width`; no more than `most` (0: all), `cut` when there would be more.
-int wrapText(const Rich &text, int width, int most, std::vector<Piece> &out, int &script, bool &cut);
+int wrapText(const Rich &text, int width, int most, std::vector<Piece> &out, int &script, bool &cut, ThemeFontID font = kThemeViewsFont);
 void drawMessage(const std::string &text, const Rect &first);   // in the middle of `first`, going on below it in as many lines as it takes
 
 // Text of some lines on the window's background.
@@ -70,6 +70,7 @@ struct Block {
     std::vector<Action> actions = {};
     // Text
     Rich text = {};
+    bool large = false;            // in the system font
     int show = 0;                  // lines before "Show more", 0: all. For covers: rows.
     // Covers and Tracks. A track row with "_head" is a heading in the list, "_link" its link's number in `links`,
     // and "_sub" makes it a grey line about the track above it.
@@ -121,7 +122,7 @@ private:
     int listed() const;
     // A block at the width of the view.
     struct Laid {
-        int cell = kCoverHeight;   // the height of its covers
+        int cell = 146;   // the height of its covers
         int top = 0, height = 0, body = 0;   // body: where it starts below the heading
         std::vector<std::vector<Piece>> texts;   // Text: one; Head: one for each line; Facts: one for each value
         std::vector<int> tops, lines;            // of `texts`
@@ -136,7 +137,7 @@ private:
 
     void arrange();
     void lay(const Block &b, Laid &l, int width) const;
-    void paintRich(const std::vector<Piece> &pieces, const Rich &text, int script, int left, int top, int from, int to) const;
+    void paintRich(const Block &b, const std::vector<Piece> &pieces, const Rich &text, int script, int left, int top, int from, int to) const;
     void paintBlock(size_t i, const Rect &r, int top, int bottom);
     const Span *linkAt(size_t block, Point p) const;
     Item itemAt(size_t block, Point p) const;

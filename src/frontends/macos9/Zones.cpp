@@ -123,6 +123,7 @@ void ZonesWindow::showControls()
     m_volume->range(has ? int(jdouble(volume, "min")) : 0, has ? int(jdouble(volume, "max")) : 100);
     m_volume->setValue(has ? int(std::lround(jdouble(volume, "volume"))) : 0);
     m_volume->enable(has);
+    m_volume->help = has ? std::format("Sets how loud the selected zone plays, from {} to {}.", jget(volume, "min").dump(), jget(volume, "max").dump()) : "Sets how loud the selected zone plays.";
     m_level->set(jstr(m_row, "level"));
     m_mute->set(jbool(volume, "muted"));
     m_mute->enable(has);

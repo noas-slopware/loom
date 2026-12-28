@@ -844,8 +844,19 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
               row[key] = value;
           return row;
       }), m_loop))
-    , m_works(std::make_unique<PagedQuery2>("Work", kListRoles, workRow, m_loop))
-    , m_history(std::make_unique<PagedQuery2>("History", kListRoles, historyRow, m_loop))
+    , m_works(std::make_unique<PagedQuery2>("Work", kListRoles, PagedQuery2::RowMapper([this](const ObjectGraph &g, const RoonObject &w) {
+          Json row = workRow(g, w);
+          row["favorite"] = m_session && profileFlag(w.field("IsFavorite"), m_session->profileId());
+          return row;
+      }), m_loop))
+    , m_history(std::make_unique<PagedQuery2>("History", kListRoles, PagedQuery2::RowMapper([this](const ObjectGraph &g, const RoonObject &play) {
+          Json row = historyRow(g, play);
+          if (const RoonObject *t = m_session ? g.object(play.ref("Track")) : nullptr; t && t->loaded) {
+              row["favorite"] = profileFlag(t->field("IsFavorite"), m_session->profileId());
+              row["banned"] = profileFlag(t->field("IsBanned"), m_session->profileId());
+          }
+          return row;
+      }), m_loop))
     , m_queueRefresh(m_loop)
     , m_queueFill(m_loop)
     , m_followZoneTimer(m_loop)

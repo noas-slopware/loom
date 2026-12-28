@@ -12,8 +12,11 @@ using base::jstr;
 namespace {
 
 const int kMargin = 12, kHeading = 22, kLine = kTextLine, kRow = 18, kArt = 160;
-const int kSide = 100, kCell = 124, kLabels = 120;
+const int kLabels = 120;
 const RGBColor kBlue = {0x0000, 0x0000, 0xCCCC}, kGrey = {0x6666, 0x6666, 0x6666}, kPale = {0xDDDD, 0xDDDD, 0xDDDD};
+
+ThemeFontID fontOf(const Block &b) { return b.large ? kThemeSystemFont : kThemeViewsFont; }
+int lineOf(const Block &b) { return b.large ? 20 : kLine; }
 
 size_t characterLength(unsigned char c) { return c < 0x80 ? 1 : c < 0xe0 ? 2 : c < 0xf0 ? 3 : 4; }
 
@@ -36,13 +39,13 @@ bool clings(std::string_view c)
 } // namespace
 
 // The words of `text` on lines of `width`: how many lines. After `most` it stops (0: never).
-int wrapText(const Rich &text, int width, int most, std::vector<Piece> &out, int &script, bool &cut)
+int wrapText(const Rich &text, int width, int most, std::vector<Piece> &out, int &script, bool &cut, ThemeFontID font)
 {
     std::string all;
     for (const Span &s : text)
         all += s.text;
     script = textScript(all);
-    const int space = textWidth(" ", kThemeViewsFont, ScriptCode(script));
+    const int space = textWidth(" ", font, ScriptCode(script));
     int x = 0, line = 0;
     cut = false;
     const auto newLine = [&] {
@@ -86,7 +89,7 @@ int wrapText(const Rich &text, int width, int most, std::vector<Piece> &out, int
                 }
             }
             const std::string word = t.substr(at, end - at);
-            const int w = textWidth(word, kThemeViewsFont, ScriptCode(script));
+            const int w = textWidth(word, font, ScriptCode(script));
             // A comma after a link belongs to it and may hang into the margin.
             const bool hangs = word.size() == 1 && std::string_view(",.;:)").contains(word[0]);
             if (x && x + w > width && !hangs && !newLine()) {
@@ -139,6 +142,10 @@ void Paragraph::paint()
 Page::Page(Window &w) : Scroller(w)
 {
     lineHeight = 24;
+    coversResized().connect(m_life, [this] {
+        Images::get().forget(this);   // the other size is wanted now
+        arrange();
+    });
     Images::get().arrived.connect(m_life, [this](const ImageKey &key) {
         for (size_t i = 0; i < m_blocks.size(); ++i) {
             const Block &b = m_blocks[i];
@@ -147,11 +154,11 @@ Page::Page(Window &w) : Scroller(w)
                 continue;
             if (b.kind == Block::Kind::Head && key == ImageKey{b.image, kArt})
                 redrawContent(l.top + l.body, l.top + l.body + kArt);
-            if (b.kind == Block::Kind::Covers && key.second == kSide)
+            if (b.kind == Block::Kind::Covers && key.second == coverSide())
                 for (int k = 0; k < l.shown; ++k)
                     if (b.cell(b.rows[size_t(k)]).image == key.first) {
                         const Rect c = itemBox({int(i), k});
-                        redrawContent(c.top, c.top + kSide);
+                        redrawContent(c.top, c.top + coverSide());
                     }
         }
     });
@@ -195,7 +202,7 @@ void Page::placed()
 
 // ---- layout
 
-int Page::perRow() const { return std::max(1, (m_width - 2 * kMargin + kCell - kSide) / kCell); }
+int Page::perRow() const { return std::max(1, (m_width - 2 * kMargin + coverCell() - coverSide()) / coverCell()); }
 
 void Page::arrange()
 {
@@ -226,11 +233,11 @@ void Page::lay(const Block &b, Laid &l, int width) const
         l.texts.emplace_back();
         l.scripts.push_back(smRoman);
         bool cut = false;
-        const int n = wrapText(text, w, most, l.texts.back(), l.scripts.back(), cut);
+        const int n = wrapText(text, w, most, l.texts.back(), l.scripts.back(), cut, fontOf(b));
         l.cut |= cut;
         l.tops.push_back(top);
         l.lines.push_back(n);
-        return n * kLine;
+        return n * lineOf(b);
     };
     const auto addButtons = [&](int left, int top, int right) {
         int x = left;
@@ -268,7 +275,7 @@ void Page::lay(const Block &b, Laid &l, int width) const
         const int n = int(total(b)), per = perRow(), most = b.show && !m_toggled.contains(b.id + "+") ? per * b.show : n;
         l.shown = std::min(int(b.rows.size()), most);
         l.cut = n > per * std::max(1, b.show) && b.show;
-        l.cell = std::any_of(b.rows.begin(), b.rows.begin() + l.shown, [&](const Json &r) { return !b.cell(r).note.empty(); }) ? kNotedHeight : kCoverHeight;
+        l.cell = std::any_of(b.rows.begin(), b.rows.begin() + l.shown, [&](const Json &r) { return !b.cell(r).note.empty(); }) ? coverHeight(true) : coverHeight(false);
         l.height = (l.shown + per - 1) / per * l.cell;
         break;
     }
@@ -298,7 +305,7 @@ Rect Page::itemBox(Item i) const
     if (m_blocks[size_t(i.first)].kind == Block::Kind::Tracks)
         return box(kMargin, l.top + l.body + i.second * kRow, m_width - 2 * kMargin, kRow);
     const int per = perRow();
-    return box(kMargin - 12 + i.second % per * kCell, l.top + l.body + i.second / per * l.cell, kCell, l.cell);
+    return box(kMargin - 12 + i.second % per * coverCell(), l.top + l.body + i.second / per * l.cell, coverCell(), l.cell);
 }
 
 // ---- drawing
@@ -317,7 +324,7 @@ void Page::scrolled()
             else if (b.kind == Block::Kind::Covers)
                 for (int k = 0; k < l.shown; ++k)
                     if (const Rect c = itemBox({int(i), k}); c.bottom > offset() && c.top < offset() + heightOf(frame))
-                        keys.emplace_back(b.cell(b.rows[size_t(k)]).image, kSide);
+                        keys.emplace_back(b.cell(b.rows[size_t(k)]).image, coverSide());
         }
     Images::get().want(this, std::move(keys));
 }
@@ -334,18 +341,19 @@ void Page::paintContent(const Rect &r, int top, int bottom)
             paintBlock(i, r, top, bottom);
 }
 
-void Page::paintRich(const std::vector<Piece> &pieces, const Rich &text, int script, int left, int top, int from, int to) const
+void Page::paintRich(const Block &b, const std::vector<Piece> &pieces, const Rich &text, int script, int left, int top, int from, int to) const
 {
+    const int high = lineOf(b);
     for (const Piece &p : pieces) {
-        const int y = top + p.line * kLine;
-        if (y + kLine <= from || y >= to)
+        const int y = top + p.line * high;
+        if (y + high <= from || y >= to)
             continue;
         const bool link = bool(text[size_t(p.span)].run);
         if (link)
             RGBForeColor(&kBlue);
-        drawText(p.text, box(left + p.x, y, p.width + 4, kLine), kThemeViewsFont, teFlushLeft, ScriptCode(script));
+        drawText(p.text, box(left + p.x, y, p.width + 4, high), fontOf(b), teFlushLeft, ScriptCode(script));
         if (link) {
-            MoveTo(short(left + p.x), short(y + kLine - 2));
+            MoveTo(short(left + p.x), short(y + high - 2));
             Line(short(p.width - 1), 0);
             ForeColor(blackColor);
         }
@@ -453,7 +461,7 @@ void Page::paintBlock(size_t i, const Rect &r, int from, int to)
     for (size_t k = 0; k < l.texts.size(); ++k) {
         const Rich &text = b.kind == Block::Kind::Head ? b.lines[k] : b.kind == Block::Kind::Facts ? b.facts[k].second : b.text;
         const int x = b.kind == Block::Kind::Head ? kArt + 16 : b.kind == Block::Kind::Facts ? kLabels + 8 : 0;
-        paintRich(l.texts[k], text, l.scripts[k], left + x, body + l.tops[k], from, to);
+        paintRich(b, l.texts[k], text, l.scripts[k], left + x, body + l.tops[k], from, to);
     }
     if (!EmptyRect(&l.more)) {
         Rect m = l.more;
@@ -492,7 +500,7 @@ const Span *Page::linkAt(size_t i, Point p) const
     for (size_t k = 0; k < l.texts.size(); ++k) {
         const Rich &text = b.kind == Block::Kind::Head ? b.lines[k] : b.kind == Block::Kind::Facts ? b.facts[k].second : b.text;
         for (const Piece &piece : l.texts[k]) {
-            const Rect r = box(x0 + piece.x, l.top + l.body + l.tops[k] + piece.line * kLine, piece.width, kLine);
+            const Rect r = box(x0 + piece.x, l.top + l.body + l.tops[k] + piece.line * lineOf(b), piece.width, lineOf(b));
             if (text[size_t(piece.span)].run && PtInRect(p, &r))
                 return &text[size_t(piece.span)];
         }

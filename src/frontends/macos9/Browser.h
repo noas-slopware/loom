@@ -3,6 +3,7 @@
 
 #include "Controls.h"
 #include "Grid.h"
+#include "PageBar.h"
 #include "Pages.h"
 #include "SourceList.h"
 #include "Table.h"
@@ -102,6 +103,7 @@ private:
     TextField *m_search, *m_filter;
     PopUp *m_sort;
     Button *m_focusOn;
+    PageHead *m_head;
     std::vector<Button *> m_buttons;
     std::vector<Action> m_actions;
     std::vector<std::string> m_titles;   // of the buttons as they were made last

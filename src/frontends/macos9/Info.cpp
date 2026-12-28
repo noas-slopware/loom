@@ -180,6 +180,8 @@ std::vector<Block> signalPathBlocks()
         Block b{.kind = Block::Kind::Facts, .id = jstr(e, "id"), .title = jstr(e, "name") + (jstr(e, "label").empty() ? "" : ": " + jstr(e, "label"))};
         for (const Json &s : asArray(jget(e, "stages"))) {
             Rich text = plain(jstr(s, "subtitle"));
+            if (const std::string how = jstr(s, "label"); !how.empty())
+                text[0].text += (text[0].text.empty() ? "" : ", ") + base::toLowerAscii(how);
             if (const std::string more = jstr(s, "learnMore"); !more.empty()) {
                 if (!text[0].text.empty())
                     text.push_back({"  "});
@@ -513,7 +515,7 @@ void NowPlayingWindow::tick()
 Chosen NowPlayingWindow::chosen() const
 {
     const Json &file = Backend::get().prop("nowPlayingFile");
-    const std::string oid = jstr(file, "trackOid").empty() ? jstr(Backend::get().prop("nowPlayingInfo"), "trackOid") : jstr(file, "trackOid");
+    const std::string oid = jstr(file, "trackOid").empty() ? jstr(Backend::get().prop("nowPlayingInfo"), "oid") : jstr(file, "trackOid");
     if (oid.empty())
         return {};
     return {.kind = "track", .oids = {oid}, .hint = Json{{"context", "nowPlaying"}}};
@@ -586,6 +588,19 @@ std::vector<Block> NowPlayingWindow::blocks() const
             head.lines.push_back(plain((group ? "Disbanded " : "Died ") + jstr(artist, "died") + (jstr(artist, "agedText").empty() ? "" : " " + jstr(artist, "agedText")) + (jstr(artist, "diedPlace").empty() ? "" : ", " + jstr(artist, "diedPlace"))));
         if (!jstr(artist, "aka").empty())
             head.lines.push_back(plain("Also known as " + jstr(artist, "aka")));
+        if (const std::string image = head.image; !image.empty())
+            head.press = [image, name = head.name] { showPicture(image, name); };
+        Rich web;
+        for (const Json &l : asArray(jget(artist, "links")))
+            if (const std::string url = jstr(l, "url"), text = jstr(l, "name").empty() ? jstr(l, "label") : jstr(l, "name"); !url.empty()) {
+                if (!web.empty())
+                    web.push_back({", "});
+                web.push_back({text.empty() ? "Link" : text, [url](bool) { openInBrowser(url); }});
+            }
+        if (!web.empty()) {
+            web.insert(web.begin(), Span{"Around the web: "});
+            head.lines.push_back(std::move(web));
+        }
         head.actions.push_back({"Open Artist", [artist] { openItem(artist, "artist", false); }, !jstr(artist, "key").empty() || !jstr(artist, "oid").empty()});
         if (const Json performers = asArray(jget(bio, "performers")); performers.size() > 1) {
             Entries names;
@@ -601,6 +616,23 @@ std::vector<Block> NowPlayingWindow::blocks() const
                 out.push_back({.kind = Block::Kind::Text, .id = "bio", .title = "Biography", .text = plain(jstr(artist, "bio"))});
             else
                 nothing("No biography for this artist.");
+        } else {
+            // Everybody who plays on the track, with a photo.
+            Block all{.kind = Block::Kind::Covers, .id = "photos", .title = "Performers", .rows = Json::array(), .rowKind = "artist"};
+            std::vector<Picture> photos;
+            for (const Json &p : asArray(jget(file, "performers")))
+                if (const std::string photo = jstr(p, "photo").empty() ? jstr(p, "avatar") : jstr(p, "photo"); !photo.empty()) {
+                    Json row = p;
+                    row["image"] = photo;
+                    row["_i"] = photos.size();
+                    photos.push_back({photo, jstr(p, "name"), ""});
+                    all.rows.push_back(std::move(row));
+                }
+            all.cell = cellOf;
+            all.icon = Icon::Artist;
+            all.open = [photos](const Json &r, bool) { showPictures(photos, size_t(jint(r, "_i"))); };
+            if (all.rows.size() > 1)
+                out.push_back(std::move(all));
         }
         return out;
     }
@@ -670,6 +702,8 @@ std::vector<Block> NowPlayingWindow::blocks() const
         head.lines.push_back({{std::format("Part {} of {}", jint(row, "currentPart"), parts), [id = jstr(row, "id")](bool) { showParts(id); }}});
     Rich who = people(jget(info, "mainPerformers"));
     head.lines.push_back(who.empty() ? plain(jstr(playing, "artist")) : std::move(who));
+    if (jbool(info, "favorite") || jbool(info, "banned"))
+        head.lines.push_back(plain(jbool(info, "banned") ? "Banned" : "♥ Favorite"));
     if (const std::string key = jstr(info, "albumKey"); !jstr(playing, "album").empty())
         head.lines.push_back({{jstr(playing, "album"), key.empty() ? std::function<void(bool)>() : [key](bool apart) { App::get().open("album", Json{{"key", key}}, apart); }}});
     if (jbool(file, "isShow"))

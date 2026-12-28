@@ -17,6 +17,7 @@ namespace loom::macos9 {
 // Opens (or plays, where there is nothing to open) what a row stands for.
 void openOfService(const std::string &service, const Json &row, const std::string &kind, bool apart);
 void openItem(const Json &row, const std::string &kind, bool newWindow);
+std::string playlistKind(const Json &row);   // smart, shared, or whose it is
 CellText cellOf(const Json &row);
 std::string albumNote(const Json &row, bool inLibrary = true);   // what Customize Album Display asks for; `inLibrary`: that as well
 std::vector<std::pair<std::string, Rich>> albumFacts(const Json &album, const std::string &source);
@@ -74,11 +75,12 @@ private:
 public:
     const std::map<std::string, std::string> &choices() const { return m_chosen; }
     void setChoices(std::map<std::string, std::string> c) { m_chosen = std::move(c); }
-    // An album's tracks and a tag's things can be narrowed down on the page itself.
-    bool filterable() const { return m_kind == "album" || m_kind == "tag" || m_kind == "liveradio" || m_kind == "stations" || (m_kind == "search" && !base::jstr(m_args, "terms").empty()); }
+    // What is on these pages can be narrowed down on the page itself.
+    bool filterable() const { return m_kind == "album" || m_kind == "artist" || m_kind == "work" || m_kind == "genre" || m_kind == "tag" || m_kind == "liveradio" || m_kind == "stations" || (m_kind == "search" && !base::jstr(m_args, "terms").empty()); }
     std::string filterText() const { return chosen("filter", ""); }
     bool onlyFavorites() const { return m_kind == "album" && !chosen("hearts", "").empty(); }
     void filter(const std::string &text) { choose("filter", text); }
+    void albumFocus();   // whose tracks of the album are shown
     void onlyFavorites(bool on) { choose("hearts", on ? "1" : ""); }
 private:
     std::map<std::string, std::unique_ptr<Rows>> m_rows;

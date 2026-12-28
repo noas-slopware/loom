@@ -238,7 +238,7 @@ void QueueWindow::refresh()
     m_radio->set(jbool(r, "auto") || jbool(r, "running"));
     m_radio->enable(!jbool(r, "paused") && !App::get().zone().empty());
     const std::string seed = jstr(r, "seed");
-    m_radioText->set(jbool(r, "paused") ? "Paused when loop is on" : jbool(r, "running") && !seed.empty() ? seed : "Automatically pick music based on your queue");
+    m_radioText->set(jbool(r, "paused") ? "Paused when loop is on" : jbool(r, "running") && (jbool(r, "recomputing") || base::toLowerAscii(jstr(r, "status")) == "loading") ? "Finding music…" : jbool(r, "running") && base::toLowerAscii(jstr(r, "status")) == "offline" ? "Roon Radio needs the internet" : jbool(r, "running") && !seed.empty() ? seed : "Automatically pick music based on your queue");
     // The row that plays stays in sight when the music moves on.
     if (const int now = q.contains("currentIndex") ? jint(q, "currentIndex") : -1; now != m_current && now < m_table->rows.count()) {
         m_current = now;

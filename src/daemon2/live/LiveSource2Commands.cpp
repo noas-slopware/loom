@@ -741,6 +741,9 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
                 for (const char *k : {"composer", "composers", "dateAdded", "dateAddedMs", "dynamicRange", "dynamicRangeValue",
                                       "plays", "lastPlayed", "lastPlayedMs", "path"})
                     row[k] = std::move(cols[k]);
+                for (const char *k : {"favorite", "banned", "listenLater", "service", "isLive", "available", "corrupt", "hasLyrics", "hasLrc"})
+                    if (cols.contains(k))
+                        row[k] = std::move(cols[k]);
                 row["subtitle"] = std::format("{}. {}", at + 1, jstr(row, "subtitle"));
                 return row;
             });
@@ -784,10 +787,11 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         const std::string oldName = plo ? trimmed(plo->str("Name")) : std::string();
         PlaylistCall c;
         if (command == "createPlaylist") {
-            // New playlists go to the root folder (PlaylistParameters.PlaylistFolderId; the
+            // New playlists go to `folder`, or to the root folder (PlaylistParameters.PlaylistFolderId; the
             // client's CreatePlaylist dereferences it, so it is never null).
             const RoonObject *rootFolder = g.object(svc->ref("RootFolder"));
-            const Bytes folderId = rootFolder ? rootFolder->field("PlaylistFolderId").toByteArray() : Bytes();
+            const Bytes folderId = !jstr(args, "folder").empty() ? loom::base::fromHex(jstr(args, "folder"))
+                                   : rootFolder ? rootFolder->field("PlaylistFolderId").toByteArray() : Bytes();
             if (folderId.empty()) {
                 m_roon.notify("Couldn't create the playlist: Roon hasn't sent its playlist folders yet.");
                 return;

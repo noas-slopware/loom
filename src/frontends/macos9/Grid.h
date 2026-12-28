@@ -15,9 +15,14 @@ struct CellText {
     std::string image, title, subtitle;
     std::string note = {};   // an album's badges, in words
 };
-const int kCoverHeight = 146, kNotedHeight = 159;   // of a cell without and with room for the note
+// 100, or 64 with "Smaller covers" in Preferences.
+int coverSide();
+inline int coverCell() { return coverSide() + 24; }
+inline int coverHeight(bool noted) { return coverSide() + (noted ? 59 : 46); }   // of a cell without and with room for the note
+void setSmallCovers(bool on);
+base::Signal<> &coversResized();
 
-// A cell 124 wide: the picture and its two or three lines.
+// A cell `coverCell()` wide: the picture and its two or three lines.
 void paintCover(const CellText &t, const Rect &cell, Icon icon, bool selected);
 
 class Grid : public Scroller {
@@ -53,7 +58,8 @@ protected:
     void scrolled() override;
 
 private:
-    int m_height = kCoverHeight;
+    bool m_noted = false;
+    int m_height = coverHeight(false);
     int columns() const;
     int at(Point p) const;       // -1: between them
     Rect cellBox(int i) const;   // in the contents

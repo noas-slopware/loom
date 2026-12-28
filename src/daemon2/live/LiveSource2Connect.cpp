@@ -1157,7 +1157,7 @@ void LiveSource2::trackAction(uint64_t oid, const std::string &action)
     if (action == "lyrics") {
         m_session->call(library, "Library", "GetLyrics",
                         {"TrackBase", "ResultCallback<Lyrics>"}, Args().ref(oid).data(),
-                        [this, alive, title](const CallResult &r) {
+                        [this, alive, title, oid](const CallResult &r) {
             if (!alive)
                 return;
             if (!r.success) {
@@ -1175,6 +1175,12 @@ void LiveSource2::trackAction(uint64_t oid, const std::string &action)
             sheet["title"] = title;
             sheet["text"] = text;
             sheet["footer"] = m["Author"].toString();
+            const ObjectGraph &gr = m_session->graph();
+            if (const RoonObject *tr = gr.object(oid))
+                if (const RoonObject *al = gr.object(tr->ref("Album"))) {
+                    sheet["albumKey"] = std::to_string(al->field("AlbumId").toULongLong());
+                    sheet["albumTitle"] = albumTitle(*al);
+                }
             // win_lyrics: the byline "-" author " (" publisher ")" and LyricFind's credit (docs "Detail pages").
             const std::string author = m["Author"].toString(), publisher = m["Publisher"].toString();
             sheet["author"] = author;

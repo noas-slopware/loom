@@ -601,7 +601,14 @@ void MuseWindow::headphones(std::vector<FormRow> &rows, const Json &item)
     }
     rows.push_back({.kind = RowKind::Buttons, .actions = {{"Clear", [sub] { call("dspHeadphoneSetPreset", Json{{"oid", sub}, {"preset", nullptr}}); }, preset.is_object()},
                                                        {"Export to Parametric EQ…", [sub, now] {
-                                                            askText("Export to Parametric EQ", "Name:", now, "Export", [sub](const std::string &n) { call("dspHeadphoneExport", Json{{"oid", sub}, {"name", base::trimmed(n)}}); });
+                                                            askText("Export to Parametric EQ", "Name:", now, "Export", [sub](const std::string &n) {
+                                                                const std::string name = base::trimmed(n), low = base::toLowerAscii(name);
+                                                                const auto send = [sub, name] { call("dspHeadphoneExport", Json{{"oid", sub}, {"name", name}}); };
+                                                                const Json have = asArray(jget(jget(dsp(), "config"), "eqPresets"));
+                                                                if (std::none_of(have.begin(), have.end(), [&](const Json &p) { return base::toLowerAscii(jstr(p, "name")) == low; }))
+                                                                    return send();
+                                                                ask("There is already a preset with this name.", "Are you sure you want to replace it?", {{"Cancel"}, {"Replace", send}});
+                                                            });
                                                         }, preset.is_object()}}});
     rows.push_back(head("Find your headphones", std::to_string(jint(item, "vendorCount")) + " manufacturers in the open headphone database."));
     rows.push_back({.kind = RowKind::Text, .id = "search", .label = "Search", .entered = [this, sub](const std::string &q) {

@@ -1,5 +1,6 @@
 #include "Grid.h"
 
+#include "App.h"
 #include "Page.h"
 #include "Drag.h"
 #include "Text.h"
@@ -10,11 +11,34 @@
 namespace loom::macos9 {
 
 namespace {
-const int kSide = 100, kWidth = 124, kTop = 8;
+const int kTop = 8;
+int g_side = 0;
+}
+
+int coverSide()
+{
+    if (!g_side)
+        g_side = App::get().prefs.boolValue("smallCovers") ? 64 : 100;
+    return g_side;
+}
+
+base::Signal<> &coversResized()
+{
+    static base::Signal<> s;
+    return s;
+}
+
+void setSmallCovers(bool on)
+{
+    App::get().prefs.setValue("smallCovers", on);
+    App::get().prefs.sync();
+    g_side = 0;
+    coversResized()();
 }
 
 void paintCover(const CellText &t, const Rect &c, Icon icon, bool selected)
 {
+    const int kSide = coverSide(), kWidth = coverCell();
     const Rect art = box(c.left + (kWidth - kSide) / 2, c.top, kSide, kSide);
     if (!Images::get().draw({t.image, kSide}, art)) {
         const RGBColor grey = {0xDDDD, 0xDDDD, 0xDDDD};
@@ -48,7 +72,7 @@ void paintCover(const CellText &t, const Rect &c, Icon icon, bool selected)
     const RGBColor dark = {0x6666, 0x6666, 0x6666};
     RGBForeColor(&dark);
     drawText(t.subtitle, inset(sub, 2, 0), kThemeViewsFont, teCenter);
-    if (!t.note.empty() && heightOf(c) >= kNotedHeight) {
+    if (!t.note.empty() && heightOf(c) >= coverHeight(true)) {
         OffsetRect(&sub, 0, 13);
         drawText(t.note, inset(sub, 2, 0), kThemeViewsFont, teCenter);
     }
@@ -58,6 +82,12 @@ void paintCover(const CellText &t, const Rect &c, Icon icon, bool selected)
 Grid::Grid(Window &w) : Scroller(w)
 {
     lineHeight = 24;
+    coversResized().connect(m_life, [this] {
+        m_height = coverHeight(m_noted);
+        contentChanged();
+        scrolled();
+        redraw();
+    });
     rows.reset.connect(m_life, [this] {
         m_selection.clear();
         m_anchor = -1;
@@ -76,7 +106,7 @@ Grid::Grid(Window &w) : Scroller(w)
     });
     Images::get().arrived.connect(m_life, [this](const ImageKey &key) {
         const int n = columns(), first = std::max(0, (offset() - kTop) / m_height * n), last = std::min(rows.count(), ((offset() + heightOf(frame) - kTop) / m_height + 1) * n);
-        for (int i = first; key.second == kSide && i < last; ++i)
+        for (int i = first; key.second == coverSide() && i < last; ++i)
             if (cell(rows.row(i)).image == key.first)
                 repaint(i);
     });
@@ -84,7 +114,8 @@ Grid::Grid(Window &w) : Scroller(w)
 
 void Grid::setNoted(bool on)
 {
-    if (std::exchange(m_height, on ? kNotedHeight : kCoverHeight) == m_height)
+    m_noted = on;
+    if (std::exchange(m_height, coverHeight(on)) == m_height)
         return;
     contentChanged();
     scrolled();
@@ -92,13 +123,13 @@ void Grid::setNoted(bool on)
 
 Grid::~Grid() { Images::get().forget(this); }
 
-int Grid::columns() const { return std::max(1, (widthOf(inner()) - 8) / kWidth); }
+int Grid::columns() const { return std::max(1, (widthOf(inner()) - 8) / coverCell()); }
 int Grid::contentHeight() const { return kTop + (rows.count() + columns() - 1) / columns() * m_height; }
 
 Rect Grid::cellBox(int i) const
 {
     const int n = columns(), wide = (widthOf(inner()) - 8) / n;
-    return box(4 + i % n * wide + (wide - kWidth) / 2, kTop + i / n * m_height, kWidth, m_height);
+    return box(4 + i % n * wide + (wide - coverCell()) / 2, kTop + i / n * m_height, coverCell(), m_height);
 }
 
 int Grid::at(Point p) const
@@ -127,7 +158,7 @@ void Grid::scrolled()
     std::vector<ImageKey> keys;
     for (int i = first; i < last; ++i)
         if (const Json row = rows.row(i); !row.empty())
-            keys.emplace_back(cell(row).image, kSide);
+            keys.emplace_back(cell(row).image, coverSide());
     Images::get().want(this, std::move(keys));
 }
 
@@ -227,7 +258,7 @@ bool Grid::clickContent(const EventRecord &e, Point p)
         std::vector<Rect> boxes;
         const Rect all = inner();
         for (const int k : m_selection) {
-            const Rect c = cellBox(k), r = box(all.left + c.left + (kWidth - kSide) / 2, all.top + c.top - offset(), kSide, kSide);
+            const Rect c = cellBox(k), r = box(all.left + c.left + (coverCell() - coverSide()) / 2, all.top + c.top - offset(), coverSide(), coverSide());
             if (r.bottom > all.top && r.top < all.bottom)
                 boxes.push_back(r);
         }

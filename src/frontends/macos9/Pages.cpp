@@ -42,6 +42,14 @@ std::string firstOf(const Json &row, std::initializer_list<const char *> keys)
     return {};
 }
 
+std::string playlistKind(const Json &row)
+{
+    std::string out = jbool(row, "smart") ? "Smart" : jstr(row, "service");
+    if (jbool(row, "shared") && jstr(row, "service").empty())
+        out += out.empty() ? "Shared" : ", shared";
+    return out;
+}
+
 CellText cellOf(const Json &row)
 {
     CellText t;
@@ -50,12 +58,17 @@ CellText cellOf(const Json &row)
         t.image = some[0].get<std::string>();
     t.title = firstOf(row, {"title", "name"});
     t.subtitle = firstOf(row, {"artist", "subtitle", "trailing"});
+    if (row.contains("playlistType"))
+        t.note = playlistKind(row);
     return t;
 }
 
+void rowsDialog(const std::string &title, const Json &rows, const std::string &kind);
+
 namespace {
 
-std::map<std::string, const Pages *> g_owner;   // by kind of page
+std::map<std::string, const Pages *> g_owner;
+void narrowed(std::vector<Block> &all, const std::string &words);   // by kind of page
 
 void call(const std::string &method, const Json &args = Json::object()) { Backend::get().call(method, args); }
 
@@ -70,6 +83,15 @@ Span artistLink(const std::string &name, const std::string &key, const std::stri
     if (key.empty() && oid.empty())
         return {name};
     return {name, [key, oid](bool apart) { App::get().open("artist", key.empty() ? Json{{"oid", oid}} : Json{{"key", key}}, apart); }};
+}
+
+// Rows with "Dismiss from This List" in their menu.
+Json dismissable(Json rows, const char *list)
+{
+    if (rows.is_array())
+        for (Json &r : rows)
+            r["_dismiss"] = list;
+    return rows;
 }
 
 Rich people(const Json &list, size_t most = 1000, std::function<void(bool)> rest = {})
@@ -523,9 +545,12 @@ std::vector<Block> Pages::blocks()
 {
     if (m_kind.empty() || !m_fresh)
         return {};
-    g_whole = &whole;
+    const bool narrow = (m_kind == "album" || m_kind == "artist" || m_kind == "work" || m_kind == "genre") && !filterText().empty();
+    g_whole = narrow ? nullptr : &whole;   // the filter goes through all of them
     Blocks out = (this->*kinds().at(m_kind).make)();
     g_whole = nullptr;
+    if (narrow)
+        narrowed(out, filterText());
     return out;
 }
 
@@ -631,8 +656,10 @@ std::vector<Action> Pages::playActions(const std::string &category, std::functio
         return !l.empty() ? capitals(l) : how == "now" ? "Play Now" : how == "shuffle" ? "Shuffle" : how == "next" ? "Add Next" : how == "queue" ? "Queue" : "Start Radio";
     };
     std::vector<Action> out;
-    if (items.empty())
+    if (items.empty()) {
+        out.push_back({.title = "Play", .run = [] { ask("No Play actions are available.", "Choose some in Preferences, under Play Actions.", {{"Preferences…", [] { preferences("Play Actions"); }}, {"Cancel"}}); }});
         return out;
+    }
     out.push_back({.title = label(items[0]), .run = [play, how = items[0]] { play(how); }});
     if (items.size() > 1) {
         std::vector<std::pair<std::string, std::string>> others;
@@ -765,6 +792,139 @@ bool matches(const Json &r, const std::string &words)
     return false;
 }
 
+namespace {
+
+// Only what has `words` in it.
+void narrowed(std::vector<Block> &all, const std::string &words)
+{
+    std::vector<Block> out;
+    bool some = false;
+    for (Block &b : all) {
+        if (b.kind == Block::Kind::Head || b.kind == Block::Kind::Buttons) {
+            out.push_back(std::move(b));
+            continue;
+        }
+        if (b.kind == Block::Kind::Text)
+            continue;
+        if (b.kind == Block::Kind::Facts) {
+            if (!b.id.starts_with("credits"))
+                continue;
+            std::erase_if(b.facts, [&](const auto &f) {
+                std::string text = f.first;
+                for (const Span &s : f.second)
+                    text += s.text;
+                return !matches(Json{{"title", text}}, words);
+            });
+        } else if (b.id != "tracks" || b.rowKind != "albumTrack") {   // an album's are chosen already
+            Json rows = Json::array(), heading;
+            for (Json &r : b.rows) {
+                if (r.contains("_head")) {
+                    heading = std::move(r);
+                } else if (matches(r, words)) {
+                    if (!heading.is_null())
+                        rows.push_back(std::exchange(heading, Json()));
+                    rows.push_back(std::move(r));
+                }
+            }
+            b.rows = std::move(rows);
+            b.total = b.rows.size();
+        }
+        if (b.rows.empty() && b.facts.empty())
+            continue;
+        some = true;
+        b.closed = false;
+        b.show = 0;
+        out.push_back(std::move(b));
+    }
+    if (!some)
+        out.push_back({.kind = Block::Kind::Text, .id = "nomatch", .text = plain("Nothing on this page matches “" + words + "”.")});
+    all = std::move(out);
+}
+
+// What the text mentions, as links.
+void addMentions(std::vector<Block> &out, const Json &source, const std::string &title)
+{
+    Rich named;
+    for (const Json &m : asArray(jget(source, "mentions"))) {
+        if (jstr(m, "key").empty())
+            continue;
+        if (!named.empty())
+            named.push_back({", "});
+        named.push_back({jstr(m, "name"), [m](bool apart) { openItem(m, jstr(m, "kind").empty() ? "artist" : jstr(m, "kind"), apart); }});
+    }
+    add(out, {.kind = Block::Kind::Text, .id = "mentions", .title = title, .closed = true, .text = std::move(named)});
+}
+
+// The parts of a chosen "part": people by oid, "live" and "pick"; "!" before one leaves it out.
+std::map<std::string, bool> partsOf(const std::string &chosen)
+{
+    std::map<std::string, bool> out;
+    for (const std::string &p : base::split(chosen, ','))
+        if (!p.empty())
+            out[p[0] == '!' ? p.substr(1) : p] = p[0] != '!';
+    return out;
+}
+
+} // namespace
+
+void Pages::albumFocus()
+{
+    auto d = std::make_unique<Dialog>("Focus on This Album", 400, 300);
+    Dialog *raw = d.get();
+    auto *about = raw->add<Label>(kThemeSmallSystemFont);
+    about->set("Click once to show only their tracks, twice to leave them out.");
+    auto *list = raw->add<CheckList>();
+    const auto ids = std::make_shared<std::vector<std::string>>();
+    const auto fill = [this, list, ids] {
+        const auto now = partsOf(chosen("part", ""));
+        std::vector<CheckList::Line> lines;
+        ids->clear();
+        const auto line = [&](const std::string &id, const std::string &text, const std::string &note) {
+            const auto at = now.find(id);
+            ids->push_back(id);
+            lines.push_back({text, at != now.end() && !at->second ? "left out" : note, at == now.end() ? 0 : at->second ? 1 : 2});
+        };
+        const Json songs = asArray(jget(prop(), "tracks"));
+        if (std::any_of(songs.begin(), songs.end(), [](const Json &r) { return jbool(r, "isLive"); }))
+            line("live", "Live", "");
+        if (std::any_of(songs.begin(), songs.end(), [](const Json &r) { return jbool(r, "pick") || jbool(r, "isPick"); }))
+            line("pick", "Picks", "");
+        for (const Json &c : asArray(jget(prop(), "credited")))
+            if (std::find(ids->begin(), ids->end(), jstr(c, "oid")) == ids->end())
+                line(jstr(c, "oid"), jstr(c, "name"), joined({jstr(c, "role"), std::to_string(jint(c, "trackCount"))}));
+        list->set(std::move(lines));
+    };
+    list->toggle = [this, ids, fill](int i) {
+        auto now = partsOf(chosen("part", ""));
+        const std::string &id = (*ids)[size_t(i)];
+        if (const auto at = now.find(id); at == now.end())
+            now[id] = true;
+        else if (at->second)
+            at->second = false;
+        else
+            now.erase(at);
+        std::string all;
+        for (const auto &[who, with] : now)
+            all += (all.empty() ? "" : ",") + std::string(with ? "" : "!") + who;
+        choose("part", all);
+        fill();
+    };
+    raw->button("Done", [] { return true; });
+    raw->sideButton("Show Everything", [this, fill] {
+        choose("part", "");
+        fill();
+        return false;
+    });
+    raw->framed = {list};
+    raw->arrange = [=](Rect r) {
+        about->place(rect(r.left, r.top, r.right, r.top + 14));
+        list->place(rect(r.left, r.top + 22, r.right, r.bottom));
+    };
+    fill();
+    App::get().show(std::move(d));
+    raw->focus(list);
+}
+
 Pages::Blocks Pages::album()
 {
     const Json &a = prop();
@@ -809,6 +969,7 @@ Pages::Blocks Pages::album()
                              if (source != "local")
                                  e.push_back({.text = "Banned", .run = act(banned ? "unban" : "ban"), .checked = banned});
                              e.push_back({.text = "Listen Later", .run = act(later ? "removeListenLater" : "listenLater"), .checked = later});
+                             e.push_back({.text = "Copy Title", .run = [title] { copyText(title); }});
                              Entry some{.text = "Show Only", .run = {}};
                              const auto part = [&](const std::string &name, const char *what, const std::string &value) {
                                  some.sub.push_back({.text = name, .run = [this, what, value] {
@@ -838,6 +999,8 @@ Pages::Blocks Pages::album()
                                  some.sub.push_back({.text = "-"});
                                  for (size_t i = 0; i < std::min<size_t>(who.size(), 40); ++i)
                                      part(jstr(who[i], "name"), "part", jstr(who[i], "oid"));
+                                 some.sub.push_back({.text = "-"});
+                                 some.sub.push_back({.text = "Several…", .run = [this] { albumFocus(); }});
                              }
                              if (!oid.empty()) {
                                  e.push_back({.text = "Album Pick", .run = [oid, pick] { call("albumPick", Json{{"oid", oid}, {"on", !pick}}); }, .checked = pick});
@@ -893,17 +1056,8 @@ Pages::Blocks Pages::album()
     const Json &reviews = jget(a, "reviews");
     for (size_t i = 0; reviews.is_array() && i < reviews.size(); ++i)
         add(out, {.kind = Block::Kind::Text, .id = "review" + std::to_string(i), .title = reviewTitle("Review", reviews, i), .closed = i > 0, .text = editorial(reviews[i]), .show = 6});
-    if (reviews.is_array() && !reviews.empty()) {
-        Rich named;
-        for (const Json &m : asArray(jget(reviews[0], "mentions"))) {
-            if (jstr(m, "key").empty())
-                continue;
-            if (!named.empty())
-                named.push_back({", "});
-            named.push_back({jstr(m, "name"), [m](bool apart) { openItem(m, jstr(m, "kind").empty() ? "artist" : jstr(m, "kind"), apart); }});
-        }
-        add(out, {.kind = Block::Kind::Text, .id = "mentions", .title = "Mentioned in this review", .closed = true, .text = std::move(named)});
-    }
+    if (reviews.is_array() && !reviews.empty())
+        addMentions(out, reviews[0], "Mentioned in this review");
 
     // The tracks, with a heading for each disc, composition and section.
     const bool discs = jbool(a, "multiDisc"), mixed = jbool(a, "mixedFormats");
@@ -913,16 +1067,24 @@ Pages::Blocks Pages::album()
     const Json &list = jget(a, "tracks");
     const int only = std::atoi(chosen("disc", "0").c_str());
     // One person's tracks, or the live ones or picks.
-    const std::string part = chosen("part", "");
-    std::set<std::string> theirTracks;
-    std::string partName = part == "live" ? "live" : part == "pick" ? "picked" : "";
+    const auto parts = partsOf(chosen("part", ""));
+    std::map<std::string, std::set<std::string>> theirTracks;
+    std::map<std::string, std::string> partNames = {{"live", "live music"}, {"pick", "a pick"}};
     for (const Json &c : asArray(jget(a, "credited")))
-        if (!part.empty() && jstr(c, "oid") == part) {
-            partName = jstr(c, "name");
+        if (parts.contains(jstr(c, "oid"))) {
+            partNames[jstr(c, "oid")] = jstr(c, "name");
             for (const Json &x : asArray(jget(c, "tracks")))
-                theirTracks.insert(x.is_string() ? x.get<std::string>() : x.dump());
+                theirTracks[jstr(c, "oid")].insert(x.is_string() ? x.get<std::string>() : x.dump());
         }
-    const auto inPart = [&](const Json &r) { return partName.empty() || (part == "live" ? jbool(r, "isLive") : part == "pick" ? jbool(r, "pick") || jbool(r, "isPick") : theirTracks.contains(jstr(r, "oid"))); };
+    std::string partName;
+    for (const auto &[id, with] : parts)
+        if (const auto n = partNames.find(id); n != partNames.end())
+            partName += (partName.empty() ? "" : ", ") + std::string(with ? "with " : "without ") + n->second;
+    const auto inPart = [&](const Json &r) {
+        return std::all_of(parts.begin(), parts.end(), [&](const auto &p) {
+            return !partNames.contains(p.first) || p.second == (p.first == "live" ? jbool(r, "isLive") : p.first == "pick" ? jbool(r, "pick") || jbool(r, "isPick") : theirTracks[p.first].contains(jstr(r, "oid")));
+        });
+    };
     int partly = 0;
     for (size_t i = 0; list.is_array() && i < list.size(); ++i) {
         Json r = list[i];
@@ -950,19 +1112,21 @@ Pages::Blocks Pages::album()
             t.rows.push_back(Json{{"_head", more}, {"_sub", true}});
     }
     if (!partName.empty())
-        out.push_back({.kind = Block::Kind::Text, .id = "part", .text = {{count(partly, "track", "tracks") + (part == "live" ? " played live. " : part == "pick" ? " picked. " : " with " + partName + ". ")}, {"View complete album", [this](bool) { choose("part", ""); }}}});
+        out.push_back({.kind = Block::Kind::Text, .id = "part", .text = {{count(partly, "track", "tracks") + " " + partName + ". "}, {"View complete album", [this](bool) { choose("part", ""); }}}});
     if (t.rows.empty() && list.is_array() && !list.empty())
         add(out, {.kind = Block::Kind::Text, .id = "notracks", .title = "Tracks", .text = plain(filterText().empty() ? partName.empty() ? "No favorite tracks on this album." : "No tracks match." : "No tracks match “" + filterText() + "”.")});
     if (Backend::get().prop("showTrackNumbers") == Json(true))
         t.columns.push_back({"", 28, field("number"), {}, teFlushRight});
     t.columns.push_back({"", 200, [](const Json &r) {
-                             return joined({firstOf(r, {"partName", "title"}), jbool(r, "isLive") ? "Live" : "", jbool(r, "explicit") ? "Explicit" : "", jbool(r, "banned") ? "Banned" : "",
+                             return joined({firstOf(r, {"partName", "title"}), jbool(r, "pick") || jbool(r, "isPick") ? "Pick" : "", jbool(r, "listenLater") ? "Listen Later" : "", jbool(r, "isLive") ? "Live" : "", jbool(r, "explicit") ? "Explicit" : "", jbool(r, "banned") ? "Banned" : "",
                                             jbool(r, "corrupt") ? "Corrupt" : jget(r, "available") == Json(false) ? "Unavailable" : ""});
                          }});
     if (std::any_of(t.rows.begin(), t.rows.end(), [](const Json &r) { return !jstr(r, "artist").empty(); }))
         t.columns.push_back({"", 150, field("artist")});
     if (mixed)
         t.columns.push_back({"", 64, field("format")});
+    if (std::any_of(t.rows.begin(), t.rows.end(), [](const Json &r) { return jbool(r, "hasLyrics") || jbool(r, "hasLrc"); }))
+        t.columns.push_back({"", 36, [](const Json &r) { return std::string(jbool(r, "hasLyrics") || jbool(r, "hasLrc") ? "Lyrics" : ""); }});
     t.columns.push_back({"", 32, [](const Json &r) { return std::string(jbool(r, "favorite") ? "♥" : ""); }, {}, teCenter});
     t.columns.push_back({"", 30, [](const Json &r) { const int n = jint(r, "plays"); return n > 0 ? std::to_string(n) : std::string(); }, {}, teFlushRight});
     t.columns.push_back({"", 46, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight});
@@ -1143,6 +1307,10 @@ void Pages::compositions(Blocks &out)
                             view(Json{{"ordering", id.substr(0, colon)}, {"catalog", colon == std::string::npos ? Json() : Json(id.substr(colon + 1))}, {"ascending", Json()}});
                         }, .checked = sort == id});
     menu.push_back(line());
+    // As Roon sorts when nobody chose: what is popular first, dates, titles and numbers from the beginning.
+    const bool up = jget(now, "ascending").is_boolean() ? jbool(now, "ascending") : !sort.starts_with("Popularity");
+    menu.push_back({.text = "Ascending", .run = [view, up] { view(Json{{"ascending", !up}}); }, .checked = up});
+    menu.push_back(line());
     menu.push_back({.text = "Only My Library", .run = [view, on = jbool(now, "library")] { view(Json{{"library", !on}}); }, .checked = jbool(now, "library")});
     menu.push_back({.text = "Only Favorites", .run = [view, on = jbool(now, "favorites")] { view(Json{{"favorites", !on}}); }, .checked = jbool(now, "favorites")});
     if (!asArray(jget(a, "worksFocus")).empty())
@@ -1228,7 +1396,7 @@ Pages::Blocks Pages::artist()
         if (both)
             out.push_back({.kind = Block::Kind::Buttons, .id = "whichtracks", .actions = {choice("tracks", "popular", {{"popular", "Popular tracks"}, {"library", "Tracks in my library"}})}});
         const Json &rows = which == "library" ? own : popular;
-        const bool all = chosen("alltracks", "").size();
+        const bool all = chosen("alltracks", "").size() || !filterText().empty();
         Block b = tracks("tracks", "Tracks", all ? rows : head(rows, 6));
         if (rows.size() > 6)
             b.link = {all ? "Show less" : "View all", [this, all](bool) {
@@ -1316,7 +1484,7 @@ Pages::Blocks Pages::artist()
             out.push_back({.kind = Block::Kind::Buttons, .id = "showsmore", .actions = {{"More", [] { call("artistShowsMore"); }, !jbool(s, "loading")}}});
     }
     add(out, covers("latest", "Latest releases", jget(a, "latest"), "album"));
-    add(out, covers("new", "New releases for fans of " + name, jget(a, "newReleases"), "album"));
+    add(out, covers("new", "New releases for fans of " + name, dismissable(jget(a, "newReleases"), "PerformerNewReleases"), "album"));
     add(out, covers("appears", "Appears on", jget(a, "appearsOn"), "album"));
     add(out, covers("recommended", "Recommended for you", jget(a, "recommended"), "album"));
     n = 0;
@@ -1353,11 +1521,22 @@ Pages::Blocks Pages::artist()
     if (const Json &p = jget(a, "heyday"); p.is_object()) {
         const std::string title = jstr(p, "title");
         const int from = jint(p, "startYear"), to = jint(p, "endYear");
-        add(out, covers("heyday", (title.empty() ? "In their prime" : title) + " " + name + (from ? " (" + std::to_string(from) + "-" + (to ? std::to_string(to) : "") + ")" : ""), jget(p, "albums"), "album"));
+        Block prime = covers("heyday", (title.empty() ? "In their prime" : title) + " " + name + (from ? " (" + std::to_string(from) + "-" + (to ? std::to_string(to) : "") + ")" : ""), jget(p, "albums"), "album");
+        prime.cell = [](const Json &r) {
+            CellText t = cellOf(r);
+            t.note = joined({firstOf(r, {"year", "date"}), albumNote(r)});
+            return t;
+        };
+        add(out, std::move(prime));
     }
     persons("also", jstr(jget(a, "alsoFrom"), "title"), jget(jget(a, "alsoFrom"), "people"));
     persons("featured", "Featured collaboration", jget(jget(a, "featuredCollaboration"), "people"));
-    add(out, tracks("featuredtracks", "Featured collaboration", head(jget(jget(a, "featuredCollaboration"), "tracks"), 6)));
+    if (const Json together = asArray(jget(jget(a, "featuredCollaboration"), "tracks")); !together.empty()) {
+        Block b = tracks("featuredtracks", "Featured collaboration", filterText().empty() ? head(together, 6) : together);
+        if (together.size() > 6)
+            b.link = {"View all " + std::to_string(together.size()), [together](bool) { rowsDialog("Featured collaboration", together, "track"); }};
+        add(out, std::move(b));
+    }
     if (const Json &c = jget(a, "coveredPerformer"); !jstr(c, "title").empty())
         add(out, tracks("covered", jstr(c, "title"), jget(c, "tracks")));
     n = 0;
@@ -1386,6 +1565,7 @@ Pages::Blocks Pages::work()
     h.actions = playActions("compositions", [oid](const std::string &how) { call("playWork", Json{{"how", how}, {"oid", oid}}); });
     h.actions.push_back({.title = "Composition", .run = {}, .menu = [this, oid, favorite] {
                              Entries e = {{.text = "Favorite", .run = [oid, favorite] { call("itemAction", Json{{"kind", "work"}, {"oid", oid}, {"action", favorite ? "unfavorite" : "favorite"}, {"args", Json::object()}}); }, .checked = favorite}};
+                             e.push_back({.text = "Copy Title", .run = [title = jstr(prop(), "title")] { copyText(title); }});
                              Entry off{.text = "Remove Tag", .run = {}};
                              for (const Json &t : asArray(jget(prop(), "tags")))
                                  off.sub.push_back({.text = jstr(t, "name"), .run = [oid, tag = firstOf(t, {"oid", "key"})] {
@@ -1403,6 +1583,8 @@ Pages::Blocks Pages::work()
             add(out, {.kind = Block::Kind::Text, .id = "about" + std::to_string(i), .title = reviewTitle("Description", about, i), .closed = i > 0, .text = editorial(about[i]), .show = 6});
     else if (!jstr(w, "blurb").empty())
         add(out, {.kind = Block::Kind::Text, .id = "about", .title = "Description", .text = editorial(Json{{"text", jstr(w, "blurb")}}), .show = 6});
+    if (about.is_array() && !about.empty())
+        addMentions(out, about[0], "Mentioned in this description");
     if (const Json &parts = jget(w, "parts"); parts.is_array() && !parts.empty()) {
         Block b{.kind = Block::Kind::Tracks, .id = "parts", .title = "Parts", .closed = parts.size() > 8, .rows = Json::array()};
         std::string section;
@@ -1542,7 +1724,7 @@ Pages::Blocks Pages::genre()
         const std::string t = jstr(f, "title");
         add(out, covers("form" + std::to_string(n++), t.empty() ? "Notable compositions" : t, jget(f, "works"), "work", Icon::Work));
     }
-    add(out, covers("new", "New releases for fans of " + name, jget(g, "newReleases"), "album"));
+    add(out, covers("new", "New releases for fans of " + name, dismissable(jget(g, "newReleases"), "GenreNewReleases"), "album"));
     add(out, covers("recommended", "Recommended albums", jget(g, "recommended"), "album"));
     add(out, covers("stations", "Live Radio", jget(g, "stations"), "station", Icon::Radio));
     return out;
@@ -1743,8 +1925,9 @@ void rowsDialog(const std::string &title, const Json &rows, const std::string &k
     const bool songs = kind == "track";
     const ListDialog l = listDialog(title, 460, 280, {{songs ? "Track" : "Album", 190, [](const Json &r) { return firstOf(r, {"title", "name"}); }},
                                                       {"Artist", 130, [](const Json &r) { return firstOf(r, {"artist", "subtitle"}); }},
-                                                      {songs ? "Album" : "Released", 110, [songs](const Json &r) { return songs ? firstOf(r, {"album", "albumTitle"}) : firstOf(r, {"date", "year"}); }}}, false);
+                                                      {songs ? "Album" : "Released", 110, [songs](const Json &r) { return songs ? firstOf(r, {"album", "albumTitle"}) : firstOf(r, {"date", "year"}); }}}, true);
     l.table->rows.setList(asArray(rows));
+    l.filter->changed = [l] { l.table->rows.filter(l.filter->text()); };
     l.note->set(count(int(rows.size()), songs ? "track" : "album", songs ? "tracks" : "albums"));
     const auto play = [l, kind](const char *how) {
         if (const Json r = chosenRow(l.table); !r.empty())
@@ -1788,6 +1971,10 @@ Pages::Blocks Pages::home()
         counted("albums", "album", "albums", "albums");
         counted("artists", "artist", "artists", "artists");
         counted("composers", "composer", "composers", "composers");
+        counts.back().run = [](bool apart) {   // the number is of classical ones
+            call("setSetting", Json{{"key", "composersClassicalOnly"}, {"value", true}});
+            App::get().open("composers", Json::object(), apart);
+        };
         counted("tracks", "track", "tracks", "tracks");
     }
     const std::string hello = jstr(h, "greeting");
@@ -1843,7 +2030,12 @@ Pages::Blocks Pages::home()
         // Roon's reason, or the line of a new release; and the day the box is for.
         const std::string reason = jstr(p, "reason"), line = jstr(p, "releaseLine"), day = dayText(jstr(p, "date"));
         const std::string why = !line.empty() ? line : seed.empty() ? "" : (reason == "recent" ? "because you recently played " : reason == "added" || reason == "library" ? "because you added " : "because you played ") + seed;
-        add(out, covers("picks" + std::to_string(n++), "Daily Picks" + (day.empty() ? "" : " for " + day) + (why.empty() ? "" : ", " + why), persons ? performers : asArray(some).empty() ? jget(p, "albums") : some, persons ? "artist" : "album", persons ? Icon::Artist : Icon::Album));
+        Block box = covers("picks" + std::to_string(n++), "Daily Picks" + (day.empty() ? "" : " for " + day) + (why.empty() ? "" : ", " + why), persons ? performers : asArray(some).empty() ? jget(p, "albums") : some, persons ? "artist" : "album", persons ? Icon::Artist : Icon::Album);
+        if (const Json all = asArray(jget(p, "albums")); !all.empty()) {
+            box.wholePage = true;
+            box.link = {"View all " + std::to_string(all.size()), [all](bool) { rowsDialog("Your Daily Picks", all, "album"); }};
+        }
+        add(out, std::move(box));
     }
     const std::string kind = chosen("releases", "newAlbums");
     if (!asArray(jget(h, "newAlbums")).empty() || !asArray(jget(h, "newSingles")).empty()) {
@@ -1856,6 +2048,15 @@ Pages::Blocks Pages::home()
         if (rows.empty())
             r = {.kind = Block::Kind::Text, .id = "new", .title = r.title, .text = plain(kind == "newAlbums" ? "No newly released albums for you. Try switching to Singles." : "No newly released singles for you. Try switching to Albums.")};
         out.push_back(std::move(r));
+        Rich said;
+        for (const Json &row : rows)
+            if (const std::string review = jstr(row, "review"); !review.empty()) {
+                said.push_back({(said.empty() ? "" : "\n\n")});
+                said.push_back({joined({jstr(row, "title"), firstOf(row, {"artist", "subtitle"})}), [row](bool apart) { openItem(row, "album", apart); }});
+                said.push_back({"\n" + review});
+            }
+        if (!said.empty())
+            out.push_back({.kind = Block::Kind::Text, .id = "newreviews", .title = "Reviews of new releases", .closed = true, .text = std::move(said), .show = 8});
         out.push_back({.kind = Block::Kind::Buttons, .id = "newby", .actions = {choice("releases", "newAlbums", {{"newAlbums", "Albums"}, {"newSingles", "Singles"}}), choice("releasesby", "relevance", {{"relevance", "Sort by Relevance"}, {"newest", "Sort by Newest"}})}});
     }
     add(out, covers("mixes", "Your Daily Mixes", jget(h, "mixes"), "mix", Icon::Playlist));
@@ -1868,12 +2069,26 @@ Pages::Blocks Pages::home()
             const std::string label = jstr(w, "label");
             f.emplace_back(label.empty() ? "Week " + std::to_string(week) : label, plain(hours(jint(w, "minutes"))));
         }
-        for (int w = 0, day = 0; w < int(asArray(jget(l, "weeks")).size()); ++w) {
-            const int days = int(asArray(jget(jget(l, "weeks")[size_t(w)], "days")).size());
-            if (days && jint(jget(l, "weeks")[size_t(w)], "minutes"))
-                f[size_t(w) + 1].second[0].run = [day, days](bool) { listeningDialog(day, day + days - 1); };
-            day += days;
+        int day = 0;
+        for (size_t w = 0; w < asArray(jget(l, "weeks")).size(); ++w) {
+            const Json days = asArray(jget(jget(l, "weeks")[w], "days"));
+            Rich &line = f[w + 1].second;
+            if (!days.empty() && jint(jget(l, "weeks")[w], "minutes")) {
+                line[0].run = [day, n = int(days.size())](bool) { listeningDialog(day, day + n - 1); };
+                // Its days with music, from Monday on.
+                static const char *const names[] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
+                bool any = false;
+                for (size_t i = 0; i < days.size() && i < 7; ++i)
+                    if (const int m = days[i].is_number() ? days[i].get<int>() : jint(days[i], "minutes"); m > 0) {
+                        line.push_back({any ? ", " : ":  "});
+                        line.push_back({std::string(names[i]) + " " + hours(m), [at = day + int(i)](bool) { listeningDialog(at, at); }});
+                        any = true;
+                    }
+            }
+            day += int(days.size());
         }
+        if (day)
+            f[0].second[0].run = [day](bool) { listeningDialog(0, day - 1); };
         add(out, facts("listening", "Recent listening", std::move(f)));
     }
     if (const Json &s7 = jget(h, "stats7"); s7.is_object() && !jbool(s7, "isProfileEmpty")) {
@@ -1907,7 +2122,12 @@ Pages::Blocks Pages::home()
             return t;
         };
         Block who = covers("topartists", "Your top artists", jget(s7, "artists"), "artist", Icon::Artist), what = covers("topalbums", "Your top releases", jget(s7, "albums"), "album");
-        who.cell = what.cell = withTime;
+        who.cell = withTime;
+        what.cell = [](const Json &r) {
+            CellText t = cellOf(r);
+            t.note = joined({hours(jint(r, "minutes")), jstr(r, "formatLine"), jbool(r, "inLibrary") ? "In library" : ""});
+            return t;
+        };
         who.wholePage = what.wholePage = true;
         who.link = {"View all", [](bool) { mostPlayedDialog("artists", "Your Top Artists"); }};
         what.link = {"View all", [](bool) { mostPlayedDialog("albums", "Your Top Releases"); }};
@@ -1984,7 +2204,7 @@ Pages::Blocks Pages::discover()
                 same.size() < 2 ? openItem(r, "album", apart) : rowsDialog(std::to_string(jint(r, "decade")) + "s", same, "album");
             };
         else if (std::string_view(s.kind) == "track")
-            b.open = [](const Json &r, bool apart) { App::get().open("album", Json{{"key", jstr(r, "albumKey")}}, apart); };
+            b.open = [](const Json &r, bool apart) { App::get().open("album", Json{{"key", jstr(r, "albumKey")}, {"track", firstOf(r, {"trackKey", "key"})}}, apart); };
         add(out, std::move(b));
     }
     if (out.empty()) {

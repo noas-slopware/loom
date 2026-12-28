@@ -100,6 +100,15 @@ void orderedList(const std::string &title, const std::string &help, std::set<std
 
 // ---- the panels
 
+std::vector<Option> playlistOrders()
+{
+    std::vector<Option> out;
+    for (const auto &[label, key, ascending] : {std::tuple{"Name, A to Z", "name", true}, {"Name, Z to A", "name", false}, {"Tracks, most first", "tracks", false}, {"Tracks, fewest first", "tracks", true},
+                                                {"Length, longest first", "length", false}, {"Length, shortest first", "length", true}, {"Date modified, newest first", "modified", false}, {"Date modified, oldest first", "modified", true}})
+        out.push_back({label, Json{{"key", key}, {"ascending", ascending}}});
+    return out;
+}
+
 Rows_ general(State &, FormDialog &)
 {
     const Json &server = prop("serverSettings"), &prefs = prop("prefs"), &core = prop("corePrefs");
@@ -120,6 +129,12 @@ Rows_ general(State &, FormDialog &)
         };
     };
     rows.push_back(buttons({{"Languages…", ordered("Languages for Artist and Album Names", "nameLanguages", "native")}, {"Editorial Sources…", ordered("Editorial Sources", "editorialList", "name")}}));
+    rows.push_back(head("Lists"));
+    rows.push_back(check("Smaller covers and photos", App::get().prefs.boolValue("smallCovers"), setSmallCovers, "More of them fit in a window."));
+    rows.push_back(check("Show covers in Folders", App::get().prefs.boolValue("folderCovers"), [](bool on) {
+        App::get().prefs.setValue("folderCovers", on);
+        App::get().prefs.sync();
+    }));
     rows.push_back(head("Album page"));
     rows.push_back(setting("Show track numbers", "showTrackNumbers"));
     rows.push_back(setting("Show playlist links", "showPlaylistLinks"));
@@ -151,7 +166,7 @@ Rows_ general(State &, FormDialog &)
                           Json{{"order", jstr(genres, "order") == "name" ? "name" : "albums"}, {"ascending", jstr(genres, "order") == "name"}}, [](const Json &v) { setSetting("subgenreOrder", v); }));
     rows.push_back(setting("Show playlists in the list at the left", "playlistsInRail"));
     for (const auto &[key, label] : {std::pair{"playlistsSort", "My Playlists by"}, {"railPlaylistsSort", "Playlists at the left by"}})
-        rows.push_back(choice(key, label, {{"Name", "name"}, {"Number of tracks", "tracks"}, {"Length", "length"}, {"Date modified", "modified"}}, jstr(prop(key), "key"), [key](const Json &v) { setSetting(key, Json{{"key", v}}); }));
+        rows.push_back(choice(key, label, playlistOrders(), Json{{"key", jstr(prop(key), "key")}, {"ascending", jbool(prop(key), "ascending")}}, [key](const Json &v) { setSetting(key, v); }));
     rows.push_back(head("Listen Later"));
     rows.push_back(setting("Show Listen Later on Home", "listenLaterOnHome"));
     const Json &later = prop("listenLaterPrefs");
@@ -640,7 +655,12 @@ Rows_ library(State &, FormDialog &)
         background.help = speed == "Scheduled" ? "Audio files will be analyzed according to your background work schedule." : "Analysis can happen at any time, including during playback.";
         rows.push_back(std::move(background));
         if (jbool(analysis, "onDemandSupported"))
-            rows.push_back(choice("ondemand", "On demand", {{"Off", "Off"}, {"Normal", "Normal"}, {"Fast", "Fast"}}, jget(analysis, "onDemand"), [](const Json &v) { call("analysisSet", Json{{"onDemand", v}}); }));
+            rows.push_back(choice("ondemand", "On demand", {{"Off", "Off"}, {"Normal", "Normal"}, {"Fast", "Fast"}}, jget(analysis, "onDemand"), [](const Json &v) {
+                const auto send = [v] { call("analysisSet", Json{{"onDemand", v}}); };
+                if (v != Json("Off"))
+                    return send();
+                ask("Turn off on-demand audio analysis?", "Crossfade, volume leveling, and waveform displays depend on audio analysis. Turning off on-demand audio analysis may cause them to stop working.", {{"Cancel"}, {"Turn Off", send}});
+            }));
         const int from = jint(analysis, "scheduleStart") / 3600 % 24, to = jint(analysis, "scheduleEnd") / 3600 % 24;
         std::string when = jbool(analysis, "scheduleDisabled") ? "Schedule disabled." : "Current schedule: " + hourText(from) + " to " + hourText(to) + ".";
         if (jbool(analysis, "stale"))

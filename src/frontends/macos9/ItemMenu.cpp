@@ -106,7 +106,7 @@ void runEntry(const Json &tm, const Json &e, const std::vector<std::string> &oid
     } else if (id == "copy") {
         copyToFolder(oid, title + " (copy)");
     } else if (id == "move") {
-        movePlaylist(oid);
+        movePlaylists({oid});
     } else if (id == "share" || id == "shareLink") {
         const Json &args = jget(c, "args");
         const std::string k = jstr(args, "kind");
@@ -271,6 +271,15 @@ Entries ItemMenu::build(const Json &tm) const
         const bool names = id == "goArtist" || id == "goComposer" || id == "goPerformer" || id == "goWork";   // somebody's or something's
         out.push_back({.text = (names && jstr(e, "label") != "Go to composition" ? jstr(e, "label") : capitals(jstr(e, "label"))) + (id == "addTag" ? "…" : ""), .run = [tm, e, oids] { runEntry(tm, e, oids); }});
     }
+    if (ck == "playlist" && oids.size() > 1) {
+        bool own = true;
+        for (const Json &p : asArray(Backend::get().prop("playlistRows")))
+            if (std::find(oids.begin(), oids.end(), jstr(p, "oid")) != oids.end())
+                own = own && (jbool(p, "editable") || jbool(p, "smart"));
+        if (own)
+            out.push_back({.text = "Move…", .run = [oids] { movePlaylists(oids); }});
+        out.push_back({.text = "Copy…", .run = [oids] { copyPlaylists(oids); }});
+    }
     if (canMerge(ck, oids.size()))
         out.push_back({.text = ck == "work" ? "Merge Compositions…" : ck == "composer" ? "Merge Composers…" : "Merge Artists…", .run = [ck, oids] { mergeItems(ck, oids); }});
     if (ck == "album" && oids.size() >= 2 && oids.size() <= 30)
@@ -361,11 +370,13 @@ void pickTags(const std::string &kind, const std::vector<std::string> &oids)
 // ---- playlists
 
 // Roon looks for duplicates before it adds; its words and buttons come with the answer.
-void addTo(const std::string &kind, const std::vector<std::string> &oids, const std::string &playlist, const std::string &name)
+void addTo(const std::string &kind, const std::vector<std::string> &oids, const std::string &playlist, const std::string &name, const std::string &folder)
 {
     const bool made = playlist.empty();
     const auto add = [=](bool onlyNew) {
         Json args = made ? Json{{"name", name}} : Json{{"playlist", playlist}};
+        if (!folder.empty())
+            args["folder"] = folder;
         if (onlyNew)
             args["excludeDuplicates"] = true;
         act(kind, oids, made ? "newPlaylist" : "playlist", args);
@@ -407,9 +418,9 @@ void addTo(const std::string &kind, const std::vector<std::string> &oids, const 
 }
 
 
-void newPlaylist()
+void newPlaylist(const std::string &in)
 {
-    askText("New Playlist", "Name:", "", "Create", [](const std::string &name) { call("createPlaylist", Json{{"name", name}}); });
+    askPlaylist("New Playlist", "Create", "", in, [](const std::string &name, const std::string &folder) { call("createPlaylist", Json{{"name", name}, {"folder", folder}}); });
 }
 
 void pickPlaylist(const std::string &kind, const std::vector<std::string> &oids)
@@ -422,12 +433,27 @@ void pickPlaylist(const std::string &kind, const std::vector<std::string> &oids)
     findLabel->set("Filter:");
     auto *list = raw->add<Table>(std::vector<Column>{{"Playlist", 220, [](const Json &r) { return jstr(r, "title"); }}, {"Contents", 130, [](const Json &r) { return jstr(r, "subtitle"); }}});
     const auto recent = std::make_shared<bool>(true);
+    const auto folder = std::make_shared<std::string>();   // "": all of them
+    const auto again = std::make_shared<std::function<void()>>();
+    auto *within = raw->add<Button>("Folder", [] {});
+    within->setMenu([=] {
+        const auto show = [=](const std::string &id, const std::string &title) {
+            return Entry{.text = title, .run = [=] {
+                             *folder = id;
+                             (*again)();
+                         }, .checked = *folder == id};
+        };
+        Entries out = {show("", "All Playlists")};
+        for (const Json &f : asArray(Backend::get().prop("playlistFolders")))
+            out.push_back(show(jstr(f, "id"), jstr(f, "name")));
+        return out;
+    });
     const auto fill = [=] {
         const std::string q = base::toLowerAscii(base::trimmed(find->text()));
         std::vector<Json> v;
         for (const Json &p : asArray(Backend::get().prop("playlistRows"))) {
             const bool editable = !p.contains("editable") || jbool(p, "editable");
-            if (editable && !jbool(p, "smart") && (q.empty() || base::toLowerAscii(jstr(p, "title")).find(q) != std::string::npos))
+            if (editable && !jbool(p, "smart") && (folder->empty() || jstr(p, "folderId") == *folder) && (q.empty() || base::toLowerAscii(jstr(p, "title")).find(q) != std::string::npos))
                 v.push_back(p);
         }
         const auto when = [](const Json &p) { return jget(p, "modified").is_number() ? jget(p, "modified").get<int64_t>() : 0; };
@@ -435,6 +461,7 @@ void pickPlaylist(const std::string &kind, const std::vector<std::string> &oids)
         list->rows.setList(Json(std::move(v)));
         raw->enableDefault(false);
     };
+    *again = fill;
     order->set({"Recent", "By Name"}, 0);
     order->chosen([=](int i) {
         *recent = i == 0;
@@ -451,8 +478,8 @@ void pickPlaylist(const std::string &kind, const std::vector<std::string> &oids)
     raw->cancelButton();
     if (kind != "artist" && kind != "playlist")
         raw->sideButton("New Playlist…", [=] {
-            askText("New Playlist", "Name:", base::trimmed(find->text()), "Create", [=](const std::string &name) {
-                addTo(kind, oids, "", name);
+            askPlaylist("New Playlist", "Create", base::trimmed(find->text()), *folder, [=](const std::string &name, const std::string &in) {
+                addTo(kind, oids, "", name, in);
                 App::get().close(raw);
             });
             return false;
@@ -460,13 +487,14 @@ void pickPlaylist(const std::string &kind, const std::vector<std::string> &oids)
     list->selectionChanged = [=] { raw->enableDefault(!list->selection().empty()); };
     list->open = [raw](int, bool) { raw->press(0); };
     raw->arrange = [=](Rect r) {
-        order->place(box(r.left, r.top + 1, 110, 20));
+        order->place(box(r.left, r.top + 1, 90, 20));
+        within->place(box(r.left + 96, r.top + 1, within->width(), 20));
         findLabel->place(rect(r.right - 210, r.top + 3, r.right - 164, r.top + 19));
         find->place(rect(r.right - 160, r.top, r.right, r.top + 22));
         list->place(rect(r.left, r.top + 30, r.right, r.bottom));
     };
     raw->framed = {list};
-    raw->watch({"playlistRows"}, fill);
+    raw->watch({"playlistRows", "playlistFolders"}, fill);
     fill();
     App::get().show(std::move(d));
     raw->focus(find);

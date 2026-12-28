@@ -3,6 +3,7 @@
 
 #include "Controls.h"
 #include "Drag.h"
+#include "Images.h"
 
 #include <functional>
 #include <string>
@@ -18,6 +19,7 @@ struct Column {
     SInt16 just = teFlushLeft;
     bool shown = true;
     bool place = false;   // the number of the row instead of `text`
+    std::function<std::string(const Json &)> picture = {};   // a small one before the text; empty: none for this row
 };
 
 class Table : public ControlView {
@@ -81,6 +83,7 @@ private:
     const std::vector<Column> m_made;
     int m_count = 0, m_from = 0, m_to = -1;   // rows drawn that hadn't come
     bool m_pending = false, m_quiet = false;
+    std::vector<ImageKey> m_pictures;   // the ones drawn last that hadn't come
     std::string m_sort, m_typed;
     bool m_ascending = true;
     UInt32 m_typedTick = 0;

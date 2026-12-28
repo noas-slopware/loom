@@ -144,7 +144,9 @@ void albumPictures(const std::string &oid)
     call("albumImages", Json{{"oid", oid}});
     const ListDialog l = listDialog("Images", 460, 280, {{"Image", 200, [](const Json &r) { return jstr(r, "title"); }},
                                                          {"Size", 100, [](const Json &r) { return jint(r, "width") ? std::format("{} x {}", jint(r, "width"), jint(r, "height")) : std::string(); }},
-                                                         {"Kind", 110, [](const Json &r) { return jstr(r, "subtitle").empty() ? jstr(r, "format") : jstr(r, "subtitle"); }}}, false);
+                                                         {"Kind", 110, [](const Json &r) { return jstr(r, "subtitle").empty() ? jstr(r, "format") : jstr(r, "subtitle"); }},
+                                                         {"Bits per Pixel", 70, [](const Json &r) { return jint(r, "bpp") ? std::to_string(jint(r, "bpp")) : std::string(); }, {}, teFlushRight, false},
+                                                         {"File", 160, [](const Json &r) { return jstr(r, "relativePath"); }, {}, teFlushLeft, false}}, false);
     const auto fill = [l, oid] {
         const Json &a = prop("albumImages");
         const bool here = jstr(a, "oid") == oid;
@@ -162,7 +164,7 @@ void albumPictures(const std::string &oid)
                 if (jget(i, "id") == jget(r, "id") && jstr(i, "url") == jstr(r, "url"))
                     at = all.size();
                 const std::string kind = jstr(i, "subtitle").empty() ? jstr(i, "format") : jstr(i, "subtitle"), wide = jint(i, "width") ? std::format("{} x {}", jint(i, "width"), jint(i, "height")) : "";
-                all.push_back({jstr(i, "url"), jstr(i, "title"), kind + (kind.empty() || wide.empty() ? "" : ", ") + wide});
+                all.push_back({jstr(i, "url"), jstr(i, "title"), kind + (kind.empty() || wide.empty() ? "" : ", ") + wide + (jint(i, "bpp") ? std::format(", {} bits per pixel", jint(i, "bpp")) : "") + (jbool(i, "tooLarge") ? ", too large to be a cover" : "") + (jstr(i, "relativePath").empty() ? "" : ", " + jstr(i, "relativePath"))});
             }
             showPictures(std::move(all), at);
             return true;

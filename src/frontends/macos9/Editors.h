@@ -10,7 +10,11 @@ bool canEdit(const std::string &kind);
 void editItems(const std::string &kind, const std::vector<std::string> &oids, const Json &hint = Json::object());
 void editPlays(const std::vector<std::string> &plays);
 void copyToFolder(const std::string &oid, const std::string &title);   // a playlist
-void movePlaylist(const std::string &oid);
+void copyPlaylists(const std::vector<std::string> &oids);
+void fileTags(const Json &file);   // of an extended file info
+void movePlaylists(const std::vector<std::string> &oids);
+// A new playlist's name and folder ("": the top level).
+void askPlaylist(const std::string &title, const std::string &button, const std::string &name, const std::string &folder, std::function<void(const std::string &name, const std::string &folder)> done);
 void addStation();
 void identifyAlbum(const std::string &oid);
 void groupTracks(const Json &start);   // {albums: [...]} or {tracks: [...]}

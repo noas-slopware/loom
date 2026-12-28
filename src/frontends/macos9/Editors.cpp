@@ -1,4 +1,5 @@
 #include "Editors.h"
+#include "AlbumParts.h"
 
 #include "App.h"
 #include "Files.h"
@@ -24,8 +25,6 @@ using base::jget;
 using base::jint;
 using base::jstr;
 
-namespace {
-
 // The tags as they are in the file.
 void fileTags(const Json &file)
 {
@@ -35,6 +34,8 @@ void fileTags(const Json &file)
     l.dialog->button("Done", {});
     l.dialog->layout();
 }
+
+namespace {
 
 using Rows_ = std::vector<FormRow>;
 using Pending = std::shared_ptr<Json>;
@@ -249,7 +250,11 @@ void addPicture(Rows_ &rows, const std::string &key, const std::string &label, F
         if (k.first == key)
             form->redraw();
     });
-    rows.push_back({.kind = FormRow::Kind::Picture, .label = label, .height = side, .paint = [p, key](const Rect &r) { Images::get().draw({key, side}, rect(r.left, r.top, r.left + side, r.top + side)); }});
+    rows.push_back({.kind = FormRow::Kind::Picture, .label = label, .height = side, .paint = [p, key](const Rect &r) { Images::get().draw({key, side}, rect(r.left, r.top, r.left + side, r.top + side)); },
+                    .press = [key, label](const Rect &r, Point at, const std::function<void()> &) {
+                        if (at.h < r.left + side)
+                            showPicture(key, label);
+                    }});
 }
 
 // A menu's entry for choosing a country, before what is there.
@@ -1391,6 +1396,24 @@ std::vector<Option> playlistPlaces()
 
 } // namespace
 
+void copyPlaylists(const std::vector<std::string> &oids)
+{
+    auto folder = std::make_shared<std::string>();
+    showForm("Copy " + std::to_string(oids.size()) + " Playlists", 380, 90, {"playlistFolders"}, [folder](FormDialog &d) {
+        return Rows_{choice("folder", "Copy to", playlistPlaces(), *folder, [folder, &d](const Json &v) {
+            *folder = v.is_string() ? v.get<std::string>() : std::string();
+            d.redo();
+        })};
+    }, [oids, folder](FormDialog &d) {
+        d.button("Copy", [=] {
+            for (const std::string &oid : oids)
+                call("copyPlaylistToFolder", Json{{"oid", oid}, {"name", jstr(playlistRow(oid), "title") + " (copy)"}, {"folder", *folder}});
+            return true;
+        });
+        d.cancelButton();
+    });
+}
+
 void copyToFolder(const std::string &oid, const std::string &title)
 {
     auto name = std::make_shared<std::string>(title), folder = std::make_shared<std::string>();
@@ -1409,17 +1432,42 @@ void copyToFolder(const std::string &oid, const std::string &title)
     });
 }
 
-void movePlaylist(const std::string &oid)
+void askPlaylist(const std::string &title, const std::string &button, const std::string &called, const std::string &in, std::function<void(const std::string &, const std::string &)> done)
+{
+    auto name = std::make_shared<std::string>(called), folder = std::make_shared<std::string>(in);
+    showForm(title, 400, 110, {"playlistFolders"}, [name, folder](FormDialog &d) {
+        Rows_ rows{field("name", "Name", *name, [name](const std::string &t) { *name = base::trimmed(t); })};
+        if (const auto places = playlistPlaces(); places.size() > 1)
+            rows.push_back(choice("folder", "In", places, *folder, [folder, &d](const Json &v) {
+                *folder = v.is_string() ? v.get<std::string>() : std::string();
+                d.redo();
+            }));
+        return rows;
+    }, [=](FormDialog &d) {
+        d.button(button, [=] {
+            if (name->empty()) {
+                ask("Enter a valid name.", "", {{"OK"}});
+                return false;
+            }
+            done(*name, *folder);
+            return true;
+        });
+        d.cancelButton();
+    });
+}
+
+void movePlaylists(const std::vector<std::string> &oids)
 {
     auto folder = std::make_shared<std::string>();
-    showForm("Move Playlist", 380, 90, {"playlistFolders"}, [folder](FormDialog &d) {
+    showForm(oids.size() == 1 ? "Move Playlist" : "Move " + std::to_string(oids.size()) + " Playlists", 380, 90, {"playlistFolders"}, [folder](FormDialog &d) {
         return Rows_{choice("folder", "Move to", playlistPlaces(), *folder, [folder, &d](const Json &v) {
             *folder = v.is_string() ? v.get<std::string>() : std::string();
             d.redo();
         })};
-    }, [oid, folder](FormDialog &d) {
+    }, [oids, folder](FormDialog &d) {
         d.button("Move", [=] {
-            call("movePlaylist", Json{{"oid", oid}, {"folderId", *folder}});
+            for (const std::string &oid : oids)
+                call("movePlaylist", Json{{"oid", oid}, {"folderId", *folder}});
             return true;
         });
         d.cancelButton();
