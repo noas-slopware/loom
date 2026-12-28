@@ -282,8 +282,12 @@ void LiveSource2::suggest(const std::string &terms)
                     row["score"] = a.get("Score").toDouble();
                     rows.push_back(std::move(row));
                 };
-                for (const std::string &q : stringsIn(g, a.get("Queries")))
-                    rows.push_back(Json{{"suggestKind", "text"}, {"kind", "text"}, {"title", q}, {"local", local}});
+                // Queries is what matched, on every row: only a row that stands for nothing else is a text to search for.
+                static constexpr const char *things[] = {"Performer", "Album", "Track", "Work", "Tag", "Playlist", "Genre"};
+                if (std::none_of(std::begin(things), std::end(things), [&](const char *t) { return a.get(t).isRef(); }))
+                    for (const std::string &q : stringsIn(g, a.get("Queries")))
+                        if (std::none_of(rows.begin(), rows.end(), [&](const Json &r) { return jstr(r, "suggestKind") == "text" && jstr(r, "title") == q; }))
+                            rows.push_back(Json{{"suggestKind", "text"}, {"kind", "text"}, {"title", q}, {"local", local}});
                 if (const RoonObject *o = objectOf(a.get("Performer")))
                     add(liveArtistRow(g, *o), o, "artist");
                 else if (const RoonObject *o2 = objectOf(a.get("Album")))
