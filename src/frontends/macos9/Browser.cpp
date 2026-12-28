@@ -184,7 +184,7 @@ const std::vector<Browser::Spec> &Browser::specs()
           {"Artist", 120, [](const Json &r) { return jstr(r, "kind") == "skipped" ? jstr(r, "reasonText") : jstr(r, "artist"); }, "4"},
           {"Album", 120, [](const Json &r) { return firstOf(r, {"albumTitle", "album"}); }, "6"},
           {"Time", 46, field("length"), "2", teFlushRight},
-          {"Size", 96, [](const Json &r) { return jstr(r, "kind") == "folder" ? jstr(r, "subtitle") : jstr(r, "size"); }, "11", teFlushRight},
+          {"Size", 124, [](const Json &r) { return jstr(r, "kind") == "folder" ? jstr(r, "subtitle") : jstr(r, "size"); }, "11", teFlushRight},
           {"Format", 90, field("format"), "7", teFlushLeft, false},
           {"Release Date", 80, field("date"), "8", teFlushLeft, false},
           {"Number", 50, field("number"), "0", teFlushRight, false},

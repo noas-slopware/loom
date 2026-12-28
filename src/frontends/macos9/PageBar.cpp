@@ -152,9 +152,8 @@ PageBar playlistBar(const std::string &oid)
     static const std::map<std::string, const char *> services = {{"tidal", "TIDAL"}, {"qobuz", "Qobuz"}, {"kkbox", "KKBOX"}, {"itunes", "iTunes"}};
     const Json &type = jget(extras, "type");
     const auto of = services.find(here && type.is_string() ? base::toLowerAscii(type.get<std::string>()) : "");
-    std::vector<std::string> first = {many(jint(info, "tracks"), "track")};
-    if (const int n = jint(info, "length"); n > 0)
-        first.push_back(lasting(n));
+    // The length as in the list of playlists: Roon rounds it up.
+    std::vector<std::string> first = {jstr(info, "subtitle").empty() ? many(jint(info, "tracks"), "track") : jstr(info, "subtitle")};
     if (of != services.end())
         first.push_back(of->second);
     else if (here && jbool(extras, "editorial"))
