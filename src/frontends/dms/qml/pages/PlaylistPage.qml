@@ -185,6 +185,7 @@ LibraryListPage {
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
                 text: root.improver.loading ? "Checking " + (root.info.title || "playlist") + "…"
+                    : root.improver.failed ? "Roon couldn't look for improvements."
                     : (root.improver.total || 0) > 0 ? (root.improver.total + " improvements available for " + (root.info.title || "this playlist") + ".")
                     : "No improvements needed right now."
             }

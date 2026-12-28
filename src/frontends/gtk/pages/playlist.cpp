@@ -445,6 +445,7 @@ void improveDialog(const std::string &oid)
         const std::string name = jstr(info, "title").empty() ? "playlist" : jstr(info, "title");
         const gint64 total = improveTotal(im);
         const std::string text = jbool(im, "loading") ? "Checking " + name + "…"
+                               : jbool(im, "failed") ? "Roon couldn't look for improvements."
                                : total > 0 ? std::to_string(total) + (total == 1 ? " improvement" : " improvements") + " available for " + name + "."
                                            : "No improvements needed right now.";
         gtk_label_set_text(GTK_LABEL(intro), text.c_str());

@@ -385,7 +385,8 @@ private:
     void itemMenu(const std::string &kind, uint64_t oid, const Json &hint);
     void itemAction(const std::string &kind, uint64_t oid, const std::string &action, const Json &args);
     void moveQueueItem(uint64_t item, uint64_t onItem);
-    void sendCall(uint64_t target, const intern2::Call &c, const std::string &ok, const std::string &failed, std::function<void()> after = {});
+    void sendCall(uint64_t target, const intern2::Call &c, const std::string &ok, const std::string &failed, std::function<void()> after = {},
+                  std::function<void()> otherwise = {});   // after a failure
     Bytes linkFor(const RoonObject &o, const std::string &kind) const;
     uint64_t menuTarget(const std::string &kind, uint64_t oid) const;
     std::vector<uint64_t> trackIdsOf(const std::string &kind, uint64_t oid, const Json &args) const;

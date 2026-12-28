@@ -630,7 +630,7 @@ Bytes LiveSource2::linkFor(const RoonObject &o, const std::string &kind) const
     return buildStruct(m_session->remoting(), type, link);
 }
 
-void LiveSource2::sendCall(uint64_t target, const Call &c, const std::string &ok, const std::string &failed, std::function<void()> after)
+void LiveSource2::sendCall(uint64_t target, const Call &c, const std::string &ok, const std::string &failed, std::function<void()> after, std::function<void()> otherwise)
 {
     if (!c.reply) {
         m_session->callNoReply(target, c.service, c.method, c.types, c.args);
@@ -641,12 +641,14 @@ void LiveSource2::sendCall(uint64_t target, const Call &c, const std::string &ok
         return;
     }
     const auto life = m_life.guard();
-    m_session->call(target, c.service, c.method, c.types, c.args, [this, life, ok, failed, after, c](const CallResult &r) {
+    m_session->call(target, c.service, c.method, c.types, c.args, [this, life, ok, failed, after, otherwise, c](const CallResult &r) {
         if (!life)
             return;
         playlistSyncResult(c, r);   // TIDAL / Qobuz / KKBOX playlist sync toasts (LiveShell2.cpp)
         if (!r.success) {
             m_roon.notify(loom::base::replaceAll(failed, "%1", r.status));   // failed.arg(r.status)
+            if (otherwise)
+                otherwise();
             return;
         }
         if (!ok.empty())

@@ -919,6 +919,9 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
                         {"library", icount("MatchToLibrary")},
                     });
                 }, life, m_loop);
+            }, [this, life, pl] {
+                if (life)
+                    m_roon.setPlaylistImprover(Json{{"oid", std::to_string(pl)}, {"loading", false}, {"failed", true}, {"total", 0}});
             });
         } else if (command == "releasePlaylistImprover") {
             const uint64_t pl = oidArg(args, "oid");
