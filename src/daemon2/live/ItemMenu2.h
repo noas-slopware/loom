@@ -24,6 +24,7 @@ struct MenuFacts {
     std::string context;   // hint.context: albumPage albumTrack tracks folder queue nowPlaying playlistItem tagItem listenLater
                            // history artistPage workPage workRecording credits home search grid stationPage ("" = a plain list)
     bool smallscreen = false;
+    bool plainRows = false;         // hint.plainRows: the frontend has no heart and no links in its rows
     // hint.dismissList: the recommendation list the album was shown in (Roon's `dismiss_list` + `showdismiss`), one of the
     // Core's RecommendationList keys (NewReleasesForYou, GenreNewReleases, PerformerNewReleases, AlbumNewReleases,
     // PerformerRecommendedAlbums, PerformerLatestAlbums, PerformerAppearsOnAlbums); "" = no "Dismiss from this list".

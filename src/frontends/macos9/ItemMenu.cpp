@@ -172,6 +172,7 @@ void ItemMenu::request()
     }
     Json hint = m_now.hint;
     hint["smallscreen"] = false;
+    hint["plainRows"] = true;   // no hearts and links in a table's rows and under covers
     hint["req"] = m_wait = std::to_string(++m_count);   // comes back as trackMenu.req
     a["hint"] = hint;
     call("itemMenu", a);

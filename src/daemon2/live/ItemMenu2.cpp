@@ -48,10 +48,11 @@ Json buildItemMenu(const MenuFacts &f)
     const bool grid = ctx == "grid";   // Roon's browser selections (album / artist / composer grids)
 
     // The opener's flags (the nav.menu(add_menu, ...) maps).
-    const bool hidefav = ctx == "albumTrack" || ctx == "queue" ? !f.smallscreen
-                         : isOneOf(ctx, {"tracks", "folder", "artistPage", "credits"});
-    const bool hidealbum = isOneOf(ctx, {"albumPage", "albumTrack", "tracks", "folder", "credits"});
-    const bool hideartist = isOneOf(ctx, {"albumPage", "albumTrack", "tracks", "folder", "workPage"});
+    // Roon leaves out what the row itself has: its heart and its links. A frontend with plain rows (plainRows) wants them here.
+    const bool hidefav = !f.plainRows && (ctx == "albumTrack" || ctx == "queue" ? !f.smallscreen
+                                                                                : isOneOf(ctx, {"tracks", "folder", "artistPage", "credits"}));
+    const bool hidealbum = isOneOf(ctx, {"albumPage", "albumTrack"}) || (!f.plainRows && isOneOf(ctx, {"tracks", "folder", "credits"}));
+    const bool hideartist = isOneOf(ctx, {"albumPage", "albumTrack", "workPage"}) || (!f.plainRows && isOneOf(ctx, {"tracks", "folder"}));
     const bool hidegotofolder = ctx == "folder";
     const bool showcredits = ctx == "albumTrack" && f.hasCredits;
     const bool showworklink = ctx == "albumTrack" || ctx == "credits";
@@ -128,7 +129,7 @@ Json buildItemMenu(const MenuFacts &f)
     if (!hidealbum && (k == "track" || k == "performance") && !f.albumKey.empty())
         add("goAlbum", f.albumIsShow ? "Go to show" : "Go to album", {{"open", Json{{"page", "album"}, {"key", f.albumKey}}}});
     // 8. Go to <name>: one entry per performer (albums from grids have none: Roon's selection path)
-    if (!hideartist && (k == "track" || (k == "album" && !grid) || k == "work")) {
+    if (!hideartist && (k == "track" || (k == "album" && (!grid || f.plainRows)) || k == "work")) {
         size_t n = 0;
         for (const MenuArtist &a : f.artists) {
             if (a.oid.empty() || a.name.empty())

@@ -935,6 +935,7 @@ void LiveSource2::addRoonMenu(Json &m, const std::string &kind, uint64_t oid, co
     f.context = jstr(hint, "context");
     f.dismissList = recommendationListKey(jstr(hint, "dismissList"));
     f.smallscreen = jbool(hint, "smallscreen");
+    f.plainRows = jbool(hint, "plainRows");
     f.tagOid = jstr(hint, "tagOid");
     f.showComposerLink = jbool(hint, "showComposerLink");
     f.showPerformerLink = jbool(hint, "showPerformerLink");

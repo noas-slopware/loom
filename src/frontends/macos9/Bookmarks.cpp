@@ -79,6 +79,8 @@ void openBookmark(const Json &b)
         return app.open("search", Json{{"terms", jstr(t, "terms")}});
     if (page == "genre")
         return app.open("genre", Json{{"name", jstr(t, "genre")}});
+    if (page == "folder" && !jstr(t, "location").empty())
+        return app.open("folder", Json{{"location", jstr(t, "location")}, {"path", jstr(t, "relativePath")}});
     if (page == "folder")
         return app.open("folders");
     if (page == "radioStation")

@@ -737,6 +737,7 @@ trackMenu {
 |---|---|---|
 | `context` | which page opened the menu; one of `albumPage` (album header ⋯), `albumTrack` (track row on an album page), `tracks` (My Tracks / track tables), `folder` (library folder rows), `queue`, `nowPlaying`, `playlistItem`, `tagItem`, `listenLater`, `history`, `artistPage` (artist header ⋯), `workPage`, `workRecording`, `credits`, `home` (recommendation shelves), `search`, `grid` (album / artist / composer / work grids and shelves: Roon's browser selection), `stationPage` | every opener |
 | `smallscreen` | `Gsmallscreen` | the frontend when its phone layout is on |
+| `plainRows` | none | a frontend whose rows have no heart and no links (Loom Legacy): the favorite and "Go to" entries stay in the menu |
 | `playlistItem` | `playlistitems` + `showremoveplaylist` | playlist page rows (the PlaylistItem oid; existing) |
 | `tagOid` | `showremovetag` | rows on a tag's page |
 | `queueItem` | `queueitems` | queue rows (or `kind: "queue"`, existing) |

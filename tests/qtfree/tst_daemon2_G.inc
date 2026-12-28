@@ -49,6 +49,27 @@ TEST_CASE(itemMenuRoundG)
             CHECK_EQ(dumpJsonQtCompact(jget(e, "call")), std::string("{\"args\":{\"oid\":\"77\"},\"method\":\"clonePlaylistToLocal\"}"));
 }
 
+// A frontend whose rows have no heart and no links (hint.plainRows) keeps in the menu what Roon leaves to the row.
+TEST_CASE(itemMenuPlainRows)
+{
+    using loom::daemon2::MenuFacts;
+    using loom::daemon2::buildItemMenu;
+    MenuFacts t;
+    t.kind = "track"; t.oid = "901"; t.context = "tracks"; t.libraryObject = true; t.albumKey = "7001"; t.artists = {{"11", "John Coltrane"}};
+    Json m = buildItemMenu(t);
+    CHECK_EQ(jstr(jget(m, "header"), "heart"), std::string());
+    CHECK_EQ(ids(m).find("goAlbum"), std::string::npos);
+    t.plainRows = true;
+    m = buildItemMenu(t);
+    CHECK_EQ(jstr(jget(m, "header"), "heart"), std::string("favorite"));
+    CHECK(labels(m).find("Go to album | Go to John Coltrane") != std::string::npos);
+    // On the album's own page there is nowhere to go.
+    t.context = "albumTrack";
+    m = buildItemMenu(t);
+    CHECK_EQ(jstr(jget(m, "header"), "heart"), std::string("favorite"));
+    CHECK_EQ(ids(m).find("goAlbum"), std::string::npos);
+}
+
 TEST_CASE(roundGTexts)
 {
     using loom::daemon2::moreFromNames;
