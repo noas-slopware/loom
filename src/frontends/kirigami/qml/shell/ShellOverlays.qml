@@ -242,7 +242,7 @@ Item {
         case "genres": return w.showPage("genres");
         case "genre": return t.genre ? w.openGenre(t.genre) : w.showPage("genres");
         case "playlists": return w.showPage("playlists");
-        case "folder": return t.locationId ? w.openFolder(t.locationId, t.relativePath || "") : w.showPage("folders");
+        case "folder": return t.location ? w.openFolder(t.location, t.relativePath || "") : w.showPage("folders");
         case "albums": return w.showPage("albums");
         case "artists": return w.showPage("artists");
         case "composers": return w.showPage("composers");

@@ -308,6 +308,8 @@ Json bookmarkTarget(const std::string &type, const Json &data)
     if (type == "folderbrowser") {
         t["page"] = "folder";
         t["locationId"] = jstr(jget(data, "location_id"));
+        if (const auto id = guidBytes(jstr(t["locationId"])))
+            t["location"] = loom::base::toHex(*id);   // as openFolder takes it
         t["relativePath"] = jstr(jget(data, "relative_path"));
         t["textFilter"] = jstr(jget(data, "text_filter"));
         return t;

@@ -281,6 +281,10 @@ TEST_CASE(bookmarkData)
     CHECK_EQ(loom::base::jstr((*id)["externalIds"][0]), std::string("070201"));
     CHECK_EQ(loom::base::toHex(persistentIdBinary(*id)), loom::base::toHex(bin));
     // What albumdetails saves (album_id: Base64 of that) opens as an album page.
+    // A folder's location is a Guid: its bytes, as the Core has them, are what openFolder takes.
+    const Json folder = bookmarkTarget("folderbrowser", Json{{"location_id", "00112233-4455-6677-8899-aabbccddeeff"}, {"relative_path", "A/B"}});
+    CHECK_EQ(loom::base::jstr(folder, "location"), std::string("33221100554477668899aabbccddeeff"));
+    CHECK_EQ(loom::base::jstr(folder, "relativePath"), std::string("A/B"));
     const Json t = bookmarkTarget("albumdetails", Json{{"album_id", bookmarkBase64Encode(bin)}});
     CHECK_EQ(loom::base::jstr(t["page"]), std::string("album"));
     CHECK_EQ(loom::base::jstr(t["persistentId"]["brokerId"]), std::string("00112233445566778899aabbccddeeff"));

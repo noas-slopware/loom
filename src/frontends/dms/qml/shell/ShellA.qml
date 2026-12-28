@@ -90,7 +90,7 @@ Item {
         case "search": win.navigate("search", { terms: t.terms || "" }); if (t.terms) Roon.search(t.terms); return;
         case "genre": win.go("genre", { name: t.genre || "" }); return;
         case "genres": win.navigate("genres", {}); return;
-        case "folder": win.navigate("folders", {}); return;
+        case "folder": t.location ? win.openFolder(t.location, t.relativePath || "") : win.navigate("folders", {}); return;
         case "radioStation": win.navigate("radiostation", { key: t.channelId || "" }); return;
         case "radioCategory": win.navigate("radiocategory", { key: t.categoryId || "" }); return;
         case "albums": case "tracks": case "artists": case "composers": case "works":

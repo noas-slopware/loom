@@ -85,7 +85,7 @@ void navigateTarget(JsonObject *t)
     else if (page == "tag")
         a.openTag(jstr(t, "oid"));
     else if (page == "folder")
-        a.openFolder(jstr(t, "locationId"), jstr(t, "relativePath"));
+        jstr(t, "location").empty() ? a.go("folders", {}) : a.openFolder(jstr(t, "location"), jstr(t, "relativePath"));
     else if (page == "queue")
         a.openNowPlaying("queue");
     else if (page == "nowPlaying")
