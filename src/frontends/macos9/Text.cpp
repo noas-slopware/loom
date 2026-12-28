@@ -96,6 +96,12 @@ void useFont(ThemeFontID font, ScriptCode script)
 std::vector<TextRun> textRuns(std::string_view utf8, ScriptCode first)
 {
     std::vector<TextRun> runs;
+    // The same in every encoding, and most of what is drawn: nothing to look up.
+    if ((first == kAnyScript || first == smRoman) && std::all_of(utf8.begin(), utf8.end(), [](char c) { return static_cast<signed char>(c) >= 0; })) {
+        if (!utf8.empty())
+            runs.push_back({smRoman, std::string(utf8)});
+        return runs;
+    }
     CFStringRef s = CFStringCreateWithBytes(nullptr, reinterpret_cast<const UInt8 *>(utf8.data()), CFIndex(utf8.size()), kCFStringEncodingUTF8, false);
     if (!s)
         return runs;
@@ -181,6 +187,13 @@ std::vector<TextRun> textRuns(std::string_view utf8, ScriptCode first)
 
 ScriptCode textScript(std::string_view utf8)
 {
+    // The beginning of a long text tells; a word of another script further on gets its own font when it is drawn.
+    if (constexpr size_t kEnough = 600; utf8.size() > kEnough) {
+        size_t n = kEnough;
+        while (n > 0 && (static_cast<unsigned char>(utf8[n]) & 0xc0) == 0x80)
+            --n;
+        utf8 = utf8.substr(0, n);
+    }
     ScriptCode script = smRoman;
     size_t most = 0;
     for (const TextRun &r : textRuns(utf8))
