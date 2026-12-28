@@ -2,6 +2,7 @@
 
 #include "Text.h"
 #include "Ui.h"
+#include "Window.h"
 
 #include <algorithm>
 #include <map>
@@ -195,6 +196,7 @@ void contextualMenu(Point global, Entries entries)
     UInt32 type = 0;
     SInt16 id = 0;
     UInt16 item = 0;
+    Window::updateAll();
     ContextualMenuSelect(m, global, false, kCMHelpItemNoHelp, nullptr, nullptr, &type, &id, &item);
     DeleteMenu(159);
     if (type == kCMMenuItemSelected)
@@ -209,6 +211,7 @@ void popUpMenu(Point global, const Entries &entries, int checked)
     CreateNewMenu(159, 0, &m);
     fill(m, entries);
     InsertMenu(m, kInsertHierarchicalMenu);
+    Window::updateAll();
     const long picked = PopUpMenuSelect(m, global.v, global.h, short(checked + 1));
     DeleteMenu(159);
     choose(picked);

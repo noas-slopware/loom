@@ -181,6 +181,13 @@ void Window::background()
     EraseRect(&r);
 }
 
+void Window::updateAll()
+{
+    for (WindowRef w = FrontWindow(); w; w = GetNextWindow(w))
+        if (Window *own = of(w); own && IsWindowVisible(w))
+            own->update();
+}
+
 void Window::update()
 {
     BeginUpdate(m_ref);

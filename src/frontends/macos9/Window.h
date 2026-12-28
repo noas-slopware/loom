@@ -65,6 +65,7 @@ public:
     Window &operator=(const Window &) = delete;
     static Window *of(WindowRef ref);
     static Window *front();
+    static void updateAll();   // now, before something holds the machine, like a menu
 
     WindowRef ref() const { return m_ref; }
     CGrafPtr port() const { return GetWindowPort(m_ref); }

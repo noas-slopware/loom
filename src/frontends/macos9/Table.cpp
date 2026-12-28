@@ -512,7 +512,7 @@ bool Table::click(const EventRecord &e, Point p)
 void Table::contextual(const EventRecord &e, Point p)
 {
     const int i = rowAt(p);
-    if (i >= 0 && !IsDataBrowserItemSelected(m_ref, DataBrowserItemID(i + 1)))
+    if (i >= 0 && !IsDataBrowserItemSelected(m_ref, itemOf(i)))
         select(i);
     if (menu)
         menu(e.where);
