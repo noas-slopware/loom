@@ -101,6 +101,7 @@ private:
     void handleCommand(const std::string &command, const Json &args);
     void search(const std::string &terms);
     void evaluateSearch();
+    void evaluateSearchSoon();   // in the next turn, once
     struct ResultRows;
     // Recent searches (Library::GetRecents "searches", AddRecentSearch, RemoveRecent).
     void loadRecentSearches();

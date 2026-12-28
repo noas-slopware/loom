@@ -235,10 +235,20 @@ void LiveSource2::search(const std::string &terms)
         });
         m_searchConn = graph.flushed.scoped([this] {
             if (m_searchDirty)
-                evaluateSearch();
+                evaluateSearchSoon();   // batches end several at a time: made once for all of them
         });
         evaluateSearch();
     }, 30000);
+}
+
+void LiveSource2::evaluateSearchSoon()
+{
+    if (!std::exchange(m_searchQueued, true))
+        m_loop.invokeLater([this] {
+            m_searchQueued = false;
+            if (m_session)
+                evaluateSearch();
+        }, m_life.guard());
 }
 
 void LiveSource2::evaluateSearch()
@@ -374,12 +384,7 @@ void LiveSource2::evaluateSearch()
     });
     view["isClassical"] = root->field("IsClassical").toBool();
     if (rest) {
-        if (!std::exchange(m_searchQueued, true))
-            m_loop.invokeLater([this] {
-                m_searchQueued = false;
-                if (m_session)
-                    evaluateSearch();
-            }, m_life.guard());
+        evaluateSearchSoon();
         return;
     }
     m_roon.setSearchView(std::move(view));
