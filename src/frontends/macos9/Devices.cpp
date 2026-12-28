@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <map>
 #include <memory>
 
 namespace loom::macos9 {
@@ -84,7 +85,7 @@ Rows_ setupRows(const std::string &kind, bool &advanced, FormDialog &d)
     const Json &all = prop("zoneSetup"), &setup = jget(all, "setup");
     Rows_ rows;
     const bool here = jbool(setup, "active") && (kind.empty() || jstr(setup, "kind") == kind);
-    d.enableDefault(here);
+    d.enableDefault(here && (kind == "autoStandby" || jbool(setup, "hasUnsavedChanges")));
     if (!here)
         return {note(jstr(setup, "error").empty() ? "Loading…" : jstr(setup, "error"))};
     if (!jstr(setup, "error").empty())
@@ -115,7 +116,7 @@ Rows_ setupRows(const std::string &kind, bool &advanced, FormDialog &d)
         limit("hardMin", "Minimum volume");
         limit("hardMax", "Maximum volume");
         for (const Json &e : asArray(jget(all, "endpoints")))
-            if (jbool(e, "supportsVolumeLimits")) {
+            if (jbool(e, "supportsVolumeLimits") && (jstr(setup, "endpoint").empty() || jstr(e, "oid") == jstr(setup, "endpoint"))) {
                 rows.push_back(head("Device limits", "These are the minimum and maximum volume limits as reported by your device."));
                 rows.push_back(fact("Minimum", base::formatDouble(jdouble(e, "minVolume"))));
                 rows.push_back(fact("Maximum", base::formatDouble(jdouble(e, "maxVolume"))));
@@ -246,6 +247,8 @@ void productPicker(const std::string &device, const std::string &name, bool enab
     });
 }
 
+std::unique_ptr<base::Lifetime> g_pin;   // while an AirPlay device is asked for its code
+
 void enableDevice(const Json &d)
 {
     const std::string oid = jstr(d, "oid"), name = jstr(d, "name");
@@ -253,9 +256,24 @@ void enableDevice(const Json &d)
         ask("There's a problem with this device.", name + "\n\nUnfortunately, the manufacturer has not yet completed certification for this device. Contact your device's manufacturer to find out when they expect this device to be certified for use with Roon.", {{"OK"}});
     } else if (jstr(d, "productState") == "candidate_match") {
         productPicker(oid, name, true);
-    } else if (jbool(d, "requiresPassword") || jstr(d, "deviceType") == "AirPlayAudioDevice") {
+    } else if (jstr(d, "deviceType") == "AirPlayAudioDevice") {
+        const auto enter = [oid, name](const char *what) { askText("Enable " + name, what, "", "Enable", [oid](const std::string &code) { call("enableAudioDevice", Json{{"oid", oid}, {"password", base::trimmed(code)}}); }); };
+        if (jbool(d, "requiresPassword"))
+            return enter("Password:");
+        // The device shows a code first; Roon says when it does.
+        g_pin = std::make_unique<base::Lifetime>();
+        Backend::get().changed.connect(*g_pin, [oid, enter](const std::set<std::string> &names) {
+            if (!names.contains("audioDevices"))
+                return;
+            for (const Json &g : asArray(prop("audioDevices")))
+                for (const Json &x : asArray(jget(g, "devices")))
+                    if (jstr(x, "oid") == oid && jbool(x, "pinStarted")) {
+                        base::Loop::instance().invokeLater([] { g_pin.reset(); });
+                        return enter("Code on the device:");
+                    }
+        });
+        App::get().message("Waiting for " + name + " to show its code…");
         call("airplayStartPin", Json{{"oid", oid}});
-        askText("Enable " + name, "Code:", "", "Enable", [oid](const std::string &code) { call("enableAudioDevice", Json{{"oid", oid}, {"password", base::trimmed(code)}}); });
     } else {
         call("enableAudioDevice", Json{{"oid", oid}});
     }
@@ -286,9 +304,15 @@ Entries deviceMenu(const Json &d)
                        showForm("Device Info", 400, 200, {}, [d](FormDialog &) {
                            const Json &info = jget(d, "deviceInfo");
                            Rows_ rows = {head(jstr(d, "name"))};
-                           for (const auto &[label, v] : {std::pair{"Version", jstr(info, "version")}, {"RAAT version", jstr(info, "raatVersion")}, {"Address", jstr(d, "ip")}, {"Output", jstr(d, "outputText")}})
+                           for (const auto &[label, v] : {std::pair{"Version", jstr(info, "version")}, {"RAAT version", jstr(info, "raatVersion")}, {"Serial number", jstr(info, "serial")}, {"Vendor", jstr(info, "vendor")}, {"Model", jstr(info, "model")},
+                                                          {"Software", jstr(info, "softwareVersion")}, {"Room", jstr(info, "roomName")}, {"Network", jstr(info, "networkText")}, {"Signal", jstr(info, "signalText")},
+                                                          {"Address", jstr(d, "ip")}, {"Output", jstr(d, "outputText")}})
                                if (!v.empty())
                                    rows.push_back(fact(label, v));
+                           if (const std::string firmware = jstr(info, "firmwareText"); !firmware.empty())
+                               rows.push_back(note(firmware));
+                           if (const std::string url = jstr(info, "configUrl"); !url.empty())
+                               rows.push_back(buttons({{"Configure Device…", [url] { openInBrowser(url); }}}));
                            if (jbool(d, "notCertified"))
                                rows.push_back(note("This device has not been certified by Roon Labs and may not work as expected."));
                            return rows;
@@ -371,9 +395,9 @@ std::vector<FormRow> displayRows()
     if (rows.empty())
         rows.push_back(note("No available displays."));
     if (const Json &url = prop("webDisplayUrl"); url.is_string() && !url.get<std::string>().empty()) {
-        rows.push_back(head("Web display"));
+        rows.push_back(head("Web display", "Launch a Roon web display in a supported browser."));
         rows.push_back(note(url.get<std::string>()));
-        rows.push_back(buttons({{"Open", [u = url.get<std::string>()] { openInBrowser(u); }}, {"Copy Address", [u = url.get<std::string>()] { copyText(u); }}}));
+        rows.push_back(buttons({{"Open", [u = url.get<std::string>()] { openInBrowser(u); }}, {"Copy Address", [u = url.get<std::string>()] { copyText(u); App::get().message("The address is on the Clipboard."); }}}));
     }
     return rows;
 }
@@ -382,13 +406,27 @@ void displays() { showForm("Displays", 460, 300, {"displays", "webDisplayUrl", "
 
 // ---- zones
 
+// How the last `what` goes that was asked for when the Core had said `since` things: 1 at work, 0 nothing asked, -1 failed.
+// Done closes the dialog.
+int working(const Json &op, const std::string &what, int since, Dialog &d)
+{
+    if (since < 0)
+        return 0;
+    if (jstr(op, "op") != what || jint(op, "seq") <= since)
+        return 1;
+    if (jstr(op, "state") == "done")
+        App::get().close(&d);
+    return jstr(op, "state") == "failed" ? -1 : 1;
+}
+
 void groupZones()
 {
     const std::string zoneId = jstr(App::get().zone(), "id");
     auto want = std::make_shared<std::set<std::string>>();
+    const auto since = std::make_shared<int>(-1);
     for (const Json &o : asArray(jget(App::get().zone(), "outputs")))
         want->insert(jstr(o, "id"));
-    showForm("Group Zones", 400, 280, {"zones", "zoneOp"}, [zoneId, want](FormDialog &d) {
+    showForm("Group Zones", 400, 280, {"zones", "zoneOp"}, [zoneId, want, since](FormDialog &d) {
         const Json zones = asArray(prop("zones"));
         const auto at = std::find_if(zones.begin(), zones.end(), [&](const Json &z) { return jstr(z, "id") == zoneId; });
         const Json outputs = at == zones.end() ? Json::array() : asArray(jget(*at, "outputs"));
@@ -397,8 +435,9 @@ void groupZones()
             return Rows_{note("This zone is not available.")};
         Rows_ rows;
         const Json &op = prop("zoneOp");
-        if (const std::string state = jstr(op, "state"); jstr(op, "op") == "link" && !state.empty() && state != "done")
-            rows.push_back(note(state == "failed" ? jstr(op, "error") : jstr(op, "text")));
+        const int went = working(op, "link", *since, d);
+        if (went)
+            rows.push_back(note(went > 0 ? "Linking…" : "These zones couldn't be grouped (" + jstr(op, "error") + ")."));
         const auto line = [&](const Json &o, const std::string &more, bool can) {
             FormRow r = check(outputName(o) + more, want->contains(jstr(o, "id")), [want, id = jstr(o, "id"), &d](bool on) {
                 on ? void(want->insert(id)) : void(want->erase(id));
@@ -432,7 +471,7 @@ void groupZones()
                     others += (others.empty() ? "" : ", ") + (outputName(o).empty() ? "Unnamed" : outputName(o));
                 }
             }
-        d.enableDefault(*want != in);
+        d.enableDefault(*want != in && went <= 0);
         if (!any)
             rows.push_back(note("Nothing to add."));
         if (cannot)
@@ -441,13 +480,15 @@ void groupZones()
                                              "It is only possible to group zones with other zones of the same type (e.g., AirPlay with AirPlay). Zones that use RAAT (like Roon Bridge or Roon Ready devices) can be linked with each other, unless they're configured as Private zones.", {{"OK"}});
                                      }}}, "", counted(cannot, "zone") + " can't be grouped here."));
         return rows;
-    }, [zoneId, want](FormDialog &d) {
-        d.button("Group", [zoneId, want] {
+    }, [zoneId, want, since](FormDialog &d) {
+        d.button("Group", [zoneId, want, since, d = &d] {
+            *since = jint(prop("zoneOp"), "seq");
             Json outputs = Json::array();
             for (const std::string &o : *want)
                 outputs.push_back(o);
             call("group", Json{{"zone", zoneId}, {"outputs", outputs}});
-            return true;
+            d->redo();
+            return false;
         });
         d.cancelButton();
         if (want->size() > 1)
@@ -461,8 +502,9 @@ void groupZones()
 void transferZone()
 {
     auto to = std::make_shared<Json>(nullptr);
+    const auto since = std::make_shared<int>(-1);
     const std::string from = jstr(App::get().zone(), "id"), name = jstr(App::get().zone(), "name");
-    showForm("Transfer to Zone", 400, 130, {"zones"}, [to, from, name](FormDialog &d) {
+    showForm("Transfer to Zone", 400, 150, {"zones", "zoneOp"}, [to, from, name, since](FormDialog &d) {
         std::vector<Option> zones;
         for (const Json &z : asArray(prop("zones")))
             if (jstr(z, "id") != from) {
@@ -471,20 +513,40 @@ void transferZone()
             }
         if (to->is_null() && !zones.empty())
             *to = zones.front().value;
-        d.enableDefault(!zones.empty());
+        const Json &op = prop("zoneOp");
+        const int went = working(op, "transfer", *since, d);
+        d.enableDefault(!zones.empty() && went <= 0);
         if (zones.empty())
             return Rows_{note("No other zones.")};
-        return Rows_{note("Transfer the queue and playback of " + name + " to:"), choice("to", "Zone", zones, *to, [to, &d](const Json &v) {
+        Rows_ rows{note("Transfer the queue and playback of " + name + " to:"), choice("to", "Zone", zones, *to, [to, &d](const Json &v) {
                          *to = v;
                          d.redo();
                      })};
-    }, [to](FormDialog &d) {
-        d.button("Transfer", [to] {
-            call("transfer", Json{{"to", *to}});
-            return true;
+        if (went)
+            rows.push_back(note(went > 0 ? "Transferring…" : "The music couldn't be transferred (" + jstr(op, "error") + ")."));
+        return rows;
+    }, [to, from, since](FormDialog &d) {
+        d.button("Transfer", [to, from, since, d = &d] {
+            *since = jint(prop("zoneOp"), "seq");
+            call("transfer", Json{{"zone", from}, {"to", *to}});
+            d->redo();
+            return false;
         });
         d.cancelButton();
     });
+}
+
+// "hometheater" and "desk2" as a menu says them.
+std::string iconName(std::string k)
+{
+    static const std::map<std::string, std::string> apart = {{"livingroom", "Living Room"}, {"bunkbed", "Bunk Bed"}, {"diningroom", "Dining Room"}, {"hometheater", "Home Theater"}, {"tv", "TV"}, {"listeningroom", "Listening Room"},
+                                                             {"gameroom", "Game Room"}, {"beermug", "Beer Mug"}, {"artistcanvas", "Artist Canvas"}, {"animalhead", "Animal Head"}, {"doghouse", "Dog House"}};
+    if (const auto it = apart.find(k); it != apart.end())
+        return it->second;
+    k[0] = char(std::toupper(k[0]));
+    if (k.back() >= '0' && k.back() <= '9')
+        k.insert(k.size() - 1, " ");
+    return k;
 }
 
 void zoneSettings()
@@ -502,7 +564,7 @@ void zoneSettings()
                                                  "weights", "basketball", "football", "hoop", "animalhead", "dog", "bed2", "trophy", "pool", "jacuzzi", "patio", "house", "rooftop", "doghouse", "saw", "car",
                                                  "earbuds", "headphones", "boombox", "tablet", "phone", "laptop", "woman", "man", "boy", "girl"};
         for (const char *k : kIcons)
-            options.push_back({std::string_view(k) == "default" ? "Default icon" : k, k});
+            options.push_back({std::string_view(k) == "default" ? "Default Icon" : iconName(k), k});
         const std::string icon = jstr(jget(prop("zoneSetup"), "zone"), "iconKey");
         rows.push_back(choice("icon", "Zone icon", options, icon.empty() ? "default" : icon, [](const Json &v) { call("zoneIcon", Json{{"key", v}}); }));
         options.clear();
@@ -572,7 +634,9 @@ void sleepTimer()
 void deviceSetup()
 {
     const Json all = asArray(jget(prop("zoneSetup"), "endpoints"));
-    if (!all.empty())
+    if (all.size() > 1)
+        zoneSettings();   // each has its button there
+    else if (!all.empty())
         setupEndpoint("device", jstr(all[0], "oid"));
     else
         ask("No device to set up.", "", {{"OK"}}, false);

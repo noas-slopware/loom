@@ -282,7 +282,7 @@ Rows_ setup(State &, FormDialog &)
     on("remotes", "Accept connections from remotes", "coreSetEnableServer");
     on("squeezebox", "Enable Squeezebox support", "coreSetEnableSqueezebox");
     if (jbool(jget(s, "hqplayer"), "supported"))
-        rows.push_back(buttons({{"Add HQPlayer…", [] { askText("Add HQPlayer", "Address:", "", "Add", [](const std::string &h) { call("coreAddHqPlayer", Json{{"host", base::trimmed(h)}}); }); }}}));
+        rows.push_back(buttons({{"Add HQPlayer…", [] { askText("Add HQPlayer", "Address:", "localhost", "Add", [](const std::string &h) { call("coreAddHqPlayer", Json{{"host", base::trimmed(h)}}); }); }}}, "HQPlayer", "The address of the computer that runs HQPlayer. If it runs on your Roon Server itself, leave localhost."));
     if (const Json &sc = jget(s, "songcast"); jbool(sc, "supported")) {
         std::vector<Option> nets;
         for (const Json &x : asArray(jget(sc, "subnets")))
@@ -294,8 +294,13 @@ Rows_ setup(State &, FormDialog &)
     rows.push_back(head("Roon OS"));
     const Json &os = prop("roonOs");
     rows.push_back(buttons({{jbool(os, "searching") ? "Searching…" : "Find Roon OS", [] { call("roonOsScan"); }, !jbool(os, "searching")}}));
-    for (const Json &d : asArray(jget(os, "items")))
-        rows.push_back(fact(jstr(d, "name"), jstr(d, "ip")));
+    for (const Json &d : asArray(jget(os, "items"))) {
+        std::string more = jstr(d, "ip");
+        for (const auto &[label, key] : {std::pair{", version ", "version"}, {", serial number ", "serial"}})
+            if (!jstr(d, key).empty())
+                more += label + jstr(d, key);
+        rows.push_back(buttons({{"Open", [url = jstr(d, "url").empty() ? "http://" + jstr(d, "ip") + "/" : jstr(d, "url")] { openInBrowser(url); }}}, jstr(d, "name").empty() ? jstr(d, "model") : jstr(d, "name"), more));
+    }
     rows.push_back(head("This Mac"));
     rows.push_back(pref("Roon Radio notifications", "radioNotifications"));
     return rows;
