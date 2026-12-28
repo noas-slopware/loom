@@ -28,6 +28,7 @@ src/frontends/macos9/Menu.cpp
 src/frontends/macos9/Player.cpp
 src/frontends/macos9/Preferences.cpp
 src/frontends/macos9/Queue.cpp
+src/frontends/macos9/RadioNotice.cpp
 src/frontends/macos9/Scroller.cpp
 src/frontends/macos9/Sheets.cpp
 src/frontends/macos9/SourceList.cpp

@@ -370,7 +370,7 @@ void Label::set(const std::string &text)
         return;
     const Port port(window.port());
     const Clip clip(frame);
-    EraseRect(&frame);
+    window.background();   // what is behind it: not every window has the same all over
     paint();
 }
 

@@ -77,12 +77,20 @@ void showParts(const std::string &id)
 
 const std::pair<const char *, const char *> kReasons[] = {{"dislike", "I Don’t Like This Track"}, {"not_right_now", "I Don’t Want to Hear This Right Now"}, {"bad_for_seed", "Not Related"}, {"bad_for_radio", "Bad for Radio"}, {"holiday", "Holiday Music"}};
 
-// Skips a track of Roon Radio, then asks why. No answer is fine too.
-void thumbDown(const std::string &id, const std::string &title)
+} // namespace
+
+void wantSuggestions(bool on)
 {
-    call("radioThumbDown", Json{{"id", id}});
+    static int wanted = 0;
+    wanted += on ? 1 : -1;
+    if (wanted == (on ? 1 : 0))
+        call("radioRecommendation", Json{{"on", on}});
+}
+
+void askWhy(const std::string &id, const std::string &title)
+{
     const auto why = std::make_shared<int>(0);
-    showForm("Roon Radio", 340, 200, {}, [why, title](FormDialog &d) {
+    showForm("Roon Radio", 340, 236, {}, [why, title](FormDialog &d) {
         std::vector<FormRow> rows{{.kind = FormRow::Kind::Note, .text = "Skipped “" + title + "”. Tell us why:"}};
         for (int i = 0; i < int(std::size(kReasons)); ++i)
             rows.push_back({.kind = FormRow::Kind::Check, .label = kReasons[i].second, .on = *why == i, .radio = true, .toggled = [why, i, d = &d](bool) {
@@ -99,10 +107,18 @@ void thumbDown(const std::string &id, const std::string &title)
     });
 }
 
+namespace {
+
+void thumbDown(const std::string &id, const std::string &title)
+{
+    call("radioThumbDown", Json{{"id", id}});
+    askWhy(id, title);
+}
+
 // Roon Radio's next two, to choose from.
 void beTheDj()
 {
-    call("radioRecommendation", Json{{"on", true}});
+    wantSuggestions(true);
     showForm("Be the DJ", 420, 190, {"radioRecommendation", "radioInfo"}, [](FormDialog &) {
         const Backend &b = App::get().backend;
         std::vector<FormRow> rows = {head("Music Similar to " + jstr(b.prop("radioInfo"), "seed"))};
@@ -121,7 +137,7 @@ void beTheDj()
         return rows;
     }, [](FormDialog &d) {
         d.button("Done", {});
-        d.closed = [] { call("radioRecommendation", Json{{"on", false}}); };
+        d.closed = [] { wantSuggestions(false); };
     });
 }
 
@@ -170,6 +186,10 @@ QueueWindow::QueueWindow(Rect where) : Window(Kind::Document, "Queue", where)
         refresh();
     });
     m_radio = add<CheckBox>("Roon Radio", [](bool on) { App::get().backend.call("radio", Json{{"on", on}, {"zone", jstr(App::get().zone(), "id")}}); });
+    m_radio->help = "When the queue ends, Roon goes on with music like it.";
+    m_clear->help = "Removes the tracks that are still to come.";
+    m_more->help = "What you can do with the queue and the tracks selected in it.";
+    m_table->help = "Double-click a track to play from there. Drag tracks to change their order.";
     m_radioText = add<Label>(kThemeSmallSystemFont);
     App::get().backend.changed.connect(m_life, [this](const std::set<std::string> &names) {
         if (names.contains("queueInfo") || names.contains("radioInfo") || names.contains("currentZone") || names.contains("zones"))

@@ -22,6 +22,7 @@ class MuseWindow;
 class NowPlayingWindow;
 class PlayerWindow;
 class QueueWindow;
+class RadioNotice;
 class ZonesWindow;
 
 class App {
@@ -69,15 +70,21 @@ private:
     void clicked(const EventRecord &e);
     std::vector<MenuTitle> menus();
     Entries fileMenu(), editMenu(), viewMenu(), goMenu(), controlsMenu(), zoneMenu(), windowMenu();
+    void shortcuts();
+    void callUser();
     Entry command(const std::string &text, Command c, char key = 0, UInt8 modifiers = 0, short glyph = 0);
 
     std::vector<std::unique_ptr<Browser>> m_browsers;
     std::vector<std::unique_ptr<Dialog>> m_dialogs;
     std::vector<std::unique_ptr<Window>> m_others;
     bool m_mismatch = false;
+    bool m_behind = false, m_calling = false;
+    NMRec m_call{};
+    std::string m_missed;
     std::string m_hero;   // the message that was shown
     std::string m_link;            // the share link that was opened last
     bool m_toFolder = false;
+    std::unique_ptr<RadioNotice> m_radio;
     std::unique_ptr<PlayerWindow> m_player;
     std::unique_ptr<QueueWindow> m_queue;
     std::unique_ptr<ZonesWindow> m_zones;

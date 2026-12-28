@@ -46,6 +46,12 @@ PlayerWindow::PlayerWindow(Point where) : Window(Kind::Fixed, "Player", box(wher
         if (i >= 0 && i < int(m_zoneIds.size()))
             App::get().backend.selectZone(m_zoneIds[size_t(i)]);
     });
+    m_seek->help = "Drag this to move to another place in the track.";
+    m_previous->help = "Goes back to the start of the track, or to the track before it.";
+    m_play->help = "Plays or pauses the music in this zone.";
+    m_next->help = "Goes to the next track in the queue.";
+    m_volume->help = "Sets how loud this zone plays.";
+    m_zone->help = "Choose the zone that you want to control.";
     Backend &b = App::get().backend;
     b.changed.connect(m_life, [this](const std::set<std::string> &names) {
         if (names.contains("zones") || names.contains("currentZone") || names.contains("nowPlaying"))

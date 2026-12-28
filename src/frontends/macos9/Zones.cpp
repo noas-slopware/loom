@@ -44,6 +44,10 @@ ZonesWindow::ZonesWindow(Rect where) : Window(Kind::Document, "Zones", where)
     m_level = add<Label>(kThemeSmallSystemFont);
     m_mute = add<CheckBox>("Mute", [this](bool) { App::get().backend.call("mute", Json{{"output", jstr(m_row, "output")}, {"zone", jstr(m_row, "zone")}}); });
     m_pauseAll = add<Button>("Pause All", [] { App::get().backend.call("pauseAllZones"); });
+    m_pauseAll->help = "Pauses the music in every zone.";
+    m_play->help = "Plays or pauses the music in the selected zone.";
+    m_volume->help = "Sets how loud the selected zone plays.";
+    m_mute->help = "Silences the selected zone. The music goes on.";
     App::get().backend.changed.connect(m_life, [this](const std::set<std::string> &names) {
         if (names.contains("zones") || names.contains("currentZone"))
             refresh();

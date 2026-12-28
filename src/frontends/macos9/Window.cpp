@@ -8,6 +8,39 @@
 
 namespace loom::macos9 {
 
+namespace {
+
+// Balloon Help: the system asks what is under the pointer while the user has balloons on.
+pascal OSStatus helpFor(WindowRef ref, Point at, HMContentRequest request, HMContentProvidedType *provided, HMHelpContentRec *c)
+{
+    static CFStringRef text = nullptr;
+    if (text)
+        CFRelease(std::exchange(text, nullptr));
+    if (request != kHMSupplyContent)
+        return noErr;
+    *provided = kHMContentNotProvided;
+    const Window *w = Window::of(ref);
+    if (!w)
+        return noErr;
+    Rect content;
+    GetWindowBounds(ref, kWindowContentRgn, &content);
+    const View *v = w->viewAt({short(at.v - content.top), short(at.h - content.left)});
+    if (!v || v->help.empty())
+        return noErr;
+    text = CFStringCreateWithCString(nullptr, v->help.c_str(), kCFStringEncodingUTF8);
+    c->version = kMacHelpVersion;
+    c->absHotRect = v->frame;
+    OffsetRect(&c->absHotRect, content.left, content.top);
+    c->tagSide = kHMDefaultSide;
+    c->content[0].contentType = kHMCFStringContent;
+    c->content[0].u.tagCFString = text;
+    c->content[1].contentType = kHMNoContent;
+    *provided = kHMContentProvided;
+    return noErr;
+}
+
+} // namespace
+
 void View::place(const Rect &r)
 {
     if (EqualRect(&r, &frame))
@@ -62,6 +95,9 @@ Window::Window(Kind kind, const std::string &title, Rect where)
         takeDrops(*this);
     SetAutomaticControlDragTrackingEnabledForWindow(m_ref, true);
     m_drops = kind == Kind::Document;
+    m_floats = kind == Kind::Utility;
+    static const HMWindowContentUPP help = NewHMWindowContentUPP(helpFor);
+    HMInstallWindowContentCallback(m_ref, help);
 }
 
 Window::~Window()

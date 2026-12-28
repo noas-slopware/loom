@@ -14,6 +14,7 @@ std::vector<MenuTitle> g_titles;
 std::vector<MenuRef> g_bar, g_subs;
 std::map<std::pair<MenuID, int>, std::function<void()>> g_run;
 MenuID g_nextSub = kFirstSub;
+MenuItemIndex g_ownHelp = 0;   // where ours begin in the Help menu
 
 void fill(MenuRef menu, const Entries &entries)
 {
@@ -63,6 +64,12 @@ void refill()
 {
     dropSubs();
     for (size_t i = 0; i < g_bar.size(); ++i) {
+        if (g_ownHelp && g_titles[i].title == "Help") {
+            if (const int n = CountMenuItems(g_bar[i]) - g_ownHelp + 1; n > 0)
+                DeleteMenuItems(g_bar[i], g_ownHelp, ItemCount(n));
+            fill(g_bar[i], g_titles[i].entries());
+            continue;
+        }
         DeleteMenuItems(g_bar[i], 1, i ? CountMenuItems(g_bar[i]) : 1);
         if (i) {
             fill(g_bar[i], g_titles[i].entries());
@@ -94,6 +101,10 @@ void setMenuBar(std::vector<MenuTitle> titles)
     g_titles = std::move(titles);
     for (size_t i = 0; i < g_titles.size(); ++i) {
         MenuRef m;
+        if (g_titles[i].title == "Help" && HMGetHelpMenu(&m, &g_ownHelp) == noErr && m) {
+            g_bar.push_back(m);
+            continue;
+        }
         CreateNewMenu(MenuID(kApple + i), 0, &m);
         if (i) {
             SetMenuTitleWithCFString(m, Str(g_titles[i].title));

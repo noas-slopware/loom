@@ -6,6 +6,11 @@
 
 namespace loom::macos9 {
 
+// The Core makes Roon Radio's suggestions while anybody wants them. Every true is followed by a false.
+void wantSuggestions(bool on);
+// Why a pick of Roon Radio was not wanted. No answer is fine too.
+void askWhy(const std::string &id, const std::string &title);
+
 class QueueWindow : public Window {
 public:
     explicit QueueWindow(Rect where);

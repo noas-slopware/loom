@@ -7,12 +7,14 @@
 #include "Devices.h"
 #include "Dialog.h"
 #include "Focus.h"
+#include "FormRows.h"
 #include "Info.h"
 #include "Library.h"
 #include "Muse.h"
 #include "Player.h"
 #include "Preferences.h"
 #include "Queue.h"
+#include "RadioNotice.h"
 #include "Sheets.h"
 #include "Text.h"
 #include "YearOnRecord.h"
@@ -97,6 +99,7 @@ App::App() : prefs(base::paths::stateDir() + "/Mac OS.conf"), backend(base::path
         AEInstallEventHandler(kCoreEventClass, id, handler, 0, false);
     AEInstallEventHandler(kCoreEventClass, kAEOpenDocuments, NewAEEventHandlerUPP(openFiles), 0, false);
     setMenuBar(menus());
+    m_radio = std::make_unique<RadioNotice>();
     backend.state.message.connect(m_life, [this](const std::string &text) { message(text); });
     backend.changed.connect(m_life, [this](const std::set<std::string> &names) {
         if (names.contains("playFeedback"))
@@ -140,6 +143,7 @@ void App::shareLink(const Json &l)
 App::~App()
 {
     m_life.reset();
+    m_radio.reset();
     m_dialogs.clear();
     m_others.clear();
     m_infos.clear();
@@ -198,6 +202,16 @@ void App::handle(const EventRecord &e)
         if (Window *w = Window::of(reinterpret_cast<WindowRef>(e.message)))
             w->handle(e);
         break;
+    case osEvt:
+        if ((UInt32(e.message) >> 24) == suspendResumeMessage) {
+            m_behind = !(e.message & resumeFlag);
+            m_behind ? HideFloatingWindows() : ShowFloatingWindows();
+            if (!m_behind && std::exchange(m_calling, false))
+                NMRemove(&m_call);
+            if (!m_behind)
+                message(std::exchange(m_missed, {}));
+        }
+        break;
     case kHighLevelEvent:
         AEProcessAppleEvent(&e);
         break;
@@ -207,6 +221,45 @@ void App::handle(const EventRecord &e)
     if (e.what == mouseDown || e.what == keyDown || e.what == activateEvt)
         if (Window *w = Window::front(); w && m_dialogs.empty())
             item.about(w->chosen());
+}
+
+// Loom's icon blinks in the corner of the menu bar until the user comes to it.
+void App::callUser()
+{
+    if (!m_behind || m_calling)
+        return;
+    static Handle icon = nullptr;
+    if (!icon)
+        GetIconSuite(&icon, 128, kSelectorAllSmallData);
+    m_call = {};
+    m_call.qType = nmType;
+    m_call.nmMark = 1;
+    m_call.nmIcon = icon;
+    m_calling = NMInstall(&m_call) == noErr;
+}
+
+// Straight from the menus, so the list is never behind them.
+void App::shortcuts()
+{
+    Json rows = Json::array();
+    const std::function<void(const Entries &)> add = [&](const Entries &entries) {
+        for (const Entry &e : entries) {
+            const char *glyph = e.glyph == kMenuLeftArrowGlyph ? "Left Arrow" : e.glyph == kMenuRightArrowGlyph ? "Right Arrow" : e.glyph == kMenuUpArrowGlyph ? "Up Arrow" : e.glyph == kMenuDownArrowGlyph ? "Down Arrow" : nullptr;
+            if (e.key || glyph)
+                rows.push_back(Json{{"what", e.text}, {"keys", std::string("Command-") + (e.modifiers & kMenuOptionModifier ? "Option-" : "") + (e.modifiers & kMenuShiftModifier ? "Shift-" : "") + (glyph ? std::string(glyph) : std::string(1, e.key))}});
+            add(e.sub);
+        }
+    };
+    for (const Entries &m : {fileMenu(), editMenu(), viewMenu(), goMenu(), item.entries(), controlsMenu(), zoneMenu(), windowMenu()})
+        add(m);
+    for (const auto &[what, keys] : {std::pair{"Play or pause", "Space"}, {"Open what is selected", "Return"}, {"Open it in a new window", "Command-Return"}, {"Find by name", "Type its first letters"}})
+        rows.push_back(Json{{"what", what}, {"keys", keys}});
+    const ListDialog l = listDialog("Keyboard Shortcuts", 420, 300, {{"Command", 200, [](const Json &r) { return jstr(r, "what"); }}, {"Keys", 170, [](const Json &r) { return jstr(r, "keys"); }}}, false);
+    l.note->show(false);
+    l.dialog->arrange = [t = l.table](Rect r) { t->place(r); };
+    l.table->rows.setList(rows);
+    l.dialog->button("Done", {});
+    l.dialog->layout();
 }
 
 void App::clicked(const EventRecord &e)
@@ -227,7 +280,7 @@ void App::clicked(const EventRecord &e)
     switch (part) {
     case inContent:
         // The first click in a window behind only brings it to the front.
-        if (ref != FrontWindow())
+        if (w != Window::front() && !w->floats())
             SelectWindow(ref);
         else
             w->handle(e);
@@ -392,8 +445,12 @@ void App::showMuse()
 void App::toasts()
 {
     for (const Json &t : daemon2::asArray(jget(backend.prop("alerts"), "toasts")))
-        if (const std::string id = jget(t, "id").is_string() ? jstr(t, "id") : jget(t, "id").dump(); m_toasted.insert(id).second && !jstr(t, "text").empty())
+        if (const std::string id = jget(t, "id").is_string() ? jstr(t, "id") : jget(t, "id").dump(); m_toasted.insert(id).second && !jstr(t, "text").empty()) {
             message(jstr(t, "text"));
+            if (m_behind)
+                m_missed = jstr(t, "text");   // again when the user is back
+            callUser();
+        }
 }
 
 void App::showInfo(const std::string &which)
@@ -424,6 +481,7 @@ void App::hero()
     if (oid.empty() || oid == m_hero)
         return;
     m_hero = oid;
+    callUser();
     backend.call("messageSeen", Json{{"oid", oid}});
     const auto gone = [oid] { Backend::get().call("messageDismiss", Json{{"oid", oid}}); };
     std::vector<Answer> answers;
@@ -542,7 +600,8 @@ std::vector<MenuTitle> App::menus()
             {"Item", [this] { return item.entries(); }},
             {"Controls", [this] { return controlsMenu(); }},
             {"Zone", [this] { return zoneMenu(); }},
-            {"Window", [this] { return windowMenu(); }}};
+            {"Window", [this] { return windowMenu(); }},
+            {"Help", [this] { return Entries{{.text = "Keyboard Shortcuts…", .run = [this] { shortcuts(); }}}; }}};
     // While a dialog is open only the Edit menu is of use.
     for (MenuTitle &t : all)
         if (t.title != "Edit")

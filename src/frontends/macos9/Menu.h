@@ -31,7 +31,7 @@ using Entries = std::vector<Entry>;
 
 inline Entry line() { return {"-", {}}; }
 
-// One title of the menu bar.
+// One title of the menu bar. "Help" is the system's own menu, the entries go under what it has.
 struct MenuTitle {
     std::string title;
     std::function<Entries()> entries;

@@ -38,10 +38,12 @@ public:
 
 private:
     void check();
+    std::u16string held() const;   // by MLTE
     TXNObject m_text = nullptr;
     TXNFrameID m_frame = 0;
     bool m_lines, m_focused = false;
     std::string m_last;
+    std::u16string m_given, m_kept;   // the text that was set, and what MLTE made of it
     base::Timer m_caret;
 };
 

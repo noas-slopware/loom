@@ -154,7 +154,18 @@ Record, then the open windows.
 
 ### Help
 
-Loom Help, Keyboard Shortcuts. Balloon Help covers every control. About Loom… is in the Apple menu.
+Keyboard Shortcuts, made from the menus. Balloon Help covers the controls whose title doesn't say it all; menu items have none,
+CarbonLib doesn't show them. About Loom… is in the Apple menu.
+
+### Coming up
+
+When Roon Radio is about to go on by itself, a small floating window says what comes in the last 30 seconds: Add to Queue,
+Pick Another, and "Don't show this again" (Preferences has the same setting). Its close box is "not this time".
+
+### While another application is in front
+
+Floating windows hide. When a message comes, Loom's icon blinks in the menu bar, and the message is in the status line again
+when the user is back.
 
 ### Keys that differ from the other frontends
 

@@ -415,9 +415,11 @@ bool Table::key(const EventRecord &e, char c)
     switch (c) {
     case kReturnCharCode:
     case kEnterCharCode:
-        if (const auto s = selection(); !s.empty() && open)
+        if (const auto s = selection(); !s.empty() && open) {
             open(s.front(), e.modifiers & cmdKey);
-        return true;
+            return true;
+        }
+        return false;   // the default button's
     case kUpArrowCharCode:
     case kDownArrowCharCode:
     case kPageUpCharCode:

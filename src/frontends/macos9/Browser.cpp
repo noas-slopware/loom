@@ -224,6 +224,14 @@ Browser::Browser(Rect where) : Window(Kind::Document, "Loom", where), m_pages([t
         status();
     });
     Backend::get().changed.connect(m_life, [this](const std::set<std::string> &names) { changed(names); });
+    m_back->help = "Goes back to the page you saw before this one.";
+    m_forward->help = "Goes forward again after you went back.";
+    m_search->help = "Type what you are looking for and press Return. This searches your library and your streaming services.";
+    m_sort->help = "Choose what this page is sorted by.";
+    m_focusOn->help = "Narrows this page down: by genre, date, performer, format and more.";
+    m_filter->help = "Shows only the items with this text in them.";
+    m_list->help = "Click a page to go to it. You can drag albums and tracks to Listen Later or to a playlist.";
+    m_grid->help = "Double-click an item to open it. Hold down the Control key and click for everything you can do with it.";
     m_playlists.setModel("railPlaylists");
     m_playlists.reset.connect(m_life, [this] { fillSources(); });
     m_playlists.changed.connect(m_life, [this](int, int) { fillSources(); });

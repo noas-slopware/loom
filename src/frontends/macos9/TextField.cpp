@@ -2,7 +2,7 @@
 
 #include "Text.h"
 
-#include <vector>
+#include <algorithm>
 
 namespace loom::macos9 {
 
@@ -81,14 +81,34 @@ void TextField::paint()
     TXNDraw(m_text, nullptr);
 }
 
-std::string TextField::text() const
+std::u16string TextField::held() const
 {
     Handle h = nullptr;
     if (TXNGetDataEncoded(m_text, kTXNStartOffset, kTXNEndOffset, &h, kTXNUnicodeTextData) != noErr || !h)
         return {};
     HLock(h);
-    const CFStringRef s = CFStringCreateWithCharacters(nullptr, reinterpret_cast<const UniChar *>(*h), GetHandleSize(h) / 2);
+    std::u16string out(reinterpret_cast<const char16_t *>(*h), size_t(GetHandleSize(h)) / 2);
     DisposeHandle(h);
+    return out;
+}
+
+std::string TextField::text() const
+{
+    std::u16string now = held();
+    // A character no font here has comes back as "?". What the user didn't touch is as it was given to us: it must not
+    // be saved like that.
+    if (m_given != m_kept && m_given.size() == m_kept.size()) {
+        const size_t most = std::min(now.size(), m_kept.size());
+        size_t head = 0, tail = 0;
+        while (head < most && now[head] == m_kept[head])
+            ++head;
+        while (tail < most - head && now[now.size() - 1 - tail] == m_kept[m_kept.size() - 1 - tail])
+            ++tail;
+        now = m_given.substr(0, head) + now.substr(head, now.size() - head - tail) + m_given.substr(m_given.size() - tail);
+    } else if (now == m_kept) {
+        now = m_given;
+    }
+    const CFStringRef s = CFStringCreateWithCharacters(nullptr, reinterpret_cast<const UniChar *>(now.data()), CFIndex(now.size()));
     const CFRange all = CFRangeMake(0, CFStringGetLength(s));
     CFIndex n = 0;
     CFStringGetBytes(s, all, kCFStringEncodingUTF8, '?', false, nullptr, 0, &n);
@@ -103,8 +123,8 @@ void TextField::set(const std::string &text)
     if (text == m_last)
         return;
     const Str s(text);
-    std::vector<UniChar> chars(size_t(CFStringGetLength(s)));
-    CFStringGetCharacters(s, CFRangeMake(0, CFIndex(chars.size())), chars.data());
+    std::u16string chars(size_t(CFStringGetLength(s)), 0);
+    CFStringGetCharacters(s, CFRangeMake(0, CFIndex(chars.size())), reinterpret_cast<UniChar *>(chars.data()));
     TXNSetData(m_text, kTXNUnicodeTextData, chars.data(), chars.size() * 2, kTXNStartOffset, kTXNEndOffset);
     // MLTE keeps the Roman font for text that wasn't typed: the font of the text's own script then.
     ScriptCode script = smRoman;
@@ -124,7 +144,9 @@ void TextField::set(const std::string &text)
     a[1].size = kTXNQDFontSizeAttributeSize;
     a[1].data.dataValue = UInt32(size) << 16;
     TXNSetTypeAttributes(m_text, 2, a, kTXNStartOffset, kTXNEndOffset);
-    m_last = text;
+    m_given = std::move(chars);
+    m_kept = held();
+    m_last = this->text();
     draw();
 }
 

@@ -320,7 +320,9 @@ NowPlayingWindow::NowPlayingWindow(const Rect &where) : Window(Kind::Document, "
         }
     });
     m_customize = add<Button>("Customize…", [] { customize(); });
+    m_customize->help = "Choose what this window shows.";
     m_wave = add<Waveform>();
+    m_wave->help = "How loud the track is over its length. Click to go to that place.";
     m_wave->show(false);
     m_page = add<Page>();
     m_page->empty = "Nothing is playing.";

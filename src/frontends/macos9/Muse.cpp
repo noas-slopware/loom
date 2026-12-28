@@ -434,6 +434,7 @@ MuseWindow::MuseWindow(const Rect &where) : Window(Kind::Document, "MUSE", where
                     call("setDspItemEnabled", Json{{"oid", jstr(it, "oid")}, {"on", !jbool(it, "enabled")}});
     };
     m_add = add<Button>("Add Filter", [this] { addFilter(); });
+    m_add->help = "Adds another step to the sound of this zone.";
     m_form = add<Form>();
     focus(m_list);
     Backend::get().changed.connect(m_life, [this](const std::set<std::string> &names) {

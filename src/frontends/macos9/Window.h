@@ -49,6 +49,7 @@ public:
 
     Window &window;
     Rect frame{};
+    std::string help;   // for Balloon Help
 
 private:
     bool m_shown = true;
@@ -69,6 +70,7 @@ public:
     CGrafPtr port() const { return GetWindowPort(m_ref); }
     Rect size() const;   // the content, from 0, 0
     bool active() const { return m_active; }
+    bool floats() const { return m_floats; }
     void bring();
     void setTitle(const std::string &title, const std::string &otherwise = {});   // `otherwise`: where the system can't draw it
     const std::string &title() const { return m_title; }
@@ -115,7 +117,7 @@ private:
     std::string m_title;
     std::vector<std::unique_ptr<View>> m_views;
     View *m_focus = nullptr;
-    bool m_active = false, m_drops = false;
+    bool m_active = false, m_drops = false, m_floats = false;
     base::Lifetime m_life;
 };
 
