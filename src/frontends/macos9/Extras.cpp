@@ -152,7 +152,7 @@ void SoundClip::play(const std::string &url, std::function<void(const std::strin
 void essentialsDialog(const std::string &artist, int at)
 {
     call("essentialsDeckLoad", Json{{"focus", at}});
-    const ListDialog l = listDialog("Essentials", 500, 280, {{"", 20, [](const Json &r) { return std::string(!SoundClip::get().now().empty() && SoundClip::get().now() == jstr(r, "clipUrl") ? "♪" : ""); }, {}, teCenter},
+    const ListDialog l = listDialog("Essentials", 500, 280, {{"", 32, [](const Json &r) { return std::string(!SoundClip::get().now().empty() && SoundClip::get().now() == jstr(r, "clipUrl") ? "♪" : ""); }, {}, teCenter},
                                                              {"Track", 170, [](const Json &r) { return jstr(r, "trackTitle"); }},
                                                              {"Album", 150, [](const Json &r) { return jstr(r, "subtitle"); }},
                                                              {"Shared By", 100, [](const Json &r) { return jstr(r, "sharer").empty() ? jstr(jget(r, "sharer"), "name") : jstr(r, "sharer"); }}}, false);

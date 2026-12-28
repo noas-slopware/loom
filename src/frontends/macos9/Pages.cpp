@@ -668,7 +668,7 @@ Pages::Blocks Pages::album()
     t.columns.push_back({"", 150, field("artist")});
     if (mixed)
         t.columns.push_back({"", 64, field("format")});
-    t.columns.push_back({"", 20, [](const Json &r) { return std::string(jbool(r, "favorite") ? "♥" : ""); }, {}, teCenter});
+    t.columns.push_back({"", 32, [](const Json &r) { return std::string(jbool(r, "favorite") ? "♥" : ""); }, {}, teCenter});
     t.columns.push_back({"", 30, [](const Json &r) { const int n = jint(r, "plays"); return n > 0 ? std::to_string(n) : std::string(); }, {}, teFlushRight});
     t.columns.push_back({"", 46, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight});
     t.dimmed = [](const Json &r) { return jbool(r, "hidden") || (jget(r, "available").is_boolean() && !jbool(r, "available")); };

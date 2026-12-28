@@ -41,9 +41,9 @@ void call(const std::string &method, const Json &args = Json::object()) { App::g
 void showParts(const std::string &id)
 {
     call("queueParts", Json{{"id", id}});
-    const ListDialog l = listDialog("Parts", 460, 260, {{"", 24, [](const Json &r) { return std::string(jbool(r, "playing") ? "▶" : ""); }, {}, teCenter},
+    const ListDialog l = listDialog("Parts", 460, 260, {{"", 32, [](const Json &r) { return std::string(jbool(r, "playing") ? "▶" : ""); }, {}, teCenter},
                                                         {"Part", 230, trackTitle},
-                                                        {"Time", 46, [](const Json &r) { return jint(r, "length") > 0 ? clock(jint(r, "length")) : std::string(); }, {}, teFlushRight},
+                                                        {"Time", 58, [](const Json &r) { return jint(r, "length") > 0 ? clock(jint(r, "length")) : std::string(); }, {}, teFlushRight},
                                                         {"Performed by", 130, [](const Json &r) {
                                                              std::string who;
                                                              for (const Json &p : daemon2::asArray(jget(r, "mainPerformers")))
@@ -152,9 +152,9 @@ QueueWindow::QueueWindow(Rect where) : Window(Kind::Document, "Queue", where)
     m_more = add<Button>("Queue", nullptr);
     m_more->setMenu([this] { return menu(); });
     m_table = add<Table>(std::vector<Column>{
-        {"", 24, [](const Json &r) { return std::string(jstr(r, "kind") == "now" ? "▶" : ""); }, {}, teCenter},
+        {"", 32, [](const Json &r) { return std::string(jstr(r, "kind") == "now" ? "▶" : ""); }, {}, teCenter},
         {"Track", 190, trackTitle},
-        {"Time", 46, [](const Json &r) { return jint(r, "length") > 0 ? clock(jint(r, "length")) : std::string(); }, {}, teFlushRight},
+        {"Time", 58, [](const Json &r) { return jint(r, "length") > 0 ? clock(jint(r, "length")) : std::string(); }, {}, teFlushRight},
         {"Artist", 140, [](const Json &r) { return jstr(r, "artist"); }}});
     m_table->bold = [](const Json &r) { return jstr(r, "kind") == "now"; };
     m_table->dimmed = [](const Json &r) { return jstr(r, "kind") == "played" || jstr(r, "kind") == "skipped"; };

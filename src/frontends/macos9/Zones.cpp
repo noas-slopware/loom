@@ -31,7 +31,7 @@ ZonesWindow::ZonesWindow(Rect where) : Window(Kind::Document, "Zones", where)
     minWidth = 380;
     minHeight = 180;
     m_table = add<Table>(std::vector<Column>{
-        {"", 22, [](const Json &r) { return std::string(jbool(r, "current") ? "✓" : ""); }, {}, teCenter},
+        {"", 32, [](const Json &r) { return std::string(jbool(r, "current") ? "✓" : ""); }, {}, teCenter},
         {"Zone", 170, [](const Json &r) { return jstr(r, "name"); }},
         {"Playing", 180, [](const Json &r) { return jstr(r, "playing"); }},
         {"Volume", 60, [](const Json &r) { return jstr(r, "level"); }, {}, teFlushRight}});

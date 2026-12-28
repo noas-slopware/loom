@@ -169,7 +169,7 @@ Entries albumDocuments()
 
 void albumVersions()
 {
-    const ListDialog l = listDialog("Versions", 520, 280, {{"", 24, [](const Json &r) { return std::string(jbool(r, "current") ? "✓" : ""); }, {}, teCenter},
+    const ListDialog l = listDialog("Versions", 520, 280, {{"", 32, [](const Json &r) { return std::string(jbool(r, "current") ? "✓" : ""); }, {}, teCenter},
                                                            {"Album", 170, [](const Json &r) { return jstr(r, "title"); }},
                                                            {"Version", 100, [](const Json &r) { return jstr(r, "version"); }},
                                                            {"Format", 110, [](const Json &r) { return jstr(r, "formatText").empty() ? jstr(r, "format") : jstr(r, "formatText"); }},
