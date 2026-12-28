@@ -66,7 +66,7 @@ bool plainer(std::vector<UniChar> &u)
         // 0x200d stays, it joins emoji.
         if (c == 0xad || c == 0x200b || c == 0x200c || c == 0x200e || c == 0x200f || (c >= 0x202a && c <= 0x202e) || c == 0x2060 || c == 0xfeff)
             return changed = true;
-        const UniChar plain = (c >= 0x2000 && c <= 0x200a) || c == 0x202f || c == 0x205f ? ' ' : c == 0x2010 || c == 0x2011 ? '-' : c;
+        const UniChar plain = (c >= 0x2000 && c <= 0x200a) || c == 0x202f || c == 0x205f ? ' ' : c == 0x2010 || c == 0x2011 ? '-' : c == 0x2713 ? 0x221a : c;   // no Mac encoding has the check mark; the square root sign was used for it
         changed |= plain != c;
         c = plain;
         return false;
