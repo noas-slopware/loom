@@ -1074,6 +1074,10 @@ Pages::Blocks Pages::artist()
                              if (jbool(prop(), "essentialsHidden") || jbool(Backend::get().prop("artistExtras"), "essentialsHidden"))
                                  e.push_back({.text = "Show Essentials for This Artist", .run = [] { call("essentialsHide", Json{{"hidden", false}}); }});
                              e.push_back({.text = "View All Albums", .run = [oid, name] { openAlbumsFocused("performers", oid, name, false); }});
+                             e.push_back({.text = "View All Tracks", .run = [oid, name] {
+                                              call("browserView", Json{{"page", "tracks"}, {"view", Json{{"focus", Json::array({Json{{"column", "performers"}, {"id", oid}, {"text", name}, {"exclude", false}}})}, {"favorites", false}, {"filter", ""}}}});
+                                              App::get().open("tracks", Json::object(), false);
+                                          }});
                              return e;
                          }});
     out.push_back(std::move(h));
@@ -1085,14 +1089,27 @@ Pages::Blocks Pages::artist()
     } else if (jget(a, "bio").is_object() && !jstr(jget(a, "bio"), "text").empty()) {
         add(out, {.kind = Block::Kind::Text, .id = "bio0", .title = "Biography", .text = editorial(jget(a, "bio")), .show = 6});
     }
+    // "1 March 2001 (aged 25)": the age goes with the later of the two dates.
+    const std::string aged = jstr(a, "agedText"), died = jstr(a, "died");
+    const auto dated = [&](const std::string &date, bool last) { return date.empty() || aged.empty() || !last ? date : date + " " + aged; };
     std::vector<std::pair<std::string, Rich>> f = {
-        {group ? "Formed" : "Born", plain(joined({jstr(a, "born"), jstr(a, "from"), jstr(a, "died").empty() ? jstr(a, "agedText") : ""}))},
-        {group ? "Disbanded" : "Died", plain(joined({jstr(a, "died"), jstr(a, "died").empty() ? "" : jstr(a, "agedText"), jstr(a, "diedPlace")}))},
+        {group ? "Formed" : "Born", plain(joined({dated(jstr(a, "born"), died.empty()), jstr(a, "from")}))},
+        {group ? "Disbanded" : "Died", plain(joined({dated(died, true), jstr(a, "diedPlace")}))},
         {"Also known as", plain(jstr(a, "aka"))},
         {"Member of", people(jget(a, "memberOf"))}};
     for (const Json &r : asArray(jget(a, "relatives")))
         if (jstr(r, "heading") != "Member of")
             f.emplace_back(jstr(r, "heading"), people(jget(r, "people")));
+    Rich web;
+    for (const Json &l : asArray(jget(a, "links"))) {
+        const std::string url = jstr(l, "url"), text = firstOf(l, {"name", "label"});
+        if (url.empty())
+            continue;
+        if (!web.empty())
+            web.push_back({", "});
+        web.push_back({text.empty() ? "Link" : text, [url](bool) { openInBrowser(url); }});
+    }
+    f.emplace_back("Around the web", std::move(web));
     add(out, facts("facts", "Information", std::move(f)));
 
     const Json &popular = jget(a, "popularTracks"), &own = jget(a, "libraryTracks");
@@ -1180,6 +1197,8 @@ Pages::Blocks Pages::artist()
         add(out, covers("nugsrecent", jstr(r, "title"), which == "latest" ? latest : popular, "album"));
     }
     if (const Json &s = jget(a, "shows"); s.is_object()) {
+        if (asArray(jget(s, "rows")).empty())
+            add(out, {.kind = Block::Kind::Text, .id = "noshows", .title = "All shows", .text = plain(jbool(s, "loading") ? "Loading shows…" : "No nugs releases found.")});
         Block b = covers("shows", "All shows", jget(s, "rows"), "album", Icon::Album, 2);
         b.cell = [](const Json &r) { return CellText{jstr(r, "image"), jstr(r, "title"), firstOf(r, {"showDate", "year"})}; };
         const bool any = !b.rows.empty(), open = whole && whole("shows");
@@ -1201,6 +1220,10 @@ Pages::Blocks Pages::artist()
         b.columns = {{"", 90, field("date")}, {"", 180, field("name")}, {"", 140, field("venue")}, {"", 120, field("location")},
                      {"", 60, [](const Json &r) { return std::string(jbool(r, "canceled") ? "canceled" : ""); }}};
         b.open = [](const Json &r, bool) { openInBrowser(jstr(r, "url")); };
+        if (b.rows.empty())
+            b.rows = asArray(jget(c, "featured"));
+        if (b.rows.empty() && jget(c, "loading") == Json(false) && !jbool(c, "failed"))
+            add(out, {.kind = Block::Kind::Text, .id = "noconcerts", .title = "Upcoming Concerts", .text = plain("No upcoming concerts.")});
         add(out, std::move(b));
     }
     const auto persons = [&](const char *id, const std::string &title, const Json &rows) { add(out, covers(id, title, rows, "artist", Icon::Artist)); };
@@ -1218,6 +1241,8 @@ Pages::Blocks Pages::artist()
     persons("also", jstr(jget(a, "alsoFrom"), "title"), jget(jget(a, "alsoFrom"), "people"));
     persons("featured", "Featured collaboration", jget(jget(a, "featuredCollaboration"), "people"));
     add(out, tracks("featuredtracks", "Featured collaboration", head(jget(jget(a, "featuredCollaboration"), "tracks"), 6)));
+    if (const Json &c = jget(a, "coveredPerformer"); !jstr(c, "title").empty())
+        add(out, tracks("covered", jstr(c, "title"), jget(c, "tracks")));
     n = 0;
     for (const Json &r : asArray(jget(a, "related")))
         persons(("related" + std::to_string(n++)).c_str(), jstr(r, "heading"), jget(r, "people"));
@@ -1248,7 +1273,8 @@ Pages::Blocks Pages::work()
     out.push_back(std::move(h));
     const Json &about = jget(w, "descriptions");
     if (about.is_array() && !about.empty())
-        add(out, {.kind = Block::Kind::Text, .id = "about", .title = "Description", .text = editorial(about[0]), .show = 6});
+        for (size_t i = 0; i < about.size(); ++i)
+            add(out, {.kind = Block::Kind::Text, .id = "about" + std::to_string(i), .title = reviewTitle("Description", about, i), .closed = i > 0, .text = editorial(about[i]), .show = 6});
     else if (!jstr(w, "blurb").empty())
         add(out, {.kind = Block::Kind::Text, .id = "about", .title = "Description", .text = editorial(Json{{"text", jstr(w, "blurb")}}), .show = 6});
     if (const Json &parts = jget(w, "parts"); parts.is_array() && !parts.empty()) {
@@ -1331,7 +1357,9 @@ Pages::Blocks Pages::genre()
     const Json &g = prop();
     Blocks out;
     const std::string name = jstr(m_args, "name");
-    if (jbool(g, "loading") || jstr(g, "name").empty())
+    if (jbool(g, "missing"))
+        out.push_back({.kind = Block::Kind::Text, .id = "missing", .text = plain("The genre “" + name + "” was not found in your library.")});
+    if (jbool(g, "loading") || jstr(g, "name").empty() || jbool(g, "missing"))
         return out;
     Block h{.kind = Block::Kind::Head, .id = "head", .image = jstr(g, "image"), .name = name, .icon = Icon::Genre};
     if (const std::string parent = jstr(g, "parent"); !parent.empty())
@@ -1375,8 +1403,8 @@ Pages::Blocks Pages::tag()
     Blocks out;
     const std::string id = jstr(m_args, "id");
     if (firstOf(t, {"title", "name"}).empty()) {
-        if (!jstr(t, "error").empty() || jbool(t, "failed"))
-            out.push_back({.kind = Block::Kind::Text, .id = "failed", .text = plain(jstr(t, "error").empty() ? "This tag couldn't be loaded." : jstr(t, "error"))});
+        if (const std::string state = jstr(t, "state"); state == "notfound" || state == "error" || !jstr(t, "error").empty())
+            out.push_back({.kind = Block::Kind::Text, .id = "failed", .text = plain(state == "notfound" ? "This tag was not found in your library." : jstr(t, "error").empty() ? "This tag couldn't be loaded." : jstr(t, "error"))});
         return out;
     }
     Block h{.kind = Block::Kind::Head, .id = "head", .name = firstOf(t, {"title", "name"}), .icon = Icon::Tag};
@@ -1400,6 +1428,10 @@ Pages::Blocks Pages::tag()
     shelfOf("work", "Compositions", Icon::Work);
     shelfOf("tag", "Tags", Icon::Tag);
     shelfOf("playlist", "Playlists", Icon::Playlist);
+    if (jbool(t, "smart"))
+        out.push_back({.kind = Block::Kind::Text, .id = "smart", .text = plain("Roon fills this smart tag from its rules. Play it to hear what it holds right now.")});
+    else if (by.empty() && jstr(t, "state") == "ready")
+        out.push_back({.kind = Block::Kind::Text, .id = "none", .text = plain("This tag is empty. Add albums, tracks or artists to it from their pages.")});
     return out;
 }
 

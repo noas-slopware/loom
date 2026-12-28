@@ -87,7 +87,9 @@ int wrapText(const Rich &text, int width, int most, std::vector<Piece> &out, int
             }
             const std::string word = t.substr(at, end - at);
             const int w = textWidth(word, kThemeViewsFont, ScriptCode(script));
-            if (x && x + w > width && !newLine()) {
+            // A comma after a link belongs to it and may hang into the margin.
+            const bool hangs = word.size() == 1 && std::string_view(",.;:)").contains(word[0]);
+            if (x && x + w > width && !hangs && !newLine()) {
                 cut = true;
                 return line;
             }
