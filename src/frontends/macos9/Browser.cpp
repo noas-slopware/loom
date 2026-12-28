@@ -362,8 +362,10 @@ Json Browser::saved() const
 void Browser::restore(const Json &saved)
 {
     m_history.clear();
+    const std::string core = jstr(Backend::get().prop("coreId")), was = jstr(saved, "core");
+    const bool same = core.empty() || was.empty() || core == was;   // another Server has other albums under these keys
     for (const Json &p : daemon2::asArray(jget(saved, "pages")))
-        if (!jstr(p, "page").empty())
+        if (!jstr(p, "page").empty() && (same || jget(p, "args").empty()))
             m_history.push_back({jstr(p, "page"), daemon2::asObject(jget(p, "args")), jint(p, "offset")});
     if (m_history.empty()) {
         m_at = -1;
