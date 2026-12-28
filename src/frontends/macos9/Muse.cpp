@@ -199,8 +199,11 @@ void sendSpec(const std::string &oid, Json spec)
     spec["gainDb"] = std::clamp(jdouble(spec, "gainDb"), -12.0, 12.0);   // Roon's limits
     for (Json &b : spec["bands"]) {
         b["frequency"] = std::clamp(jdouble(b, "frequency"), kLowest, kHighest);
-        b["gainDb"] = std::clamp(jdouble(b, "gainDb"), -24.0, 24.0);
-        b["q"] = std::clamp(jdouble(b, "q"), 0.01, 100.0);
+        // Only what the type has; one that was made another type starts from Roon's values.
+        const BandType &t = kTypes[typeIndex(jstr(b, "type"))];
+        b["gainDb"] = t.gain ? Json(std::clamp(jdouble(b, "gainDb"), -24.0, 24.0)) : Json();
+        b["q"] = t.q ? Json(jget(b, "q").is_number() ? std::clamp(jdouble(b, "q"), 0.01, 100.0) : 1.0) : Json();
+        b["order"] = t.q ? Json() : Json(std::clamp(jint(b, "order"), 1, 6));
     }
     call("dspSetSpec", Json{{"oid", oid}, {"spec", std::move(spec)}, {"apply", true}});
 }
@@ -267,16 +270,25 @@ void addSpec(std::vector<FormRow> &rows, const std::string &oid, const Json &giv
         else
             rows.push_back({.kind = RowKind::Choice, .id = "o" + id, .label = "Slope", .options = {"6 dB/octave", "12 dB/octave", "18 dB/octave", "24 dB/octave", "30 dB/octave", "36 dB/octave"},
                             .current = std::clamp(jint(b, "order"), 1, 6) - 1, .chosen = [edit](int o) { edit("order", o + 1); }});
-        rows.push_back({.kind = RowKind::Buttons, .actions = {{"Remove Band", [oid, spec, i] {
-                                                               Json s = spec;
-                                                               s["bands"].erase(i);
-                                                               sendSpec(oid, s);
+        rows.push_back({.kind = RowKind::Buttons, .actions = {{"Remove Band…", [oid, spec, i] {
+                                                               ask("Are you sure you want to remove this band?", "All changes to this band will be lost.", {{"Cancel"}, {"Remove", [oid, spec, i] {
+                                                                   Json s = spec;
+                                                                   s["bands"].erase(i);
+                                                                   sendSpec(oid, s);
+                                                               }}});
                                                            }}}});
     }
-    rows.push_back({.kind = RowKind::Buttons, .actions = {{"Add Band", [oid, spec] {
-                                                           Json s = spec;
-                                                           s["bands"].push_back(Json{{"type", "equalize_frequency"}, {"frequency", 1000}, {"gainDb", 0}, {"q", 1}, {"order", nullptr}, {"enabled", true}});
-                                                           sendSpec(oid, s);
+    if (spec["bands"].empty())
+        rows.push_back(note("Click Add Band to add a band."));
+    rows.push_back({.kind = RowKind::Buttons, .actions = {{"Add Band", {}, true, [oid, spec] {
+                                                           Entries out;
+                                                           for (const BandType &t : kTypes)
+                                                               out.push_back({.text = t.label, .run = [oid, spec, &t] {
+                                                                                  Json s = spec;
+                                                                                  s["bands"].push_back(Json{{"type", t.id}, {"frequency", 1000}, {"gainDb", t.gain ? Json(0) : Json()}, {"q", t.q ? Json(1) : Json()}, {"order", t.q ? Json() : Json(1)}, {"enabled", true}});
+                                                                                  sendSpec(oid, s);
+                                                                              }});
+                                                           return out;
                                                        }}}});
 }
 
@@ -389,11 +401,18 @@ void addOperation(std::vector<FormRow> &rows, const std::string &peq, const Json
 Entries presetMenu(const Json &presets, std::function<void(const std::string &oid, const std::string &name)> load, std::function<void(const std::string &)> save, const char *rename, const char *remove)
 {
     Entries out, names, gone;
+    // Asks first when another preset is called so already.
+    const auto named = [all = asArray(presets)](const std::string &n, const std::string &but, const std::function<void()> &then) {
+        const std::string low = base::toLowerAscii(n);
+        if (std::none_of(all.begin(), all.end(), [&](const Json &p) { return jstr(p, "oid") != but && base::toLowerAscii(jstr(p, "name")) == low; }))
+            return then();
+        ask("There is already a preset with this name.", "Are you sure you want to replace it?", {{"Cancel"}, {"Replace", then}});
+    };
     for (const Json &p : asArray(presets)) {
         const std::string oid = jstr(p, "oid"), name = jstr(p, "name");
         out.push_back({.text = name, .run = [load, oid, name] { load(oid, name); }});
-        names.push_back({.text = name, .run = [oid, name, rename] {
-                             askText("Rename Preset", "Name:", name, "Rename", [oid, rename](const std::string &n) { call(rename, Json{{"oid", oid}, {"name", base::trimmed(n)}}); });
+        names.push_back({.text = name, .run = [oid, name, rename, named] {
+                             askText("Rename Preset", "Name:", name, "Rename", [oid, rename, named](const std::string &n) { named(n, oid, [oid, rename, n] { call(rename, Json{{"oid", oid}, {"name", n}}); }); });
                          }});
         gone.push_back({.text = name, .run = [oid, name, remove] {
                             ask("Delete the preset \"" + name + "\"?", "You can't undo this.", {{"Cancel"}, {"Delete", [oid, remove] { call(remove, Json{{"oid", oid}}); }}});
@@ -401,7 +420,7 @@ Entries presetMenu(const Json &presets, std::function<void(const std::string &oi
     }
     if (!out.empty())
         out.push_back(line());
-    out.push_back({.text = "Save as Preset…", .run = [save] { askText("Save Preset", "Name:", "", "Save", [save](const std::string &n) { save(base::trimmed(n)); }); }});
+    out.push_back({.text = "Save as Preset…", .run = [save, named] { askText("Save Preset", "Name:", "", "Save", [save, named](const std::string &n) { named(n, "", [save, n] { save(n); }); }); }});
     out.push_back({.text = "Rename", .enabled = !names.empty(), .sub = names});
     out.push_back({.text = "Delete", .enabled = !gone.empty(), .sub = gone});
     return out;
@@ -516,8 +535,10 @@ std::vector<FormRow> MuseWindow::general() const
     const Json &active = jget(c, "activePreset");
     const bool changed = jbool(c, "activePresetIsModified");
     rows.push_back(note(jstr(active, "name").empty() ? "No preset set." : jstr(active, "name") + (changed ? " (modified)" : "")));
-    rows.push_back({.kind = RowKind::Buttons, .actions = {{"Presets", {}, true, [] {
-                                                            return presetMenu(jget(jget(dsp(), "config"), "presets"), [](const std::string &oid, const std::string &name) {
+    rows.push_back({.kind = RowKind::Buttons, .actions = {{"Presets", {}, true, [changed, some = !jstr(active, "name").empty()] {
+                                                            return presetMenu(jget(jget(dsp(), "config"), "presets"), [changed, some](const std::string &oid, const std::string &name) {
+                                                                if (some && !changed)   // nothing would be lost
+                                                                    return call("loadDspPreset", Json{{"oid", oid}});
                                                                 ask("Load the preset \"" + name + "\"?", "This will replace the configuration for MUSE with the selected preset. It cannot be undone.",
                                                                     {{"Cancel"}, {"Load", [oid] { call("loadDspPreset", Json{{"oid", oid}}); }}});
                                                             }, [](const std::string &n) { call("dspSavePreset", Json{{"name", n}}); }, "dspRenamePreset", "dspDeletePreset");
@@ -571,6 +592,8 @@ void MuseWindow::headphones(std::vector<FormRow> &rows, const Json &item)
         };
         rows.push_back(std::move(v));
     }
+    if (const std::string q = jstr(db, "query"); !q.empty() && products.empty() && vendors.empty() && !jbool(db, "loading"))
+        rows.push_back(note("No matches for “" + q + "”."));
     if (!products.empty()) {
         m_product = std::clamp(m_product, 0, int(products.size()) - 1);
         FormRow p{.kind = RowKind::Choice, .id = "product", .label = "Model", .current = m_product};
@@ -581,6 +604,8 @@ void MuseWindow::headphones(std::vector<FormRow> &rows, const Json &item)
             refresh();
         };
         rows.push_back(std::move(p));
+        if (asArray(jget(products[size_t(m_product)], "presets")).empty())
+            rows.push_back(note("No presets found for this headphone model."));
         for (const Json &x : asArray(jget(products[size_t(m_product)], "presets"))) {
             rows.push_back(note(jstr(x, "author") + (jstr(x, "type").empty() ? "" : ", " + jstr(x, "type")) + (jstr(x, "details").empty() ? "" : "\n" + jstr(x, "details"))));
             rows.push_back({.kind = RowKind::Buttons, .actions = {{"Use This Preset", [sub, oid = jstr(x, "oid")] { call("dspHeadphoneSetPreset", Json{{"oid", sub}, {"preset", oid}}); }}}});
@@ -590,8 +615,11 @@ void MuseWindow::headphones(std::vector<FormRow> &rows, const Json &item)
                                                                call("dspHeadphoneBrowse", Json{{"oid", sub}});
                                                            }}}});
     }
+    rows.push_back(note("Distributed by OPRA from Roon."));
     rows.push_back(head("Custom repository"));
     rows.push_back({.kind = RowKind::Text, .id = "url", .label = "Address", .text = jstr(item, "customUrl"), .entered = [sub](const std::string &u) { call("dspHeadphoneSetCustomUrl", Json{{"oid", sub}, {"url", base::trimmed(u)}}); }});
+    if (!jstr(item, "customUrl").empty())
+        rows.push_back({.kind = RowKind::Buttons, .actions = {{"Clear Custom Repository", [sub] { call("dspHeadphoneSetCustomUrl", Json{{"oid", sub}, {"url", ""}}); }}}});
 }
 
 std::vector<FormRow> MuseWindow::filter(const Json &it)

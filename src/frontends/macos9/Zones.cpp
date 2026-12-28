@@ -19,6 +19,8 @@ const int kFoot = 66;
 
 std::string level(const Json &o)
 {
+    if (jget(o, "available") == Json(false))
+        return "Not available";
     if (o.contains("available") && !jbool(o, "available"))
         return "Not available";
     if (const std::string type = jstr(o, "controlType"); !jbool(o, "hasVolume"))
@@ -37,6 +39,7 @@ ZonesWindow::ZonesWindow(Rect where) : Window(Kind::Document, "Zones", where)
         {"Zone", 170, [](const Json &r) { return jstr(r, "name"); }},
         {"Playing", 180, [](const Json &r) { return jstr(r, "playing"); }},
         {"Volume", 70, [](const Json &r) { return jstr(r, "level"); }, {}, teFlushRight}});
+    m_table->empty = "You don't have any zones! Go to Audio in Preferences and configure your audio devices.";
     m_table->bold = [](const Json &r) { return !r.contains("output"); };
     m_table->open = [this](int i, bool) { App::get().backend.selectZone(jstr(m_table->rows.row(i), "zone")); };
     m_table->selectionChanged = [this] { showControls(); };
@@ -71,7 +74,7 @@ void ZonesWindow::refresh()
             const Json &p = jget(z, "nowPlaying"), &outputs = jget(z, "outputs");
             const std::string id = jstr(z, "id"), artist = jstr(p, "artist"), state = jstr(z, "state");
             Json row{{"zone", id}, {"name", jstr(z, "name")}, {"current", id == now}, {"state", state}, {"can", jbool(z, "canPlay") || jbool(z, "canPause")},
-                     {"playing", (state == "paused" ? "Paused: " : "") + jstr(p, "title") + (artist.empty() ? "" : " - " + artist)}};
+                     {"playing", jstr(p, "title").empty() ? "Nothing playing" : (state == "paused" ? "Paused: " : "") + jstr(p, "title") + (artist.empty() ? "" : " - " + artist)}};
             // One output is the zone itself; a group lists its own below it.
             const bool one = outputs.is_array() && outputs.size() == 1;
             if (one)

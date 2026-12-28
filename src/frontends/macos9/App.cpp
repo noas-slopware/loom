@@ -790,11 +790,12 @@ Entries App::zoneMenu()
     if (out.empty())
         out.push_back({.text = "No Zones", .run = {}, .enabled = false});
     out.push_back(line());
-    const bool some = !now.empty();
-    out.push_back({.text = "Group Zones…", .run = [] { groupZones(); }, .enabled = some});
-    out.push_back({.text = "Transfer to Zone…", .run = [] { transferZone(); }, .enabled = some});
+    const bool some = !now.empty(), more = asArray(backend.prop("zones")).size() > 1 || asArray(jget(zone(), "outputs")).size() > 1;
+    out.push_back({.text = "Group Zones…", .run = [] { groupZones(); }, .enabled = some && more});
+    out.push_back({.text = "Transfer to Zone…", .run = [] { transferZone(); }, .enabled = some && more});
     out.push_back({.text = "Zone Settings…", .run = [] { zoneSettings(); }, .enabled = some});
     out.push_back({.text = "Device Setup…", .run = [] { deviceSetup(); }, .enabled = some});
+    out.push_back({.text = "MUSE", .run = [this] { showMuse(); }, .enabled = some});
     out.push_back({.text = "Sleep Timer…", .run = [] { sleepTimer(); }, .enabled = some});
     std::vector<Json> sleepers;
     if (const Json z = zone(), outputs = jget(z, "outputs"); outputs.is_array())

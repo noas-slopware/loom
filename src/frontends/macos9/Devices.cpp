@@ -417,6 +417,7 @@ void groupZones()
             can.insert(jstr(c, "output"));
         rows.push_back(head("Add to zone"));
         int cannot = 0;
+        std::string others;
         bool any = false;
         for (const Json &z : zones)
             for (const Json &o : asArray(jget(z, "outputs"))) {
@@ -428,13 +429,17 @@ void groupZones()
                     line(o, jstr(z, "name") == outputName(o) ? "" : " (" + jstr(z, "name") + ")", true);
                 } else {
                     ++cannot;
+                    others += (others.empty() ? "" : ", ") + (outputName(o).empty() ? "Unnamed" : outputName(o));
                 }
             }
         d.enableDefault(*want != in);
         if (!any)
             rows.push_back(note("Nothing to add."));
         if (cannot)
-            rows.push_back(note(counted(cannot, "zone") + " can't be grouped here. It is only possible to group zones with other zones of the same type (e.g., AirPlay with AirPlay)."));
+            rows.push_back(buttons({{"Why?", [others] {
+                                         ask("The following can't be grouped with the currently selected zone: " + others + ".",
+                                             "It is only possible to group zones with other zones of the same type (e.g., AirPlay with AirPlay). Zones that use RAAT (like Roon Bridge or Roon Ready devices) can be linked with each other, unless they're configured as Private zones.", {{"OK"}});
+                                     }}}, "", counted(cannot, "zone") + " can't be grouped here."));
         return rows;
     }, [zoneId, want](FormDialog &d) {
         d.button("Group", [zoneId, want] {
