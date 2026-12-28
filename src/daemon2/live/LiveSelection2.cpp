@@ -601,6 +601,8 @@ void LiveSource2::selectionMenu(const std::string &kind, const std::vector<uint6
     m["selection"] = true;
     m["title"] = jstr(jget(menu, "header"), "title");
     m["menu"] = menu;
+    if (jhas(hint, "req"))
+        m["req"] = jget(hint, "req");   // whose answer this is, as in the menu of one item
     m_roon.setTrackMenu(m);
     m_roon.props().resend("trackMenu");   // answers every itemMenu, also one equal to the last (issue #18)
 }

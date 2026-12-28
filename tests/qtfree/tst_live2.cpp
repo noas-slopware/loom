@@ -2138,7 +2138,7 @@ TEST_CASE(loomd2SelectionBar)
     const std::vector<Step> steps = {
         {"connected", nullptr},
         push("objects"),                                                                                                       // 1
-        {"album menu", callArgs("itemMenu", Json{{"kind", "album"}, {"oids", albums}, {"hint", Json{{"context", "grid"}}}})},   // 2
+        {"album menu", callArgs("itemMenu", Json{{"kind", "album"}, {"oids", albums}, {"hint", Json{{"context", "grid"}, {"req", "7"}}}})},   // 2
         push("objects again"),                                                                                                 // 3
         {"ban", callArgs("itemAction", Json{{"kind", "album"}, {"oids", albums}, {"action", "ban"}})},                         // 4
         push("objects 3"),                                                                                                     // 5
@@ -2207,6 +2207,7 @@ TEST_CASE(loomd2SelectionBar)
     CHECK_EQ(labels(jget(am, "play")), std::string("Play now | Add next | Queue"));
     CHECK(jbool(jget(props(2), "trackMenu"), "selection"));
     CHECK_EQ(jint(jget(props(2), "trackMenu"), "count"), 2);
+    CHECK_EQ(jstr(jget(props(2), "trackMenu"), "req"), std::string("7"));   // the asker knows its answer by it
 
     // Ban 2 albums: one FavoriteOrBan with both (albums go ten to a call).
     CHECK(contains(calls(4), "Library::FavoriteOrBan(System.Sooid, System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.AlbumBase>, "

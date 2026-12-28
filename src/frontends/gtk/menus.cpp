@@ -196,7 +196,7 @@ struct Menu {
     bool focused = false;
     bool shown = false;
     // The ⋯ of a selection of two or more (selection bar): `target` is {oids} or {page, all, except}; the answer is trackMenu with
-    // `selection: true` and the same count (loomd doesn't echo hint.req for it).
+    // `selection: true` and the same count.
     bool selection = false;
     J target;
     int count = 0;
