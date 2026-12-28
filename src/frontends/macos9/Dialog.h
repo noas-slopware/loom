@@ -26,7 +26,8 @@ public:
     void needs(Table *list);   // the button made last is there for the selected line
     void watch(std::set<std::string> props, std::function<void()> changed);   // while the dialog is open
     void watch(std::function<bool(const std::set<std::string> &)> which, std::function<void()> changed);
-    std::function<void()> beforePress;   // of any button but Cancel
+    std::function<bool()> mayCancel;     // false: it asks first, and cancels again itself
+    std::function<void()> beforePress;   // of any button; of Cancel only when it may ask
     void enableDefault(bool on);
     void press(size_t i);
     void cancel();

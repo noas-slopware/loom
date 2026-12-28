@@ -64,6 +64,7 @@ struct Block {
     std::string image = {}, name = {}, kindLine = {};
     Icon icon = Icon::Album;
     std::vector<Rich> lines = {};
+    std::function<void()> press = {};   // a click on the picture
     // Head and Buttons
     std::vector<Action> actions = {};
     // Text
@@ -114,6 +115,7 @@ protected:
     void scrolled() override;
 
 private:
+    int listed() const;
     struct Laid {   // a block at the width of the view
         int top = 0, height = 0, body = 0;   // body: where it starts below the heading
         std::vector<std::vector<Piece>> texts;   // Text: one; Head: one for each line; Facts: one for each value

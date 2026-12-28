@@ -56,7 +56,9 @@ void Dialog::button(const std::string &title, std::function<bool()> run)
 void Dialog::cancelButton(const std::string &title, std::function<void()> run)
 {
     m_cancel = int(m_choices.size());
-    button(title, [run = std::move(run)] {
+    button(title, [this, run = std::move(run)] {
+        if (mayCancel && !mayCancel())
+            return false;
         if (run)
             run();
         return true;
@@ -108,7 +110,7 @@ void Dialog::enableDefault(bool on)
 
 void Dialog::press(size_t i)
 {
-    if (beforePress && int(i) != m_cancel)
+    if (beforePress && (int(i) != m_cancel || mayCancel))   // what is still being typed is a change, too
         beforePress();
     if (i < m_choices.size() && m_choices[i].button->enabled())
         if (const auto run = m_choices[i].run; !run || run())

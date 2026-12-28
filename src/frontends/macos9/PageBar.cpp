@@ -124,7 +124,7 @@ PageBar mixBar(const std::string &oid)
     std::string like;
     for (const Json &t : asArray(jget(mix, "touchstones")))
         like += (like.empty() ? "music similar to " : ", ") + (t.is_string() ? t.get<std::string>() : jstr(t, "name"));
-    bar.note = !jstr(mix, "error").empty() ? jstr(mix, "error") : !jstr(mix, "saveError").empty() ? jstr(mix, "saveError") : like;
+    bar.note = !jstr(mix, "error").empty() ? jstr(mix, "error") : !jstr(mix, "itemsError").empty() ? jstr(mix, "itemsError") : !jstr(mix, "saveError").empty() ? jstr(mix, "saveError") : like;
     return bar;
 }
 

@@ -67,13 +67,13 @@ Span artistLink(const std::string &name, const std::string &key, const std::stri
     return {name, [key, oid](bool apart) { App::get().open("artist", key.empty() ? Json{{"oid", oid}} : Json{{"key", key}}, apart); }};
 }
 
-Rich people(const Json &list, size_t most = 1000)
+Rich people(const Json &list, size_t most = 1000, std::function<void(bool)> rest = {})
 {
     Rich out;
     size_t n = 0;
     for (const Json &p : asArray(list)) {
         if (n == most) {
-            out.push_back({" + " + std::to_string(list.size() - most) + " more"});
+            out.push_back({" + " + std::to_string(list.size() - most) + " more", rest});
             break;
         }
         if (n++)
@@ -134,6 +134,18 @@ std::string lengthText(int s)
 std::string stars(int halves) { return halves % 2 ? std::to_string(halves / 2) + ".5 stars" : count(halves / 2, "star", "stars"); }
 
 // Roon's texts are in a kind of Markdown: its words, with the links that lead to something here.
+// "Review (TiVo, English)" where there is more than one to choose from.
+std::string reviewTitle(const std::string &title, const Json &all, size_t i)
+{
+    if (all.size() < 2)
+        return title;
+    static const std::map<std::string, std::string> names = {{"en", "English"}, {"de", "German"}, {"fr", "French"}, {"es", "Spanish"}, {"it", "Italian"}, {"ja", "Japanese"}, {"ko", "Korean"}, {"nl", "Dutch"}, {"pt", "Portuguese"}, {"zh", "Chinese"}, {"ru", "Russian"}, {"pl", "Polish"}, {"sv", "Swedish"}};
+    const std::string code = base::toLowerAscii(jstr(all[i], "language"));
+    const auto n = names.find(code.substr(0, 2));
+    const std::string from = joined({jstr(all[i], "source"), n == names.end() ? code : n->second}, ", ");
+    return from.empty() ? title : title + " (" + from + ")";
+}
+
 Rich editorial(const Json &source)
 {
     const std::string md = jstr(source, "text");
@@ -603,6 +615,32 @@ std::vector<Action> Pages::playActions(const std::string &category, std::functio
 
 // ---- album
 
+// Roon's word for a format.
+std::string qualityOf(const std::string &f)
+{
+    if (f.find("MQA") != std::string::npos)
+        return "MQA";
+    if (f.find("DSD") != std::string::npos)
+        return "DSD";
+    const std::string low = base::toLowerAscii(f);
+    for (const char *lossy : {"kbps", "mp3", "aac", "ogg", "vorbis", "opus"})
+        if (low.find(lossy) != std::string::npos)
+            return "Lossy";
+    const size_t k = low.find("khz"), b = low.find("bit");
+    if (k == std::string::npos || b == std::string::npos)
+        return {};
+    // The number that ends before `end`.
+    const auto before = [&](size_t end) {
+        while (end > 0 && !std::isdigit(static_cast<unsigned char>(low[end - 1])))
+            --end;
+        size_t from = end;
+        while (from > 0 && (std::isdigit(static_cast<unsigned char>(low[from - 1])) || low[from - 1] == '.'))
+            --from;
+        return std::atof(low.substr(from, end - from).c_str());
+    };
+    return before(k) > 48 || before(b) > 16 ? "Hi-Res" : "CD Quality";
+}
+
 Pages::Blocks Pages::album()
 {
     const Json &a = prop();
@@ -618,14 +656,21 @@ Pages::Blocks Pages::album()
             h.lines.push_back(std::move(r));
     };
     const Json &artists = jget(a, "artists");
-    line(artists.is_array() && !artists.empty() ? people(artists, 6) : plain(jstr(a, "artist")));
-    line(plain(joined({jstr(a, "date"), jstr(a, "typeName"), jbool(a, "hidden") ? "Hidden" : "", jget(a, "identified").is_boolean() && !jbool(a, "identified") ? "Unidentified" : "",
+    line(artists.is_array() && !artists.empty() ? people(artists, chosen("artists", "").empty() ? 6 : 1000, [this](bool) {
+             m_chosen["artists"] = "1";
+             m_soon.start();
+         }) : plain(jstr(a, "artist")));
+    if (jget(a, "identified").is_boolean() && !jbool(a, "identified"))
+        line(oid.empty() ? plain("Unidentified") : Rich{{"Unidentified", [oid](bool) { identifyAlbum(oid); }}});
+    line(plain(joined({jstr(a, "date"), jstr(a, "typeName"), jbool(a, "hidden") ? "Hidden" : "",
                        jbool(a, "isDuplicate") ? "Duplicate" : "", banned ? "Banned" : favorite ? "Favorite" : "", pick ? "Album pick" : "", later ? "Listen Later" : ""})));
     line(genres(jget(a, "genres")));
     line(tags(jget(a, "tags")));
     const int mineStars = jint(a, "profileRating"), theirs = jint(a, "rating");
     line(plain(mineStars > 0 ? "Your rating: " + stars(mineStars) : theirs > 0 ? "Rating: " + stars(theirs) : ""));
 
+    if (!oid.empty() || !h.image.empty())
+        h.press = [oid, image = h.image, title = h.name, n = jint(a, "imageCount")] { n > 0 && !oid.empty() ? albumPictures(oid) : showPicture(image, title); };
     h.actions = playActions("albums", [key](const std::string &how) { call("playAlbum", Json{{"key", key}, {"how", how}}); });
     const auto act = [](const char *what) { return [what] { call("albumAction", Json{{"action", what}}); }; };
     if (!jbool(a, "inLibrary") && source != "local" && !jbool(a, "isShow") && !banned && !key.empty())
@@ -644,6 +689,15 @@ Pages::Blocks Pages::album()
                                      rate.sub.push_back({.text = stars(s), .run = [oid, s] { call("albumRating", Json{{"oid", oid}, {"stars", s}}); }, .checked = mineStars == s});
                                  e.push_back(std::move(rate));
                                  e.push_back({.text = "-"});
+                                 if (const Json mine = asArray(jget(prop(), "tags")); !mine.empty()) {
+                                     Entry off{.text = "Remove Tag", .run = {}};
+                                     for (const Json &t : mine)
+                                         off.sub.push_back({.text = jstr(t, "name"), .run = [oid, tag = firstOf(t, {"oid", "key"})] {
+                                                                call("loadTagsFor", Json{{"kind", "album"}, {"oid", oid}});
+                                                                call("tagItem", Json{{"tag", tag}, {"on", false}});
+                                                            }});
+                                     e.push_back(std::move(off));
+                                 }
                                  e.push_back({.text = "Images…", .run = [oid] { albumPictures(oid); }});
                                  if (Entries docs = albumDocuments(); !docs.empty())
                                      e.push_back({.text = "Documents", .run = {}, .sub = std::move(docs)});
@@ -666,7 +720,18 @@ Pages::Blocks Pages::album()
     }
     const Json &reviews = jget(a, "reviews");
     for (size_t i = 0; reviews.is_array() && i < reviews.size(); ++i)
-        add(out, {.kind = Block::Kind::Text, .id = "review" + std::to_string(i), .title = "Review", .closed = i > 0, .text = editorial(reviews[i]), .show = 6});
+        add(out, {.kind = Block::Kind::Text, .id = "review" + std::to_string(i), .title = reviewTitle("Review", reviews, i), .closed = i > 0, .text = editorial(reviews[i]), .show = 6});
+    if (reviews.is_array() && !reviews.empty()) {
+        Rich named;
+        for (const Json &m : asArray(jget(reviews[0], "mentions"))) {
+            if (jstr(m, "key").empty())
+                continue;
+            if (!named.empty())
+                named.push_back({", "});
+            named.push_back({jstr(m, "name"), [m](bool apart) { openItem(m, jstr(m, "kind").empty() ? "artist" : jstr(m, "kind"), apart); }});
+        }
+        add(out, {.kind = Block::Kind::Text, .id = "mentions", .title = "Mentioned in this review", .closed = true, .text = std::move(named)});
+    }
 
     // The tracks, with a heading for each disc, composition and section.
     const bool discs = jbool(a, "multiDisc"), mixed = jbool(a, "mixedFormats");
@@ -698,7 +763,10 @@ Pages::Blocks Pages::album()
     }
     if (Backend::get().prop("showTrackNumbers") == Json(true))
         t.columns.push_back({"", 28, field("number"), {}, teFlushRight});
-    t.columns.push_back({"", 200, [](const Json &r) { return firstOf(r, {"partName", "title"}); }});
+    t.columns.push_back({"", 200, [](const Json &r) {
+                             return joined({firstOf(r, {"partName", "title"}), jbool(r, "isLive") ? "Live" : "", jbool(r, "explicit") ? "Explicit" : "", jbool(r, "banned") ? "Banned" : "",
+                                            jbool(r, "corrupt") ? "Corrupt" : jget(r, "available") == Json(false) ? "Unavailable" : ""});
+                         }});
     t.columns.push_back({"", 150, field("artist")});
     if (mixed)
         t.columns.push_back({"", 64, field("format")});
@@ -741,7 +809,7 @@ Pages::Blocks Pages::album()
     add(out, facts("facts", "Information",
                    {{"Length", plain(seconds ? lengthText(seconds) : "")},
                     {"Type", plain(jstr(a, "typeLine"))},
-                    {"Format", plain(joined({sv == services.end() ? "" : sv->second, firstOf(a, {"formatLong", "formatName", "formatString"}), jbool(a, "explicit") ? "Explicit" : ""}))},
+                    {"Format", plain(joined({sv == services.end() ? "" : sv->second, firstOf(a, {"formatLong", "formatName", "formatString"}), qualityOf(firstOf(a, {"formatLong", "formatName", "format"})), jbool(a, "explicit") ? "Explicit" : ""}))},
                     {"Dynamic range", plain(range > 0 ? std::to_string(int(range + 0.5)) : "")},
                     {"Version", plain(jstr(a, "version"))},
                     {"Released", plain(jstr(a, "releaseDate"))},
@@ -1225,8 +1293,11 @@ Pages::Blocks Pages::tag()
     const Json &t = prop();
     Blocks out;
     const std::string id = jstr(m_args, "id");
-    if (firstOf(t, {"title", "name"}).empty())
+    if (firstOf(t, {"title", "name"}).empty()) {
+        if (!jstr(t, "error").empty() || jbool(t, "failed"))
+            out.push_back({.kind = Block::Kind::Text, .id = "failed", .text = plain(jstr(t, "error").empty() ? "This tag couldn't be loaded." : jstr(t, "error"))});
         return out;
+    }
     Block h{.kind = Block::Kind::Head, .id = "head", .name = firstOf(t, {"title", "name"}), .icon = Icon::Tag};
     if (const Json &some = jget(t, "sampleImages"); some.is_array() && !some.empty() && some[0].is_string())
         h.image = some[0].get<std::string>();

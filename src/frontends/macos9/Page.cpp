@@ -524,6 +524,11 @@ bool Page::clickContent(const EventRecord &e, Point p)
             return true;
         }
         const Point in = {short(y - l.body), short(p.h - kMargin)};
+        if (b.kind == Block::Kind::Head && b.press && in.h < kArt && in.v < kArt) {
+            const auto run = b.press;
+            run();
+            return true;
+        }
         for (size_t k = 0; k < l.buttons.size(); ++k) {
             if (!PtInRect(in, &l.buttons[k]) || !b.actions[k].enabled)
                 continue;
@@ -739,12 +744,34 @@ void Page::activated(bool on)
         m_pressed = -1;
 }
 
-bool Page::can(Command c) const { return (c == Command::Open || c == Command::OpenNew || c == Command::SelectNone) && !m_selection.empty(); }
+// The list Select All is about: the one with the selection, or the first one.
+int Page::listed() const
+{
+    if (!m_selection.empty())
+        return m_selection.begin()->first;
+    for (size_t i = 0; i < m_blocks.size(); ++i)
+        if (m_blocks[i].kind == Block::Kind::Tracks && isOpen(m_blocks[i]) && !m_blocks[i].rowKind.empty())
+            return int(i);
+    return -1;
+}
+
+bool Page::can(Command c) const { return (c == Command::SelectAll && listed() >= 0) || (c == Command::Open || c == Command::OpenNew || c == Command::SelectNone) && !m_selection.empty(); }
 
 void Page::run(Command c)
 {
     if (c == Command::SelectNone) {
         setSelection({});
+        return;
+    }
+    if (c == Command::SelectAll) {
+        if (const int at = listed(); at >= 0) {
+            std::set<Item> all;
+            const Block &b = m_blocks[size_t(at)];
+            for (int k = 0; k < m_laid[size_t(at)].shown; ++k)
+                if (!b.rows[size_t(k)].contains("_head"))
+                    all.insert({at, k});
+            setSelection(std::move(all));
+        }
         return;
     }
     if (m_selection.empty())

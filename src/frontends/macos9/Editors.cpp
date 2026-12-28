@@ -142,6 +142,26 @@ void pickParentGenre(const std::string &self, std::function<void(const std::stri
           }});
 }
 
+// One of Roon's genres, or a name of one's own.
+void pickGenre(std::function<void(const std::string &)> then)
+{
+    show({.title = "Add Genre", .prop = "editPicker",
+          .columns = {{"Genres in Roon", 310, [](const Json &r) { return std::string(size_t(std::clamp(jint(r, "level"), 0, 6)) * 4, ' ') + jstr(r, "name"); }}},
+          .load = [](const std::string &f) { call("editPicker", Json{{"kind", "genres"}, {"filter", f}}); }, .rows = [](const Json &p) { return pickerItems(p, "genres"); }, .clear = [] { call("editPickerClear"); },
+          .then = [then](const Json &r) {
+              then(jstr(r, "name"));
+              return true;
+          },
+          .other = "New Genre…", .otherwise = [then](Dialog *d) {
+              askText("New Genre", "Name:", "", "Add", [then, d](const std::string &t) {
+                  if (base::trimmed(t).empty())
+                      return;
+                  then(base::trimmed(t));
+                  d->cancel();
+              });
+          }});
+}
+
 // ---- albums, tracks, artists, compositions
 
 Json oidArgs(const std::string &kind, const std::vector<std::string> &oids)
@@ -226,13 +246,15 @@ void addField(Rows_ &rows, const std::string &key, const Json &u, const Pending 
             rest.erase(i);
             rows.push_back(buttons({{"Remove", [all, rest] { all(rest); }}}, v.is_string() ? v.get<std::string>() : who.is_object() ? jstr(who, "name") : jstr(v, "name"), jstr(v, "role")));
         }
-        rows.push_back(buttons({{"Add…", [kind, label, values, all] {
+        rows.push_back(buttons({{"Add…", [key, kind, label, values, all] {
                                      const auto with = [values, all](const Json &v) {
                                          Json next = values;
                                          next.push_back(v);
                                          all(next);
                                      };
-                                     if (kind == "strings")
+                                     if (key == "genres")
+                                         pickGenre([with](const std::string &t) { with(t); });
+                                     else if (kind == "strings")
                                          askText(label, "Value:", "", "Add", [with](const std::string &t) {
                                              if (!base::trimmed(t).empty())
                                                  with(base::trimmed(t));
@@ -364,11 +386,14 @@ void revertEdits(const std::string &kind, const std::vector<std::string> &oids)
         d.enableDefault(!chosen->empty());
         return rows;
     }, [=](FormDialog &d) {
-        d.button("Revert", [=] {
-            Json a = oidArgs(kind, oids);
-            a["fields"] = Json(*chosen);
-            call("editRevert", a);
-            return true;
+        d.button("Revert", [=, &d] {
+            ask("Are you sure you want to revert " + std::string(chosen->size() == 1 ? "this edit" : "these edits") + "?", "What you changed in Roon will be lost.", {{"Cancel"}, {"Revert", [=, &d] {
+                Json a = oidArgs(kind, oids);
+                a["fields"] = Json(*chosen);
+                call("editRevert", a);
+                d.cancel();
+            }}});
+            return false;
         });
         d.cancelButton();
         d.sideButton("Select All", [chosen, all, &d] {
@@ -457,7 +482,9 @@ void addListField(Rows_ &rows, const std::string &key, const std::string &label,
         put(next, removes);
     };
     rows.push_back(buttons({{"Add…", [key, label, add] {
-                                 if (key == "genres" || key == "labels")
+                                 if (key == "genres")
+                                     return pickGenre([add](const std::string &t) { add(t); });
+                                 if (key == "labels")
                                      return askText(label, "Name:", "", "Add", [add](const std::string &t) {
                                          if (!base::trimmed(t).empty())
                                              add(base::trimmed(t));
@@ -594,6 +621,15 @@ void metadataEditor(const std::string &kind, const std::vector<std::string> &oid
                 return false;
             });
         d.closed = [] { call("editClear"); };
+        d.mayCancel = [pending, &d] {
+            if (pending->empty())
+                return true;
+            ask("Do you want to save the changes you made?", "", {{"Save", [&d] { d.press(0); }}, {"Cancel"}, {"Don't Save", [pending, &d] {
+                pending->clear();
+                d.cancel();
+            }}});
+            return false;
+        };
     });
 }
 
