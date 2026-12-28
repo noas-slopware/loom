@@ -1563,7 +1563,7 @@ are given and the caller gave no `path` (src/core and loomd), so nugs shelves no
 - `disconnectCore`: the Server card's "Disconnect": both links drop, the chosen Core is forgotten, discovery keeps `cores`
   filled and nothing connects until `chooseCore` / `connectManualCore`.
 - `focusMore {column: "tags", tagProfile?, sharedTags?}`: the Tags picker's whose-tags drop-down; rows carry `profile`,
-  `profileName`, `shared` (QueryInfo::GetTags has no profile argument).
+  `profileName`, `shared` (QueryInfo::GetTags has no profile argument). `sharedTags` without a `tagProfile` means one's own tags; neither, every tag.
 - `smartPlaylistFocus` adds `page` (albums | tracks) and `view` (the criteria as the browser view: filter, favorites, focus,
   modes); `smartPlaylistEdit {oid}` loads it into that page (albumsView / browserView tracks), Roon's "Edit Focus".
 - `playHome {kind: "mix", oid, from}`: PlayMix from_index (a mixItems row's `index`: play from here).

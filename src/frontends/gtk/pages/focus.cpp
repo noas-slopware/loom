@@ -623,7 +623,7 @@ void listDialog(JsonObject *column)
     auto ask = std::make_shared<TagAsk>();
     auto send = [cid, ask, isTags] {
         J a{{"column", cid}, {"filter", ask->filter}};
-        if (isTags && (!ask->profile.empty() || ask->shared))
+        if (isTags)
             a.set("tagProfile", ask->profile).set("sharedTags", ask->shared);
         S().call("focusMore", a);
     };

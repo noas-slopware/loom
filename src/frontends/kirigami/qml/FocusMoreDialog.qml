@@ -33,7 +33,7 @@ SheetDialog {
     property bool sharedTags: false
     readonly property var otherProfiles: (Roon.profiles || []).filter(p => p.id !== Roon.profileId)
     function reload(text) {
-        if (isTags && (tagProfile !== "" || sharedTags))
+        if (isTags)
             Roon.muse("focusMore", { column: column.id, filter: text, tagProfile: tagProfile, sharedTags: sharedTags });
         else
             Roon.loadFocusMore(column.id, text);

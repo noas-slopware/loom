@@ -175,8 +175,10 @@ bool LiveSource2::handleFocusCommand(const std::string &command, const Json &arg
     if (command == "focusMore") {
         // menu_focus_tags' whose-tags drop-down: `tagProfile` (a profile id: "My Tags" or another profile's) and
         // `sharedTags` (include the tags with no profile). QueryInfo::GetTags(textfilter) has no profile argument, so the
-        // rows carry their owner and loomd keeps the chosen ones; neither given = every tag.
+        // rows carry their owner and loomd keeps the chosen ones; neither given = every tag, `sharedTags` alone = one's own.
         m_focusTagProfile = jstr(args, "tagProfile");
+        if (m_focusTagProfile.empty() && jhas(args, "sharedTags") && m_session)
+            m_focusTagProfile = loom::base::toHex(m_session->profileId());
         m_focusSharedTags = jhas(args, "sharedTags") ? std::optional<bool>(jbool(args, "sharedTags")) : std::nullopt;
         loadFocusMore(jstr(args, "column"), jstr(args, "filter"));
         return true;
