@@ -70,7 +70,7 @@ Grid::Grid(Window &w) : Scroller(w)
         if (last < first)
             contentChanged();   // only whether more is coming
         else
-            redrawContent(kTop + first / n * m_height, kTop + (last / n + 1) * m_height);
+            redrawContent(kTop + first / n * m_height - 3, kTop + (last / n + 1) * m_height);
         scrolled();
     });
     Images::get().arrived.connect(m_life, [this](const ImageKey &key) {
@@ -138,7 +138,7 @@ void Grid::paintContent(const Rect &r, int top, int bottom)
         return;
     }
     const int n = columns();
-    for (int i = std::max(0, (top - kTop) / m_height * n), last = std::min(rows.count(), ((bottom - kTop) / m_height + 1) * n); i < last; ++i) {
+    for (int i = std::max(0, (top + 3 - kTop) / m_height * n), last = std::min(rows.count(), ((bottom - kTop) / m_height + 1) * n); i < last; ++i) {
         Rect c = cellBox(i);
         OffsetRect(&c, r.left, r.top);
         const Json row = rows.row(i);

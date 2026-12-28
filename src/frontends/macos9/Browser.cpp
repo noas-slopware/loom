@@ -67,7 +67,7 @@ const std::vector<Browser::Spec> &Browser::specs()
         {"genres", "Genres", "list:genres", "genre", "genres", "genre", "genres", "genres", {{"Genre", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "We didn't find any genres in your library.", true},
         {"tags", "Tags", "list:tags", "tag", "tags", "tag", "tags", "tags", {{"Tag", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "You have no tags.", true},
         {"playlists", "Playlists", "playlists", "playlist", "playlists", "playlist", "playlists", "", {{"Playlist", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "Your playlists will go here. Create one to get started!", true},
-        {"myliveradio", "My Live Radio", "list:myliveradio", "station", "stations", "station", "", "myliveradio", {{"Station", 220, [](const Json &r) { return cellOf(r).title; }}, {"Details", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "No stations", true},
+        {"myliveradio", "My Live Radio", "list:myliveradio", "station", "stations", "station", "", "myliveradio", {{"Station", 220, [](const Json &r) { return cellOf(r).title; }}, {"Details", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "You have no radio stations", true},
         {"tracks", "Tracks", "library:tracks", "track", "tracks", "track", "tracks", "",
          {{"Track", 170, field("title"), "title"},
           length(),
@@ -171,7 +171,25 @@ Browser::Browser(Rect where) : Window(Kind::Document, "Loom Legacy", where), m_p
     m_search->entered = [this] {
         m_suggestSoon.stop();
         Backend::get().call("searchSuggestClear");
-        go("search", Json{{"terms", m_search->text()}});
+        static const std::set<std::string> stations = {"liveradio", "stations", "station", "myliveradio"};
+        Json a{{"terms", m_search->text()}};
+        if (stations.contains(m_place.page) || jbool(m_place.args, "radio"))
+            a["radio"] = true;
+        go("search", a);
+    };
+    m_search->escaped = [this] {   // empties it
+        if (m_search->text().empty())
+            return false;
+        m_search->set("");
+        m_suggestSoon.stop();
+        Backend::get().call("searchSuggestClear");
+        return true;
+    };
+    m_search->below = [this] {   // into what the page suggests
+        if (m_place.page != "search" || !m_page->start())
+            return false;
+        focus(m_page);
+        return true;
     };
     m_suggestSoon.setSingleShot(true);
     m_suggestSoon.setInterval(250);

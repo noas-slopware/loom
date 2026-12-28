@@ -54,38 +54,101 @@ public:
                 b.facts.emplace_back(jstr(r, "label"), plain(jstr(r, "value")));
             out.push_back(std::move(b));
         };
-        std::string name = "Credits";
+        std::string name = "Credits", path;
+        for (const Json &r : asArray(jget(s, "rows")))
+            if (jstr(r, "label") == "File path")
+                path = jstr(r, "value");
         if (kind == "lyrics") {
             name = "Lyrics";
-            const std::string by = firstOf(s, {"footer", "byline"});
-            out.push_back({.kind = Block::Kind::Text, .id = "lyrics", .title = title, .text = plain(jstr(s, "text") + (by.empty() ? "" : "\n\n" + by) + (jstr(s, "licensedBy").empty() ? "" : "\n" + jstr(s, "licensedBy")))});
+            const std::string by = firstOf(s, {"byline", "footer"});
+            if (base::trimmed(jstr(s, "text")).empty()) {
+                setTitle(name);
+                m_page->set({{.kind = Block::Kind::Text, .id = "none", .title = title, .text = plain("No lyrics found for this track.")}});
+                return;
+            }
+            out.push_back({.kind = Block::Kind::Text, .id = "lyrics", .title = title, .text = plain(jstr(s, "text") + (by.empty() ? "" : "\n\n" + by) + "\n")});
+            if (const std::string whose = jstr(s, "licensedBy"), url = jstr(s, "licenseUrl"); !whose.empty())
+            {
+                Span by{whose};
+                if (!url.empty())
+                    by.run = [url](bool) { openInBrowser(url); };
+                out.back().text.push_back(std::move(by));
+            }
         } else if (kind == "info") {
-            name = jstr(s, "heading").empty() ? "File Info" : jstr(s, "heading");
+            name = jstr(s, "heading").empty() ? "File Info" : capitals(jstr(s, "heading"));
             const Json &items = jget(s, "items");
             if (items.is_array() && items.size() > 1)
                 for (size_t i = 0; i < items.size(); ++i)
                     table("item" + std::to_string(i), jstr(items[i], "title"), jget(items[i], "rows"));
             else
                 table("item", title, jget(s, "rows"));
+            if (!path.empty())
+                out.push_back({.kind = Block::Kind::Text, .id = "path", .text = {{"Copy file path", [path](bool) {
+                                   copyText(path);
+                                   App::get().message("Copied to the Clipboard.");
+                               }}}});
             if (const std::string url = jstr(s, "url"); !url.empty())
                 out.push_back({.kind = Block::Kind::Text, .id = "url", .text = {{"View on " + (jstr(s, "service").empty() ? "the service" : jstr(s, "service")), [url](bool) { openInBrowser(url); }}}});
         } else {
+            // Whose they are, and in which order.
+            Rich of = plain(title);
+            if (const std::string album = jstr(s, "albumTitle"), at = jstr(s, "albumKey"); !album.empty()) {
+                of.push_back({" on "});
+                of.push_back({album, [at](bool apart) { App::get().open("album", Json{{"key", at}}, apart); }});
+            }
+            bool first = true;
+            for (const Json &p : asArray(jget(s, "mainPerformers"))) {
+                of.push_back({first ? " by " : ", "});
+                of.push_back({jstr(p, "name"), [p](bool apart) { openItem(p, "artist", apart); }});
+                first = false;
+            }
+            of.push_back({"\nSort by "});
+            of.push_back({m_byName ? "role" : "name", [this](bool) {
+                              m_byName = !m_byName;
+                              fill();
+                          }});
+            out.push_back({.kind = Block::Kind::Text, .id = "of", .text = std::move(of)});
+            Json credits = asArray(jget(s, "credits"));
+            if (m_byName) {   // a line for each person, with all they did
+                Json people = Json::array();
+                for (const Json &c : credits) {
+                    const auto same = std::find_if(people.begin(), people.end(), [&](const Json &p) { return jstr(p, "name") == jstr(c, "name"); });
+                    if (same == people.end())
+                        people.push_back(c);
+                    else if (("," + jstr(*same, "role") + ",").find(jstr(c, "role")) == std::string::npos)
+                        (*same)["role"] = jstr(*same, "role") + ", " + jstr(c, "role");
+                }
+                std::stable_sort(people.begin(), people.end(), [](const Json &a, const Json &b) { return base::toLowerAscii(jstr(a, "name")) < base::toLowerAscii(jstr(b, "name")); });
+                for (Json &p : people)
+                    p["section"] = "";
+                credits = std::move(people);
+            }
             std::vector<std::pair<std::string, Block>> sections;
-            for (const Json &c : asArray(jget(s, "credits"))) {
+            for (const Json &c : credits) {
                 const std::string section = jstr(c, "section"), key = jstr(c, "key"), oid = jstr(c, "oid");
                 auto at = std::find_if(sections.begin(), sections.end(), [&](const auto &x) { return x.first == section; });
                 if (at == sections.end())
-                    at = sections.insert(at, {section, Block{.kind = Block::Kind::Facts, .id = "credits" + section, .title = section.empty() ? title : section}});
+                    at = sections.insert(at, {section, Block{.kind = Block::Kind::Facts, .id = "credits" + section, .title = section.empty() ? "Credits" : section}});
                 Span who{jstr(c, "name")};
+                std::string role = jstr(c, "role");
                 if (!key.empty() || !oid.empty())
                     who.run = [key, oid](bool apart) { openItem(Json{{"key", key}, {"oid", oid}}, "artist", apart); };
-                at->second.facts.emplace_back(jstr(c, "role"), Rich{who});
+                if (m_byName)
+                    std::swap(who.text, role);
+                Rich value;
+                value.push_back(std::move(who));
+                at->second.facts.emplace_back(role, std::move(value));
             }
             for (auto &x : sections)
                 out.push_back(std::move(x.second));
             Block release{.kind = Block::Kind::Facts, .id = "release", .title = "Release information"};
             for (const Json &r : asArray(jget(s, "releaseInformation")))
-                release.facts.emplace_back(jstr(r, "role"), plain(jstr(r, "name")));
+            {
+                Rich what = plain(jstr(r, "name"));
+                if (jbool(r, "label"))
+                    what[0].run = [label = jstr(r, "name")](bool apart) { openItem(Json{{"key", label}, {"title", label}}, "label", apart); };
+                release.facts.emplace_back(jstr(r, "role"), std::move(what));
+            }
             if (!release.facts.empty())
                 out.push_back(std::move(release));
         }
@@ -104,6 +167,7 @@ public:
 
 private:
     Page *m_page;
+    bool m_byName = false;
 };
 
 Sheet *Sheet::open = nullptr;

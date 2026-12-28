@@ -219,7 +219,7 @@ bool TextField::click(const EventRecord &e, Point)
     return true;
 }
 
-bool TextField::leaves(char c) const { return c == kTabCharCode || c == kEscapeCharCode || (!m_lines && (c == kReturnCharCode || c == kEnterCharCode)); }
+bool TextField::leaves(char c) const { return c == kTabCharCode || c == kEscapeCharCode || (!m_lines && (c == kReturnCharCode || c == kEnterCharCode || (c == kDownArrowCharCode && below))); }
 
 bool TextField::key(const EventRecord &e, char c)
 {
@@ -232,7 +232,9 @@ bool TextField::key(const EventRecord &e, char c)
         return entered != nullptr;
     }
     if (c == kEscapeCharCode)
-        return false;
+        return escaped && escaped();
+    if (!m_lines && c == kDownArrowCharCode && below && below())
+        return true;
     TXNKeyDown(m_text, &e);
     check();
     return true;

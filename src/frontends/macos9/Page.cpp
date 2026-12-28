@@ -711,6 +711,17 @@ void Page::contextual(const EventRecord &e, Point p)
         menu(e.where);
 }
 
+bool Page::start()
+{
+    for (size_t b = 0; b < m_blocks.size(); ++b)
+        if (m_blocks[b].kind == Block::Kind::Tracks && !m_blocks[b].rows.empty()) {
+            m_anchor = {int(b), 0};
+            setSelection({m_anchor});
+            return true;
+        }
+    return false;
+}
+
 bool Page::key(const EventRecord &e, char c)
 {
     if ((c == kReturnCharCode || c == kEnterCharCode) && !m_selection.empty()) {
@@ -722,7 +733,7 @@ bool Page::key(const EventRecord &e, char c)
     if (m_selection.empty()) {   // nothing to move: the page itself
         if (c == kUpArrowCharCode || c == kDownArrowCharCode)
             scrollTo(offset() + (c == kDownArrowCharCode ? lineHeight : -lineHeight));
-        return true;
+        return c == kUpArrowCharCode || c == kDownArrowCharCode;   // sideways: the window's
     }
     Item at = m_anchor;
     if (at.first < 0 || !m_selection.contains(at))

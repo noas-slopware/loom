@@ -1399,9 +1399,23 @@ bool canEdit(const std::string &kind)
 
 void addStation()
 {
-    askText("Add Station", "Address (URL):", "", "Continue", [](const std::string &url) {
-        call("liveRadioStationAdd", Json{{"url", url}});
-        stationEditor("");
+    const auto url = std::make_shared<std::string>();
+    showForm("Add Station", 420, 130, {}, [url](FormDialog &d) {
+        d.enableDefault(!base::trimmed(*url).empty());
+        return Rows_{note("Enter the URL of any internet radio stream in MP3, AAC, or FLAC format. You can also enter links to TuneIn stations."),
+                     field("url", "URL", *url, [url, &d](const std::string &t) {
+                         *url = t;
+                         d.enableDefault(!base::trimmed(t).empty());
+                     })};
+    }, [url](FormDialog &d) {
+        d.button("Continue", [url] {
+            if (base::trimmed(*url).empty())
+                return false;
+            call("liveRadioStationAdd", Json{{"url", base::trimmed(*url)}});
+            stationEditor("");
+            return true;
+        });
+        d.cancelButton();
     });
 }
 

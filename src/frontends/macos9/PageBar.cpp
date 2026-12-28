@@ -310,7 +310,7 @@ PageBar pageBar(const Browser &b)
     if (page == "listenlater")
         return listenLaterBar();
     if (page == "myliveradio")
-        return {{{"Add Station…", [] { addStation(); }}}};
+        return {{{"Add Station…", [] { addStation(); }}, {"Browse Live Radio", [] { App::get().open("liveradio", Json::object(), false); }}}};
     if (page == "history")
         return historyBar(b);
     return {};
@@ -330,7 +330,13 @@ void improvePlaylist(const std::string &oid)
             return std::vector<FormRow>{note("Looking for improvements…")};
         if (items.empty())
             return std::vector<FormRow>{note("There is nothing to improve.")};
-        std::vector<FormRow> rows;
+        std::vector<FormRow> rows = {check("Select all " + many(int(items.size()), "improvement"), out->empty(), [out, items, &d](bool on) {
+            out->clear();
+            for (const Json &i : items)
+                if (!on)
+                    out->insert(jstr(i, "id"));
+            d.redo();
+        })};
         for (const Json &i : items) {
             const std::string id = jstr(i, "id"), was = jstr(i, "old"), now = jstr(i, "new");
             rows.push_back(check(jstr(i, "label"), !out->contains(id), [out, id, &d](bool on) {

@@ -21,6 +21,7 @@ CellText cellOf(const Json &row);
 std::string albumNote(const Json &row, bool inLibrary = true);   // what Customize Album Display asks for; `inLibrary`: that as well
 std::vector<std::pair<std::string, Rich>> albumFacts(const Json &album, const std::string &source);
 std::string clock(int seconds);   // 3:07, empty for none
+std::string queueTime();          // " (3:07)", how long until something queued plays; empty for right away
 std::string firstOf(const Json &row, std::initializer_list<const char *> keys);
 
 class Pages {
@@ -60,6 +61,7 @@ private:
     bool known(const std::string &model);
     void moreOf(const std::string &model, const std::string &block, Json args);
     void shelf(const std::string &service, const std::string &method, int count, const Json &more = Json::object());
+    void list(const std::string &name, Json args);
     void choose(const std::string &what, const std::string &id);
     std::string chosen(const std::string &what, const std::string &otherwise) const;
     Action choice(const std::string &what, const std::string &otherwise, std::vector<std::pair<std::string, std::string>> options);
@@ -73,7 +75,7 @@ public:
     const std::map<std::string, std::string> &choices() const { return m_chosen; }
     void setChoices(std::map<std::string, std::string> c) { m_chosen = std::move(c); }
     // An album's tracks and a tag's things can be narrowed down on the page itself.
-    bool filterable() const { return m_kind == "album" || m_kind == "tag"; }
+    bool filterable() const { return m_kind == "album" || m_kind == "tag" || m_kind == "liveradio" || m_kind == "stations" || (m_kind == "search" && !base::jstr(m_args, "terms").empty()); }
     std::string filterText() const { return chosen("filter", ""); }
     bool onlyFavorites() const { return m_kind == "album" && !chosen("hearts", "").empty(); }
     void filter(const std::string &text) { choose("filter", text); }

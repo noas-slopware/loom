@@ -28,6 +28,11 @@ std::string clock(int seconds)
         return {};
     return seconds >= 3600 ? std::format("{}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60) : std::format("{}:{:02}", seconds / 60, seconds % 60);
 }
+std::string queueTime()
+{
+    const std::string left = clock(int(base::jdouble(Backend::get().prop("queueInfo"), "lengthSecondsRemaining")));
+    return left.empty() ? "" : " (" + left + ")";
+}
 
 std::string firstOf(const Json &row, std::initializer_list<const char *> keys)
 {
@@ -433,15 +438,11 @@ void Pages::load()
     else if (m_kind == "discover")
         call("discoverLoad", Json{{"birthYear", 0}, {"maxCount", 0}});
     else if (m_kind == "liveradio")
-        for (const char *list : {"recentradio", "liveradio", "localradio", "radiocategories"})
-            call("loadList", Json{{"name", list}});
+        m_soon.start();   // it asks for its lists itself
     else if (m_kind == "station")
         call("radioStationOpen", Json{{"key", want}});
     else if (m_kind == "stations") {
         call("radioCategoryOpen", Json{{"key", want}});
-        call("loadList", Json{{"name", "radiocategorylocal"}, {"category", want}, {"ordering", chosen("localorder", "location")}});
-        call("loadList", Json{{"name", "radiocategorychildren"}, {"category", want}});
-        call("loadList", Json{{"name", "radiocategorystations"}, {"category", want}, {"ordering", chosen("order", "popular")}});
     }
 }
 
@@ -469,7 +470,7 @@ void Pages::changed(const std::set<std::string> &names)
         m_soon.start();
     if (m_kind == "search" && (names.contains("recentSearches") || names.contains("searchSuggest")) && jstr(m_args, "terms").empty())
         m_soon.start();
-    if (names.contains("playActions") || (names.contains("modelStatus") && m_kind == "service"))
+    if (names.contains("playActions") || (names.contains("modelStatus") && (m_kind == "service" || m_kind == "liveradio")))
         m_soon.start();
 }
 
@@ -511,9 +512,9 @@ std::string Pages::waiting() const
     if (m_fresh && !kinds().at(m_kind).prop.empty())
         if (const std::string s = jstr(prop(), "statusText"); !s.empty())
             return s;
-    if (m_kind == "search" && m_fresh && jstr(prop(), "state") != "loading" && !jstr(m_args, "terms").empty())
+    if (m_kind == "search" && m_fresh && jstr(prop(), "state") != "searching" && !jstr(m_args, "terms").empty())
         return jstr(prop(), "state") == "error" ? "There was a problem with your search." : "No results found for “" + jstr(m_args, "terms") + "”. Check the spelling, or try fewer words.";
-    if (m_kind == "search" && m_fresh && jstr(prop(), "state") != "loading")
+    if (m_kind == "search" && m_fresh && jstr(prop(), "state") != "searching")
         return jstr(m_args, "terms").empty() ? "Type what to look for in the field above" : "No results found";
     return m_kind == "search" ? "Searching…" : "Loading…";
 }
@@ -575,7 +576,7 @@ void Pages::shelf(const std::string &service, const std::string &method, int n, 
 }
 
 // What is remembered beyond the page.
-static const std::set<std::string> kKept = {"recents", "releasesby"};
+static const std::set<std::string> kKept = {"recents", "releasesby", "localsort", "localflip", "popularsort", "popularflip", "radius", "where"};
 
 std::string Pages::chosen(const std::string &what, const std::string &otherwise) const
 {
@@ -640,7 +641,7 @@ std::vector<Action> Pages::playActions(const std::string &category, std::functio
         out.push_back({.title = "Play", .run = {}, .menu = [play, others] {
                            Entries e;
                            for (const auto &[how, text] : others)
-                               e.push_back({.text = text, .run = [play, how] { play(how); }});
+                               e.push_back({.text = text + (how == "queue" ? queueTime() : ""), .run = [play, how] { play(how); }});
                            return e;
                        }});
     }
@@ -802,15 +803,49 @@ Pages::Blocks Pages::album()
     const auto act = [](const char *what) { return [what] { call("albumAction", Json{{"action", what}}); }; };
     if (!jbool(a, "inLibrary") && source != "local" && !jbool(a, "isShow") && !banned && !key.empty())
         h.actions.push_back({.title = "Add to Library", .run = act("addLibrary")});
-    h.actions.push_back({.title = "Album", .run = {}, .menu = [=] {
+    h.actions.push_back({.title = "Album", .run = {}, .menu = [=, image = h.image, title = h.name] {
                              Entries e;
                              e.push_back({.text = "Favorite", .run = act(favorite ? "unfavorite" : "favorite"), .checked = favorite});
                              if (source != "local")
                                  e.push_back({.text = "Banned", .run = act(banned ? "unban" : "ban"), .checked = banned});
                              e.push_back({.text = "Listen Later", .run = act(later ? "removeListenLater" : "listenLater"), .checked = later});
+                             Entry some{.text = "Show Only", .run = {}};
+                             const auto part = [&](const std::string &name, const char *what, const std::string &value) {
+                                 some.sub.push_back({.text = name, .run = [this, what, value] {
+                                                         m_chosen["disc"] = "";
+                                                         m_chosen["part"] = "";
+                                                         choose(what, value);
+                                                     }, .checked = chosen(what, "") == value});
+                             };
+                             some.sub.push_back({.text = "All Tracks", .run = [this] {
+                                                     m_chosen["disc"] = "";
+                                                     choose("part", "");
+                                                 }, .checked = chosen("disc", "").empty() && chosen("part", "").empty()});
+                             const Json &songs = jget(prop(), "tracks");
+                             std::set<int> discs;
+                             for (const Json &r : asArray(songs))
+                                 discs.insert(std::max(1, jint(r, "disc")));
+                             if (const Json s = asArray(songs); std::any_of(s.begin(), s.end(), [](const Json &r) { return jbool(r, "isLive"); }))
+                                 part("Live", "part", "live");
+                             if (const Json s = asArray(songs); std::any_of(s.begin(), s.end(), [](const Json &r) { return jbool(r, "pick") || jbool(r, "isPick"); }))
+                                 part("Picks", "part", "pick");
+                             if (discs.size() > 1) {
+                                 some.sub.push_back({.text = "-"});
+                                 for (const int d : discs)
+                                     part("Disc " + std::to_string(d), "disc", std::to_string(d));
+                             }
+                             if (const Json who = asArray(jget(prop(), "credited")); !who.empty()) {
+                                 some.sub.push_back({.text = "-"});
+                                 for (size_t i = 0; i < std::min<size_t>(who.size(), 40); ++i)
+                                     part(jstr(who[i], "name"), "part", jstr(who[i], "oid"));
+                             }
                              if (!oid.empty()) {
                                  e.push_back({.text = "Album Pick", .run = [oid, pick] { call("albumPick", Json{{"oid", oid}, {"on", !pick}}); }, .checked = pick});
                                  Entry rate{.text = "Rating", .run = {}};
+                                 if (theirs > 0) {
+                                     rate.sub.push_back({.text = "Editorial: " + stars(theirs), .enabled = false});
+                                     rate.sub.push_back({.text = "-"});
+                                 }
                                  rate.sub.push_back({.text = "None", .run = [oid] { call("albumRating", Json{{"oid", oid}, {"clear", true}}); }, .checked = mineStars <= 0});
                                  for (int s = 1; s <= 10; ++s)
                                      rate.sub.push_back({.text = stars(s), .run = [oid, s] { call("albumRating", Json{{"oid", oid}, {"stars", s}}); }, .checked = mineStars == s});
@@ -825,7 +860,15 @@ Pages::Blocks Pages::album()
                                                             }});
                                      e.push_back(std::move(off));
                                  }
-                                 e.push_back({.text = "Images…", .run = [oid] { albumPictures(oid); }});
+                                 e.push_back({.text = "Images…", .run = [oid, image, title, n = jint(prop(), "imageCount")] { n > 0 ? albumPictures(oid) : showPicture(image, title); }, .enabled = !image.empty() || jint(prop(), "imageCount") > 0});
+                                 if (const Json &heads = jget(prop(), "discHeaders"); heads.is_object()) {
+                                     Entry covers{.text = "Disc Covers", .run = {}};
+                                     for (const auto &[n, meta] : heads.items())
+                                         if (const std::string image = jstr(meta, "image"); !image.empty())
+                                             covers.sub.push_back({.text = jstr(meta, "title").empty() ? "Disc " + n : jstr(meta, "title"), .run = [image, n] { showPicture(image, "Disc " + n); }});
+                                     if (!covers.sub.empty())
+                                         e.push_back(std::move(covers));
+                                 }
                                  if (Entries docs = albumDocuments(); !docs.empty())
                                      e.push_back({.text = "Documents", .run = {}, .sub = std::move(docs)});
                                  if (asArray(jget(prop(), "versions")).size() > 1)
@@ -835,6 +878,8 @@ Pages::Blocks Pages::album()
                                          if (const std::string of = jstr(meta, "memberAlbumKey"); !of.empty())
                                              e.push_back({.text = "Other Versions of Disc " + n + "…", .run = [n = std::atoi(n.c_str()), of] { discVersions(n, of); }});
                              }
+                             e.push_back({.text = "-"});
+                             e.push_back(std::move(some));
                              return e;
                          }});
     out.push_back(std::move(h));
@@ -867,11 +912,24 @@ Pages::Blocks Pages::album()
     std::string disc, work;
     const Json &list = jget(a, "tracks");
     const int only = std::atoi(chosen("disc", "0").c_str());
+    // One person's tracks, or the live ones or picks.
+    const std::string part = chosen("part", "");
+    std::set<std::string> theirTracks;
+    std::string partName = part == "live" ? "live" : part == "pick" ? "picked" : "";
+    for (const Json &c : asArray(jget(a, "credited")))
+        if (!part.empty() && jstr(c, "oid") == part) {
+            partName = jstr(c, "name");
+            for (const Json &x : asArray(jget(c, "tracks")))
+                theirTracks.insert(x.is_string() ? x.get<std::string>() : x.dump());
+        }
+    const auto inPart = [&](const Json &r) { return partName.empty() || (part == "live" ? jbool(r, "isLive") : part == "pick" ? jbool(r, "pick") || jbool(r, "isPick") : theirTracks.contains(jstr(r, "oid"))); };
+    int partly = 0;
     for (size_t i = 0; list.is_array() && i < list.size(); ++i) {
         Json r = list[i];
         const int d = std::max(1, jint(r, "disc"));
-        if ((only && d != only) || (onlyFavorites() && !jbool(r, "favorite")) || !matches(r, filterText()))
+        if ((only && d != only) || (onlyFavorites() && !jbool(r, "favorite")) || !inPart(r) || !matches(r, filterText()))
             continue;
+        ++partly;
         if (discs && std::to_string(d) != disc) {
             disc = std::to_string(d);
             const Json &meta = jget(jget(a, "discHeaders"), disc.c_str());
@@ -891,8 +949,10 @@ Pages::Blocks Pages::album()
         if (!more.empty())
             t.rows.push_back(Json{{"_head", more}, {"_sub", true}});
     }
+    if (!partName.empty())
+        out.push_back({.kind = Block::Kind::Text, .id = "part", .text = {{count(partly, "track", "tracks") + (part == "live" ? " played live. " : part == "pick" ? " picked. " : " with " + partName + ". ")}, {"View complete album", [this](bool) { choose("part", ""); }}}});
     if (t.rows.empty() && list.is_array() && !list.empty())
-        add(out, {.kind = Block::Kind::Text, .id = "notracks", .title = "Tracks", .text = plain(filterText().empty() ? "No favorite tracks on this album." : "No tracks match “" + filterText() + "”.")});
+        add(out, {.kind = Block::Kind::Text, .id = "notracks", .title = "Tracks", .text = plain(filterText().empty() ? partName.empty() ? "No favorite tracks on this album." : "No tracks match." : "No tracks match “" + filterText() + "”.")});
     if (Backend::get().prop("showTrackNumbers") == Json(true))
         t.columns.push_back({"", 28, field("number"), {}, teFlushRight});
     t.columns.push_back({"", 200, [](const Json &r) {
@@ -920,7 +980,11 @@ Pages::Blocks Pages::album()
     for (const Json &c : asArray(credited)) {
         Rich r = {artistLink(jstr(c, "name"), jstr(c, "key"), jstr(c, "oid"))};
         const int n = jint(c, "trackCount");
-        r.push_back({" (" + count(n, "track", "tracks") + ")"});
+        r.push_back({" ("});
+        r.push_back({count(n, "track", "tracks"), [this, who = jstr(c, "oid")](bool) {
+                         choose("part", who);
+                     }});
+        r.push_back({")"});
         credits.emplace_back(jstr(c, "role"), std::move(r));
     }
     Block cr = facts("credits", "Credits", std::move(credits));
@@ -1444,6 +1508,20 @@ Pages::Blocks Pages::tag()
     if (const std::string c = jstr(t, "countsText"); !c.empty())
         h.lines.push_back(plain(c));
     h.actions = playActions("tags", [id](const std::string &how) { call("playTag", Json{{"id", id}, {"how", how}}); });
+    Entries all;
+    const Json &counts = jget(t, "counts");
+    for (const auto &[page, kind, text] : {std::tuple{"artists", "artist", "View All Artists"}, {"albums", "album", "View All Albums"}, {"tracks", "track", "View All Tracks"}, {"composers", "composer", "View All Composers"}, {"works", "work", "View All Compositions"}})
+        if (jint(counts, kind) > 0)
+            all.push_back({.text = text, .run = [page, tag = firstOf(t, {"oid", "id"}), name = h.name] {
+                               const Json view{{"focus", Json::array({Json{{"column", "tags"}, {"id", tag}, {"text", name}, {"exclude", false}}})}, {"favorites", false}, {"filter", ""}};
+                               if (std::string_view(page) == "albums")
+                                   Backend::get().state.setAlbumsView(view);
+                               else
+                                   call("browserView", Json{{"page", page}, {"view", view}});
+                               App::get().open(std::string_view(page) == "works" ? "compositions" : page);
+                           }});
+    if (!all.empty())
+        h.actions.push_back({.title = "View All", .run = {}, .menu = [all] { return all; }});
     out.push_back(std::move(h));
     std::map<std::string, Json> by;
     for (const Json &r : rowsOf("list:tagItems", 1000)) {
@@ -1499,7 +1577,7 @@ Pages::Blocks Pages::recents()
             if (jstr(r, "suggestKind") == "text")
                 return App::get().open("search", Json{{"terms", jstr(r, "title")}}, apart);
             call("addRecentSearch", r);
-            openItem(r, jstr(r, "suggestKind"), apart);
+            jstr(r, "suggestKind") == "track" && !jstr(r, "albumKey").empty() ? App::get().open("album", Json{{"key", jstr(r, "albumKey")}}, apart) : openItem(r, jstr(r, "suggestKind"), apart);
         };
         if (b.rows.empty())
             out.push_back({.kind = Block::Kind::Text, .id = "none", .text = plain(jbool(s, "loading") ? "Searching…" : "No suggestions. Press Return to search.")});
@@ -1538,11 +1616,11 @@ Pages::Blocks Pages::search()
     const auto kept = [&](const Json &rows) {
         Json r = Json::array();
         for (const Json &x : asArray(rows))
-            if (!library || !jget(x, "lib").is_boolean() || jbool(x, "lib"))
+            if ((!library || !jget(x, "lib").is_boolean() || jbool(x, "lib")) && matches(x, filterText()))
                 r.push_back(x);
         return r;
     };
-    if (const Json &top = jget(s, library ? "libTop" : "top"); top.is_object() && !firstOf(top, {"title", "name"}).empty()) {
+    if (const Json &top = jget(s, library ? "libTop" : "top"); top.is_object() && !firstOf(top, {"title", "name"}).empty() && matches(top, filterText())) {
         Block b = covers("top", "Top result", Json::array({top}), jstr(top, "kind"));
         out.push_back(std::move(b));
     }
@@ -1551,14 +1629,18 @@ Pages::Blocks Pages::search()
         Icon icon;
     };
     const std::vector<Section> middle = {{"artists", "Artists", "artist", Icon::Artist}, {"albums", "Albums", "album", Icon::Album},          {"tracks", "Tracks", "track", Icon::Track},
-                                         {"playlists", "Playlists", "playlist", Icon::Playlist}, {"tags", "Tags", "tag", Icon::Tag}, {"genres", "Genres", "genre", Icon::Genre}};
+                                         {"playlists", "Playlists", "playlist", Icon::Playlist}, {"tags", "Tags", "tag", Icon::Tag}};
     const std::vector<Section> classical = {{"composers", "Composers", "composer", Icon::Composer}, {"works", "Compositions", "work", Icon::Work}}, radio = {{"stations", "Live Radio", "station", Icon::Radio}};
     std::vector<Section> all = jbool(s, "isClassical") ? classical : std::vector<Section>();
-    all.insert(all.end(), radio.begin(), radio.end());
+    if (jbool(m_args, "radio"))   // looked for from a page of stations
+        all.insert(all.begin(), radio.begin(), radio.end());
     all.insert(all.end(), middle.begin(), middle.end());
     if (!jbool(s, "isClassical"))
         all.insert(all.end(), classical.begin(), classical.end());
+    all.push_back({"genres", "Genres", "genre", Icon::Genre});
     all.push_back({"labels", "Labels", "label", Icon::Album});
+    if (!jbool(m_args, "radio"))
+        all.insert(all.end(), radio.begin(), radio.end());
     for (const Section &x : all) {
         const Json rows = kept(jget(s, x.field));
         if (std::string_view(x.kind) != "track") {
@@ -1574,10 +1656,16 @@ Pages::Blocks Pages::search()
                       }};
         add(out, std::move(b));
     }
+    if (out.empty() && !filterText().empty())
+        out.push_back({.kind = Block::Kind::Text, .id = "none", .text = plain("No results match “" + filterText() + "”.")});
+    else if (out.empty() && library && jstr(s, "state") == "done")
+        out.push_back({.kind = Block::Kind::Text, .id = "none", .text = plain("No search results match “" + jstr(m_args, "terms") + "” in your library.")});
     if (!out.empty() || library)
         out.insert(out.begin(), {.kind = Block::Kind::Buttons, .id = "where", .actions = {choice("where", "all", {{"all", "Everything"}, {"library", "Only My Library"}})}});
-    if (jstr(s, "state") == "timeout")
-        out.insert(out.begin(), {.kind = Block::Kind::Text, .id = "timeout", .text = plain("Can't connect to Roon Search. Library results only.")});
+    if (const std::string how = jstr(s, "state"); how == "timeout" || how == "error") {
+        out.insert(out.begin(), {.kind = Block::Kind::Buttons, .id = "again", .actions = {{"Try Again", [this] { load(); }}}});
+        out.insert(out.begin(), {.kind = Block::Kind::Text, .id = "timeout", .text = plain(how == "error" ? "There was a problem with your search." : "Can't connect to Roon Search. Library results only.")});
+    }
     // What is opened from here is among the recent searches, too.
     for (Block &b : out)
         if (b.open)
@@ -1895,6 +1983,14 @@ Pages::Blocks Pages::service()
         names.emplace_back(t.id, t.title);
     const std::string now = chosen("tab", tabs[0].id);
     out.push_back({.kind = Block::Kind::Buttons, .id = "tabs", .actions = {choice("tab", tabs[0].id, std::move(names)), {"Settings…", [] { preferences("Services"); }}}});
+    for (const Json &l : asArray(Backend::get().prop("serviceLogins")))
+        if (jstr(l, "id") == id) {
+            const std::string how = jstr(l, "status"), name = jstr(l, "name");
+            if (how == "InvalidSubscription")
+                out.push_back({.kind = Block::Kind::Text, .id = "account", .text = plain("Upgrade your " + name + " account.")});
+            else if (!jbool(l, "signedIn") && how != "AttemptingLogin")
+                out.push_back({.kind = Block::Kind::Text, .id = "account", .text = plain("You aren't currently signed into " + name + ".")});
+        }
     bool waits = false, some = false, broken = false;
     const Json &status = Backend::get().prop("modelStatus");
     for (const Tab &t : tabs)
@@ -1904,7 +2000,7 @@ Pages::Blocks Pages::service()
                 shelf(id, s.method, 12);
                 const Json rows = rowsOf(model, 12);
                 if (jbool(jget(status, model.c_str()), "failed")) {
-                    add(out, {.kind = Block::Kind::Text, .id = s.method, .title = s.title, .text = plain("Error loading content")});
+                    add(out, {.kind = Block::Kind::Text, .id = s.method, .title = s.title, .text = plain(jstr(jget(status, model.c_str()), "text").empty() ? "Error loading content" : jstr(jget(status, model.c_str()), "text"))});
                     broken = true;
                 } else if (!rows.empty()) {
                     some = true;
@@ -1942,39 +2038,108 @@ std::vector<std::pair<std::string, std::string>> distances()
     return out;
 }
 
-// Around here, and in which languages: asked for again when one of them changes.
+// Station rows as sorted by "popularity" (how they come), "frequency" (as well: the Core has them by dial then) or "name".
+Json stationRows(Json rows, const std::string &by, bool flipped, const std::string &words)
+{
+    Json out = Json::array();
+    for (Json &r : rows)
+        if (matches(r, words))
+            out.push_back(std::move(r));
+    if (by == "name")
+        std::stable_sort(out.begin(), out.end(), [](const Json &a, const Json &b) { return base::toLowerAscii(firstOf(a, {"title", "name"})) < base::toLowerAscii(firstOf(b, {"title", "name"})); });
+    if (flipped)
+        std::reverse(out.begin(), out.end());
+    return out;
+}
+
+// A list of the Core's, asked for again when what it depends on is another.
+void Pages::list(const std::string &name, Json args)
+{
+    const std::string key = "list " + name + " ", now = key + args.dump();
+    if (m_asked.contains(now))
+        return;
+    std::erase_if(m_asked, [&](const std::string &a) { return a.starts_with(key); });
+    m_asked.insert(now);
+    args["name"] = name;
+    call("loadList", args);
+}
+
+// Around here, and in which languages.
 Pages::Blocks Pages::radio()
 {
     Blocks out;
-    std::vector<std::pair<std::string, std::string>> tongues = {{"", "All languages"}};
-    for (const Json &l : asArray(jget(Backend::get().prop("liveRadio"), "languages"))) {
-        const std::string name = l.is_string() ? l.get<std::string>() : firstOf(l, {"language", "name", "title"});
-        if (!name.empty())
-            tongues.emplace_back(name, name);
+    std::vector<std::string> tongues;   // the chosen ones
+    for (const std::string all = chosen("languages", ""); std::string_view one : std::views::split(all, '\n') | std::views::transform([](auto part) { return std::string_view(part); }))
+        if (!one.empty())
+            tongues.emplace_back(one);
+    const std::string radius = chosen("radius", "100"), local = chosen("localsort", "frequency"), popular = chosen("popularsort", "popularity"), words = filterText();
+    Json speaking = Json::object();
+    if (!tongues.empty())
+        speaking["languages"] = tongues;
+    Json around = speaking;
+    around["radius"] = std::atoi(radius.c_str());
+    around["ordering"] = local == "popularity" ? "popular" : "location";
+    list("recentradio", Json::object());
+    list("localradio", around);
+    list("liveradio", speaking);
+    list("radiocategories", speaking);
+    if (const std::string asked = "languages " + radius + local; m_asked.insert(asked).second)
+        call("liveRadioLanguages", Json{{"radius", around["radius"]}, {"ordering", around["ordering"]}});
+
+    const Json &status = Backend::get().prop("modelStatus");
+    for (const char *model : {"list:liveradio", "list:localradio", "list:radiocategories"})
+        if (jbool(jget(status, model), "network")) {
+            out.push_back({.kind = Block::Kind::Text, .id = "failed", .text = plain("Network error: Please check your internet connection.")});
+            out.push_back({.kind = Block::Kind::Buttons, .id = "again", .actions = {{"Try Again", [this] { load(); }}}});
+            return out;
+        }
+    std::string spoken;
+    for (const std::string &t : tongues)
+        spoken += (spoken.empty() ? "" : ", ") + t;
+    Action languages{.title = spoken.empty() ? "All Languages" : spoken, .run = {}, .menu = [this, tongues] {
+                         Entries e = {{.text = "All Languages", .run = [this] { choose("languages", ""); }, .checked = tongues.empty()}, line()};
+                         for (const Json &l : asArray(jget(Backend::get().prop("liveRadio"), "languages"))) {
+                             const std::string name = l.is_string() ? l.get<std::string>() : firstOf(l, {"language", "name", "title"});
+                             if (name.empty())
+                                 continue;
+                             const bool on = std::find(tongues.begin(), tongues.end(), name) != tongues.end();
+                             e.push_back({.text = name, .run = [this, tongues, name, on] {
+                                              std::string all = on ? "" : name;
+                                              for (const std::string &t : tongues)
+                                                  if (t != name)
+                                                      all += (all.empty() ? "" : "\n") + t;
+                                              choose("languages", all);
+                                          }, .checked = on});
+                         }
+                         return e;
+                     }};
+    out.push_back({.kind = Block::Kind::Buttons, .id = "bar", .actions = {{"Add Station…", [] { addStation(); }}, std::move(languages)}});
+    const auto way = [this](const char *what) { return choice(what, "", {{"", "Ascending"}, {"1", "Descending"}}); };
+    const size_t before = out.size();
+    add(out, covers("recent", "Recently played", stationRows(rowsOf("list:recentradio", 30), "", false, words), "station", Icon::Radio));
+    Block near = covers("local", "Local stations", stationRows(rowsOf("list:localradio", 200), local, !chosen("localflip", "").empty(), words), "station", Icon::Radio, 2);
+    const bool some = !near.rows.empty();
+    add(out, std::move(near));
+    if (some || (words.empty() && known("list:localradio"))) {
+        if (!some)
+            out.push_back({.kind = Block::Kind::Text, .id = "local", .title = "Local stations", .text = plain("No stations here.")});
+        out.push_back({.kind = Block::Kind::Buttons, .id = "where", .actions = {choice("localsort", "frequency", {{"frequency", "By Frequency"}, {"name", "By Name"}, {"popularity", "Popular Everywhere"}}), way("localflip"), choice("radius", "100", distances())}});
+        out.back().actions[2].enabled = local != "popularity";
     }
-    const std::string radius = chosen("radius", "100"), order = chosen("order", "location"), language = chosen("language", "");
-    const std::string want = radius + "/" + order + "/" + language;
-    if (chosen("asked", "100/location/") != want) {
-        m_chosen["asked"] = want;
-        Json a{{"name", "localradio"}, {"ordering", order}, {"radius", std::atoi(radius.c_str())}, {"languages", Json::array()}};
-        if (!language.empty())
-            a["languages"].push_back(language);
-        call("loadList", a);
-    }
-    if (m_asked.insert("languages").second)
-        call("liveRadioLanguages", Json{{"radius", std::atoi(radius.c_str())}, {"ordering", order}});
-    out.push_back({.kind = Block::Kind::Buttons, .id = "bar", .actions = {{"Add Station…", [] { addStation(); }}}});
-    add(out, covers("recent", "Recently played stations", rowsOf("list:recentradio", 30), "station", Icon::Radio));
-    out.push_back({.kind = Block::Kind::Buttons, .id = "where", .actions = {
-        choice("order", "location", {{"location", "Local stations"}, {"popular", "Popular everywhere"}}),
-        choice("radius", "100", distances()),
-        choice("language", "", std::move(tongues))}});
-    out.back().actions[1].enabled = order != "popular";
-    add(out, covers("local", order == "popular" ? "Popular stations everywhere" : "Popular local stations", rowsOf("list:localradio", 200), "station", Icon::Radio, 2));
-    add(out, covers("popular", "Popular stations", rowsOf("list:liveradio", 60), "station", Icon::Radio));
-    Block b = covers("categories", "Categories", rowsOf("list:radiocategories", 60), "", Icon::Radio);
+    Json kinds = Json::array();
+    for (const Json &c : rowsOf("list:radiocategories", 60))
+        if (matches(c, words))
+            kinds.push_back(c);
+    Block b = covers("categories", "Categories", kinds, "", Icon::Radio);
     b.open = [](const Json &r, bool apart) { App::get().open("stations", Json{{"category", jstr(r, "key")}, {"title", firstOf(r, {"title", "name"})}}, apart); };
     add(out, std::move(b));
+    Block known = covers("popular", "Popular stations", stationRows(rowsOf("list:liveradio", 100), popular, !chosen("popularflip", "").empty(), words), "station", Icon::Radio);
+    if (!known.rows.empty()) {
+        out.push_back(std::move(known));
+        out.push_back({.kind = Block::Kind::Buttons, .id = "popularby", .actions = {choice("popularsort", "popularity", {{"popularity", "By Popularity"}, {"name", "By Name"}}), way("popularflip")}});
+    }
+    if (std::none_of(out.begin() + long(before), out.end(), [](const Block &x) { return x.kind == Block::Kind::Covers; }) && (!words.empty() || !tongues.empty()))
+        out.push_back({.kind = Block::Kind::Text, .id = "none", .text = plain(words.empty() ? "No stations match the current focus." : "No stations match “" + words + "”.")});
     return out;
 }
 
@@ -2016,26 +2181,28 @@ Pages::Blocks Pages::stations()
     }
     if (!about.empty())
         add(out, {.kind = Block::Kind::Text, .id = "about", .text = plain(about), .show = 6});
-    // Asked for again when the order changes.
-    const auto order = [&](const char *what, const char *otherwise, const char *list) {
-        const std::string now = chosen(what, otherwise), asked = std::string("asked") + what;
-        if (chosen(asked, otherwise) != now) {
-            m_chosen[asked] = now;
-            call("loadList", Json{{"name", list}, {"category", key}, {"ordering", now}});
-        }
-        out.push_back({.kind = Block::Kind::Buttons, .id = what, .actions = {choice(what, otherwise, {{"popular", "Most popular"}, {"location", "By location"}})}});
+    const std::string words = filterText();
+    const auto stationsOf = [&](const char *model, const char *id, const char *title, const char *otherwise, std::vector<std::pair<std::string, std::string>> ways, int lines) {
+        const std::string sort = std::string(id) + "sort", flip = std::string(id) + "flip", by = chosen(sort, otherwise);
+        list(model, Json{{"category", key}, {"ordering", by == "frequency" ? "location" : "popular"}});
+        Block b = covers(id, title, stationRows(rowsOf(std::string("list:") + model, 200), by, !chosen(flip, "").empty(), words), "station", Icon::Radio, lines);
+        if (b.rows.empty())
+            return;
+        out.push_back(std::move(b));
+        out.push_back({.kind = Block::Kind::Buttons, .id = sort, .actions = {choice(sort, otherwise, std::move(ways)), choice(flip, "", {{"", "Ascending"}, {"1", "Descending"}})}});
     };
-    const Json local = rowsOf("list:radiocategorylocal", 200);
-    if (!local.empty())
-        order("localorder", "location", "radiocategorylocal");
-    add(out, covers("local", "Local stations", local, "station", Icon::Radio));
-    Block b = covers("children", jbool(c, "locations") ? "Locations" : "Categories", rowsOf("list:radiocategorychildren", 200), "", Icon::Radio, 0);
+    stationsOf("radiocategorylocal", "local", "Local stations", "frequency", {{"frequency", "By Frequency"}, {"name", "By Name"}, {"popularity", "By Popularity"}}, 1);
+    list("radiocategorychildren", Json{{"category", key}});
+    Json children = Json::array();
+    for (const Json &c : rowsOf("list:radiocategorychildren", 200))
+        if (matches(c, words))
+            children.push_back(c);
+    Block b = covers("children", jbool(c, "locations") ? "Locations" : "Categories", children, "", Icon::Radio, 0);
     b.open = [](const Json &r, bool apart) { App::get().open("stations", Json{{"category", jstr(r, "key")}, {"title", firstOf(r, {"title", "name"})}}, apart); };
     add(out, std::move(b));
-    const Json all = rowsOf("list:radiocategorystations", 200);
-    if (!all.empty())
-        order("order", "popular", "radiocategorystations");
-    add(out, covers("stations", "Stations", all, "station", Icon::Radio, 0));
+    stationsOf("radiocategorystations", "popular", "Stations", "popularity", {{"popularity", "By Popularity"}, {"name", "By Name"}}, 0);
+    if (!words.empty() && std::none_of(out.begin(), out.end(), [](const Block &x) { return x.kind == Block::Kind::Covers; }))
+        out.push_back({.kind = Block::Kind::Text, .id = "none", .text = plain("No stations match “" + words + "”.")});
     return out;
 }
 

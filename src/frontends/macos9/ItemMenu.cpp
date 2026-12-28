@@ -209,7 +209,7 @@ Entries ItemMenu::build(const Json &tm) const
     Entries out;
     for (const Json &p : asArray(jget(menu, "play"))) {
         const std::string how = jstr(p, "how");
-        out.push_back({.text = capitals(jstr(p, "label")), .run = [tm, kind, oid, oids, how] {
+        out.push_back({.text = capitals(jstr(p, "label")) + (how == "queue" ? queueTime() : ""), .run = [tm, kind, oid, oids, how] {
                            const Json &hint = jget(tm, "hint");
                            const bool from = how.ends_with("FromHere");
                            if (from && hint.contains("trackIndex"))
@@ -268,7 +268,7 @@ Entries ItemMenu::build(const Json &tm) const
             out.push_back(line());
         const std::string id = jstr(e, "id");
         const bool names = id == "goArtist" || id == "goComposer" || id == "goPerformer" || id == "goWork";   // somebody's or something's
-        out.push_back({.text = (names ? jstr(e, "label") : capitals(jstr(e, "label"))) + (id == "addTag" ? "…" : ""), .run = [tm, e, oids] { runEntry(tm, e, oids); }});
+        out.push_back({.text = (names && jstr(e, "label") != "Go to composition" ? jstr(e, "label") : capitals(jstr(e, "label"))) + (id == "addTag" ? "…" : ""), .run = [tm, e, oids] { runEntry(tm, e, oids); }});
     }
     if (canMerge(ck, oids.size()))
         out.push_back({.text = ck == "work" ? "Merge Compositions…" : ck == "composer" ? "Merge Composers…" : "Merge Artists…", .run = [ck, oids] { mergeItems(ck, oids); }});

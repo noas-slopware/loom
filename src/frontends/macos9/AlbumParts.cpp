@@ -30,13 +30,21 @@ const Json &prop(const std::string &name) { return Backend::get().prop(name); }
 void call(const std::string &method, const Json &args = Json::object()) { Backend::get().call(method, args); }
 std::string many(int n, const char *what) { return std::to_string(n) + " " + what + (n == 1 ? "" : "s"); }
 
-// One picture, as large as the window.
+// A picture as large as the window, one of several or on its own.
 class PictureWindow : public Window {
 public:
-    PictureWindow(const std::string &key, const std::string &title, bool keep) : Window(Kind::Document, "Picture", box(80, 60, 420, 420)), m_view(add<Shown>(key))
+    PictureWindow(std::vector<Picture> all, size_t at, bool keep) : Window(Kind::Document, "Picture", box(80, 60, 420, 420)), m_all(std::move(all)), m_at(at), m_view(add<Shown>(m_all[at].key))
     {
         minWidth = minHeight = 160;
-        setTitle(title, "Picture");
+        const std::string key = m_all[at].key;
+        setTitle(m_all[at].title, "Picture");
+        if (m_all.size() > 1) {
+            minWidth = 300;
+            m_back = add<Button>("Previous", [this] { go(-1); });
+            m_on = add<Button>("Next", [this] { go(1); });
+            m_about = add<Label>(kThemeSmallSystemFont, teCenter);
+            go(0);
+        }
         if (!keep)
             return;
         minWidth = 220;
@@ -51,15 +59,43 @@ public:
     void layout() override
     {
         const Rect r = size();
-        m_view->place(rect(0, 0, r.right, r.bottom - (m_save ? 40 : 15)));
+        m_view->place(rect(0, 0, r.right, r.bottom - (m_save || m_on ? 40 : 15)));
+        if (m_on) {
+            m_back->place(box(12, r.bottom - 30, m_back->width(), 20));
+            m_on->place(box(r.right - 24 - m_on->width(), r.bottom - 30, m_on->width(), 20));
+            m_about->place(rect(m_back->frame.right + 8, r.bottom - 27, m_on->frame.left - 8, r.bottom - 11));
+        }
         if (!m_save)
             return;
         m_save->place(box(12, r.bottom - 30, m_save->width(), 20));
         m_copy->place(box(24 + m_save->width(), r.bottom - 30, m_copy->width(), 20));
     }
 
+    bool otherKey(char c) override
+    {
+        if (!m_on || (c != kLeftArrowCharCode && c != kRightArrowCharCode))
+            return false;
+        go(c == kLeftArrowCharCode ? -1 : 1);
+        return true;
+    }
+
 private:
     static constexpr int kSide = 800;
+
+    void go(int by)
+    {
+        if ((by < 0 && !m_at) || (by > 0 && m_at + 1 >= m_all.size()))
+            return;
+        m_at += size_t(by);
+        const Picture &p = m_all[m_at];
+        if (by) {
+            m_view->set(p.key);
+            setTitle(p.title, "Picture");
+        }
+        m_back->enable(m_at > 0);
+        m_on->enable(m_at + 1 < m_all.size());
+        m_about->set(std::to_string(m_at + 1) + " of " + std::to_string(m_all.size()) + (p.about.empty() ? "" : " · " + p.about));
+    }
 
     // The file as the Core made it, not what was scaled for the window.
     void save(const std::string &url)
@@ -92,6 +128,12 @@ private:
             });
         }
         ~Shown() override { Images::get().forget(this); }
+        void set(const std::string &key)
+        {
+            m_key.first = key;
+            Images::get().want(this, {m_key});
+            redraw();
+        }
         void paint() override
         {
             const Rect r = frame;
@@ -104,8 +146,11 @@ private:
         ImageKey m_key;
         base::Lifetime m_life;
     };
+    std::vector<Picture> m_all;
+    size_t m_at;
     Shown *m_view;
-    Button *m_save = nullptr, *m_copy = nullptr;
+    Button *m_save = nullptr, *m_copy = nullptr, *m_back = nullptr, *m_on = nullptr;
+    Label *m_about = nullptr;
     base::Lifetime m_life;
 };
 
@@ -114,7 +159,13 @@ private:
 void showPicture(const std::string &key, const std::string &title, bool keep)
 {
     if (!key.empty())
-        App::get().show(std::make_unique<PictureWindow>(key, title.empty() ? "Picture" : title, keep));
+        App::get().show(std::make_unique<PictureWindow>(std::vector<Picture>{{key, title.empty() ? "Picture" : title, ""}}, 0, keep));
+}
+
+void showPictures(std::vector<Picture> all, size_t at)
+{
+    if (at < all.size())
+        App::get().show(std::make_unique<PictureWindow>(std::move(all), at, false));
 }
 
 void albumPictures(const std::string &oid)
@@ -132,7 +183,17 @@ void albumPictures(const std::string &oid)
     };
     const auto show = [l] {
         if (const Json r = chosenRow(l.table); !r.empty()) {
-            showPicture(jstr(r, "url"), jstr(r, "title"));
+            std::vector<Picture> all;
+            size_t at = 0;
+            for (const Json &i : asArray(jget(prop("albumImages"), "images"))) {
+                if (jstr(i, "url").empty())
+                    continue;
+                if (jget(i, "id") == jget(r, "id") && jstr(i, "url") == jstr(r, "url"))
+                    at = all.size();
+                const std::string kind = jstr(i, "subtitle").empty() ? jstr(i, "format") : jstr(i, "subtitle"), wide = jint(i, "width") ? std::format("{} x {}", jint(i, "width"), jint(i, "height")) : "";
+                all.push_back({jstr(i, "url"), jstr(i, "title"), kind + (kind.empty() || wide.empty() ? "" : ", ") + wide});
+            }
+            showPictures(std::move(all), at);
             return true;
         }
         return false;

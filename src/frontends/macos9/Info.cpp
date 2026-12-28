@@ -1,5 +1,6 @@
 #include "Info.h"
 
+#include "AlbumParts.h"
 #include "App.h"
 #include "Dialog.h"
 #include "Pages.h"
@@ -33,7 +34,7 @@ const int kHead = 34, kWave = 46;
 std::string pageName(const std::string &type)
 {
     static const std::map<std::string, std::string> names = {{"Nowplaying", "Now Playing"}, {"Lyrics", "Lyrics"}, {"Clean", "Artist Photo"}, {"Composition", "Composition"},
-                                                             {"Review", "Review"}, {"Bio", "Biography"}, {"Credits", "Credits"}};
+                                                             {"Review", "Review"}, {"Bio", "Biography"}, {"Credits", "Credits"}, {"Disc", "Disc Art"}};
     const auto it = names.find(type);
     return it == names.end() ? type : it->second;
 }
@@ -74,27 +75,39 @@ void addTexts(std::vector<Block> &out, const Json &texts, const std::string &tit
     }
 }
 
+// The pages in their order; the disc's art is offered even where the list is from before it.
+Json allPages()
+{
+    Json pages = asArray(Backend::get().prop("nowPlayingPages"));
+    if (std::none_of(pages.begin(), pages.end(), [](const Json &p) { return jstr(p, "type") == "Disc"; }))
+        pages.push_back(Json{{"type", "Disc"}, {"bg", "Blur"}, {"checked", false}});
+    return pages;
+}
+
 void customize()
 {
-    auto d = std::make_unique<Dialog>("Customize Now Playing", 300, 260);
+    auto d = std::make_unique<Dialog>("Customize Now Playing", 300, 280);
     Dialog *raw = d.get();
     auto *list = raw->add<CheckList>();
     static const std::pair<const char *, const char *> more[] = {{"nowPlayingLyrics", "Show lyrics on Now Playing"}, {"nowPlayingFormat", "Show the track's format"}};
     const auto fill = [list] {
         std::vector<CheckList::Line> lines;
-        for (const Json &p : asArray(Backend::get().prop("nowPlayingPages")))
+        for (const Json &p : allPages())
             lines.push_back({pageName(jstr(p, "type")), "page", jbool(p, "checked") ? 1 : 0});
         for (const auto &[key, text] : more) {
             const Json &v = Backend::get().prop(key);
             lines.push_back({text, "", v.is_boolean() && v.get<bool>() ? 1 : 0});
         }
+        lines.push_back({"Show the album’s pictures in turn", "", jbool(Backend::get().prop("prefs"), "nowPlayingRotateArt") ? 1 : 0});
         list->set(std::move(lines));
     };
     list->toggle = [](int i) {
-        Json pages = asArray(Backend::get().prop("nowPlayingPages"));
+        Json pages = allPages();
         if (size_t(i) < pages.size()) {
             pages[size_t(i)]["checked"] = !jbool(pages[size_t(i)], "checked");
             call("setSetting", Json{{"key", "nowPlayingPages"}, {"value", pages}});
+        } else if (size_t(i) - pages.size() == std::size(more)) {
+            call("setSetting", Json{{"key", "prefs.nowPlayingRotateArt"}, {"value", !jbool(Backend::get().prop("prefs"), "nowPlayingRotateArt")}});
         } else {
             const char *key = more[size_t(i) - pages.size()].first;
             const Json &v = Backend::get().prop(key);
@@ -105,7 +118,7 @@ void customize()
     raw->button("Done", {});
     const auto move = [list](int by) {
         return [list, by] {
-            Json pages = asArray(Backend::get().prop("nowPlayingPages"));
+            Json pages = allPages();
             const int at = list->current(), to = at + by;
             if (at < int(pages.size()) && to >= 0 && to < int(pages.size())) {
                 std::swap(pages[size_t(at)], pages[size_t(to)]);
@@ -118,7 +131,7 @@ void customize()
     raw->sideButton("Move Up", move(-1));
     raw->sideButton("Move Down", move(1));
     raw->arrange = [list](Rect r) { list->place(r); };
-    raw->watch({"nowPlayingPages", "nowPlayingLyrics", "nowPlayingFormat"}, fill);
+    raw->watch({"nowPlayingPages", "nowPlayingLyrics", "nowPlayingFormat", "prefs"}, fill);
     fill();
     App::get().show(std::move(d));
     raw->focus(list);
@@ -341,15 +354,13 @@ NowPlayingWindow::NowPlayingWindow(const Rect &where) : Window(Kind::Document, "
 {
     minWidth = 340;
     minHeight = 240;
-    m_which = add<PopUp>([this](int i) {
-        if (i >= 0 && i < int(m_pages.size())) {
-            m_shown = m_pages[size_t(i)];
-            m_page->restart();
-            m_line = -1;
-            refresh();
-            tick();
-        }
+    m_which = add<PopUp>([this](int i) { choose(i); });
+    m_turn.setCallback([this] {
+        ++m_picture;
+        refresh();
+        cycle();
     });
+    m_turn.setSingleShot(true);
     m_customize = add<Button>("Customize…", [] { customize(); });
     m_customize->help = "Choose what this window shows.";
     m_wave = add<Waveform>();
@@ -366,7 +377,7 @@ NowPlayingWindow::NowPlayingWindow(const Rect &where) : Window(Kind::Document, "
     });
     b.state.positionChanged.connect(m_life, [this] { tick(); });
     b.changed.connect(m_life, [this](const std::set<std::string> &names) {
-        for (const char *p : {"nowPlaying", "currentZone", "zones", "nowPlayingPages", "nowPlayingInfo", "nowPlayingFile", "nowPlayingBio", "nowPlayingArtist", "lyricsCredit", "waveform"})
+        for (const char *p : {"nowPlaying", "currentZone", "zones", "nowPlayingPages", "nowPlayingInfo", "nowPlayingFile", "nowPlayingBio", "nowPlayingArtist", "lyricsCredit", "waveform", "albumImages", "prefs"})
             if (names.contains(p)) {
                 refresh();
                 break;
@@ -386,6 +397,49 @@ NowPlayingWindow::~NowPlayingWindow()
 {
     m_life.reset();
     call("nowPlayingDetails", Json{{"on", false}});
+    if (!m_picturesOf.empty())
+        call("albumImagesClear");
+}
+
+void NowPlayingWindow::choose(int page)
+{
+    if (page < 0 || page >= int(m_pages.size()))
+        return;
+    m_shown = m_pages[size_t(page)];
+    m_page->restart();
+    m_line = -1;
+    refresh();
+    tick();
+}
+
+bool NowPlayingWindow::otherKey(char c)
+{
+    if (c != kLeftArrowCharCode && c != kRightArrowCharCode)
+        return false;
+    choose(int(std::find(m_pages.begin(), m_pages.end(), m_shown) - m_pages.begin()) + (c == kLeftArrowCharCode ? -1 : 1));
+    return true;
+}
+
+std::vector<Picture> NowPlayingWindow::pictures() const
+{
+    std::vector<Picture> out;
+    const Json &all = Backend::get().prop("albumImages");
+    if (m_picturesOf.empty() || jstr(all, "oid") != m_picturesOf)
+        return out;
+    for (const Json &i : asArray(jget(all, "images")))
+        if (const std::string url = jstr(i, "url"); !url.empty())
+            out.push_back({url, jstr(i, "title"), jstr(i, "subtitle").empty() ? jstr(i, "format") : jstr(i, "subtitle")});
+    return out;
+}
+
+// The album's pictures take turns, only while somebody can see them.
+void NowPlayingWindow::cycle()
+{
+    const Json &prefs = Backend::get().prop("prefs");
+    if (!jbool(prefs, "nowPlayingRotateArt") || m_shown != "Nowplaying" || IsWindowCollapsed(ref()) || pictures().size() < 2)
+        m_turn.stop();
+    else if (!m_turn.isActive())
+        m_turn.start(std::max(3000, jint(prefs, "nowPlayingRotateArtSpeed") > 0 ? jint(prefs, "nowPlayingRotateArtSpeed") : 22000));
 }
 
 void NowPlayingWindow::readLyrics()
@@ -419,6 +473,13 @@ void NowPlayingWindow::refresh()
         m_track = track;
         m_page->restart();
     }
+    if (const std::string album = jstr(jget(Backend::get().prop("nowPlayingFile"), "album"), "oid"); album != m_picturesOf || (!album.empty() && jstr(Backend::get().prop("albumImages"), "oid").empty())) {   // or the Images dialog was done with its own
+        m_picturesOf = album;
+        m_picture = 0;
+        if (!album.empty())
+            call("albumImages", Json{{"oid", album}});
+    }
+    cycle();
     const bool was = m_wave->any();
     m_wave->set(Backend::get().prop("waveform"), int(jdouble(playing, "length")));
     if (was != m_wave->any()) {
@@ -497,7 +558,12 @@ std::vector<Block> NowPlayingWindow::blocks() const
             out.push_back(std::move(x.second));
         Block release{.kind = Block::Kind::Facts, .id = "release", .title = "Release information"};
         for (const Json &r : asArray(jget(file, "releaseInformation")))
-            release.facts.emplace_back(firstOf(r, {"label", "role"}), plain(firstOf(r, {"value", "name"})));
+        {
+            Rich what = plain(jstr(r, "name"));
+            if (jbool(r, "label"))
+                what[0].run = [label = jstr(r, "name")](bool apart) { openItem(Json{{"key", label}, {"title", label}}, "label", apart); };
+            release.facts.emplace_back(jstr(r, "role"), std::move(what));
+        }
         if (!release.facts.empty())
             out.push_back(std::move(release));
         if (out.empty())
@@ -561,8 +627,31 @@ std::vector<Block> NowPlayingWindow::blocks() const
             out.push_back(std::move(about));
         return out;
     }
+    if (m_shown == "Disc") {
+        const std::string image = jstr(file, "discImage"), name = "Disc " + std::to_string(std::max(1, jint(file, "discNumber")));
+        if (image.empty()) {
+            nothing("No disc art for this album.");
+            return out;
+        }
+        Block disc{.kind = Block::Kind::Head, .id = "disc", .image = image, .name = name};
+        disc.lines.push_back(plain(jstr(playing, "album")));
+        disc.press = [image, name] { showPicture(image, name); };
+        out.push_back(std::move(disc));
+        return out;
+    }
     // Now Playing itself
     Block head{.kind = Block::Kind::Head, .id = "track", .image = jstr(playing, "image"), .name = jstr(playing, "title")};
+    if (const std::vector<Picture> all = pictures(); all.size() > 1) {
+        if (jbool(b.prop("prefs"), "nowPlayingRotateArt"))
+            head.image = all[m_picture % all.size()].key;
+        head.actions.push_back({"Pictures", [all, at = m_picture % all.size()] { showPictures(all, at); }});
+    }
+    if (const Json docs = asArray(jget(album, "documents")); !docs.empty()) {
+        Entries pdfs;
+        for (const Json &d : docs)
+            pdfs.push_back({.text = firstOf(d, {"title", "name"}).empty() ? "PDF" : firstOf(d, {"title", "name"}), .run = [url = jstr(d, "url")] { openInBrowser(url); }, .enabled = !jstr(d, "url").empty()});
+        head.actions.push_back({pdfs.size() == 1 ? "1 PDF" : std::to_string(pdfs.size()) + " PDFs", {}, true, [pdfs] { return pdfs; }});
+    }
     if (const std::string key = jstr(info, "albumKey"); !key.empty())
         head.press = [key] { App::get().open("album", Json{{"key", key}}); };
     const Json row = m_queue.row(jget(b.prop("queueInfo"), "currentIndex").is_number() ? jint(b.prop("queueInfo"), "currentIndex") : -1);

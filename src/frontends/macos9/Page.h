@@ -91,6 +91,7 @@ public:
 
     void set(std::vector<Block> blocks);
     void restart();   // another page: from the top, nothing opened or selected
+    bool start();   // the first row of a list on the page is chosen; false: there is none
     bool blank() const { return m_blocks.empty(); }
     std::vector<Json> selection() const;   // with their kind in "kind"
     void clearSelection();

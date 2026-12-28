@@ -121,7 +121,7 @@ void Rows::sift()
         return;
     for (int i = 0; i < all(); ++i) {
         const Json r = at(i);
-        for (const char *key : {"title", "name", "subtitle", "artist", "album", "albumTitle"})
+        for (const char *key : {"title", "name", "subtitle", "artist", "album", "albumTitle", "composer", "path", "partName", "workTitle"})
             if (base::toLowerAscii(base::jstr(r, key)).find(m_words) != std::string::npos) {
                 m_found.push_back(i);
                 break;

@@ -24,6 +24,7 @@ public:
     void selectAll();
     std::function<void()> entered;   // Return in a field of one line
     std::function<void()> changed;
+    std::function<bool()> escaped, below;   // Escape and the down arrow in a field of one line; false: nothing was done
     std::function<void()> left;      // the focus went elsewhere
     void secret(bool on);            // bullets instead of what is typed
 
