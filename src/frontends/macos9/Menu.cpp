@@ -3,7 +3,10 @@
 #include "Text.h"
 #include "Ui.h"
 
+#include <algorithm>
 #include <map>
+#include <set>
+#include <string_view>
 
 namespace loom::macos9 {
 
@@ -96,6 +99,18 @@ void choose(long picked)
 }
 
 } // namespace
+
+std::string capitals(std::string text)
+{
+    static const std::set<std::string_view> small = {"a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"};
+    for (size_t at = 0; at < text.size();) {
+        const size_t end = std::min(text.find(' ', at), text.size());
+        if (const std::string_view word(text.data() + at, end - at); !word.empty() && word[0] >= 'a' && word[0] <= 'z' && (!at || (!small.contains(word) || (end == text.size() && word != "to"))))
+            text[at] = char(text[at] - 'a' + 'A');
+        at = end + 1;
+    }
+    return text;
+}
 
 void appendItem(MenuRef menu, const std::string &text, MenuItemAttributes attributes)
 {

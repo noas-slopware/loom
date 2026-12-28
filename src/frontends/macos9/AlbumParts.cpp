@@ -170,10 +170,10 @@ Entries albumDocuments()
 void albumVersions()
 {
     const ListDialog l = listDialog("Versions", 520, 280, {{"", 32, [](const Json &r) { return std::string(jbool(r, "current") ? "✓" : ""); }, {}, teCenter},
-                                                           {"Album", 170, [](const Json &r) { return jstr(r, "title"); }},
-                                                           {"Version", 100, [](const Json &r) { return jstr(r, "version"); }},
-                                                           {"Format", 110, [](const Json &r) { return jstr(r, "formatText").empty() ? jstr(r, "format") : jstr(r, "formatText"); }},
-                                                           {"Group", 60, [](const Json &r) { return std::string(jbool(r, "grouped") ? "Grouped" : jbool(r, "library") ? "" : "Streaming"); }}}, false);
+                                                           {"Album", 150, [](const Json &r) { return jstr(r, "title"); }},
+                                                           {"Version", 80, [](const Json &r) { return jstr(r, "version"); }},
+                                                           {"Format", 124, [](const Json &r) { return jstr(r, "formatText").empty() ? jstr(r, "format") : jstr(r, "formatText"); }},
+                                                           {"Group", 78, [](const Json &r) { return std::string(jbool(r, "grouped") ? "Grouped" : jbool(r, "library") ? "" : "Streaming"); }}}, false);
     const auto fill = [l] {
         l.note->set("Versions of the same album that are grouped appear as a single cover.");
         l.table->rows.setList(asArray(jget(prop("album"), "versions")));

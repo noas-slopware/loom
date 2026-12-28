@@ -207,7 +207,7 @@ Entries ItemMenu::build(const Json &tm) const
     Entries out;
     for (const Json &p : asArray(jget(menu, "play"))) {
         const std::string how = jstr(p, "how");
-        out.push_back({.text = jstr(p, "label"), .run = [tm, kind, oid, oids, how] {
+        out.push_back({.text = capitals(jstr(p, "label")), .run = [tm, kind, oid, oids, how] {
                            const Json &hint = jget(tm, "hint");
                            const bool from = how.ends_with("FromHere");
                            if (from && hint.contains("trackIndex"))
@@ -233,7 +233,7 @@ Entries ItemMenu::build(const Json &tm) const
     for (const Json &q : asArray(jget(menu, "quick"))) {
         const std::string id = jstr(q, "id");
         const bool selected = jbool(q, "selected");
-        out.push_back({.text = jstr(q, "label") + (id == "playlist" || id == "tag" ? "…" : ""), .run = [tm, id, kind, ck, oid, oids, selected] {
+        out.push_back({.text = capitals(jstr(q, "label")) + (id == "playlist" || id == "tag" ? "…" : ""), .run = [tm, id, kind, ck, oid, oids, selected] {
                            if (id == "library" && kind == "station") {
                                const auto change = [oid](bool on) { call("stationLibrary", Json{{"oid", oid}, {"add", on}}); };
                                if (selected)
@@ -264,7 +264,9 @@ Entries ItemMenu::build(const Json &tm) const
             continue;
         if (std::exchange(first, false) && !out.empty())
             out.push_back(line());
-        out.push_back({.text = jstr(e, "label") + (jstr(e, "id") == "addTag" ? "…" : ""), .run = [tm, e, oids] { runEntry(tm, e, oids); }});
+        const std::string id = jstr(e, "id");
+        const bool names = id == "goArtist" || id == "goComposer" || id == "goPerformer" || id == "goWork";   // somebody's or something's
+        out.push_back({.text = (names ? jstr(e, "label") : capitals(jstr(e, "label"))) + (id == "addTag" ? "…" : ""), .run = [tm, e, oids] { runEntry(tm, e, oids); }});
     }
     if (canMerge(ck, oids.size()))
         out.push_back({.text = ck == "work" ? "Merge Compositions…" : ck == "composer" ? "Merge Composers…" : "Merge Artists…", .run = [ck, oids] { mergeItems(ck, oids); }});

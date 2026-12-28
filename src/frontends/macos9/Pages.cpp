@@ -547,7 +547,7 @@ std::vector<Action> Pages::playActions(const std::string &category, std::functio
         items = {"now", "shuffle", "next", "queue", "radio"};
     const auto label = [&](const std::string &how) {
         const std::string l = jstr(labels, how.c_str());
-        return !l.empty() ? l : how == "now" ? "Play now" : how == "shuffle" ? "Shuffle" : how == "next" ? "Add next" : how == "queue" ? "Queue" : "Start radio";
+        return !l.empty() ? capitals(l) : how == "now" ? "Play Now" : how == "shuffle" ? "Shuffle" : how == "next" ? "Add Next" : how == "queue" ? "Queue" : "Start Radio";
     };
     std::vector<Action> out;
     if (items.empty())

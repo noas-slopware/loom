@@ -32,6 +32,9 @@ using Entries = std::vector<Entry>;
 // At the end of `menu`, in the font of its script: the Menu Manager would draw Korean and Japanese in the Roman one.
 void appendItem(MenuRef menu, const std::string &text, MenuItemAttributes attributes = 0);
 
+// Roon's "Add to playlist" the way the Mac writes menus and buttons: "Add to Playlist".
+std::string capitals(std::string text);
+
 inline Entry line() { return {"-", {}}; }
 
 // One title of the menu bar. "Help" is the system's own menu, the entries go under what it has.
