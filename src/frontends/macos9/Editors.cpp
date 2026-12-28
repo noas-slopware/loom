@@ -393,6 +393,96 @@ std::string fieldName(const std::string &kind, const std::string &key)
     return key;
 }
 
+// Genres, labels, credits and primary artist links of several items: what is added to all of them and removed from all.
+std::string listed(const Json &v)
+{
+    const Json &who = jget(v, "performer");
+    const std::string role = jstr(v, "role");
+    return v.is_string() ? v.get<std::string>() : (who.is_object() ? jstr(who, "name") : jstr(v, "name")) + (role.empty() ? "" : ", " + role);
+}
+
+void removeFromAll(const std::string &label, const Json &values, std::function<void(const Json &)> then)
+{
+    const ListDialog l = listDialog("Remove " + label, 400, 300, {{"Name", 330, [](const Json &r) { return listed(jget(r, "v")); }}}, true);
+    const auto fill = [l, values] {
+        const std::string q = base::toLowerAscii(base::trimmed(l.filter->text()));
+        Json rows = Json::array();
+        for (const Json &v : values)
+            if (q.empty() || base::toLowerAscii(listed(v)).find(q) != std::string::npos)
+                rows.push_back(Json{{"v", v}});
+        l.table->rows.setList(std::move(rows));
+    };
+    l.note->set("What you choose is removed from every item that has it.");
+    l.filter->changed = fill;
+    l.dialog->button("Remove", [l, then] {
+        Json chosen = Json::array();
+        for (int i : l.table->selection())
+            chosen.push_back(jget(l.table->rows.row(i), "v"));
+        if (chosen.empty())
+            return false;
+        then(chosen);
+        return true;
+    });
+    l.dialog->needs(l.table);
+    l.dialog->cancelButton();
+    l.dialog->layout();
+    fill();
+}
+
+void addListField(Rows_ &rows, const std::string &key, const std::string &label, const Json &values, const Pending &pending, FormDialog &d)
+{
+    const Json now = jget(*pending, key);
+    const Json adds = asArray(jget(now, "adds")), removes = asArray(jget(now, "removes"));
+    const auto put = [key, pending, &d](const Json &more, const Json &less) {
+        more.empty() && less.empty() ? void(pending->erase(key)) : void((*pending)[key] = Json{{"adds", more}, {"removes", less}});
+        d.redo();
+    };
+    Json left = Json::array();   // still to remove
+    for (const Json &v : values)
+        if (std::find(removes.begin(), removes.end(), v) == removes.end())
+            left.push_back(v);
+    rows.push_back(head(label, left.empty() ? "" : counted(int(left.size()), "value") + " in these items."));
+    for (const auto &[list, said] : {std::pair{&adds, "Will be added to all of them."}, {&removes, "Will be removed from all of them."}})
+        for (size_t i = 0; i < list->size(); ++i) {
+            Json rest = *list;
+            rest.erase(i);
+            rows.push_back(buttons({{"Undo", [put, rest, adds, removes, added = list == &adds] { added ? put(rest, removes) : put(adds, rest); }}}, listed((*list)[i]), said));
+        }
+    const auto add = [put, adds, removes](const Json &v) {
+        Json next = adds;
+        if (std::find(next.begin(), next.end(), v) == next.end())
+            next.push_back(v);
+        put(next, removes);
+    };
+    rows.push_back(buttons({{"Add…", [key, label, add] {
+                                 if (key == "genres" || key == "labels")
+                                     return askText(label, "Name:", "", "Add", [add](const std::string &t) {
+                                         if (!base::trimmed(t).empty())
+                                             add(base::trimmed(t));
+                                     });
+                                 pickArtist([key, add](const Json &performer) {
+                                     key == "credits" ? pickRole([add, performer](const std::string &role) { add(Json{{"performer", performer}, {"role", role}}); }) : add(performer);
+                                 });
+                             }},
+                            {"Remove…", [label, left, put, adds, removes] {
+                                 removeFromAll(label, left, [put, adds, removes](const Json &chosen) {
+                                     Json next = removes;
+                                     for (const Json &v : chosen)
+                                         next.push_back(v);
+                                     put(adds, next);
+                                 });
+                             }, !left.empty()}}));
+}
+
+// As the Server's call wants them: a known artist by the id only.
+Json bare(const Json &v)
+{
+    const auto who = [](const Json &p) { return jstr(p, "id").empty() ? Json{{"name", jstr(p, "name")}} : Json{{"id", jstr(p, "id")}}; };
+    if (!v.is_object())
+        return v;
+    return jget(v, "performer").is_object() ? Json{{"performer", who(jget(v, "performer"))}, {"role", jstr(v, "role")}} : who(v);
+}
+
 void metadataEditor(const std::string &kind, const std::vector<std::string> &oids)
 {
     const bool multi = oids.size() > 1, many = oids.size() >= 1000;   // Roon: so many only get their sources chosen
@@ -429,9 +519,27 @@ void metadataEditor(const std::string &kind, const std::vector<std::string> &oid
                     line(key, label);
         } else if (multi) {
             for (const auto &[key, f] : jget(info, "fields").items()) {
+                if (jget(f, "values").is_array()) {
+                    static const std::map<std::string, std::string> names = {{"genres", "Genres"}, {"labels", "Labels"}, {"credits", "Credits"}, {"mainPerformers", "Primary Artist Links"}, {"composers", "Composers"}};
+                    if (const auto n = names.find(key); n != names.end())   // a kind that isn't known here must not be written
+                        addListField(rows, key, n->second, jget(f, "values"), pending, d);
+                    continue;
+                }
+                if (jget(f, "value").is_structured())
+                    continue;
                 const bool changed = pending->contains(key), mixed = !changed && jbool(f, "mixed");
                 const Json now = changed ? jget((*pending)[key], "value") : jget(f, "value");
                 const std::string label = jstr(f, "label").empty() ? fieldName(kind, key) : jstr(f, "label");
+                if (kind == "album" && key == "type") {
+                    std::vector<Option> types = {{"Main", "Main"}, {"Single", "Single"}, {"EP", "ExtendedPlay"}, {"Soundtrack", "Soundtrack"}, {"Other", "Other"}};
+                    if (mixed)
+                        types.insert(types.begin(), {"They Differ", nullptr});
+                    rows.push_back(choice(key, "Album type", types, now, [run = put(key)](const Json &v) {
+                        if (v.is_string())
+                            run(v);
+                    }));
+                    continue;
+                }
                 rows.push_back(jget(f, "value").is_boolean() || now.is_boolean() ? check(label, now.is_boolean() && now.get<bool>(), put(key))
                                                                                  : field(key, label, mixed ? "" : shown(now), [run = put(key)](const std::string &t) { run(base::trimmed(t)); }));
                 rows.back().help = mixed ? "They differ." : changed ? "Changed." : "";
@@ -450,6 +558,15 @@ void metadataEditor(const std::string &kind, const std::vector<std::string> &oid
         d.button("Save", [=] {
             Json a = oidArgs(kind, oids);
             a["fields"] = many ? Json::object() : *pending;
+            if (multi)
+                for (const char *key : {"credits", "mainPerformers", "composers"})
+                    if (Json &f = a["fields"]; f.contains(key))
+                        for (const char *list : {"adds", "removes"})
+                            for (Json &v : f[key][list])
+                                if (std::string_view(key) != "composers")
+                                    v = bare(v);
+                                else if (jstr(v, "key").empty())
+                                    v["key"] = jstr(v, "id");
             if (many)
                 a["prefs"] = *pending;
             call("editSave", a);
@@ -1107,16 +1224,23 @@ Json tagOwner(const std::string &oid)
     return jstr(prop("tagInfo"), "oid") == oid && jbool(prop("tagInfo"), "shared") ? Json("") : Json();
 }
 
+std::vector<Option> playlistPlaces()
+{
+    std::vector<Option> places = {{"Top level", ""}};
+    for (const Json &f : asArray(prop("playlistFolders")))
+        if (jbool(f, "custom") || jbool(f, "isRoonFolder"))
+            places.push_back({jstr(f, "name"), jstr(f, "id")});
+    return places;
+}
+
+} // namespace
+
 void copyToFolder(const std::string &oid, const std::string &title)
 {
     auto name = std::make_shared<std::string>(title), folder = std::make_shared<std::string>();
     showForm("Copy Playlist", 400, 110, {"playlistFolders"}, [name, folder](FormDialog &d) {
-        std::vector<Option> places = {{"Top level", ""}};
-        for (const Json &f : asArray(prop("playlistFolders")))
-            if (jbool(f, "custom") || jbool(f, "isRoonFolder"))
-                places.push_back({jstr(f, "name"), jstr(f, "id")});
         return Rows_{field("name", "Name", *name, [name](const std::string &t) { *name = base::trimmed(t); }),
-                     choice("folder", "Copy to", places, *folder, [folder, &d](const Json &v) {
+                     choice("folder", "Copy to", playlistPlaces(), *folder, [folder, &d](const Json &v) {
                          *folder = v.is_string() ? v.get<std::string>() : std::string();
                          d.redo();
                      })};
@@ -1128,6 +1252,25 @@ void copyToFolder(const std::string &oid, const std::string &title)
         d.cancelButton();
     });
 }
+
+void movePlaylist(const std::string &oid)
+{
+    auto folder = std::make_shared<std::string>();
+    showForm("Move Playlist", 380, 90, {"playlistFolders"}, [folder](FormDialog &d) {
+        return Rows_{choice("folder", "Move to", playlistPlaces(), *folder, [folder, &d](const Json &v) {
+            *folder = v.is_string() ? v.get<std::string>() : std::string();
+            d.redo();
+        })};
+    }, [oid, folder](FormDialog &d) {
+        d.button("Move", [=] {
+            call("movePlaylist", Json{{"oid", oid}, {"folderId", *folder}});
+            return true;
+        });
+        d.cancelButton();
+    });
+}
+
+namespace {
 
 void playlistEditor(const std::string &oid, const Json &hint)
 {

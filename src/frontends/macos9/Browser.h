@@ -67,6 +67,7 @@ private:
     void filter(const std::string &text);
     void jump(const std::string &typed);
     void changed(const std::set<std::string> &names);
+    void connection();   // whether the Server and its library are there
     Rows *rows() const;
     std::vector<int> selection() const;
 
@@ -78,6 +79,12 @@ private:
     bool m_showSources = true, m_jumping = false;
 
     BevelButton *m_back, *m_forward;
+    Label *m_awayTitle, *m_awayText;
+    Button *m_choose;
+    Page *m_trouble;
+    int m_away = 0;        // the Server: 0 there, 1 not, 2 for long
+    bool m_waiting = false, m_awayDue = false;
+    std::string m_troubled;   // what the library can't be shown for, as it was last
     Label *m_heading, *m_status, *m_sortLabel, *m_filterLabel;
     TextField *m_search, *m_filter;
     PopUp *m_sort;
@@ -96,7 +103,7 @@ private:
     std::map<std::string, Table *> m_tables;   // by page: each has its own columns
     Table *m_table = nullptr;
     std::string m_said, m_title;
-    base::Timer m_unsay, m_filterSoon, m_suggestSoon;
+    base::Timer m_unsay, m_filterSoon, m_suggestSoon, m_awaySoon;
     base::Lifetime m_life;
 };
 

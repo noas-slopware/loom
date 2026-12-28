@@ -1,8 +1,11 @@
 #include "Browser.h"
 
 #include "App.h"
+#include "Dates.h"
 #include "Focus.h"
+#include "Library.h"
 #include "PageBar.h"
+#include "Preferences.h"
 #include "Text.h"
 
 #include "daemon2/Ipc.h"
@@ -19,7 +22,7 @@ using base::jstr;
 
 namespace {
 
-const int kHeader = 34, kSecond = 28, kStatus = 17, kSources = 160;
+const int kHeader = 34, kSecond = 28, kStatus = 17, kSources = 160, kStrip = 46;
 
 std::function<std::string(const Json &)> field(const char *name)
 {
@@ -92,11 +95,14 @@ const std::vector<Browser::Spec> &Browser::specs()
          {{"Track", 180, field("title")},
           {"Artist", 130, [](const Json &r) { return firstOf(r, {"artist", "subtitle"}); }},
           {"Album", 130, field("albumTitle")},
-          {"Played", 110, [](const Json &r) { return firstOf(r, {"when", "trailing"}); }}},
+          {"Played", 130, [](const Json &r) {
+               const std::string when = agoText(jstr(r, "playedAt")), much = jstr(r, "playedText");
+               return when.empty() ? firstOf(r, {"when", "trailing"}) : when + (much.empty() ? "" : "  " + much);
+           }}},
          "Nothing has been played yet"},
         {"listenlater", "Listen Later", "list:listenlater", "item", "items", "", "", "listenlater",
          {{"Name", 200, field("title")}, {"Artist", 160, [](const Json &r) { return firstOf(r, {"subtitle", "artist"}); }}, {"Kind", 80, field("kind")}},
-         "Nothing saved for later"},
+         "Your musical to do list"},
         {"folders", "Folders", "list:folderRoots", "folder", "folders", "folder", "", "folders",
          {{"Name", 220, [](const Json &r) { return firstOf(r, {"title", "name"}); }}, {"Path", 220, field("path")}},
          "No folders"},
@@ -218,6 +224,15 @@ Browser::Browser(Rect where) : Window(Kind::Document, "Loom Legacy", where), m_p
     m_pages.whole = [this](const std::string &block) { return m_page->whole(block); };
     m_page->menu = m_grid->menu = [this](Point p) { App::get().item.contextual(chosen(), p); };
     m_status = add<Label>(kThemeSmallSystemFont, teCenter);
+    m_awayTitle = add<Label>(kThemeSmallEmphasizedSystemFont);
+    m_awayText = add<Label>(kThemeSmallSystemFont);
+    m_choose = add<Button>("Choose a Roon Server…", chooseServer);
+    m_trouble = add<Page>();
+    m_awaySoon.setSingleShot(true);
+    m_awaySoon.setCallback([this] {
+        m_awayDue = true;
+        connection();
+    });
     m_unsay.setSingleShot(true);
     m_unsay.setCallback([this] {
         m_said.clear();
@@ -236,6 +251,7 @@ Browser::Browser(Rect where) : Window(Kind::Document, "Loom Legacy", where), m_p
     m_playlists.reset.connect(m_life, [this] { fillSources(); });
     m_playlists.changed.connect(m_life, [this](int, int) { fillSources(); });
     fillSources();
+    connection();
 }
 
 // ---- places
@@ -452,6 +468,8 @@ void Browser::changed(const std::set<std::string> &names)
 {
     if (names.contains("services") || names.contains("railPlaylistsSort") || names.contains("internalLink"))
         fillSources();
+    if (names.contains("internalLink") || names.contains("libraryStatus") || names.contains("coreVersionMismatch"))
+        connection();
     if (names.contains("playlistInfo") || names.contains("mix") || names.contains("folderInfo") || names.contains("playlistFolders"))
         retitle();
     if (names.contains("playlistRows"))
@@ -589,14 +607,14 @@ void Browser::status()
 void Browser::layout()
 {
     const Rect r = size();
-    const int grow = metric(kThemeMetricScrollBarWidth);
+    const int grow = metric(kThemeMetricScrollBarWidth), head = kHeader + (m_away ? kStrip : 0);
     m_back->place(box(8, 5, 24, 24));
     m_forward->place(box(34, 5, 24, 24));
     const int search = std::min(170, widthOf(r) / 3);
     m_heading->place(rect(68, 8, r.right - search - 20, 26));
     m_search->place(rect(r.right - search - 8, 6, r.right - 8, 28));
     const bool pop = m_spec && icons() && !m_sortKeys.empty() && !m_spec->sorts.empty(), second = pop || hasFilter() || !m_actions.empty();
-    const int left = m_showSources ? kSources : 0, top = kHeader + (second ? kSecond : 0), bottom = r.bottom - kStatus;
+    const int left = m_showSources ? kSources : 0, top = head + (second ? kSecond : 0), bottom = r.bottom - kStatus;
     for (View *v : {static_cast<View *>(m_filterLabel), static_cast<View *>(m_filter)})
         v->show(hasFilter());
     m_focusOn->show(can(Command::Focus));
@@ -606,7 +624,7 @@ void Browser::layout()
         others += m_buttons[i]->width() + 8;
     const int sort = std::max(90, std::min(m_sort->width(), r.right - left - others));
     const int popped = pop ? 60 + sort + 8 : 10;
-    m_focusOn->place(box(left + popped, kHeader + 4, 66, 20));
+    m_focusOn->place(box(left + popped, head + 4, 66, 20));
     for (View *v : {static_cast<View *>(m_sortLabel), static_cast<View *>(m_sort)})
         v->show(pop);
     int x = left + (m_focusOn->shown() ? 72 : 0) + popped;
@@ -616,7 +634,7 @@ void Browser::layout()
         if (!there)
             continue;
         const int w = m_buttons[i]->width();
-        m_buttons[i]->place(box(x, kHeader + 4, w, 20));
+        m_buttons[i]->place(box(x, head + 4, w, 20));
         x += w + 8;
     }
     if (hasFilter()) {
@@ -624,17 +642,27 @@ void Browser::layout()
         const bool named = r.right - 8 - (x + 46) >= 80;
         const int field = std::max<int>(r.right - 168, named ? x + 46 : x);
         m_filterLabel->show(named);
-        m_filterLabel->place(rect(field - 46, kHeader + 6, field - 4, kHeader + 22));
-        m_filter->place(rect(field, kHeader + 3, r.right - 8, kHeader + 25));
+        m_filterLabel->place(rect(field - 46, head + 6, field - 4, head + 22));
+        m_filter->place(rect(field, head + 3, r.right - 8, head + 25));
     }
     if (pop) {
-        m_sortLabel->place(box(left + 8, kHeader + 6, 48, 16));
-        m_sort->place(box(left + 60, kHeader + 4, sort, 20));
+        m_sortLabel->place(box(left + 8, head + 6, 48, 16));
+        m_sort->place(box(left + 60, head + 4, sort, 20));
     }
     m_list->show(m_showSources);
     if (m_showSources)
-        m_list->place(rect(0, kHeader + 1, kSources - 1, bottom));
-    const Rect content = rect(left, top + 1, r.right, bottom);
+        m_list->place(rect(0, head + 1, kSources - 1, bottom));
+    m_awayTitle->show(m_away);
+    m_awayText->show(m_away);
+    m_choose->show(m_away);
+    m_awayTitle->place(rect(12, kHeader + 6, r.right - 12, kHeader + 22));
+    m_awayText->place(rect(12, kHeader + 24, r.right - m_choose->width() - 20, kHeader + 40));
+    m_choose->place(rect(r.right - m_choose->width() - 10, kHeader + 20, r.right - 10, kHeader + 40));
+    // A library that can't be shown: the reason has the whole place.
+    const bool trouble = !m_away && !m_troubled.empty();
+    m_trouble->show(trouble);
+    m_trouble->place(rect(left, top + 1, r.right, bottom));
+    const Rect content = rect(left, top + 1, trouble ? left : r.right, trouble ? top + 1 : bottom);
     m_grid->place(content);
     m_page->place(content);
     if (m_table)
@@ -650,11 +678,74 @@ void Browser::background()
     const Rect header = rect(-1, -1, r.right + 1, kHeader + 1), foot = rect(-1, r.bottom - kStatus, r.right + 1, r.bottom + 1);
     DrawThemeWindowHeader(&header, state);
     DrawThemePlacard(&foot, state);
+    const int head = kHeader + (m_away ? kStrip : 0);
+    if (m_away) {
+        const Rect strip = rect(-1, kHeader, r.right + 1, head + 1);
+        DrawThemeWindowHeader(&strip, state);
+    }
     if (m_showSources) {
         ForeColor(blackColor);
-        MoveTo(kSources - 1, kHeader + 1);
+        MoveTo(kSources - 1, head + 1);
         LineTo(kSources - 1, short(r.bottom - kStatus - 1));
     }
+}
+
+// Roon's windows for a Server that isn't there, in a strip under the header; nothing is said about the first seconds.
+void Browser::connection()
+{
+    static bool known = false;   // there was a connection since Loom Legacy was opened
+    const Backend &b = Backend::get();
+    const bool there = jstr(b.prop("internalLink")) == "connected";
+    known |= there;
+    int away = m_away;
+    if (there || jbool(b.prop("coreVersionMismatch"), "active")) {
+        m_awaySoon.stop();
+        m_waiting = false;
+        away = 0;
+    } else if (!m_waiting) {
+        m_waiting = true;
+        m_awaySoon.start(3000);
+    } else if (m_awayDue) {
+        away = std::min(m_away + 1, 2);
+        if (away == 1)
+            m_awaySoon.start(30000);
+    }
+    m_awayDue = false;
+    if (away) {
+        m_awayTitle->set(!known ? "Looking for your Roon Server" : away == 2 ? "Uh oh, something’s not right" : "Waiting for your Roon Server");
+        m_awayText->set(!known      ? "Make sure it is turned on and connected to your network."
+                        : away == 2 ? "Make sure it is turned on and on the same network."
+                                    : "Loom Legacy goes on as soon as it is available.");
+    }
+    // Its database can't be shown: what Roon says about it.
+    std::vector<Block> blocks;
+    const Json &l = b.prop("libraryStatus");
+    static const std::set<std::string> bad = {"failed", "incompatible", "cannotOpen", "corrupt", "storageUnavailable"}, busy = {"upgrading", "cleaning"};
+    const std::string state = there ? jstr(l, "state") : std::string();
+    if (bad.contains(state) || busy.contains(state)) {
+        std::string text;
+        for (const Json &line : daemon2::asArray(jget(l, "lines")))
+            if (line.is_string())
+                text += (text.empty() ? "" : "\n") + line.get<std::string>();
+        blocks.push_back({.kind = Block::Kind::Text, .id = "why", .title = jstr(l, "title").empty() ? (busy.contains(state) ? "One moment" : "There was an issue loading your library") : jstr(l, "title"), .text = {{text}}});
+        std::vector<Action> ways;
+        if (state == "corrupt")
+            ways.push_back({"Backups…", [] { preferences("Backups"); }});
+        if (bad.contains(state))
+            ways.push_back({"Choose a Different Roon Server…", chooseServer});
+        if (!ways.empty())
+            blocks.push_back({.kind = Block::Kind::Buttons, .id = "ways", .actions = std::move(ways)});
+    }
+    const std::string troubled = blocks.empty() ? std::string() : state + l.dump();
+    if (away == m_away && troubled == m_troubled)
+        return;
+    if (troubled != m_troubled)
+        m_trouble->set(std::move(blocks));
+    m_away = away;
+    m_troubled = troubled;
+    layout();
+    const Rect all = size();
+    InvalWindowRect(ref(), &all);
 }
 
 void Browser::opened()

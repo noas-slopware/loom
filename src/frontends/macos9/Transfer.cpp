@@ -102,7 +102,7 @@ void importMusic(const std::vector<std::string> &paths)
     if (paths.empty())
         return;
     if (asArray(jget(prop("importLocations"), "items")).empty())
-        return ask("There is nowhere to copy music to.", "Add or enable a storage location in Preferences first.", {{"Open Preferences", [] { preferences("storage"); }}, {"Cancel"}});
+        return ask("There is nowhere to copy music to.", "Add or enable a storage location in Preferences first.", {{"Open Preferences", [] { preferences("Storage"); }}, {"Cancel"}});
     auto to = std::make_shared<std::string>();
     auto asked = std::make_shared<bool>(false);   // what is chosen by hand stays
     showForm("Import", 420, 210, {"importLocations"}, [paths, to, asked](FormDialog &d) {

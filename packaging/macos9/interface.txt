@@ -10,6 +10,7 @@ src/frontends/macos9/Page.cpp
 src/frontends/macos9/PageBar.cpp
 src/frontends/macos9/Pages.cpp
 src/frontends/macos9/Controls.cpp
+src/frontends/macos9/Dates.cpp
 src/frontends/macos9/Devices.cpp
 src/frontends/macos9/Drag.cpp
 src/frontends/macos9/Dialog.cpp

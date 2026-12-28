@@ -539,18 +539,18 @@ void MuseWindow::headphones(std::vector<FormRow> &rows, const Json &item)
         rows.push_back(note(jstr(item, "loadErrorText")));
     else if (jstr(item, "loadStatus") == "IsLoading")
         rows.push_back(note("Loading the database…"));
-    const Json &preset = jget(item, "preset"), &update = jget(item, "updatedPreset");
-    const std::string now = jstr(item, "selectedText").empty() ? jstr(preset, "name") : jstr(item, "selectedText");
+    const Json &preset = jget(item, "selected"), &update = jget(item, "updatedPreset");
+    const std::string maker = jstr(preset, "vendor"), author = jstr(preset, "author"), now = maker + (maker.empty() ? "" : " ") + jstr(preset, "product");
     rows.push_back(head("Selected preset"));
-    rows.push_back(note(now.empty() ? "None" : now));
+    rows.push_back(note(!preset.is_object() ? "None" : now + (author.empty() ? "" : "\nPreset created by " + author)));
     if (!jstr(update, "oid").empty()) {
         rows.push_back(note("There's an updated version of this preset."));
         rows.push_back({.kind = RowKind::Buttons, .actions = {{"Update", [sub, oid = jstr(update, "oid")] { call("dspHeadphoneSetPreset", Json{{"oid", sub}, {"preset", oid}}); }}}});
     }
-    rows.push_back({.kind = RowKind::Buttons, .actions = {{"Clear", [sub] { call("dspHeadphoneSetPreset", Json{{"oid", sub}, {"preset", nullptr}}); }, !now.empty()},
-                                                       {"Export to Parametric EQ…", [sub] {
-                                                            askText("Export to Parametric EQ", "Name:", "", "Export", [sub](const std::string &n) { call("dspHeadphoneExport", Json{{"oid", sub}, {"name", base::trimmed(n)}}); });
-                                                        }, !now.empty()}}});
+    rows.push_back({.kind = RowKind::Buttons, .actions = {{"Clear", [sub] { call("dspHeadphoneSetPreset", Json{{"oid", sub}, {"preset", nullptr}}); }, preset.is_object()},
+                                                       {"Export to Parametric EQ…", [sub, now] {
+                                                            askText("Export to Parametric EQ", "Name:", now, "Export", [sub](const std::string &n) { call("dspHeadphoneExport", Json{{"oid", sub}, {"name", base::trimmed(n)}}); });
+                                                        }, preset.is_object()}}});
     rows.push_back(head("Find your headphones", std::to_string(jint(item, "vendorCount")) + " manufacturers in the open headphone database."));
     rows.push_back({.kind = RowKind::Text, .id = "search", .label = "Search", .entered = [this, sub](const std::string &q) {
                         m_product = -1;

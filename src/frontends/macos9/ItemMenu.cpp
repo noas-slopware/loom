@@ -104,7 +104,9 @@ void runEntry(const Json &tm, const Json &e, const std::vector<std::string> &oid
         ask(n == 1 ? "Are you sure you want to delete the playlist “" + title + "”?" : "Are you sure you want to delete " + std::to_string(n) + " playlists?", "",
             {{"Cancel"}, {"Delete", [oids, oid, n] { n == 1 ? call("deletePlaylist", Json{{"oid", oid}}) : call("deletePlaylists", Json{{"oids", oids}}); }}});
     } else if (id == "copy") {
-        askText("Copy Playlist", "Name of the copy:", title + " (copy)", "Copy", [oids](const std::string &name) { act("playlist", oids, "copy", Json{{"name", name}}); });
+        copyToFolder(oid, title + " (copy)");
+    } else if (id == "move") {
+        movePlaylist(oid);
     } else if (id == "share" || id == "shareLink") {
         const Json &args = jget(c, "args");
         const std::string k = jstr(args, "kind");

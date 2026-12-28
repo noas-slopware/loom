@@ -1,6 +1,7 @@
 #include "Pages.h"
 
 #include "App.h"
+#include "Dates.h"
 #include "AlbumParts.h"
 #include "Editors.h"
 #include "Extras.h"
@@ -506,10 +507,23 @@ void Pages::shelf(const std::string &service, const std::string &method, int n, 
     call("shelf", c);
 }
 
+// What is remembered beyond the page.
+static const std::set<std::string> kKept = {"recents", "releasesby"};
+
 std::string Pages::chosen(const std::string &what, const std::string &otherwise) const
 {
-    const auto c = m_chosen.find(what);
-    return c == m_chosen.end() ? otherwise : c->second;
+    if (const auto c = m_chosen.find(what); c != m_chosen.end())
+        return c->second;
+    const std::string kept = kKept.contains(what) ? App::get().prefs.stringValue("choices/" + what) : std::string();
+    return kept.empty() ? otherwise : kept;
+}
+
+void Pages::choose(const std::string &what, const std::string &id)
+{
+    m_chosen[what] = id;
+    if (kKept.contains(what))
+        App::get().prefs.setValue("choices/" + what, id);
+    m_soon.start();
 }
 
 // A button with the current choice; its menu has the others.
@@ -524,8 +538,7 @@ Action Pages::choice(const std::string &what, const std::string &otherwise, std:
                 Entries e;
                 for (const auto &[id, text] : options)
                     e.push_back({.text = text, .run = [this, what, id] {
-                                     m_chosen[what] = id;
-                                     m_soon.start();
+                                     choose(what, id);
                                  }, .checked = id == now});
                 return e;
             }};
@@ -1354,12 +1367,11 @@ Pages::Blocks Pages::home()
             }
     const Json &recents = jget(h, "recents");
     const std::string tab = chosen("recents", "played");
-    if (Block r = covers("recents", "Recent activity", jget(recents, tab.c_str()), ""); !r.rows.empty()) {
-        r.link = {tab == "played" ? "Added" : "Played", [this, tab](bool) {
-                      m_chosen["recents"] = tab == "played" ? "added" : "played";
-                      m_soon.start();
-                  }};
+    if (Block r = covers("recents", "Recent activity", jget(recents, tab.c_str()), ""); !asArray(jget(recents, "played")).empty() || !asArray(jget(recents, "added")).empty()) {
+        if (r.rows.empty())
+            r = {.kind = Block::Kind::Text, .id = "recents", .title = r.title, .text = plain(tab == "played" ? "Nothing has been played yet." : "Nothing has been added yet.")};
         out.push_back(std::move(r));
+        out.push_back({.kind = Block::Kind::Buttons, .id = "recentsby", .actions = {choice("recents", "played", {{"played", "Played"}, {"added", "Added"}})}});
     }
     if (b.prop("listenLaterOnHome") == Json(true)) {
         if (m_asked.insert("listenlater").second)
@@ -1370,6 +1382,8 @@ Pages::Blocks Pages::home()
                 rows.push_back(std::move(r));
         Block l = covers("later", "Listen Later", rows, "");
         l.link = {"View all", [](bool apart) { App::get().open("listenlater", Json::object(), apart); }};
+        if (l.rows.empty() && m_rows["list:listenlater"] && !m_rows["list:listenlater"]->loading())
+            l = {.kind = Block::Kind::Text, .id = "later", .title = "Listen Later", .text = plain(rowsOf("list:listenlater", 1).empty() ? "Your musical to do list. Add albums, artists and tracks to it from their menus." : "You're all caught up.")};
         add(out, std::move(l));
     }
     int n = 0;
@@ -1377,17 +1391,21 @@ Pages::Blocks Pages::home()
         const Json &some = jget(p, "displayAlbums"), &performers = jget(p, "performers"), &album = jget(p, "seedAlbum");
         const bool persons = jstr(p, "itemType") == "performer" || (asArray(some).empty() && asArray(jget(p, "albums")).empty());
         const std::string seed = album.is_object() ? jstr(album, "title") : jstr(jget(p, "seedPerformer"), "name");
-        const std::string why = joined({firstOf(p, {"reason"}), seed}, ": ");
-        add(out, covers("picks" + std::to_string(n++), "Daily Picks" + (why.empty() ? "" : ": " + why), persons ? performers : asArray(some).empty() ? jget(p, "albums") : some, persons ? "artist" : "album", persons ? Icon::Artist : Icon::Album));
+        // Roon's reason, or the line of a new release; and the day the box is for.
+        const std::string reason = jstr(p, "reason"), line = jstr(p, "releaseLine"), day = dayText(jstr(p, "date"));
+        const std::string why = !line.empty() ? line : seed.empty() ? "" : (reason == "recent" ? "because you recently played " : reason == "added" || reason == "library" ? "because you added " : "because you played ") + seed;
+        add(out, covers("picks" + std::to_string(n++), "Daily Picks" + (day.empty() ? "" : " for " + day) + (why.empty() ? "" : ", " + why), persons ? performers : asArray(some).empty() ? jget(p, "albums") : some, persons ? "artist" : "album", persons ? Icon::Artist : Icon::Album));
     }
     const std::string kind = chosen("releases", "newAlbums");
     if (!asArray(jget(h, "newAlbums")).empty() || !asArray(jget(h, "newSingles")).empty()) {
-        Block r = covers("new", "New releases for you", jget(h, kind.c_str()), "album");
-        r.link = {kind == "newAlbums" ? "Singles" : "Albums", [this, kind](bool) {
-                      m_chosen["releases"] = kind == "newAlbums" ? "newSingles" : "newAlbums";
-                      m_soon.start();
-                  }};
+        Json rows = asArray(jget(h, kind.c_str()));
+        if (chosen("releasesby", "relevance") == "newest")
+            std::stable_sort(rows.begin(), rows.end(), [](const Json &a, const Json &b) { return jstr(a, "date") > jstr(b, "date"); });
+        Block r = covers("new", "New releases for you", rows, "album");
+        if (rows.empty())
+            r = {.kind = Block::Kind::Text, .id = "new", .title = r.title, .text = plain(kind == "newAlbums" ? "No newly released albums for you." : "No newly released singles for you.")};
         out.push_back(std::move(r));
+        out.push_back({.kind = Block::Kind::Buttons, .id = "newby", .actions = {choice("releases", "newAlbums", {{"newAlbums", "Albums"}, {"newSingles", "Singles"}}), choice("releasesby", "relevance", {{"relevance", "Sort by Relevance"}, {"newest", "Sort by Newest"}})}});
     }
     add(out, covers("mixes", "Your Daily Mixes", jget(h, "mixes"), "mix", Icon::Playlist));
     add(out, covers("roon", "Playlists by Roon", jget(h, "roonPlaylists"), "playlist", Icon::Playlist));

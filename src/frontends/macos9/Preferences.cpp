@@ -151,10 +151,10 @@ Rows_ general(State &, FormDialog &)
     rows.push_back(setting("Show Listen Later on Home", "listenLaterOnHome"));
     const Json &later = prop("listenLaterPrefs");
     std::vector<Option> minutes, percent;
-    for (int m : {1, 2, 5, 10, 15, 20, 30})
-        minutes.push_back({std::format("{} minute{}", m, m == 1 ? "" : "s"), m * 60});
-    for (int p : {10, 25, 50, 75, 90})
-        percent.push_back({std::format("{}% of the item", p), p});
+    for (int m : {0, 15, 30, 60, 120})   // the only ones the Server takes
+        minutes.push_back({!m ? "Never" : m < 60 ? std::format("{} minutes", m) : m == 60 ? "1 hour" : "2 hours", m * 60});
+    for (int p : {0, 25, 50, 75, 100})
+        percent.push_back({p ? std::format("{}% of an album or track", p) : "Never", p});
     rows.push_back(choice("llTime", "Mark as played after", minutes, jint(later, "duration"), [](const Json &v) { call("listenLaterThreshold", Json{{"key", "duration"}, {"value", v}}); }));
     rows.push_back(choice("llPart", "Or after", percent, int(std::lround(jdouble(later, "percent") * 100)), [](const Json &v) { call("listenLaterThreshold", Json{{"key", "percent"}, {"value", v.get<int>() / 100.0}}); }));
     rows.push_back(head("Streaming content preferences"));
@@ -286,7 +286,7 @@ Rows_ setup(State &, FormDialog &)
         rows.push_back(choice("subnet", "Linn streaming subnet", nets, jget(sc, "subnet"), [](const Json &v) { call("coreSetSongcastSubnet", Json{{"subnet", v}}); }));
     }
     if (const Json &u = jget(s, "update"); jbool(u, "supported"))
-        rows.push_back(choice("updates", "Updates", {{"Automatic: compatible updates", "AutoCompatible"}, {"Automatic: all updates", "Auto"}, {"Manual", "Manual"}}, jget(u, "mode"), [](const Json &v) { call("coreSetUpdateMode", Json{{"mode", v}}); }));
+        rows.push_back(choice("updates", "Updates", {{"Automatic: compatible updates", "AutoCompatible"}, {"Automatic: all updates", "AutoAlways"}, {"Ask before every update", "AskAlways"}}, jget(u, "mode"), [](const Json &v) { call("coreSetUpdateMode", Json{{"mode", v}}); }));
     rows.push_back(head("Roon OS"));
     const Json &os = prop("roonOs");
     rows.push_back(buttons({{jbool(os, "searching") ? "Searching…" : "Find Roon OS", [] { call("roonOsScan"); }, !jbool(os, "searching")}}));
@@ -413,18 +413,57 @@ Rows_ playActions(State &, FormDialog &)
     return rows;
 }
 
+// What the library still knows of files that aren't there, each kind with its number: only the ones that are checked go.
+void cleanUp()
+{
+    struct Kind {
+        const char *key, *one, *more, *help;
+    };
+    static const Kind kinds[] = {
+        {"deleted", "1 deleted file", "{} deleted files", "Deleted in Roon or from the disk, or removed from a streaming service."},
+        {"unconfigured", "1 file without a storage location", "{} files without a storage location", "The storage location they belonged to no longer exists."},
+        {"disabled", "1 file of a disabled storage location", "{} files of disabled storage locations", "The storage location or account they belong to is disabled."},
+    };
+    call("maintenanceLoad");
+    auto off = std::make_shared<std::set<std::string>>();
+    const auto counted = [](const char *key) { return jint(jget(prop("libraryMaintenance"), "counts"), key); };
+    showForm("Clean Up Library", 440, 260, {"libraryMaintenance"}, [off, counted](FormDialog &) {
+        Rows_ rows = {note("Roon forgets these files, with their edits and history. If the files come back, they are new to it.")};
+        for (const Kind &k : kinds)
+            if (const int n = counted(k.key); n > 0)
+                rows.push_back(check(n == 1 ? std::string(k.one) : std::vformat(k.more, std::make_format_args(n)), !off->contains(k.key), [off, key = k.key](bool on) { on ? void(off->erase(key)) : void(off->insert(key)); }, k.help));
+        if (rows.size() == 1)
+            rows = {note(jget(prop("libraryMaintenance"), "counts").is_object() ? "Nothing to clean up." : "One moment…")};
+        return rows;
+    }, [off, counted](FormDialog &d) {
+        d.button("Cancel", [] { return true; });   // Return does no harm
+        d.sideButton("Clean Up", [off, counted] {
+            Json a = Json::object();
+            bool any = false;
+            for (const Kind &k : kinds) {
+                const bool on = counted(k.key) > 0 && !off->contains(k.key);
+                a[k.key] = on;   // all three: a call that names none cleans up everything
+                any |= on;
+            }
+            if (any)
+                call("libraryCleanUp", a);
+            return any;
+        });
+    });
+}
+
 Rows_ library(State &, FormDialog &)
 {
     const Json &maps = prop("libraryMappings"), &status = prop("libraryStatus"), &analysis = jget(prop("libraryMaintenance"), "analysis"), &can = jget(maps, "supported");
     const auto supported = [&](const char *what) { return !can.is_object() || can.empty() || jbool(can, what); };
-    Rows_ rows = {head("Library", jint(status, "hiddenTrackCount") || jint(status, "hiddenAlbumCount") ? std::format("{} hidden albums, {} hidden tracks", jint(status, "hiddenAlbumCount"), jint(status, "hiddenTrackCount")) : "")};
+    Rows_ rows = {head("Library", jint(status, "hiddenTrackCount") || jint(status, "hiddenAlbumCount") ? std::format("Hidden albums: {}, hidden tracks: {}", jint(status, "hiddenAlbumCount"), jint(status, "hiddenTrackCount")) : "")};
     rows.push_back(buttons({{"Import Settings…", [] { importSettings(); }}}, "", "Settings relating to how your music files are imported into Roon."));
     if (supported("genres"))
         rows.push_back(buttons({{"Genre Mappings…", [] { genreMappings(); }}}, "", "Map genres embedded in your music files to genres within Roon."));
     if (supported("skippedFiles"))
         rows.push_back(buttons({{"Skipped Files…", [] { skippedFiles(); }}}, "", "See a list of files that Roon skipped while importing."));
     rows.push_back(buttons({{"Clean Up Library…", [] {
-                                 ask("Clean up the library?", "Files that are gone from their folders leave the library, with their edits and history.", {{"Cancel"}, {"Clean Up", [] { call("libraryCleanUp", Json{{"unusedFiles", true}}); }}});
+                                 cleanUp();
                              }}}));
     if (jbool(analysis, "supported")) {
         const std::string speed = jstr(analysis, "speed");

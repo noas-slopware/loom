@@ -57,6 +57,7 @@ private:
     bool known(const std::string &model);
     void moreOf(const std::string &model, const std::string &block, Json args);
     void shelf(const std::string &service, const std::string &method, int count, const Json &more = Json::object());
+    void choose(const std::string &what, const std::string &id);
     std::string chosen(const std::string &what, const std::string &otherwise) const;
     Action choice(const std::string &what, const std::string &otherwise, std::vector<std::pair<std::string, std::string>> options);
     std::vector<Action> playActions(const std::string &category, std::function<void(const std::string &how)> play) const;
