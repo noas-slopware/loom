@@ -375,6 +375,7 @@ void Browser::showPlace(const Place &p)
         m_grid->scrollTo(p.offset);
     focus(grid ? static_cast<View *>(m_grid) : blocks ? static_cast<View *>(m_page) : m_table);
     m_offset = p.offset;
+    m_show = p.offset || p.page != "album" ? "" : jstr(p.args, "track");
     if (blocks)
         remake();
     changed({"sorts", "browserViews", "albumsView"});
@@ -398,6 +399,8 @@ void Browser::remake()
         if (m_page->offset() == m_offset)
             m_offset = 0;
     }
+    if (!m_show.empty() && m_pages.mine() && m_page->revealRow("tracks", m_show))
+        m_show.clear();
     retitle();
     status();
 }
@@ -587,12 +590,30 @@ void Browser::status()
     if (const Rows *r = rows(); r && text.empty() && m_spec) {
         const int n = r->total(), chosen = int(selection().size());
         text = !n && r->loading() ? "Loading…" : std::to_string(n) + " " + (n == 1 ? m_spec->singular : m_spec->plural);
+        static const std::map<std::string, const char *> counts = {{"albums", "albums"}, {"artists", "artists"}, {"tracks", "tracks"}, {"composers", "composers"}};
+        const Json view = library().empty() ? Json() : viewOf(library());
+        const std::string filter = jstr(view, "filter"), focused = library().empty() ? "" : focusText(view);
+        if (const auto c = counts.find(m_spec->page); c != counts.end() && (!filter.empty() || favorites() || !focused.empty()))
+            if (const int all = jint(jget(Backend::get().prop("home"), "stats"), c->second); all > n && text != "Loading…")
+                text = std::format("{} of {} {}", n, all, all == 1 ? m_spec->singular : m_spec->plural);
+        // Why there is nothing.
+        std::string none = m_spec->empty;
+        if (!filter.empty() || !r->filter().empty())
+            none = std::format("No {} match “{}”.", m_spec->plural, filter.empty() ? r->filter() : filter);
+        else if (favorites() || !focused.empty())
+            none = "No " + m_spec->plural + ".";
+        if (favorites() || !focused.empty())
+            none += favorites() && !focused.empty() ? " Try turning off favorites, or remove some focus criteria." : favorites() ? " Try turning off favorites." : " Try removing some focus criteria.";
+        if (std::string &shown = m_table ? m_table->empty : m_grid->empty; shown != none) {
+            shown = none;
+            if (!n)
+                m_table ? m_table->redraw() : m_grid->redraw();
+        }
         if (chosen)
             text += ", " + std::to_string(chosen) + " selected";
         if (!m_note.empty())
             text += ", " + m_note;
         if (!library().empty()) {
-            const std::string focused = focusText(viewOf(library()));
             text += (favorites() ? ", only favorites" : "") + (focused.empty() ? "" : ", in Focus: " + focused);
         }
     } else if (text.empty() && m_page->shown()) {
@@ -824,6 +845,8 @@ Chosen Browser::chosen() const
                         credited.push_back(p);
             c.hint["credited"] = std::move(credited);
         }
+        if (const std::string list = jstr(r, "_dismiss"); !list.empty())
+            c.hint["dismissList"] = list;
         if (kind == "station")
             c.hint["stationKey"] = jstr(r, "key");
         if (page == "playlist")

@@ -17,6 +17,8 @@ struct Dragged {
 
 // What is under way now; its kind is empty when something else is dragged.
 Dragged &dragged();
+// Files from the Finder that were dropped on a window.
+extern std::function<void(std::vector<std::string> paths)> filesDropped;
 
 // The mouse went down at `e` on something that can be dragged. False: it was let go without a drag. `boxes`: the things,
 // in the window's coordinates.

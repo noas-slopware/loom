@@ -312,7 +312,7 @@ void Table::over()
     if (m_count || (empty.empty() && !rows.loading()))
         return;
     ForeColor(blackColor);
-    drawText(rows.loading() ? "Loading…" : rows.filter().empty() ? empty : "Nothing found", rect(frame.left + 8, frame.top + kHeader + 40, frame.right - 20, frame.top + kHeader + 56), kThemeViewsFont, teCenter);
+    drawText(rows.loading() ? "Loading…" : empty, rect(frame.left + 8, frame.top + kHeader + 40, frame.right - 20, frame.top + kHeader + 56), kThemeViewsFont, teCenter);
 }
 
 std::vector<int> Table::selection() const

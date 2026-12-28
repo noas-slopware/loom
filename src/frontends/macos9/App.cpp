@@ -98,6 +98,7 @@ App::App() : prefs(base::paths::stateDir() + "/Mac OS.conf"), backend(base::path
     for (const AEEventID id : {AEEventID(kAEOpenApplication), AEEventID(kAEReopenApplication), AEEventID(kAEQuitApplication)})
         AEInstallEventHandler(kCoreEventClass, id, handler, 0, false);
     AEInstallEventHandler(kCoreEventClass, kAEOpenDocuments, NewAEEventHandlerUPP(openFiles), 0, false);
+    filesDropped = [this](std::vector<std::string> paths) { base::Loop::instance().invokeLater([paths = std::move(paths)] { importMusic(paths); }, life()); };
     setMenuBar(menus());
     m_radio = std::make_unique<RadioNotice>();
     backend.state.message.connect(m_life, [this](const std::string &text) { message(text); });
@@ -463,7 +464,7 @@ void App::showInfo(const std::string &which)
         if (which == "signalPath")
             w = std::make_unique<BlockWindow>("Signal Path", at, std::set<std::string>{"signalPath"}, signalPathBlocks, "Nothing is playing.");
         else if (which == "activity")
-            w = std::make_unique<BlockWindow>("Activity", at, std::set<std::string>{"alerts", "exports"}, activityBlocks, "Nothing needs your attention.");
+            w = std::make_unique<BlockWindow>("Activity", at, std::set<std::string>{"alerts", "exports", "updates", "backups"}, activityBlocks, "Nothing needs your attention.");
         else if (which == "year")
             w = std::make_unique<YearWindow>(place(which, box(60, 60, 540, 380)));
         else {
@@ -636,7 +637,26 @@ std::vector<MenuTitle> App::menus()
 
 Entries App::fileMenu()
 {
+    // What the Item menu has for the selection.
+    const auto of = [this](const char *text, const char *as, char key) {
+        Entry e{.text = as, .run = {}, .enabled = false};
+        for (Entry &x : item.entries())
+            if (x.text == text)
+                e = x, e.text = as;
+        e.key = key;
+        return e;
+    };
+    const auto smart = [this](const char *page) { return [this, page] {
+        open(page, Json::object());
+        focusDialog(page);
+    }; };
+    Entries who;
+    for (const Json &p : daemon2::asArray(backend.prop("profiles")))
+        who.push_back({.text = jstr(p, "name"), .run = [this, id = jstr(p, "id")] { backend.call("profile", Json{{"id", id}}); }, .checked = jget(p, "id") == backend.prop("profileId")});
+    who.push_back(line());
+    who.push_back({.text = "Manage Profiles…", .run = [] { preferences("Profiles"); }});
     return {{.text = "New Playlist…", .run = [] { newPlaylist(); }, .key = 'N'},
+            {.text = "New Smart Playlist", .run = {}, .sub = {{.text = "Of Tracks…", .run = smart("tracks")}, {.text = "Of Albums…", .run = smart("albums")}}},
             {.text = "New Browser Window", .run = [this] {
                  Browser *b = newBrowser();
                  b->go("albums");
@@ -649,10 +669,15 @@ Entries App::fileMenu()
                      close(w);
              }, .enabled = Window::front() != nullptr, .key = 'W'},
             line(),
+            of("Edit…", "Edit…", 'I'),
+            of("Share…", "Share…", 0),
+            of("Export…", "Export…", 0),
+            line(),
             {.text = "Import Music…", .run = [] { chooseMusic(false); }, .key = 'I', .modifiers = kMenuShiftModifier},
             {.text = "Import Folder…", .run = [] { chooseMusic(true); }},
             line(),
             {.text = "Open Share Link…", .run = [this] { askText("Open Share Link", "Link:", "", "Open", [this](const std::string &l) { m_link.clear(); Backend::get().call("openShareLink", Json{{"url", base::trimmed(l)}}); }); }},
+            {.text = "Profile", .run = {}, .sub = who},
             {.text = "Choose Roon Server…", .run = [] { chooseServer(); }},
             line(),
             {.text = "Quit", .run = [] { base::Loop::instance().quit(); }, .key = 'Q'}};
@@ -783,6 +808,7 @@ Entries App::zoneMenu()
 
 Entries App::windowMenu()
 {
+    const int attention = needAttention();
     Entries out = {{.text = "Player", .run = [this] { showPlayer(); }, .key = '1'},
                    {.text = "Browser", .run = [this] {
                         const bool made = m_browsers.empty();
@@ -795,8 +821,8 @@ Entries App::windowMenu()
                    {.text = "Queue", .run = [this] { showQueue(); }, .key = '4'},
                    {.text = "Zones", .run = [this] { showZones(); }, .key = '5'},
                    {.text = "MUSE", .run = [this] { showMuse(); }, .key = '6'},
-                   {.text = "Activity", .run = [this] { showInfo("activity"); }, .key = '7'},
-                   {.text = "Messages", .run = [this] { showInfo("messages"); }, .key = '8'},
+                   {.text = attention ? std::format("Activity ({})", attention) : "Activity", .run = [this] { showInfo("activity"); }, .key = '7'},
+                   {.text = jbool(backend.prop("coreMessages"), "unread") ? "Messages (New)" : "Messages", .run = [this] { showInfo("messages"); }, .key = '8'},
                    {.text = "Signal Path", .run = [this] { showInfo("signalPath"); }}};
     if (m_browsers.size() > 1) {
         out.push_back(line());

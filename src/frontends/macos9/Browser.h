@@ -100,6 +100,7 @@ private:
     Grid *m_grid;
     Page *m_page;
     Pages m_pages;
+    std::string m_show;   // a track to select in the album that opens
     int m_offset = 0;   // of a page made of blocks that isn't there yet
     std::map<std::string, Table *> m_tables;   // by page: each has its own columns
     Table *m_table = nullptr;

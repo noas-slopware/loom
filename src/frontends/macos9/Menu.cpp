@@ -115,6 +115,8 @@ std::string capitals(std::string text)
             text[at] = char(text[at] - 'a' + 'A');
         at = end + 1;
     }
+    if (text.ends_with("..."))   // Roon's three dots are one character on a Mac
+        text.replace(text.size() - 3, 3, "…");
     return text;
 }
 

@@ -31,6 +31,7 @@ private:
 
 std::vector<Block> signalPathBlocks();
 std::vector<Block> activityBlocks();
+int needAttention();   // how many of them are warnings
 std::vector<Block> messageBlocks();
 
 class Waveform;

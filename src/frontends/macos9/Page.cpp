@@ -348,7 +348,7 @@ void Page::paintBlock(size_t i, const Rect &r, int from, int to)
         DrawThemeButton(&t, kThemeDisclosureButton, &info, nullptr, nullptr, nullptr, 0);
         ForeColor(blackColor);
         drawText(b.title, rect(left + 14, top, right - 110, top + 17), kThemeSmallEmphasizedSystemFont);
-        const std::string more = l.cut && b.kind == Block::Kind::Covers ? (m_toggled.contains(b.id + "+") ? "Show less" : "Show all " + std::to_string(total(b))) : b.link.text;
+        const std::string more = l.cut && b.kind == Block::Kind::Covers && !b.wholePage ? (m_toggled.contains(b.id + "+") ? "Show less" : "Show all " + std::to_string(total(b))) : b.link.text;
         if (open && !more.empty()) {
             RGBForeColor(&kBlue);
             drawText(more, rect(right - 105, top, right, top + 17), kThemeSmallSystemFont, teFlushRight);
@@ -514,7 +514,7 @@ bool Page::clickContent(const EventRecord &e, Point p)
         const int y = p.v - l.top, right = m_width - kMargin;
         if (y < l.body) {
             if (p.h > right - 110 && isOpen(b) && (l.cut || b.link.run)) {
-                if (l.cut && b.kind == Block::Kind::Covers)
+                if (l.cut && b.kind == Block::Kind::Covers && !b.wholePage)
                     toggle(b.id + "+");
                 else if (const auto run = b.link.run)
                     run(apart);
@@ -659,7 +659,7 @@ std::vector<Json> Page::selection() const
 
 void Page::clearSelection() { setSelection({}); }
 
-void Page::revealRow(const std::string &block, const std::string &oid, bool select)
+bool Page::revealRow(const std::string &block, const std::string &oid, bool select)
 {
     for (size_t b = 0; b < m_blocks.size(); ++b)
         if (m_blocks[b].id == block)
@@ -672,8 +672,9 @@ void Page::revealRow(const std::string &block, const std::string &oid, bool sele
                     }
                     const Rect c = itemBox(at);
                     reveal(c.top - 40, c.bottom + 40);
-                    return;
+                    return true;
                 }
+    return false;
 }
 
 void Page::contextual(const EventRecord &e, Point p)

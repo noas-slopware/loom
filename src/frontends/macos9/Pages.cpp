@@ -197,7 +197,13 @@ Block covers(std::string id, std::string title, const Json &rows, std::string ki
     b.total = all.size();
     const size_t most = show && g_whole && *g_whole && !(*g_whole)(b.id) ? std::min(b.total, size_t(show) * 32) : b.total;   // 32: more than fit in a row
     b.rows.get_ref<Json::array_t &>().assign(all.begin(), all.begin() + ptrdiff_t(most));
-    b.open = [kind = std::move(kind)](const Json &row, bool apart) { openItem(row, kind, apart); };
+    b.open = [kind = std::move(kind)](const Json &row, bool apart) {
+        // The cover of a track is its album's, which opens with the track selected.
+        if (const std::string album = firstOf(row, {"albumKey", "key"}); (kind.empty() ? jstr(row, "kind") : kind) == "track" && !album.empty())
+            App::get().open("album", Json{{"key", album}, {"track", jstr(row, "oid")}}, apart);
+        else
+            openItem(row, kind, apart);
+    };
     return b;
 }
 
@@ -1381,6 +1387,7 @@ Pages::Blocks Pages::home()
             if (!jbool(r, "played"))
                 rows.push_back(std::move(r));
         Block l = covers("later", "Listen Later", rows, "");
+        l.wholePage = true;
         l.link = {"View all", [](bool apart) { App::get().open("listenlater", Json::object(), apart); }};
         if (l.rows.empty() && m_rows["list:listenlater"] && !m_rows["list:listenlater"]->loading())
             l = {.kind = Block::Kind::Text, .id = "later", .title = "Listen Later", .text = plain(rowsOf("list:listenlater", 1).empty() ? "Your musical to do list. Add albums, artists and tracks to it from their menus." : "You're all caught up.")};
@@ -1401,9 +1408,11 @@ Pages::Blocks Pages::home()
         Json rows = asArray(jget(h, kind.c_str()));
         if (chosen("releasesby", "relevance") == "newest")
             std::stable_sort(rows.begin(), rows.end(), [](const Json &a, const Json &b) { return jstr(a, "date") > jstr(b, "date"); });
+        for (Json &row : rows)
+            row["_dismiss"] = "NewReleasesForYou";
         Block r = covers("new", "New releases for you", rows, "album");
         if (rows.empty())
-            r = {.kind = Block::Kind::Text, .id = "new", .title = r.title, .text = plain(kind == "newAlbums" ? "No newly released albums for you." : "No newly released singles for you.")};
+            r = {.kind = Block::Kind::Text, .id = "new", .title = r.title, .text = plain(kind == "newAlbums" ? "No newly released albums for you. Try switching to Singles." : "No newly released singles for you. Try switching to Albums.")};
         out.push_back(std::move(r));
         out.push_back({.kind = Block::Kind::Buttons, .id = "newby", .actions = {choice("releases", "newAlbums", {{"newAlbums", "Albums"}, {"newSingles", "Singles"}}), choice("releasesby", "relevance", {{"relevance", "Sort by Relevance"}, {"newest", "Sort by Newest"}})}});
     }
@@ -1442,7 +1451,10 @@ Pages::Blocks Pages::home()
         std::vector<std::pair<std::string, Rich>> g;
         for (const Json &x : asArray(jget(s7, "genresDonut"))) {
             const std::string name = jbool(x, "isOther") ? "Other" : jstr(x, "title");
-            g.emplace_back(name, plain(hours(jint(x, "minutes"))));
+            Rich line = plain(hours(jint(x, "minutes")));
+            if (!jbool(x, "isOther"))
+                line.push_back({"  Open", [name](bool apart) { App::get().open("genre", Json{{"name", name}}, apart); }});
+            g.emplace_back(name, std::move(line));
         }
         Block kinds = facts("topgenres", "Genres", std::move(g));
         kinds.link = {"View all", [](bool) { mostPlayedDialog("genres", "Your Top Genres"); }};
@@ -1454,6 +1466,7 @@ Pages::Blocks Pages::home()
         };
         Block who = covers("topartists", "Your top artists", jget(s7, "artists"), "artist", Icon::Artist), what = covers("topalbums", "Your top releases", jget(s7, "albums"), "album");
         who.cell = what.cell = withTime;
+        who.wholePage = what.wholePage = true;
         who.link = {"View all", [](bool) { mostPlayedDialog("artists", "Your Top Artists"); }};
         what.link = {"View all", [](bool) { mostPlayedDialog("albums", "Your Top Releases"); }};
         add(out, std::move(who));
@@ -1471,8 +1484,10 @@ Pages::Blocks Pages::home()
     for (const Json &f : asArray(jget(h, "featured"))) {
         const std::string label = jstr(f, "label");
         Block x = covers("featured" + std::to_string(n++), joined({label.empty() ? "Featured" : label, jstr(f, "title")}, ": "), jget(f, "people"), "artist", Icon::Artist);
-        x.link = {"Play tracks", [oids = jget(f, "tracks")](bool) { call("playSelection", Json{{"kind", "track"}, {"oids", oids}, {"how", "now"}}); }};
+        const std::string id = x.id;
         add(out, std::move(x));
+        if (const Json &oids = jget(f, "tracks"); oids.is_array() && !oids.empty())
+            out.push_back({.kind = Block::Kind::Buttons, .id = id + "play", .actions = {{.title = "Play Tracks", .run = [oids] { call("playSelection", Json{{"kind", "track"}, {"oids", oids}, {"how", "now"}}); }}}});
     }
     return out;
 }

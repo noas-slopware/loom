@@ -58,6 +58,7 @@ struct Block {
     std::string title = {};        // a heading with a disclosure triangle; empty: none
     Span link = {};                // at the right of the heading
     bool closed = false;           // at first
+    bool wholePage = false;        // covers: `link` shows all of them somewhere else, instead of "Show all" here
 
     // Head
     std::string image = {}, name = {}, kindLine = {};
@@ -91,7 +92,7 @@ public:
     bool blank() const { return m_blocks.empty(); }
     std::vector<Json> selection() const;   // with their kind in "kind"
     void clearSelection();
-    void revealRow(const std::string &block, const std::string &oid, bool select = true);
+    bool revealRow(const std::string &block, const std::string &oid, bool select = true);
     // All of a block's covers are shown; before, it needs only the first. `needsRows`: that changed for a block with too few.
     bool whole(const std::string &block) const { return m_toggled.contains(block + "+"); }
     std::function<void()> needsRows;

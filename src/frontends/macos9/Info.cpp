@@ -3,6 +3,7 @@
 #include "App.h"
 #include "Dialog.h"
 #include "Pages.h"
+#include "Preferences.h"
 #include "Sheets.h"
 
 #include "base/Strings.h"
@@ -183,11 +184,31 @@ std::vector<Block> signalPathBlocks()
     return out;
 }
 
+bool neverBackedUp()
+{
+    const Json &b = Backend::get().prop("backups");
+    return b.is_object() && b.contains("restoreSupported") && asArray(jget(b, "schedules")).empty() && jdouble(jget(b, "immediate"), "lastSuccessMs") <= 0;
+}
+
+int needAttention()
+{
+    const Backend &b = Backend::get();
+    return jint(b.prop("alerts"), "count") + (jstr(b.prop("updates"), "status") == "available") + neverBackedUp();
+}
+
 std::vector<Block> activityBlocks()
 {
     std::vector<Block> out;
     const Backend &b = Backend::get();
     const Json &alerts = b.prop("alerts");
+    if (jstr(b.prop("updates"), "status") == "available") {
+        out.push_back({.kind = Block::Kind::Text, .id = "update", .title = "Update available", .text = plain("A software update is available for one or more of your devices.")});
+        out.push_back({.kind = Block::Kind::Buttons, .id = "doupdate", .actions = {{"View Details", [] { preferences("About"); }}}});
+    }
+    if (neverBackedUp()) {
+        out.push_back({.kind = Block::Kind::Text, .id = "backups", .title = "You haven't backed up your Roon Server yet!", .text = plain("Regular backups keep your playlists, tags, edits, and play history safe.")});
+        out.push_back({.kind = Block::Kind::Buttons, .id = "dobackups", .actions = {{"Set Up Backups", [] { preferences("Backups"); }}}});
+    }
     int n = 0;
     for (const Json &a : asArray(jget(alerts, "items"))) {
         std::string text = jstr(a, "text");
@@ -200,6 +221,13 @@ std::vector<Block> activityBlocks()
         const std::string severity = jstr(a, "severity");
         out.push_back({.kind = Block::Kind::Text, .id = "alert" + (jstr(a, "id").empty() ? std::to_string(n++) : jstr(a, "id")),
                        .title = (severity == "error" ? "Error: " : severity == "warning" ? "Attention: " : "") + jstr(a, "title"), .text = plain(text)});
+        if (const Json &act = jget(a, "action"); !jstr(act, "label").empty())
+            out.push_back({.kind = Block::Kind::Buttons, .id = "do" + out.back().id, .actions = {{capitals(jstr(act, "label")), [url = jstr(act, "url"), target = jstr(act, "target")] {
+                               if (!url.empty())
+                                   openInBrowser(url);
+                               else
+                                   preferences(capitals(target.substr(target.find('/') + 1)));
+                           }}}});
     }
     if (const std::string next = jstr(jget(alerts, "nextScheduled"), "text"); !next.empty())
         out.push_back({.kind = Block::Kind::Text, .id = "next", .title = "Background work", .text = plain(next)});
