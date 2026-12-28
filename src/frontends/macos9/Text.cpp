@@ -2,6 +2,9 @@
 
 #include "Emoji.h"
 
+#include "base/Strings.h"
+#include "base/Unicode.h"
+
 #include <algorithm>
 #include <cstdint>
 
@@ -72,6 +75,28 @@ bool plainer(std::vector<UniChar> &u)
         return false;
     });
     return changed;
+}
+
+// "S" for "Ś", where no font has the letter itself (the Central European ones aren't on every Mac). Empty: it isn't one.
+std::string withoutAccent(UniChar c)
+{
+    if (c < 0xc0 || c > 0x1eff)
+        return {};
+    switch (c) {   // Unicode doesn't take these apart
+    case 0x110: return "D";
+    case 0x111: return "d";
+    case 0x126: return "H";
+    case 0x127: return "h";
+    case 0x141: return "L";
+    case 0x142: return "l";
+    case 0x166: return "T";
+    case 0x167: return "t";
+    }
+    std::string utf8;
+    base::appendUtf8(utf8, c);
+    const std::string apart = base::normalizeNfd(utf8);
+    const unsigned char first = apart.empty() ? 0 : static_cast<unsigned char>(apart[0]);
+    return first >= 'A' && first <= 'z' ? std::string(1, char(first)) : std::string();
 }
 
 void useFont(ThemeFontID font, ScriptCode script)
@@ -177,6 +202,10 @@ std::vector<TextRun> textRuns(std::string_view utf8, ScriptCode first)
                 continue;
             }
             used = u[at] >= 0xd800 && u[at] < 0xdc00 && at + 1 < end ? 2 : 1;
+            if (const std::string letter = used == 1 ? withoutAccent(u[at]) : std::string(); !letter.empty()) {
+                addText(smRoman, letter);
+                continue;
+            }
             if (u[at] != 0xfe0e && u[at] != 0xfe0f && u[at] != 0x200d)   // these only join or pick a style
                 addText(runs.empty() || runs.back().emoji ? ScriptCode(smRoman) : runs.back().script, "?");
         }

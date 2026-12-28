@@ -17,6 +17,9 @@ const MenuID kApple = 128, kFirstSub = 160;   // hierarchical menus take 1 to 23
 std::vector<MenuTitle> g_titles;
 std::vector<MenuRef> g_bar, g_subs;
 std::map<std::pair<MenuID, int>, std::function<void()>> g_run;
+// The arrow keys' items, by character and modifiers. The Menu Manager can't have these characters: 0x1c to 0x1e in an item's
+// key field mean a script or a small icon, and the item is drawn with room for one.
+std::map<std::pair<char, UInt8>, std::pair<MenuRef, MenuItemIndex>> g_arrows;
 MenuID g_nextSub = kFirstSub;
 MenuItemIndex g_ownHelp = 0;   // where ours begin in the Help menu
 
@@ -33,7 +36,9 @@ void fill(MenuRef menu, const Entries &entries)
         i = CountMenuItems(menu);
         if (e.key || e.glyph) {
             SetMenuItemModifiers(menu, i, e.modifiers);
-            if (e.key)
+            if (e.key >= 0x1c && e.key <= 0x1f)
+                g_arrows[{e.key, UInt8(e.modifiers)}] = {menu, i};
+            else if (e.key)
                 SetItemCmd(menu, i, e.key);
             if (e.glyph)
                 SetMenuItemKeyGlyph(menu, i, e.glyph);
@@ -62,6 +67,7 @@ void dropSubs()
     g_subs.clear();
     g_nextSub = kFirstSub;
     g_run.clear();
+    g_arrows.clear();
 }
 
 void refill()
@@ -164,7 +170,15 @@ void clickMenuBar(Point where)
 bool menuKey(const EventRecord &e)
 {
     refill();
-    const UInt32 picked = MenuEvent(&e);
+    const char key = char(e.message & charCodeMask);
+    const UInt8 modifiers = UInt8((e.modifiers & shiftKey ? kMenuShiftModifier : 0) | (e.modifiers & optionKey ? kMenuOptionModifier : 0) | (e.modifiers & controlKey ? kMenuControlModifier : 0));
+    UInt32 picked = 0;
+    if (const auto at = g_arrows.find({key, modifiers}); at == g_arrows.end()) {
+        picked = MenuEvent(&e);
+    } else if (const auto [menu, item] = at->second; IsMenuItemEnabled(menu, item)) {
+        picked = UInt32(GetMenuID(menu)) << 16 | item;
+        HiliteMenu(GetMenuID(menu));
+    }
     choose(long(picked));
     return HiWord(picked) != 0;
 }

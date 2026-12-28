@@ -160,7 +160,9 @@ std::vector<Block> signalPathBlocks()
     const Json &path = Backend::get().prop("signalPath");
     std::vector<Block> out;
     for (const Json &e : asArray(jget(path, "endpoints"))) {
-        Block b{.kind = Block::Kind::Facts, .id = jstr(e, "id"), .title = jstr(e, "name") + ": " + jstr(e, "label")};
+        if (jstr(e, "label").empty() && asArray(jget(e, "stages")).empty())
+            continue;   // nothing plays there
+        Block b{.kind = Block::Kind::Facts, .id = jstr(e, "id"), .title = jstr(e, "name") + (jstr(e, "label").empty() ? "" : ": " + jstr(e, "label"))};
         for (const Json &s : asArray(jget(e, "stages"))) {
             Rich text = plain(jstr(s, "subtitle"));
             if (const std::string more = jstr(s, "learnMore"); !more.empty()) {
