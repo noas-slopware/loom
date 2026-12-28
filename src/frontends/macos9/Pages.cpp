@@ -1110,6 +1110,8 @@ void Pages::compositions(Blocks &out)
     const bool filtered = jbool(now, "library") || jbool(now, "favorites") || !asArray(jget(now, "focus")).empty();
     if (!jbool(a, "hasWorks") && !all && !filtered)
         return;
+    if (const std::string form = jstr(m_args, "form"); !form.empty() && m_asked.insert("form").second)
+        changeView(kArtistWorks, "focus", Json::array({Json{{"column", "form"}, {"id", form}, {"text", form}, {"exclude", false}}}));
     const auto view = [now](const Json &change) {
         Json v = now.is_object() ? now : Json::object();
         for (const auto &[k, x] : change.items())
@@ -1371,8 +1373,17 @@ Pages::Blocks Pages::work()
         if (!r.empty() && !r[0].text.empty())
             h.lines.push_back(std::move(r));
     h.actions = playActions("compositions", [oid](const std::string &how) { call("playWork", Json{{"how", how}, {"oid", oid}}); });
-    h.actions.push_back({.title = "Composition", .run = {}, .menu = [oid, favorite] {
-                             return Entries{{.text = "Favorite", .run = [oid, favorite] { call("itemAction", Json{{"kind", "work"}, {"oid", oid}, {"action", favorite ? "unfavorite" : "favorite"}, {"args", Json::object()}}); }, .checked = favorite}};
+    h.actions.push_back({.title = "Composition", .run = {}, .menu = [this, oid, favorite] {
+                             Entries e = {{.text = "Favorite", .run = [oid, favorite] { call("itemAction", Json{{"kind", "work"}, {"oid", oid}, {"action", favorite ? "unfavorite" : "favorite"}, {"args", Json::object()}}); }, .checked = favorite}};
+                             Entry off{.text = "Remove Tag", .run = {}};
+                             for (const Json &t : asArray(jget(prop(), "tags")))
+                                 off.sub.push_back({.text = jstr(t, "name"), .run = [oid, tag = firstOf(t, {"oid", "key"})] {
+                                                        call("loadTagsFor", Json{{"kind", "work"}, {"oid", oid}});
+                                                        call("tagItem", Json{{"tag", tag}, {"on", false}});
+                                                    }});
+                             if (!off.sub.empty())
+                                 e.push_back(std::move(off));
+                             return e;
                          }});
     out.push_back(std::move(h));
     const Json &about = jget(w, "descriptions");
@@ -1440,9 +1451,24 @@ Pages::Blocks Pages::work()
                             return e;
                         }}}});
     if (how == "albums")
-        add(out, covers("albums", "All recordings", jget(w, "albums"), "album", Icon::Album, 0));
+    {
+        Block all = covers("albums", "All recordings", jget(w, "albums"), "album", Icon::Album, 0);
+        all.cell = [](const Json &r) {
+            CellText t = cellOf(r);
+            t.note = joined({firstOf(r, {"date", "year"}), albumNote(r)});
+            return t;
+        };
+        add(out, std::move(all));
+    }
     Block b{.kind = Block::Kind::Tracks, .id = "recordings", .title = "All recordings", .rows = how == "albums" ? Json::array() : asArray(jget(w, "rows")), .rowKind = "performance"};
-    b.columns = {{"", 180, [](const Json &r) { return firstOf(r, {"performers", "title"}); }},
+    b.columns = {{"", 180, [](const Json &r) {
+                      std::string who;
+                      for (const char *part : {"performedByPeople", "ensembles", "conductedBy", "featuring"})
+                          for (const Json &p : asArray(jget(r, part)))
+                              if (const std::string n = firstOf(p, {"name", "title"}); !n.empty() && who.find(n) == std::string::npos)
+                                  who += (who.empty() ? "" : ", ") + n;
+                      return who.empty() ? firstOf(r, {"performers", "title"}) : who;
+                  }},
                  {"", 150, field("album")},
                  {"", 110, [](const Json &r) { return firstOf(r, {"performed", "released"}); }},
                  {"", 50, [](const Json &r) { return std::string(jget(r, "complete").is_boolean() && !jbool(r, "complete") ? "partial" : ""); }},
@@ -1453,8 +1479,14 @@ Pages::Blocks Pages::work()
         out.push_back({.kind = Block::Kind::Buttons, .id = "more", .actions = {{.title = "More Recordings", .run = [] { call("workMore"); }}}});
     else if (jbool(w, "loading"))
         add(out, {.kind = Block::Kind::Text, .id = "loading", .text = plain("Loading…")});
-    const Json &others = jget(w, "moreByComposer");
-    add(out, covers("others", "More by this composer", jget(others, "works"), "work", Icon::Work));
+    const Json &others = jget(w, "moreForm");
+    const std::string form = jstr(others, "form");
+    if (const Json composers = asArray(jget(w, "composers")); !composers.empty()) {
+        const Json who = composers.front();
+        add(out, covers("others", form.empty() ? "More by " + jstr(who, "name") : "Popular by " + jstr(who, "name") + ": " + form, jget(others, "works"), "work", Icon::Work));
+        if (!form.empty() && !asArray(jget(others, "works")).empty())
+            out.push_back({.kind = Block::Kind::Buttons, .id = "allofform", .actions = {{.title = "View All", .run = [who, form] { App::get().open("artist", Json{{"key", jstr(who, "key")}, {"form", form}}); }}}});
+    }
     return out;
 }
 

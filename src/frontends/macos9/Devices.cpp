@@ -253,7 +253,7 @@ void enableDevice(const Json &d)
 {
     const std::string oid = jstr(d, "oid"), name = jstr(d, "name");
     if (jbool(d, "notCertified")) {
-        ask("There's a problem with this device.", name + "\n\nUnfortunately, the manufacturer has not yet completed certification for this device. Contact your device's manufacturer to find out when they expect this device to be certified for use with Roon.", {{"OK"}});
+        ask("There's a problem with this device.", name + (jstr(d, "ip").empty() ? "" : " (" + jstr(d, "ip") + ")") + "\n\nUnfortunately, the manufacturer has not yet completed certification for this device. Contact your device's manufacturer to find out when they expect this device to be certified for use with Roon.", {{"OK"}});
     } else if (jstr(d, "productState") == "candidate_match") {
         productPicker(oid, name, true);
     } else if (jstr(d, "deviceType") == "AirPlayAudioDevice") {
@@ -354,9 +354,14 @@ std::vector<FormRow> audioRows(std::set<std::string> &open, const std::function<
                 if (!t.empty())
                     more += (more.empty() ? "" : ", ") + t;
             const bool on = jbool(d, "enabled");
+            if (const std::string ip = jstr(d, "ip"); !ip.empty())
+                more += (more.empty() ? "" : ", ") + ip;
+            const std::string zone = on ? jstr(d, "zoneName") : "";
+            if (!zone.empty() && zone != jstr(d, "name"))
+                more = jstr(d, "name") + (more.empty() ? "" : ", " + more);
             rows.push_back(buttons({{on ? "Disable" : "Enable", [d, on, oid = jstr(d, "oid")] { on ? call("disableAudioDevice", Json{{"oid", oid}}) : enableDevice(d); }},
                                     {"More", {}, true, [d] { return deviceMenu(d); }}},
-                                   jstr(d, "name") + (jbool(d, "notCertified") ? " (Uncertified)" : ""), more));
+                                   (zone.empty() ? jstr(d, "name") : zone) + (jbool(d, "notCertified") ? " (Uncertified)" : ""), more));
         }
         std::vector<Action> last;
         if (!jstr(g, "oid").empty() || !jstr(g, "machineId").empty())
@@ -371,6 +376,15 @@ std::vector<FormRow> audioRows(std::set<std::string> &open, const std::function<
     }
     if (rows.empty())
         rows.push_back(note("No audio devices found."));
+    const Json &set = jget(prop("serverSettings"), "setup"), &squeeze = jget(set, "squeezebox");
+    if (jbool(squeeze, "supported") && !jbool(squeeze, "enabled")) {
+        rows.push_back(head("Squeezebox", jbool(squeeze, "activity") ? "Roon's Squeezebox support conflicts with LMS. Make sure that LMS is turned off before turning on Squeezebox support." : ""));
+        rows.push_back(buttons({{"Enable Squeezebox Support", [] { call("coreSetEnableSqueezebox", Json{{"on", true}}); }}}));
+    }
+    if (jbool(jget(set, "hqplayer"), "supported")) {
+        rows.push_back(head("HQPlayer"));
+        rows.push_back(buttons({{"Add HQPlayer…", [] { askText("Add HQPlayer", "Address:", "localhost", "Add", [](const std::string &h) { call("coreAddHqPlayer", Json{{"host", base::trimmed(h)}}); }); }}}));
+    }
     return rows;
 }
 

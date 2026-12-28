@@ -114,7 +114,12 @@ App::App() : prefs(base::paths::stateDir() + "/Mac OS.conf"), backend(base::path
     filesDropped = [this](std::vector<std::string> paths) { base::Loop::instance().invokeLater([paths = std::move(paths)] { importMusic(paths); }, life()); };
     setMenuBar(menus());
     m_radio = std::make_unique<RadioNotice>();
-    backend.state.message.connect(m_life, [this](const std::string &text) { message(text); });
+    backend.state.message.connect(m_life, [this](const std::string &text) {
+        if (text == "HQPlayer added!")
+            ask(text, "To configure your HQPlayer zone, open Audio in Preferences.", {{"OK"}, {"Audio…", [] { preferences("Audio"); }}});
+        else
+            message(text);
+    });
     backend.changed.connect(m_life, [this](const std::set<std::string> &names) {
         if (m_sayVolume && names.contains("zones"))
             sayVolume();

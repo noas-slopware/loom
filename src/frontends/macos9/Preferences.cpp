@@ -106,12 +106,13 @@ Rows_ general(State &, FormDialog &)
     const std::string name = jstr(jget(server, "server"), "name");
     Rows_ rows = {head("Server"), fact("Roon Server", name.empty() ? text("coreName") : name), buttons({{"Disconnect", [] { call("disconnectCore"); }}})};
     rows.push_back(head("Library"));
-    rows.push_back(pref("Show hidden tracks and albums", "showHidden", "Hidden tracks and albums are not shown in Roon by default."));
+    rows.push_back(pref("Show hidden tracks and albums", "showHidden", "Tracks and albums may be hidden manually or because they have been automatically flagged as duplicates. By default, they are not shown."));
     rows.push_back(choice("composers", "Show composer credits", {{"Less", "less"}, {"Default", "default"}, {"More", "more"}, {"Always", "always"}},
                           text("composerCredits").empty() ? "default" : text("composerCredits"), [](const Json &v) { setSetting("composerCredits", v); }));
     rows.push_back(check("Show Essentials on artist pages", App::get().prefs.value("showEssentials", true) != Json(false), [](bool on) { App::get().prefs.setValue("showEssentials", on); },
                          "Shows a strip on artist pages, with quick access to the artist's Essentials."));
-    rows.push_back(buttons({{"Show Essentials for All Artists", [] { call("essentialsShowAll"); }}}));
+    const int without = jint(prop("artistExtras"), "essentialsHiddenCount");
+    rows.push_back(buttons({{"Show Essentials for All Artists", [] { call("essentialsShowAll"); }}}, "", without ? std::format("They are hidden for {} artist{}.", without, without == 1 ? "" : "s") : ""));
     const auto ordered = [](const char *title, const char *key, const char *label) {
         return [title, key = std::string(key), label] {
             orderedList(title, "Those with a check mark are used, the first in the list before the others.", {key}, [key] { return Json(asArray(prop(key))); }, [label](const Json &x) { return jstr(x, label); },
@@ -312,7 +313,7 @@ Rows_ setup(State &, FormDialog &)
     on("remotes", "Accept connections from remotes", "coreSetEnableServer");
     on("squeezebox", "Enable Squeezebox support", "coreSetEnableSqueezebox");
     if (jbool(jget(s, "hqplayer"), "supported"))
-        rows.push_back(buttons({{"Add HQPlayer…", [] { askText("Add HQPlayer", "Address:", "localhost", "Add", [](const std::string &h) { call("coreAddHqPlayer", Json{{"host", base::trimmed(h)}}); }); }}}, "HQPlayer", "The address of the computer that runs HQPlayer. If it runs on your Roon Server itself, leave localhost."));
+        rows.push_back(buttons({{"Add HQPlayer…", [] { askText("Add HQPlayer", "Address:", "localhost", "Add", [](const std::string &h) { call("coreAddHqPlayer", Json{{"host", base::trimmed(h)}}); }); }}}, "HQPlayer", "HQPlayer is an upsampling multichannel audio player for Windows, Linux, and macOS. The address is the one of the computer that runs it. If it runs on your Roon Server itself, leave localhost."));
     if (const Json &sc = jget(s, "songcast"); jbool(sc, "supported")) {
         std::vector<Option> nets;
         for (const Json &x : asArray(jget(sc, "subnets")))
@@ -630,7 +631,7 @@ Rows_ library(State &, FormDialog &)
 // How a backup goes and how the last one went, in Roon's words.
 std::string backupText(const Json &st)
 {
-    static const std::map<std::string, std::string> states = {{"Restarting", "Unstalling after network issues"}, {"CleaningUp", "Cleaning up"}, {"RemovingOldBackups", "Removing old backups"}, {"RemovingOld", "Removing old backups"},
+    static const std::map<std::string, std::string> states = {{"Preparing", "Snapshotting databases for backup. This can take a few minutes or an hour, depending on the size of your Roon library."}, {"Restarting", "Unstalling after network issues"}, {"CleaningUp", "Cleaning up"}, {"RemovingOldBackups", "Removing old backups"}, {"RemovingOld", "Removing old backups"},
                                                               {"NetworkDelayed", "Stalled due to network issues"}},
         errors = {{"Unauthorized", "Unable to create backup directory"}, {"MusicPlaying", "Roon cannot start a backup while music is playing"}, {"AlreadyInProgress", "Another backup has already started"},
                   {"NotFound", "Cannot find the backup directory"}, {"NetworkError", "Unable to connect, please check your internet connection"}, {"NetworkTimeout", "Unable to connect, please check your internet connection"},
@@ -669,6 +670,10 @@ Rows_ backups(State &, FormDialog &)
             rows.push_back(note(how));
         rows.push_back(buttons({{"Edit…", [s] { backupSchedule(s); }},
                                 {"Back Up Now…", [oid] { ask("Back up the database now?", "Playback will stop and Roon will be unavailable for a few minutes before the backup starts.", {{"Back Up", [oid] { call("backupNowAutomatic", Json{{"oid", oid}}); }}, {"Cancel"}}); }},
+                                {"Restore or Clean…", [at = jstr(jget(s, "location"), "oid")] {
+                                     call("backupsFind", Json{{"location", at}});
+                                     backupList(at);
+                                 }, !jstr(jget(s, "location"), "oid").empty() && jbool(b, "restoreSupported")},
                                 {"Remove…", [oid] {
                                      ask("Are you sure you want to remove this backup destination?", "This will not remove any backup files.", {{"Cancel"}, {"Remove", [oid] { call("backupScheduleRemove", Json{{"oid", oid}}); }}});
                                  }}}));
@@ -777,7 +782,7 @@ struct Panel {
 const std::vector<Panel> &panels()
 {
     static const std::vector<Panel> all = {
-        {"General", general, {"serverSettings", "coreName", "prefs", "corePrefs", "composerCredits", "showTrackNumbers", "showPlaylistLinks", "showTagLinks", "subgenreOrder", "playlistsSort", "railPlaylistsSort", "listenLaterOnHome", "listenLaterPrefs"}},
+        {"General", general, {"serverSettings", "coreName", "prefs", "corePrefs", "composerCredits", "artistExtras", "showTrackNumbers", "showPlaylistLinks", "showTagLinks", "subgenreOrder", "playlistsSort", "railPlaylistsSort", "listenLaterOnHome", "listenLaterPrefs"}, "essentialsHiddenCount"},
         {"Storage", storage, {"storage"}},
         {"Services", services, {"serviceLogins"}},
         {"Setup", setup, {"serverSettings", "roonOs", "prefs"}},
@@ -785,7 +790,7 @@ const std::vector<Panel> &panels()
         {"Profiles", profiles, {"profiles", "profileId"}},
         {"Play Actions", playActions, {"playActions"}},
         {"Library", library, {"libraryMaintenance", "libraryMappings", "libraryStatus"}, "maintenanceLoad"},
-        {"Audio", [](State &s, FormDialog &d) { return audioRows(s.devices, [&d] { d.redo(); }); }, {"audioDevices"}},
+        {"Audio", [](State &s, FormDialog &d) { return audioRows(s.devices, [&d] { d.redo(); }); }, {"audioDevices", "serverSettings"}},
         {"Displays", [](State &, FormDialog &) { return displayRows(); }, {"displays", "webDisplayUrl", "currentZone"}},
         {"Backups", backups, {"backups"}},
         {"Extensions", extensions, {"extensions", "autoApproveExtensions"}},

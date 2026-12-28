@@ -275,7 +275,7 @@ struct FocusPanel {
                 const std::string of = jstr(x, "column");
                 if (kind == "days") {
                     if (of == column && jstr(x, "id").find("..") != std::string::npos)
-                        l.state = 1, l.note = jstr(x, "id").substr(0, 10) + " to " + jstr(x, "id").substr(12);
+                        l.state = 1, l.note = "";   // the line below has the days
                     continue;
                 }
                 const bool same = range ? of == (kind == "bitrate" ? "bitrate" : column) && x.contains("min") : of == column && jstr(x, "id") == jstr(v, "id");

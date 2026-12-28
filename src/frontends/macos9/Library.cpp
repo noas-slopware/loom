@@ -72,6 +72,9 @@ void chooseCoreFolder(bool dropbox, std::function<void(const std::string &, cons
             for (const Json &d : asArray(jget(b, "drives")))
                 rows.push_back({{"name", jstr(d, "title")}, {"more", jstr(d, "subtitle")}, {"drive", jstr(d, "oid")}, {"entry", jstr(d, "root")}, {"share", jint(d, "type") == 1}});
         }
+        const std::string none = !jstr(b, "error").empty() ? jstr(b, "error") : !jget(b, inside() ? "entries" : "drives").is_array() ? "Loading…" : inside() ? "Empty folder" : "No drives";
+        if (std::exchange(l.table->empty, none) != none)
+            l.table->redraw();
         l.table->rows.setList(std::move(rows));
         l.note->set(!inside() ? "Drives" : jbool(b, "restricted") ? "Using this folder is not recommended in Roon." : jstr(b, "path"));
         l.dialog->enableDefault(inside());

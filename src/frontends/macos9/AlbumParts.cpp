@@ -228,13 +228,20 @@ Entries albumDocuments()
     return out;
 }
 
+static std::string sourceName(const std::string &source)
+{
+    static const std::map<std::string, std::string> names = {{"tidal", "TIDAL"}, {"qobuz", "Qobuz"}, {"kkbox", "KKBOX"}, {"nugs", "nugs"}};
+    const auto at = names.find(source);
+    return at == names.end() ? "Streaming" : at->second;
+}
+
 void albumVersions()
 {
     const ListDialog l = listDialog("Versions", 520, 280, {{"", 32, [](const Json &r) { return std::string(jbool(r, "current") ? "✓" : ""); }, {}, teCenter},
                                                            {"Album", 150, [](const Json &r) { return jstr(r, "title"); }},
                                                            {"Version", 80, [](const Json &r) { return jstr(r, "version"); }},
                                                            {"Format", 124, [](const Json &r) { return jstr(r, "formatText").empty() ? jstr(r, "format") : jstr(r, "formatText"); }},
-                                                           {"Group", 78, [](const Json &r) { return std::string(jbool(r, "grouped") ? "Grouped" : jbool(r, "library") ? "" : "Streaming"); }}}, false);
+                                                           {"Group", 78, [](const Json &r) { return std::string(jbool(r, "grouped") ? "Grouped" : jbool(r, "library") ? "" : sourceName(jstr(r, "source"))); }}}, false);
     const auto fill = [l] {
         l.note->set("Versions of the same album that are grouped appear as a single cover.");
         l.table->rows.setList(asArray(jget(prop("album"), "versions")));
@@ -254,8 +261,14 @@ void albumVersions()
     l.dialog->button("Done", {});
     l.dialog->sideButton("Group", [chosen] {
         const auto oids = chosen("library");
-        if (oids.size() < 2)
-            ask("Select two or more versions from your library first.", "", {{"OK"}});
+        std::vector<std::string> all;
+        for (const Json &r : asArray(jget(prop("album"), "versions")))
+            if (jbool(r, "library"))
+                all.push_back(jstr(r, "oid"));
+        if (oids.size() < 2 && all.size() < 2)
+            ask("Only versions in your library can be grouped.", "", {{"OK"}});
+        else if (oids.size() < 2)
+            ask(std::format("Group all {} versions in your library?", all.size()), "To group only some, select them first.", {{"Group All", [all] { call("versionsGroup", Json{{"oids", all}}); }}, {"Cancel"}});
         else
             call("versionsGroup", Json{{"oids", oids}});
         return false;
