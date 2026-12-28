@@ -206,6 +206,16 @@ static std::string sourceName(const std::string &source)
     return at == names.end() ? "Streaming" : at->second;
 }
 
+// Where a version is: the library, and the services that have it.
+static std::string wherefrom(const Json &r)
+{
+    std::string out = jbool(r, "isLocal") ? "Library" : "";
+    for (const auto &[field, name] : {std::pair{"onTidal", "TIDAL"}, {"onQobuz", "Qobuz"}, {"onKkbox", "KKBOX"}})
+        if (jbool(r, field))
+            out += (out.empty() ? "" : ", ") + std::string(name);
+    return out;
+}
+
 void albumVersions()
 {
     const ListDialog l = listDialog("Versions", 520, 280, {{"", 32, [](const Json &r) { return std::string(jbool(r, "current") ? "✓" : ""); }, {}, teCenter},
@@ -281,9 +291,11 @@ void openVersions(const std::string &key)
 void discVersions(int disc, const std::string &albumKey)
 {
     call("discVersions", Json{{"disc", disc}, {"key", albumKey}});
-    const ListDialog l = listDialog("Other Versions", 460, 240, {{"Album", 200, [](const Json &r) { return jstr(r, "title"); }},
+    const ListDialog l = listDialog("Other Versions", 560, 240, {{"Album", 200, [](const Json &r) { return jstr(r, "title"); }},
                                                                  {"Version", 100, [](const Json &r) { return jstr(r, "version"); }},
-                                                                 {"Format", 120, [](const Json &r) { return jstr(r, "formatText").empty() ? jstr(r, "format") : jstr(r, "formatText"); }}}, false);
+                                                                 {"Tracks", 60, [](const Json &r) { return jstr(r, "tracksText"); }},
+                                                                 {"Format", 120, [](const Json &r) { return jstr(r, "formatText").empty() ? jstr(r, "format") : jstr(r, "formatText"); }},
+                                                                 {"From", 90, wherefrom}}, false);
     const auto fill = [l] {
         const Json &v = jget(prop("album"), "discVersions");
         l.note->set(jbool(v, "loading") ? "Loading…" : jstr(v, "status") == "notfound" ? "This album was not found." : jstr(v, "title"));

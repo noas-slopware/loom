@@ -31,6 +31,8 @@ public:
 
     void go(const std::string &page, const Json &args = Json::object());
     void back(), forward();
+    Json saved() const;              // the pages of this window, for the next launch
+    void restore(const Json &saved);
     bool canBack() const { return m_at > 0; }
     bool canForward() const { return m_at + 1 < int(m_history.size()); }
     const std::string &page() const { return m_place.page; }
@@ -51,6 +53,7 @@ public:
     bool otherKey(char c) override;
     Chosen chosen() const override;
     std::vector<Json> chosenRows() const;   // the ones that have come
+    void showRow(const std::function<bool(const Json &)> &is);   // the first such row to the top
 
 private:
     struct Spec;
@@ -77,6 +80,7 @@ private:
     void connection();   // whether the Server and its library are there
     Rows *rows() const;
     std::vector<int> selection() const;
+    std::string chosenTracks() const;
 
     std::vector<Place> m_history;
     int m_at = -1;

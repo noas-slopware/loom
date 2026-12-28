@@ -340,6 +340,39 @@ void Browser::back()
     showPlace(m_history[size_t(--m_at)]);
 }
 
+// The last pages, with where they were scrolled to. One that is named by an object is gone with the connection: it is left out.
+Json Browser::saved() const
+{
+    const auto lasts = [](const Place &p) { return p.args.empty() || !jstr(p.args, "key").empty() || p.args.contains("terms") || !jstr(p.args, "location").empty() || (p.page == "genre" && !jstr(p.args, "name").empty()); };
+    Json pages = Json::array();
+    int at = 0;
+    for (int i = std::max(0, m_at - 20); i < int(m_history.size()); ++i) {
+        const Place &p = m_history[size_t(i)];
+        if (!lasts(p))
+            continue;
+        if (i <= m_at)
+            at = int(pages.size());
+        Json args = p.args;
+        args.erase("oid");
+        pages.push_back(Json{{"page", p.page}, {"args", args}, {"offset", i == m_at ? offset() : p.offset}});
+    }
+    return Json{{"pages", pages}, {"at", at}, {"core", jstr(Backend::get().prop("coreId"))}};
+}
+
+void Browser::restore(const Json &saved)
+{
+    m_history.clear();
+    for (const Json &p : daemon2::asArray(jget(saved, "pages")))
+        if (!jstr(p, "page").empty())
+            m_history.push_back({jstr(p, "page"), daemon2::asObject(jget(p, "args")), jint(p, "offset")});
+    if (m_history.empty()) {
+        m_at = -1;
+        return go("albums");
+    }
+    m_at = std::clamp(jint(saved, "at"), 0, int(m_history.size()) - 1);
+    showPlace(m_history[size_t(m_at)]);
+}
+
 void Browser::forward()
 {
     if (!canForward())
@@ -721,6 +754,22 @@ void Browser::say(const std::string &text)
     status();
 }
 
+// What is selected in a folder, folders with everything in them.
+std::string Browser::chosenTracks() const
+{
+    int n = 0;
+    for (const Json &r : chosenRows())
+        n += jstr(r, "kind") == "folder" ? std::atoi(jstr(r, "subtitle").c_str()) : jstr(r, "kind") == "track";
+    return std::to_string(n) + (n == 1 ? " track" : " tracks");
+}
+
+void Browser::showRow(const std::function<bool(const Json &)> &is)
+{
+    for (int i = 0; m_table && i < m_table->rows.count(); ++i)
+        if (is(m_table->rows.row(i)))
+            return m_table->reveal(i, 0);
+}
+
 Rows *Browser::rows() const { return m_table ? &m_table->rows : m_grid->shown() ? &m_grid->rows : nullptr; }
 std::vector<int> Browser::selection() const { return m_table ? m_table->selection() : std::vector<int>(m_grid->selection().begin(), m_grid->selection().end()); }
 
@@ -768,7 +817,7 @@ void Browser::status()
                 m_table ? m_table->redraw() : m_grid->redraw();
         }
         if (chosen)
-            text += ", " + std::to_string(chosen) + " selected";
+            text += ", " + (m_place.page == "folder" ? chosenTracks() : std::to_string(chosen)) + " selected";
         if (!m_note.empty())
             text += ", " + m_note;
         if (!library().empty()) {

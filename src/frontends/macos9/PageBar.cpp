@@ -300,6 +300,9 @@ PageBar listenLaterBar()
                         return Entries{{.text = "Mark All as Unplayed", .run = [] { call("listenLaterMarkAllUnplayed"); }, .enabled = played > 0},
                                        {.text = "Clear All Played", .run = [] { call("listenLaterClearPlayed"); }, .enabled = played > 0},
                                        {.text = "-"},
+                                       {.text = "Jump to Played Items", .run = [] { App::get().browser()->showRow([](const Json &r) { return jbool(r, "played"); }); }, .enabled = played > 0},
+                                       {.text = "Back to My List", .run = [] { App::get().browser()->showRow([](const Json &) { return true; }); }, .enabled = played > 0},
+                                       {.text = "-"},
                                        {.text = "Show on Home", .run = [home] { call("setSetting", Json{{"key", "listenLaterOnHome"}, {"value", !home}}); }, .checked = home}};
                     }}};
     const Model *all = Backend::get().model("list:listenlater");

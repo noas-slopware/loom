@@ -168,7 +168,7 @@ void App::shareLink(const Json &l)
         open("album", Json{{"key", album}});
     else if (!artist.empty())
         open("artist", Json{{"key", artist}});
-    else
+    if (!jstr(e, "title").empty() || (album.empty() && artist.empty()))   // the page can be there and still not play here
         ask(jstr(e, "title").empty() ? "Loom Legacy can’t open this link." : jstr(e, "title"), jstr(e, "text"), {{"OK"}});
 }
 
@@ -375,10 +375,8 @@ void App::keepPlaces()
     Json browsers = Json::array();
     for (WindowRef r = GetFrontWindowOfClass(kDocumentWindowClass, false); r; r = GetNextWindowOfClass(r, kDocumentWindowClass, false))
         if (const auto *b = dynamic_cast<Browser *>(Window::of(r))) {
-            Json args = b->args();
-            const bool lasts = args.empty() || !jstr(args, "key").empty() || args.contains("terms");   // an oid is good for one connection
-            args.erase("oid");
-            browsers.push_back(Json{{"place", placeText(b)}, {"page", lasts ? b->page() : "albums"}, {"args", lasts ? args : Json::object()}});
+            browsers.push_back(b->saved());
+            browsers.back()["place"] = placeText(b);
         }
     prefs.setValue("windows/browsers", browsers.dump());
     prefs.sync();
@@ -390,7 +388,7 @@ void App::restore()
     if (browsers.is_array())
         for (size_t i = browsers.size(); i-- > 0;) {   // the front one last
             m_browsers.push_back(std::make_unique<Browser>(placeFrom(jstr(browsers[i], "place"), box(12, 44, 760, 540))));
-            m_browsers.back()->go(jstr(browsers[i], "page"), daemon2::asObject(jget(browsers[i], "args")));
+            m_browsers.back()->restore(browsers[i]);
             m_browsers.back()->bring();
         }
     if (m_browsers.empty()) {
