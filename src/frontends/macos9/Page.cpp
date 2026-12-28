@@ -396,7 +396,12 @@ void Page::paintBlock(size_t i, const Rect &r, int from, int to)
         for (int k = std::max(0, (from - body) / kRow); k < l.shown && body + k * kRow < to; ++k) {
             const Json &row = b.rows[size_t(k)];
             const Rect line = box(left, body + k * kRow, right - left, kRow);
-            if (const std::string head = jstr(row, "_head"); !head.empty()) {
+            if (const std::string head = jstr(row, "_head"); !head.empty() && base::jbool(row, "_sub")) {
+                RGBForeColor(&kGrey);
+                drawText(head, rect(left + (b.columns.empty() || b.columns[0].width > 64 ? 0 : l.widths[0]) + 11, line.top - 1, right, line.bottom - 1), kThemeViewsFont);
+                ForeColor(blackColor);
+                continue;
+            } else if (!head.empty()) {
                 const int link = row.contains("_link") ? base::jint(row, "_link") : -1;
                 drawText(head, rect(left, line.top + 1, right - (link >= 0 ? 110 : 0), line.bottom), kThemeSmallEmphasizedSystemFont);
                 if (link >= 0) {
@@ -486,7 +491,7 @@ Page::Item Page::itemAt(size_t i, Point p) const
         const Rect c = itemBox({int(i), k});
         const Rect hit = b.kind == Block::Kind::Tracks ? c : inset(c, 8, 2);
         if (PtInRect(p, &hit))
-            return b.rows[size_t(k)].contains("_head") ? Item{-1, -1} : Item{int(i), k};
+            return base::jbool(b.rows[size_t(k)], "_sub") ? Item{int(i), k - 1} : b.rows[size_t(k)].contains("_head") ? Item{-1, -1} : Item{int(i), k};
     }
     return {-1, -1};
 }

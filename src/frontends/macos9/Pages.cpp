@@ -675,6 +675,49 @@ std::string qualityOf(const std::string &f)
     return before(k) > 48 || before(b) > 16 ? "Hi-Res" : "CD Quality";
 }
 
+// What the settings want said under a track: who made it, where it is and what it is in.
+std::string trackLine(const Json &t, const std::string &albumArtist)
+{
+    const auto &backend = Backend::get();
+    const std::string level = backend.prop("composerCredits").is_string() ? backend.prop("composerCredits").get<std::string>() : "";
+    const auto named = [&](const char *list) {
+        std::string out;
+        for (const Json &p : asArray(jget(t, list)))
+            if (const std::string n = p.is_string() ? p.get<std::string>() : firstOf(p, {"name", "title"}); !n.empty())
+                out += (out.empty() ? "" : ", ") + n;
+        return out;
+    };
+    std::vector<std::string> parts;
+    const auto say = [&](const char *label, const std::string &who) {
+        if (!who.empty())
+            parts.push_back(label + who);
+    };
+    const std::string composed = named("composedBy"), lyrics = named("lyricsBy");
+    if (const std::string by = named("performedBy"); by != albumArtist && by != jstr(t, "artist"))
+        say("Performed by ", by);
+    if (level == "more" || level == "always") {
+        say(lyrics == composed ? "Composed and lyrics by " : "Composed by ", composed);
+        say("Arranged by ", named("arrangedBy"));
+        say("Lyrics by ", lyrics == composed ? "" : lyrics);
+    }
+    say("Libretto by ", named("librettistsBy"));
+    say("Conducted by ", named("conductedBy"));
+    say("Ensemble ", named("ensembles"));
+    say("", jstr(t, "location"));
+    say("", jstr(t, "performanceDate"));
+    const bool own = jbool(backend.prop("prefs"), "libraryCounts");
+    if (const int n = jint(t, own ? "libraryRecordings" : "recordings"); n > 1)
+        parts.push_back(std::to_string(n) + (own ? " recordings in your library" : " recordings"));
+    if (backend.prop("showPlaylistLinks") == Json(true))
+        say("Playlists: ", named("playlists"));
+    if (backend.prop("showTagLinks") == Json(true))
+        say("Tags: ", named("tags"));
+    std::string out;
+    for (const std::string &p : parts)
+        out += (out.empty() ? "" : " · ") + p;
+    return out;
+}
+
 Pages::Blocks Pages::album()
 {
     const Json &a = prop();
@@ -793,7 +836,10 @@ Pages::Blocks Pages::album()
             t.rows.push_back(Json{{"_head", w}});
         work = w;
         r["_i"] = i;
+        const std::string more = trackLine(r, jstr(a, "artist"));
         t.rows.push_back(std::move(r));
+        if (!more.empty())
+            t.rows.push_back(Json{{"_head", more}, {"_sub", true}});
     }
     if (Backend::get().prop("showTrackNumbers") == Json(true))
         t.columns.push_back({"", 28, field("number"), {}, teFlushRight});
@@ -801,7 +847,8 @@ Pages::Blocks Pages::album()
                              return joined({firstOf(r, {"partName", "title"}), jbool(r, "isLive") ? "Live" : "", jbool(r, "explicit") ? "Explicit" : "", jbool(r, "banned") ? "Banned" : "",
                                             jbool(r, "corrupt") ? "Corrupt" : jget(r, "available") == Json(false) ? "Unavailable" : ""});
                          }});
-    t.columns.push_back({"", 150, field("artist")});
+    if (std::any_of(t.rows.begin(), t.rows.end(), [](const Json &r) { return !jstr(r, "artist").empty(); }))
+        t.columns.push_back({"", 150, field("artist")});
     if (mixed)
         t.columns.push_back({"", 64, field("format")});
     t.columns.push_back({"", 32, [](const Json &r) { return std::string(jbool(r, "favorite") ? "♥" : ""); }, {}, teCenter});

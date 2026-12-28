@@ -107,7 +107,6 @@ Rows_ general(State &, FormDialog &)
     Rows_ rows = {head("Server"), fact("Roon Server", name.empty() ? text("coreName") : name), buttons({{"Disconnect", [] { call("disconnectCore"); }}})};
     rows.push_back(head("Library"));
     rows.push_back(pref("Show hidden tracks and albums", "showHidden", "Hidden tracks and albums are not shown in Roon by default."));
-    rows.push_back(pref("Folder browser shows cover art when available", "folderArt"));
     rows.push_back(choice("composers", "Show composer credits", {{"Less", "less"}, {"Default", "default"}, {"More", "more"}, {"Always", "always"}},
                           text("composerCredits").empty() ? "default" : text("composerCredits"), [](const Json &v) { setSetting("composerCredits", v); }));
     rows.push_back(check("Show Essentials on artist pages", App::get().prefs.value("showEssentials", true) != Json(false), [](bool on) { App::get().prefs.setValue("showEssentials", on); },

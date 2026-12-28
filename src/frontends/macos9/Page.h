@@ -70,7 +70,8 @@ struct Block {
     // Text
     Rich text = {};
     int show = 0;                  // lines before "Show more", 0: all. For covers: rows.
-    // Covers and Tracks. A track row with "_head" is a heading in the list, "_link" its link's number in `links`.
+    // Covers and Tracks. A track row with "_head" is a heading in the list, "_link" its link's number in `links`,
+    // and "_sub" makes it a grey line about the track above it.
     Json rows = Json::array();
     size_t total = 0;              // covers: how many there are, when `rows` are only the first (see Page::whole)
     std::string rowKind = {};     // their kind, where the rows don't say it themselves
