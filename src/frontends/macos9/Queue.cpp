@@ -62,7 +62,10 @@ void showParts(const std::string &id)
         return false;
     };
     l.table->open = [play](int, bool) { play("playNow"); };
-    l.dialog->button("Done", {});
+    l.dialog->button("Done", [] {
+        call("queuePartsClear");
+        return true;
+    });
     l.dialog->sideButton("Play Now", [play] { return play("playNow"); });
     l.dialog->needs(l.table);
     l.dialog->sideButton("Play From Here", [play] { return play("playFromHere"); });
@@ -70,6 +73,30 @@ void showParts(const std::string &id)
     l.dialog->watch(std::set<std::string>{"queueParts"}, fill);
     l.dialog->layout();
     fill();
+}
+
+const std::pair<const char *, const char *> kReasons[] = {{"dislike", "I Don’t Like This Track"}, {"not_right_now", "I Don’t Want to Hear This Right Now"}, {"bad_for_seed", "Not Related"}, {"bad_for_radio", "Bad for Radio"}, {"holiday", "Holiday Music"}};
+
+// Skips a track of Roon Radio, then asks why. No answer is fine too.
+void thumbDown(const std::string &id, const std::string &title)
+{
+    call("radioThumbDown", Json{{"id", id}});
+    const auto why = std::make_shared<int>(0);
+    showForm("Roon Radio", 340, 200, {}, [why, title](FormDialog &d) {
+        std::vector<FormRow> rows{{.kind = FormRow::Kind::Note, .text = "Skipped “" + title + "”. Tell us why:"}};
+        for (int i = 0; i < int(std::size(kReasons)); ++i)
+            rows.push_back({.kind = FormRow::Kind::Check, .label = kReasons[i].second, .on = *why == i, .radio = true, .toggled = [why, i, d = &d](bool) {
+                                *why = i;
+                                d->redo();
+                            }});
+        return rows;
+    }, [why, id](FormDialog &d) {
+        d.button("Send", [why, id] {
+            call("radioFeedback", Json{{"id", id}, {"key", kReasons[*why].first}});
+            return true;
+        });
+        d.cancelButton("Don’t Send");
+    });
 }
 
 // Roon Radio's next two, to choose from.
@@ -228,8 +255,10 @@ Entries QueueWindow::menu()
         radioMenu.push_back({.text = "Copy Debug ID", .run = [id] { copyText(id); }});
     radioMenu.push_back({.text = "Be the DJ…", .run = beTheDj, .enabled = jbool(radio, "running")});
     radioMenu.push_back({.text = "End", .run = [] { call("endRadio"); }, .enabled = jbool(radio, "running")});
-    Entries feedback = {{.text = "I Like This Track", .run = [id = jstr(one, "id"), up = jbool(one, "thumbsUp")] { call("radioThumb", Json{{"id", id}, {"up", !up}}); }, .checked = jbool(one, "thumbsUp")}, {.text = "-"}};
-    for (const auto &[key, text] : {std::pair{"dislike", "I Don’t Like This Track"}, {"not_right_now", "I Don’t Want to Hear This Right Now"}, {"bad_for_seed", "Not Related"}, {"bad_for_radio", "Bad for Radio"}, {"holiday", "Holiday Music"}})
+    Entries feedback = {{.text = "I Like This Track", .run = [id = jstr(one, "id"), up = jbool(one, "thumbsUp")] { call("radioThumb", Json{{"id", id}, {"up", !up}}); }, .checked = jbool(one, "thumbsUp")},
+                        {.text = "Skip This Track…", .run = [id = jstr(one, "id"), title = trackTitle(one)] { thumbDown(id, title); }},
+                        {.text = "-"}};
+    for (const auto &[key, text] : kReasons)
         feedback.push_back({.text = text, .run = [id = jstr(one, "id"), key = std::string(key)] { call("radioFeedback", Json{{"id", id}, {"key", key}}); }});
     const bool any = m_table->rows.count() > 0;
     return {{.text = "Play This Now", .run = item("playNow"), .enabled = at.size() == 1 && jstr(one, "kind") != "now"},

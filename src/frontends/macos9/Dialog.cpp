@@ -161,6 +161,7 @@ void CheckList::set(std::vector<Line> lines)
     if (lines == m_lines)
         return;
     m_lines = std::move(lines);
+    m_folds = std::any_of(m_lines.begin(), m_lines.end(), [](const Line &l) { return l.fold >= 0; });
     m_at = std::clamp(m_at, 0, std::max(0, int(m_lines.size()) - 1));
     contentChanged();
 }
@@ -180,8 +181,8 @@ void CheckList::paintContent(const Rect &r, int top, int bottom)
         drawText(empty, rect(r.left + 8, r.top + 6, r.right - 8, r.top + 22), kThemeViewsFont);
     for (int i = std::max(0, (top - 2) / 18); i < int(m_lines.size()) && 2 + i * 18 < bottom; ++i) {
         const Line &l = m_lines[size_t(i)];
-        const int y = r.top + 2 + i * 18;
-        const Rect b = box(r.left + 6, y + 2, 14, 14);
+        const int y = r.top + 2 + i * 18, in = indent(l);
+        const Rect b = box(r.left + 6 + in, y + 2, 14, 14);
         if (picked && i == m_at) {
             const Rect all = rect(r.left, y, r.right, y + 18);
             RGBColor c;
@@ -193,6 +194,11 @@ void CheckList::paintContent(const Rect &r, int top, int bottom)
         }
         const ThemeButtonDrawInfo info = {ThemeDrawState(active && l.enabled ? kThemeStateActive : kThemeStateInactive),
                                           ThemeButtonValue(l.state == 1 ? kThemeButtonOn : l.state == 2 ? kThemeButtonMixed : kThemeButtonOff), kThemeAdornmentNone};
+        if (l.fold >= 0) {
+            const Rect t = box(r.left + in - 10, y + 3, 12, 12);
+            const ThemeButtonDrawInfo triangle = {ThemeDrawState(active ? kThemeStateActive : kThemeStateInactive), ThemeButtonValue(l.fold ? kThemeDisclosureDown : kThemeDisclosureRight), kThemeAdornmentNone};
+            DrawThemeButton(&t, kThemeDisclosureButton, &triangle, nullptr, nullptr, nullptr, 0);
+        }
         if (l.state >= 0)
             DrawThemeButton(&b, kThemeCheckBox, &info, nullptr, nullptr, nullptr, 0);
         const int note = l.note.empty() ? 0 : widthOf(r) / 3;
@@ -200,13 +206,13 @@ void CheckList::paintContent(const Rect &r, int top, int bottom)
             const RGBColor grey = {0x7777, 0x7777, 0x7777};
             RGBForeColor(&grey);
         }
-        drawText(l.text, rect(r.left + (l.state < 0 ? 8 : 26), y, r.right - 8 - note, y + 18), kThemeViewsFont);
+        drawText(l.text, rect(r.left + in + (l.state < 0 ? 8 : 26), y, r.right - 8 - note, y + 18), kThemeViewsFont);
         if (note)
             drawText(l.note, rect(r.right - note, y, r.right - 6, y + 18), kThemeViewsFont, teFlushRight);
         ForeColor(blackColor);
         BackColor(whiteColor);
         if (!picked && i == m_at && window.focus() == this && active) {
-            const Rect f = rect(r.left + 23, y + 1, r.right - 5, y + 17);
+            const Rect f = rect(r.left + in + 23, y + 1, r.right - 5, y + 17);
             Pattern grey;
             PenPat(GetQDGlobalsGray(&grey));
             FrameRect(&f);
@@ -222,6 +228,12 @@ bool CheckList::clickContent(const EventRecord &, Point p)
         return true;
     m_at = i;
     redraw();
+    const Line &l = m_lines[size_t(i)];
+    if (l.fold >= 0 && p.h < indent(l) + 4) {
+        if (fold)
+            fold(i);
+        return true;
+    }
     if (picked && (p.h > 23 || m_lines[size_t(i)].state < 0))
         picked(i);
     else if (m_lines[size_t(i)].enabled && toggle)
@@ -234,6 +246,11 @@ bool CheckList::key(const EventRecord &e, char c)
     if (c == ' ' && m_at < int(m_lines.size())) {
         if (m_lines[size_t(m_at)].enabled && toggle)
             toggle(m_at);
+        return true;
+    }
+    if ((c == kLeftArrowCharCode || c == kRightArrowCharCode) && m_at < int(m_lines.size()) && fold) {
+        if (m_lines[size_t(m_at)].fold == (c == kLeftArrowCharCode ? 1 : 0))
+            fold(m_at);
         return true;
     }
     if (c == kUpArrowCharCode || c == kDownArrowCharCode) {

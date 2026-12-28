@@ -592,7 +592,12 @@ void Browser::layout()
     for (View *v : {static_cast<View *>(m_filterLabel), static_cast<View *>(m_filter)})
         v->show(hasFilter());
     m_focusOn->show(can(Command::Focus));
-    const int popped = pop ? 60 + m_sort->width() + 8 : 10;
+    // The filter keeps its label and some room, a long sort title is cut instead.
+    int others = (can(Command::Focus) ? 72 : 0) + (hasFilter() ? 46 + 88 : 0) + 68;
+    for (size_t i = 0; i < std::min(m_actions.size(), m_buttons.size()); ++i)
+        others += m_buttons[i]->width() + 8;
+    const int sort = std::max(90, std::min(m_sort->width(), r.right - left - others));
+    const int popped = pop ? 60 + sort + 8 : 10;
     m_focusOn->place(box(left + popped, kHeader + 4, 66, 20));
     for (View *v : {static_cast<View *>(m_sortLabel), static_cast<View *>(m_sort)})
         v->show(pop);
@@ -616,7 +621,7 @@ void Browser::layout()
     }
     if (pop) {
         m_sortLabel->place(box(left + 8, kHeader + 6, 48, 16));
-        m_sort->place(box(left + 60, kHeader + 4, m_sort->width(), 20));
+        m_sort->place(box(left + 60, kHeader + 4, sort, 20));
     }
     m_list->show(m_showSources);
     if (m_showSources)

@@ -115,6 +115,8 @@ App::App() : prefs(base::paths::stateDir() + "/Mac OS.conf"), backend(base::path
         if (names.contains("coreVersionMismatch"))
             if (const bool is = base::jbool(backend.prop("coreVersionMismatch"), "active"); is != std::exchange(m_mismatch, is) && is)
                 versionMismatch();
+        if (names.contains("coreMessages"))
+            hero();
         if (names.contains("shareLinkOpen"))
             shareLink(backend.prop("shareLinkOpen"));
     });
@@ -414,6 +416,27 @@ void App::showInfo(const std::string &which)
     w->bring();
 }
 
+// Roon's large message: shown once, and gone for good after either answer.
+void App::hero()
+{
+    const Json &m = base::jget(backend.prop("coreMessages"), "hero"), &h = base::jget(m, "hero");
+    const std::string oid = jstr(m, "oid"), url = jstr(h, "actionUrl"), label = jstr(h, "actionLabel");
+    if (oid.empty() || oid == m_hero)
+        return;
+    m_hero = oid;
+    backend.call("messageSeen", Json{{"oid", oid}});
+    const auto gone = [oid] { Backend::get().call("messageDismiss", Json{{"oid", oid}}); };
+    std::vector<Answer> answers;
+    if (!url.empty())
+        answers.push_back({label.empty() ? "Open" : label, [=] {
+                               openInBrowser(url);
+                               Backend::get().call("messageEngaged", Json{{"oid", oid}});
+                               gone();
+                           }});
+    answers.push_back({"Close", gone});
+    ask(jstr(h, "title"), jstr(h, "body"), std::move(answers), false);
+}
+
 void App::show(std::unique_ptr<Dialog> d)
 {
     m_dialogs.push_back(std::move(d));
@@ -585,12 +608,14 @@ Entries App::viewMenu()
     auto *b = dynamic_cast<Browser *>(Window::front());
     Entries sorts = b ? b->sortEntries() : Entries();
     const bool any = !sorts.empty();
+    const bool classical = backend.prop("composersClassicalOnly") == Json(true);
     return {{.text = "as Icons", .run = [b] { b->run(Command::AsIcons); }, .enabled = b && b->can(Command::AsIcons), .checked = b && b->icons()},
             {.text = "as List", .run = [b] { b->run(Command::AsList); }, .enabled = b && b->can(Command::AsList), .checked = b && b->can(Command::AsList) && !b->icons()},
             line(),
             {.text = "Sort By", .run = {}, .enabled = any, .sub = std::move(sorts)},
             command("Columns…", Command::Columns),
             {.text = "Show Only Favorites", .run = [b] { b->run(Command::Favorites); }, .enabled = b && b->can(Command::Favorites), .checked = b && b->favorites()},
+            {.text = "Show Only Classical Composers", .run = [classical] { Backend::get().call("setSetting", Json{{"key", "composersClassicalOnly"}, {"value", !classical}}); }, .enabled = b && b->library() == "composers", .checked = b && b->library() == "composers" && classical},
             command("Focus…", Command::Focus, 'J'),
             line(),
             command(b && !b->showsSources() ? "Show Source List" : "Hide Source List", Command::SourceList),

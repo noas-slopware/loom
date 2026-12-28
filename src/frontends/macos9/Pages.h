@@ -29,6 +29,7 @@ public:
     // The backend has one album, artist ... open for all windows; the last who asked owns it.
     void open(const std::string &page, const Json &args);
     void load();
+    void leave() const;
     bool mine() const;
     // The answer to load() may be shown: it is there, not what was open before.
     void changed(const std::set<std::string> &names);

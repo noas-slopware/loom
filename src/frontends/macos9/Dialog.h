@@ -56,6 +56,8 @@ public:
         std::string text, note = {};
         int state = 0;   // 0 off, 1 on, 2 some, -1 no box
         bool enabled = true;
+        int depth = 0;
+        int fold = -1;   // a triangle before the box: 0 closed, 1 open, -1 none (its place is kept while any line has one)
         bool operator==(const Line &) const = default;
     };
     using Scroller::Scroller;
@@ -64,6 +66,7 @@ public:
     void setCurrent(int i);
     std::function<void(int)> picked;   // set: a click beside the box picks the line instead of turning it on or off
     std::function<void(int)> toggle;
+    std::function<void(int)> fold;
     std::string empty = "Nothing to show";
     bool key(const EventRecord &e, char c) override;
 
@@ -73,7 +76,9 @@ protected:
     bool clickContent(const EventRecord &e, Point p) override;
 
 private:
+    int indent(const Line &l) const { return m_folds ? 16 + l.depth * 16 : 0; }
     std::vector<Line> m_lines;
+    bool m_folds = false;
     int m_at = 0;
 };
 

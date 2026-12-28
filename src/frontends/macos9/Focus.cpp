@@ -8,7 +8,9 @@
 #include "daemon2/Ipc.h"
 
 #include <algorithm>
+#include <map>
 #include <memory>
+#include <set>
 
 namespace loom::macos9 {
 
@@ -92,6 +94,8 @@ struct FocusPanel {
     std::string page, column;
     bool exclude = false;
     std::vector<Json> values;   // as they are listed
+    std::map<std::string, Json> tree;   // subgenres of the genres that were opened
+    std::set<std::string> unfolded;
     Table *columns;
     CheckList *list;
     PopUp *how, *match;
@@ -137,6 +141,32 @@ struct FocusPanel {
             columns->select(was.empty() ? 0 : std::min(was[0], int(rows.size()) - 1));
     }
 
+    // The genres with the subgenres of the open ones under them.
+    void addGenre(std::vector<Json> &out, Json v, int depth) const
+    {
+        const std::string id = jstr(v, "id");
+        const bool open = unfolded.contains(id);
+        v["_depth"] = depth;
+        v["_fold"] = depth && !base::jboolOr(v, "expandable", true) ? -1 : int(open);
+        out.push_back(std::move(v));
+        const auto below = tree.find(id);
+        if (!open || below == tree.end() || depth > 5)
+            return;
+        for (const Json &g : asArray(below->second))
+            addGenre(out, Json{{"id", jstr(g, "name")}, {"text", jstr(g, "name")}, {"count", jint(g, page == "artists" ? "artists" : "albums")}, {"expandable", jbool(g, "expandable")}}, depth + 1);
+    }
+
+    void fold(int i)
+    {
+        const std::string id = jstr(values[size_t(i)], "id");
+        if (!unfolded.erase(id)) {
+            unfolded.insert(id);
+            if (!tree.contains(id))
+                call("genreTree", Json{{"name", id}});
+        }
+        fill();
+    }
+
     bool searched() const { return jstr(open(), "more") == "remote"; }
 
     void fill()
@@ -163,11 +193,21 @@ struct FocusPanel {
         for (const Json &x : applied)
             if (jstr(x, "column") == column && !x.contains("min") && std::none_of(values.begin(), values.end(), [&](const Json &v) { return jstr(v, "id") == jstr(x, "id"); }))
                 values.insert(values.begin(), x);
+        if (column == "genres" && !detail(page)) {
+            if (const Json &g = Backend::get().prop("genreTree"); jget(g, "subgenres").is_array())
+                tree[jstr(g, "name")] = jget(g, "subgenres");
+            std::vector<Json> all;
+            for (Json &v : values)
+                addGenre(all, std::move(v), 0);
+            values = std::move(all);
+        }
         std::vector<CheckList::Line> lines;
         for (const Json &v : values) {
             const std::string kind = jstr(v, "kind");
             const bool range = kind == "range" || kind == "bitrate" || kind == "years";
             CheckList::Line l{jstr(v, "text")};
+            l.depth = jint(v, "_depth");
+            l.fold = v.contains("_fold") ? jint(v, "_fold") : -1;
             if (range)
                 l.note = std::to_string(jint(v, "rangeMin")) + " to " + std::to_string(jint(v, "rangeMax")) + "…";
             else if (jint(v, "count") > 0)
@@ -323,6 +363,7 @@ void focusDialog(const std::string &page)
     p->summary = raw->add<Label>(kThemeSmallSystemFont);
     p->columns->selectionChanged = [q = p.get()] { q->openColumn(); };
     p->list->toggle = [q = p.get()](int i) { q->toggle(i); };
+    p->list->fold = [q = p.get()](int i) { q->fold(i); };
     raw->framed = {p->columns, p->list};
     raw->button("Done", [page, library] {
         if (library)
@@ -360,7 +401,7 @@ void focusDialog(const std::string &page)
         q->list->place(rect(left, r.top + 28, r.right, r.bottom - 24));
         q->summary->place(rect(r.left, r.bottom - 14, r.right, r.bottom));
     };
-    raw->watch({"focusColumns", "focusMore", "albumsView", "browserViews", "artist", "work"}, [q = p.get()] {
+    raw->watch({"focusColumns", "focusMore", "genreTree", "albumsView", "browserViews", "artist", "work"}, [q = p.get()] {
         q->columnsChanged();
         q->fill();
     });

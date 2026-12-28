@@ -291,8 +291,16 @@ Pages::Pages(std::function<void()> remake)
     m_soon.setCallback(std::move(remake));
 }
 
+// The Core keeps what a station's or category's page showed until it is told that nobody looks any more.
+void Pages::leave() const
+{
+    if ((m_kind == "station" || m_kind == "stations") && mine())
+        call(m_kind == "station" ? "radioStationClose" : "radioCategoryClose");
+}
+
 Pages::~Pages()
 {
+    leave();
     std::erase_if(g_owner, [this](const auto &o) { return o.second == this; });
 }
 
@@ -314,6 +322,7 @@ const Json &Pages::prop() const { return Backend::get().prop(kinds().at(m_kind).
 
 void Pages::open(const std::string &page, const Json &args)
 {
+    leave();
     m_page = page;
     m_kind = has(page) ? family(page) : std::string();
     m_args = args;

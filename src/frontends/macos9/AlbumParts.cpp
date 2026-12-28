@@ -143,7 +143,7 @@ void albumPictures(const std::string &oid)
     };
     l.dialog->button("Show", show);
     l.dialog->needs(l.table);
-    l.dialog->cancelButton("Done");
+    l.dialog->cancelButton("Done", [] { call("albumImagesClear"); });
     if (jbool(prop("albumImages"), "supportsSetMain") || jstr(prop("albumImages"), "oid") != oid) {
         l.dialog->sideButton("Set as Cover…", [l, oid] {
             if (const Json r = chosenRow(l.table); !r.empty() && jbool(prop("albumImages"), "supportsSetMain"))

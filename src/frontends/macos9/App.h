@@ -41,6 +41,7 @@ public:
     void showMuse();
     void toasts();
     void shareLink(const Json &l);
+    void hero();
     void handle(const EventRecord &e);
     void showInfo(const std::string &which);   // "signalPath", "activity", "messages"
     void show(std::unique_ptr<Dialog> d);
@@ -74,6 +75,7 @@ private:
     std::vector<std::unique_ptr<Dialog>> m_dialogs;
     std::vector<std::unique_ptr<Window>> m_others;
     bool m_mismatch = false;
+    std::string m_hero;   // the message that was shown
     std::string m_link;            // the share link that was opened last
     bool m_toFolder = false;
     std::unique_ptr<PlayerWindow> m_player;
