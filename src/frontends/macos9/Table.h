@@ -39,6 +39,10 @@ public:
 
     const std::vector<Column> &columns() const { return m_columns; }
     void showColumn(size_t i, bool on);
+    // The order, widths and visibility of the columns, as they are remembered.
+    std::string layoutText() const;
+    void setLayout(const std::string &text);   // empty: as they were made
+    std::function<void()> columnsMoved;        // someone changed their order or widths
 
     std::vector<int> selection() const;
     void select(int i);
@@ -74,6 +78,7 @@ private:
     int rowAt(Point p) const;
 
     std::vector<Column> m_columns;
+    const std::vector<Column> m_made;
     int m_count = 0, m_from = 0, m_to = -1;   // rows drawn that hadn't come
     bool m_pending = false, m_quiet = false;
     std::string m_sort, m_typed;

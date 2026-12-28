@@ -101,7 +101,7 @@ void runEntry(const Json &tm, const Json &e, const std::vector<std::string> &oid
                           }}});
     } else if (id == "deletePlaylist") {
         const size_t n = std::max<size_t>(1, oids.size());
-        ask(n == 1 ? "Are you sure you want to delete the playlist “" + title + "”?" : "Are you sure you want to delete " + std::to_string(n) + " playlists?", "Deleting playlists cannot be undone.",
+        ask(n == 1 ? "Are you sure you want to delete the playlist “" + title + "”?" : "Are you sure you want to delete " + std::to_string(n) + " playlists?", n == 1 ? "Playlists from your hard drive will be permanently deleted. Playlists from streaming services will be removed from that service." : "Deleting playlists cannot be undone.",
             {{"Cancel"}, {"Delete", [oids, oid, n] { n == 1 ? call("deletePlaylist", Json{{"oid", oid}}) : call("deletePlaylists", Json{{"oids", oids}}); }}});
     } else if (id == "copy") {
         copyToFolder(oid, title + " (copy)");

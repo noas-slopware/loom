@@ -414,9 +414,15 @@ void focusDialog(const std::string &page)
 
 // ---- columns
 
+void keepColumns(const std::string &page, Table *table)
+{
+    App::get().prefs.setValue("columns/" + page, table->layoutText());
+    App::get().prefs.sync();
+}
+
 void columnsDialog(const std::string &page, Table *table)
 {
-    auto d = std::make_unique<Dialog>("Columns", 260, 300);
+    auto d = std::make_unique<Dialog>("Columns", 280, 300);
     Dialog *raw = d.get();
     auto *list = raw->add<CheckList>();
     const auto fill = [=] {
@@ -427,15 +433,17 @@ void columnsDialog(const std::string &page, Table *table)
     };
     list->toggle = [=](int i) {
         table->showColumn(size_t(i), !table->columns()[size_t(i)].shown);
-        std::string hidden;
-        for (const Column &c : table->columns())
-            hidden += c.shown ? "1" : "0";
-        App::get().prefs.setValue("columns/" + page, hidden);
-        App::get().prefs.sync();
+        keepColumns(page, table);
         fill();
     };
     raw->framed = {list};
     raw->button("Done", {});
+    raw->sideButton("Restore Defaults", [=] {
+        table->setLayout({});
+        keepColumns(page, table);
+        fill();
+        return false;
+    });
     raw->arrange = [list](Rect r) { list->place(r); };
     fill();
     App::get().show(std::move(d));

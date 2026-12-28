@@ -123,6 +123,9 @@ App::App() : prefs(base::paths::stateDir() + "/Mac OS.conf"), backend(base::path
                 versionMismatch();
         if (names.contains("coreMessages"))
             hero();
+        // Roon's dialogs for playlist folders stay open with these; the names are asked for one at a time here.
+        if (const Json &r = backend.prop("callResult"); names.contains("callResult") && !base::jbool(r, "ok") && jstr(r, "call").find("laylistFolder") != std::string::npos && !jstr(r, "text").empty())
+            ask(jstr(r, "text"), "", {{"OK"}});
         if (names.contains("shareLinkOpen"))
             shareLink(backend.prop("shareLinkOpen"));
     });

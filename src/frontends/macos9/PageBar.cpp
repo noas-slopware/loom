@@ -216,8 +216,18 @@ PageBar playlistsBar(const std::string &folder)
                         const Json folders = asArray(prop("playlistFolders"));
                         if (!folders.empty())
                             out.push_back({.text = "-"});
+                        const auto depth = [&](const Json &f) {   // as the folders lie in each other
+                            size_t n = 0;
+                            for (std::string up = jstr(f, "parentId"); !up.empty() && n < 8; ++n) {
+                                const auto in = std::find_if(folders.begin(), folders.end(), [&](const Json &x) { return jstr(x, "id") == up; });
+                                if (in == folders.end())
+                                    break;
+                                up = jstr(*in, "parentId");
+                            }
+                            return n;
+                        };
                         for (const Json &f : folders)
-                            out.push_back({.text = jstr(f, "name"), .run = [id = jstr(f, "id")] { App::get().open("playlists", Json{{"folder", id}}); }, .checked = jstr(f, "id") == folder});
+                            out.push_back({.text = std::string(depth(f) * 3, ' ') + jstr(f, "name") + (jint(f, "count") ? " (" + std::to_string(jint(f, "count")) + ")" : ""), .run = [id = jstr(f, "id")] { App::get().open("playlists", Json{{"folder", id}}); }, .checked = jstr(f, "id") == folder});
                         out.push_back({.text = "-"});
                         out.push_back({.text = "New Folder…", .run = [in = changeable(here) ? folder : ""] { newFolder(in); }});
                         if (changeable(here)) {
@@ -227,7 +237,10 @@ PageBar playlistsBar(const std::string &folder)
                                            }});
                             out.push_back({.text = "Move Folder…", .run = [folder] { moveFolder(folder); }});
                             out.push_back({.text = "Delete Folder…", .run = [folder, name] {
-                                               ask("Delete the folder \"" + name + "\"?", "", {{"Cancel"}, {"Delete", [folder] {
+                                               const Json now = asArray(prop("playlistFolders"));
+                                               const auto f = std::find_if(now.begin(), now.end(), [&](const Json &x) { return jstr(x, "id") == folder; });
+                                               const int lists = f == now.end() ? 0 : jint(*f, "subPlaylists"), subs = f == now.end() ? 0 : jint(*f, "subFolders");
+                                               ask("Are you sure you want to delete the folder “" + name + "”?", "This folder contains " + many(lists, "playlist") + " and " + many(subs, "subfolder") + ". Playlists and subfolders will be permanently deleted.", {{"Cancel"}, {"Delete", [folder] {
                                                                                                                call("deletePlaylistFolder", Json{{"folderId", folder}});
                                                                                                                App::get().open("playlists");
                                                                                                            }}});

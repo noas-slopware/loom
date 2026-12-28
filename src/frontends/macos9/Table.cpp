@@ -16,7 +16,7 @@ Table *of(ControlRef c) { return static_cast<Table *>(reinterpret_cast<ControlVi
 
 } // namespace
 
-Table::Table(Window &w, std::vector<Column> columns) : ControlView(w), m_columns(std::move(columns))
+Table::Table(Window &w, std::vector<Column> columns) : ControlView(w), m_columns(std::move(columns)), m_made(m_columns)
 {
     const Rect r = box(0, 0, 200, 100);
     ControlRef c;
@@ -107,6 +107,63 @@ void Table::showColumn(size_t i, bool on)
     else
         RemoveDataBrowserTableViewColumn(m_ref, kFirst + i);
     placed();
+    redraw();
+}
+
+std::string Table::layoutText() const
+{
+    std::vector<std::pair<UInt32, std::string>> shown;
+    std::string out;
+    for (size_t i = 0; i < m_columns.size(); ++i) {
+        UInt32 at = 0;
+        UInt16 width = UInt16(m_columns[i].width);
+        if (m_columns[i].shown) {
+            GetDataBrowserTableViewColumnPosition(m_ref, kFirst + i, &at);
+            GetDataBrowserTableViewNamedColumnWidth(m_ref, kFirst + i, &width);
+            shown.emplace_back(at, m_columns[i].title + "|" + std::to_string(width) + "|1;");
+        } else {
+            out += m_columns[i].title + "|" + std::to_string(width) + "|0;";
+        }
+    }
+    std::sort(shown.begin(), shown.end());
+    std::string first;
+    for (const auto &[at, text] : shown)
+        first += text;
+    return first + out;
+}
+
+void Table::setLayout(const std::string &text)
+{
+    std::vector<Column> now, rest = m_made;
+    for (size_t from = 0; from < text.size();) {
+        const size_t end = std::min(text.find(';', from), text.size());
+        const std::string one = text.substr(from, end - from);
+        from = end + 1;
+        const size_t a = one.find('|'), b = one.rfind('|');
+        if (a == std::string::npos || a == b)
+            continue;
+        const auto c = std::find_if(rest.begin(), rest.end(), [&](const Column &x) { return x.title == one.substr(0, a); });
+        if (c == rest.end())
+            continue;
+        // A narrow column stays one that keeps its width when the window grows.
+        const int width = std::atoi(one.c_str() + a + 1);
+        if (c->width > 64 || width <= 64)
+            c->width = std::clamp(width, 24, 900);
+        c->shown = one.substr(b + 1) == "1";
+        now.push_back(std::move(*c));
+        rest.erase(c);
+    }
+    now.insert(now.end(), std::make_move_iterator(rest.begin()), std::make_move_iterator(rest.end()));
+    for (size_t i = 0; i < m_columns.size(); ++i)
+        if (m_columns[i].shown)
+            RemoveDataBrowserTableViewColumn(m_ref, kFirst + i);
+    m_columns = std::move(now);
+    for (size_t i = 0; i < m_columns.size(); ++i)
+        if (m_columns[i].shown)
+            addColumn(i, kDataBrowserListViewAppendColumn);
+    placed();
+    if (!m_sort.empty())
+        showSort(m_sort, m_ascending);
     redraw();
 }
 
@@ -395,7 +452,12 @@ int Table::rowAt(Point p) const
 
 bool Table::click(const EventRecord &e, Point p)
 {
+    const bool title = columnsMoved && p.v < frame.top + kHeader + 4;
+    const std::string was = title ? layoutText() : std::string();
+    const base::Guard here = m_life.guard();   // sorting may lead to another page
     HandleControlClick(m_ref, p, e.modifiers, reinterpret_cast<ControlActionUPP>(-1));
+    if (title && here && layoutText() != was)
+        columnsMoved();
     return true;
 }
 

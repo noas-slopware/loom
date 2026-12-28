@@ -64,9 +64,9 @@ const std::vector<Browser::Spec> &Browser::specs()
         {"albums", "Albums", "albums", "album", "albums", "album", "albums", "", {{"Album", 220, field("title"), "title"}, {"Artist", 170, field("artist"), "artist"}, {"Format", 130, field("format")}}, "No albums", true},
         {"artists", "Artists", "artists", "artist", "artists", "artist", "artists", "", {{"Artist", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "No artists", true},
         {"composers", "Composers", "library:composers", "composer", "composers", "composer", "composers", "", {{"Composer", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "No composers", true},
-        {"genres", "Genres", "list:genres", "genre", "genres", "genre", "genres", "genres", {{"Genre", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "No genres", true},
-        {"tags", "Tags", "list:tags", "tag", "tags", "tag", "tags", "tags", {{"Tag", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "No tags", true},
-        {"playlists", "Playlists", "playlists", "playlist", "playlists", "playlist", "playlists", "", {{"Playlist", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "No playlists", true},
+        {"genres", "Genres", "list:genres", "genre", "genres", "genre", "genres", "genres", {{"Genre", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "We didn't find any genres in your library.", true},
+        {"tags", "Tags", "list:tags", "tag", "tags", "tag", "tags", "tags", {{"Tag", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "You have no tags.", true},
+        {"playlists", "Playlists", "playlists", "playlist", "playlists", "playlist", "playlists", "", {{"Playlist", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "Your playlists will go here. Create one to get started!", true},
         {"myliveradio", "My Live Radio", "list:myliveradio", "station", "stations", "station", "", "myliveradio", {{"Station", 220, [](const Json &r) { return cellOf(r).title; }}, {"Details", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "No stations", true},
         {"tracks", "Tracks", "library:tracks", "track", "tracks", "track", "tracks", "",
          {{"Track", 170, field("title"), "title"},
@@ -74,7 +74,7 @@ const std::vector<Browser::Spec> &Browser::specs()
           {"Album Artist", 120, field("artist"), "album_artist"},
           {"Album", 140, field("albumTitle"), "album"},
           {"Date", 60, field("date"), "date"},
-          {"Plays", 36, [](const Json &r) { return number(r, "plays"); }, "plays", teFlushRight},
+          {"Plays", 44, [](const Json &r) { return number(r, "plays"); }, "plays", teFlushRight},
           {"Track Artist", 120, [](const Json &r) { return names(r, "artists"); }, "artist", teFlushLeft, false},
           {"Composer", 120, field("composer"), "composer", teFlushLeft, false},
           {"Added", 80, field("dateAdded"), "added", teFlushLeft, false},
@@ -102,7 +102,7 @@ const std::vector<Browser::Spec> &Browser::specs()
          "Nothing has been played yet"},
         {"listenlater", "Listen Later", "list:listenlater", "item", "items", "", "", "listenlater",
          {{"Name", 200, field("title")}, {"Artist", 160, [](const Json &r) { return firstOf(r, {"subtitle", "artist"}); }}, {"Kind", 80, field("kind")}},
-         "Your musical to do list"},
+         "You're all caught up. Drag albums and tracks to Listen Later to find them here."},
         {"folders", "Folders", "list:folderRoots", "folder", "folders", "folder", "", "folders",
          {{"Name", 220, [](const Json &r) { return firstOf(r, {"title", "name"}); }}, {"Path", 220, field("path")}},
          "No folders"},
@@ -111,7 +111,15 @@ const std::vector<Browser::Spec> &Browser::specs()
           {"Track", 180, field("title")},
           {"Time", 46, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight},
           {"Artist", 120, [](const Json &r) { return firstOf(r, {"artist", "subtitle"}); }},
-          {"Album", 130, [](const Json &r) { return firstOf(r, {"albumTitle", "album"}); }}},
+          {"Album", 130, [](const Json &r) { return firstOf(r, {"albumTitle", "album"}); }},
+          {"Album Artist", 120, field("albumArtist"), {}, teFlushLeft, false},
+          {"Composer", 120, field("composer"), {}, teFlushLeft, false},
+          {"Format", 90, field("format"), {}, teFlushLeft, false},
+          {"Dynamic Range", 60, field("dynamicRange"), {}, teFlushRight, false},
+          {"Added", 80, field("dateAdded"), {}, teFlushLeft, false},
+          {"Plays", 44, [](const Json &r) { return number(r, "plays"); }, {}, teFlushRight, false},
+          {"Last Played", 80, field("lastPlayed"), {}, teFlushLeft, false},
+          {"Path", 200, field("path"), {}, teFlushLeft, false}},
          "This playlist is empty"},
         {"mix", "Daily Mix", "list:mixItems", "track", "tracks", "track", "", "",
          {{"Track", 200, field("title")},
@@ -129,7 +137,7 @@ const std::vector<Browser::Spec> &Browser::specs()
           {"Composer", 110, field("composer"), "5", teFlushLeft, false},
           {"Date Added", 80, field("added"), "9", teFlushLeft, false},
           {"Date Modified", 80, field("modified"), "10", teFlushLeft, false},
-          {"Plays", 40, [](const Json &r) { return number(r, "plays"); }, "12", teFlushRight, false},
+          {"Plays", 44, [](const Json &r) { return number(r, "plays"); }, "12", teFlushRight, false},
           {"Last Played", 80, field("lastPlayed"), "13", teFlushLeft, false}},
          "This folder is empty"},
         // One whole shelf of a service; its model, kind and title come with the arguments.
@@ -339,10 +347,10 @@ void Browser::showPlace(const Place &p)
         Table *&t = m_tables[m_spec->page];
         if (!t) {
             std::vector<Column> columns = m_spec->columns;
-            const std::string kept = App::get().prefs.stringValue("columns/" + m_spec->page);
-            for (size_t i = 0; i < columns.size() && kept.size() == columns.size(); ++i)
-                columns[i].shown = kept[i] == '1';
             t = add<Table>(std::move(columns));
+            if (const std::string kept = App::get().prefs.stringValue("columns/" + m_spec->page); kept.find('|') != std::string::npos)
+                t->setLayout(kept);
+            t->columnsMoved = [t, page = m_spec->page] { keepColumns(page, t); };
             t->open = [this](int i, bool apart) { openRow(m_table->rows.row(i), m_spec->kind, apart); };
             t->sort = [this](const std::string &key) {
                 if (m_place.page == "folder") {
