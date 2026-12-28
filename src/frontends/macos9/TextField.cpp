@@ -224,12 +224,12 @@ bool TextField::leaves(char c) const { return c == kTabCharCode || c == kEscapeC
 bool TextField::key(const EventRecord &e, char c)
 {
     if (c == kTabCharCode)
-        return false;
+        return tabbed && tabbed(e.modifiers & shiftKey);
     if (!m_lines && (c == kReturnCharCode || c == kEnterCharCode)) {
         check();
         if (entered)
             entered();
-        return entered != nullptr;
+        return entered && !passesReturn;
     }
     if (c == kEscapeCharCode)
         return escaped && escaped();

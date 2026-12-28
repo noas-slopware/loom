@@ -70,6 +70,7 @@ private:
     void folderRows();   // the playlists of one folder
     void status();
     void openRow(const Json &row, const std::string &kind, bool newWindow);
+    void openFile(const Json &row) const;
     void filter(const std::string &text);
     void jump(const std::string &typed);
     void changed(const std::set<std::string> &names);

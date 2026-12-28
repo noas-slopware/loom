@@ -1069,6 +1069,11 @@ void Pages::recordings(Blocks &out)
         has = has || v == Json("recordings");
     if (!has)
         return;
+    if (const std::string composer = jstr(m_args, "composer"); !composer.empty() && m_asked.insert("composer").second) {
+        Json v = viewOf(kRecordings);
+        v["focus"] = Json::array({Json{{"column", "composers"}, {"id", composer}, {"text", jstr(m_args, "composerName")}, {"exclude", false}}});
+        setView(kRecordings, v);
+    }
     if (!jget(a, "recordingsView").is_object()) {
         out.push_back({.kind = Block::Kind::Buttons, .id = "askrecordings", .title = "Recordings", .actions = {{"Show Recordings", [] { setView(kRecordings, viewOf(kRecordings)); }}}});
         return;
@@ -1317,11 +1322,19 @@ Pages::Blocks Pages::artist()
             add(out, {.kind = Block::Kind::Text, .id = "noconcerts", .title = "Upcoming Concerts", .text = plain("No upcoming concerts.")});
         add(out, std::move(b));
     }
-    const auto persons = [&](const char *id, const std::string &title, const Json &rows) { add(out, covers(id, title, rows, "artist", Icon::Artist)); };
+    // `with`: those who play the composer's works open at their recordings of them.
+    const auto persons = [&](const char *id, const std::string &title, const Json &rows, bool with = false) {
+        Block b = covers(id, title, rows, "artist", Icon::Artist);
+        if (const std::string composer = jstr(a, "oid"); with && !composer.empty())
+            b.open = [composer, name](const Json &r, bool apart) {
+                App::get().open("artist", Json{{jstr(r, "key").empty() ? "oid" : "key", firstOf(r, {"key", "oid"})}, {"composer", composer}, {"composerName", name}}, apart);
+            };
+        add(out, std::move(b));
+    };
     persons("composers", "Similar composers", jget(a, "similarComposers"));
-    persons("conductors", "Top conductors", jget(a, "topConductors"));
-    persons("performers", "Top performers", jget(a, "topPerformers"));
-    persons("ensembles", "Top ensembles", jget(a, "topEnsembles"));
+    persons("conductors", "Top conductors", jget(a, "topConductors"), true);
+    persons("performers", "Top performers", jget(a, "topPerformers"), true);
+    persons("ensembles", "Top ensembles", jget(a, "topEnsembles"), true);
     persons("members", "Members", jget(a, "members"));
     persons("similar", "Similar artists", jget(a, "similar"));
     if (const Json &p = jget(a, "heyday"); p.is_object()) {

@@ -207,6 +207,10 @@ void essentialsDialog(const std::string &artist, int at)
         return false;
     });
     l.dialog->needs(l.table);
+    l.dialog->sideButton("About Drops…", [] {
+        ask("Drops is a music discovery app built around short song clips.", "Each Drop is a 10-30 second clip of a song with visuals and a caption from the person who shared it, so you can hear exactly what they heard in it.\n\nMake your own Drops, save finds to collections, and follow people whose taste you love.", {{"OK"}}, false);
+        return false;
+    });
     l.dialog->watch(std::set<std::string>{"essentialsDeck"}, fill);
     l.dialog->layout();
     fill();

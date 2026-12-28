@@ -14,7 +14,7 @@ enum class Command {
     None,
     Open, OpenNew, Edit, FileInfo, Import, Export, Share, Delete,
     Undo, Cut, Copy, Paste, Clear, SelectAll, SelectNone, Find, Filter,
-    AsIcons, AsList, Columns, Focus, Favorites, SourceList, Refresh,
+    AsIcons, AsList, Columns, Focus, FilterColumns, Favorites, SourceList, Refresh,
     Back, Forward,
 };
 

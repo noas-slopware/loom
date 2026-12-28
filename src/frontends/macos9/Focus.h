@@ -19,6 +19,7 @@ void setView(const std::string &page, const Json &view);
 void changeView(const std::string &page, const std::string &member, const Json &value);
 std::string focusText(const Json &view);   // "Anime, not Live"; empty without a focus
 
+void columnFilters(const std::string &page);   // of Tracks and Compositions: a text for each column
 void focusDialog(const std::string &page);
 void keepColumns(const std::string &page, Table *table);
 void columnsDialog(const std::string &page, Table *table);

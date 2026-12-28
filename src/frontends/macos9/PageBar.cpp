@@ -65,6 +65,19 @@ void editFocus(const std::string &oid)
     App::get().open(g_smart.page);
 }
 
+// What a smart playlist is in the order of, in Roon's words.
+std::string sortedBy(const Json &criteria)
+{
+    static const std::map<std::string, const char *> names = {
+        {"TrackNumber", "track number"}, {"Title", "track name"}, {"Name", "track name"}, {"Length", "length"}, {"AlbumArtist", "album artist"}, {"Album", "album"},
+        {"AlbumTitle", "album title"}, {"Artist", "artist"}, {"Composer", "composer"}, {"ReleaseDate", "release date"}, {"Date", "release date"}, {"DateAdded", "date added"},
+        {"DynamicRange", "dynamic range"}, {"PlayCount", "play count"}, {"LastPlayed", "last played"}, {"Popularity", "popularity"}, {"Format", "format"}, {"Path", "path"},
+        {"MostPlayed", "most played"}, {"Relevance", "relevance"}, {"Random", "random"}};
+    const Json &how = jget(criteria, "Ordering");
+    const auto it = names.find(how.is_object() ? jstr(how, "Ordering") : jstr(criteria, "Ordering"));
+    return it == names.end() ? "" : it->second;
+}
+
 PageBar playlistBar(const std::string &oid)
 {
     const Json &info = prop("playlistInfo"), &extras = prop("playlistExtras");
@@ -102,11 +115,19 @@ PageBar playlistBar(const std::string &oid)
     };
     if (const int n = jint(info, "length"); n > 0)
         part(lasting(n));
+    if (const std::string folder = jstr(jget(extras, "folder"), "name"); !folder.empty() && jstr(extras, "oid") == oid)
+        part("in “" + folder + "”");
     part(jbool(info, "onlyDuplicates") ? "only duplicates" : "");
     part(jstr(extras, "oid") == oid ? jstr(extras, "curatedBy") : "");
     part(jstr(info, "statusText"));
     if (smart && jstr(prop("smartPlaylistFocus"), "oid") == oid)
-        part(focusText(jget(prop("smartPlaylistFocus"), "view")));
+    {
+        const Json &focus = prop("smartPlaylistFocus");
+        part(jstr(focus, "kind") == "track" ? "tracks" : "albums");
+        part(focusText(jget(focus, "view")));
+        if (const std::string sort = sortedBy(jget(focus, "criteria")); !sort.empty())
+            part("sorted by " + sort);
+    }
     bar.note = base::join(parts, ", ");
     return bar;
 }
@@ -151,6 +172,22 @@ PageBar folderBar(const Json &at)
                                               {.text = "Ban This Folder", .run = [banned] { call("folderHeart", Json{{"state", banned ? "none" : "ban"}}); }, .checked = banned}};
                            }});
     bar.note = jstr(info, "countText").empty() ? jstr(info, "subtitle") : jstr(info, "countText");
+    return bar;
+}
+
+PageBar foldersBar()
+{
+    PageBar bar;
+    bar.actions = {{"Favorites", {}, true, [] {
+                        Entries out;
+                        if (const Model *m = Backend::get().model("list:folderFavorites"))
+                            for (int i = 0; i < m->count(); ++i)
+                                if (const Json r = m->get(i); !r.empty())
+                                    out.push_back({.text = firstOf(r, {"title", "name"}), .run = [r] { openItem(r, "folder", false); }});
+                        if (out.empty())   // how one gets there
+                            out.push_back({.text = "No Favorite Folders", .run = {}, .enabled = false});
+                        return out;
+                    }}};
     return bar;
 }
 
@@ -301,6 +338,8 @@ PageBar pageBar(const Browser &b)
         return playlistBar(jstr(b.args(), "oid"));
     if (page == "mix")
         return mixBar(jstr(b.args(), "oid"));
+    if (page == "folders")
+        return foldersBar();
     if (page == "folder")
         return folderBar(b.args());
     if (page == "tags")
@@ -322,10 +361,12 @@ void improvePlaylist(const std::string &oid)
     call("loadPlaylistImprover", Json{{"oid", oid}});
     call("playlistImproverItems", Json{{"oid", oid}});
     auto out = std::make_shared<std::set<std::string>>();
-    showForm("Improve Playlist", 460, 280, {"playlistImproverItems"}, [oid, out](FormDialog &d) {
+    showForm("Improve Playlist", 460, 280, {"playlistImproverItems", "playlistImprover"}, [oid, out](FormDialog &d) {
         const Json &all = prop("playlistImproverItems");
         const Json items = jstr(all, "oid") == oid ? asArray(jget(all, "items")) : Json::array();
         d.enableDefault(items.size() > out->size());
+        if (const Json &run = prop("playlistImprover"); jstr(run, "oid") == oid && jbool(run, "failed"))
+            return std::vector<FormRow>{note("Roon couldn't look for improvements. Try again later.")};
         if (jstr(all, "oid") != oid || jbool(all, "loading"))
             return std::vector<FormRow>{note("Looking for improvements…")};
         if (items.empty())
@@ -338,7 +379,8 @@ void improvePlaylist(const std::string &oid)
             d.redo();
         })};
         for (const Json &i : items) {
-            const std::string id = jstr(i, "id"), was = jstr(i, "old"), now = jstr(i, "new");
+            const auto track = [](const Json &t) { return t.is_object() ? jstr(t, "title") + (firstOf(t, {"artist", "subtitle"}).empty() ? "" : " by " + firstOf(t, {"artist", "subtitle"})) + (jstr(t, "format").empty() ? "" : " (" + jstr(t, "format") + ")") : ""; };
+            const std::string id = jstr(i, "id"), was = track(jget(i, "old")), now = track(jget(i, "new"));
             rows.push_back(check(jstr(i, "label"), !out->contains(id), [out, id, &d](bool on) {
                 on ? void(out->erase(id)) : void(out->insert(id));
                 d.redo();

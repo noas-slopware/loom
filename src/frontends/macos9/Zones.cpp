@@ -21,8 +21,6 @@ std::string level(const Json &o)
 {
     if (jget(o, "available") == Json(false))
         return "Not available";
-    if (o.contains("available") && !jbool(o, "available"))
-        return "Not available";
     if (const std::string type = jstr(o, "controlType"); !jbool(o, "hasVolume"))
         return type == "Fixed" ? "Fixed" : type == "TemporarilyUnavailable" ? "Unavailable" : "";
     return jbool(o, "muted") ? "Muted" : base::formatDouble(jdouble(o, "volume")) + (jstr(o, "volumeType") == "db" ? " dB" : "");
@@ -36,9 +34,13 @@ ZonesWindow::ZonesWindow(Rect where) : Window(Kind::Document, "Zones", where)
     minHeight = 180;
     m_table = add<Table>(std::vector<Column>{
         {"", 32, [](const Json &r) { return std::string(jbool(r, "current") ? "✓" : ""); }, {}, teCenter},
-        {"Zone", 170, [](const Json &r) { return jstr(r, "name"); }},
-        {"Playing", 180, [](const Json &r) { return jstr(r, "playing"); }},
-        {"Volume", 70, [](const Json &r) { return jstr(r, "level"); }, {}, teFlushRight}});
+        {"Zone", 140, [](const Json &r) { return jstr(r, "name"); }},
+        {"Playing", 150, [](const Json &r) { return jstr(r, "playing"); }},
+        {"Volume", 70, [](const Json &r) { return jstr(r, "level"); }, {}, teFlushRight},
+        {"Kind", 120, [](const Json &r) {
+             const Json &o = jget(r, "volume");
+             return jstr(o, "typeText") + (jbool(o, "isPrivate") ? " (Private)" : "");
+         }}});
     m_table->empty = "You don't have any zones! Go to Audio in Preferences and configure your audio devices.";
     m_table->bold = [](const Json &r) { return !r.contains("output"); };
     m_table->open = [this](int i, bool) { App::get().backend.selectZone(jstr(m_table->rows.row(i), "zone")); };

@@ -2,6 +2,7 @@
 
 #include "App.h"
 #include "Dialog.h"
+#include "FormRows.h"
 #include "Table.h"
 
 #include "base/Strings.h"
@@ -324,9 +325,57 @@ void changeView(const std::string &page, const std::string &member, const Json &
     setView(page, v);
 }
 
+// The columns that can be filtered on their own, with their names.
+static const std::vector<std::pair<std::string, std::string>> &filterColumns(bool works)
+{
+    static const std::vector<std::pair<std::string, std::string>> tracks = {{"title", "Track"}, {"artist", "Track artist"}, {"albumArtist", "Album artist"}, {"album", "Album"}, {"composer", "Composer"}, {"path", "Path"}},
+                                                                  compositions = {{"title", "Composition"}, {"composer", "Composer"}, {"period", "Period"}, {"form", "Form"}, {"instrumentation", "Instrumentation"}};
+    return works ? compositions : tracks;
+}
+
+static std::string columnName(const std::string &id)
+{
+    for (const bool works : {false, true})
+        for (const auto &[key, name] : filterColumns(works))
+            if (key == id && key != "title")
+                return base::toLowerAscii(name);
+    return "title";
+}
+
+void columnFilters(const std::string &page)
+{
+    const auto texts = std::make_shared<std::map<std::string, std::string>>();
+    for (const auto &[key, name] : filterColumns(page == "works"))
+        (*texts)[key] = jstr(jget(viewOf(page), "columns"), key.c_str());
+    showForm("Filter by Column", 400, page == "works" ? 262 : 290, {}, [page, texts](FormDialog &) {
+        std::vector<FormRow> rows = {note("Shows what has all of these texts.")};
+        for (const auto &[key, name] : filterColumns(page == "works"))
+            rows.push_back(field(key, name, (*texts)[key], [texts, key](const std::string &t) { (*texts)[key] = base::trimmed(t); }));
+        return rows;
+    }, [page, texts](FormDialog &d) {
+        const auto show = [page, texts] {
+            Json columns = Json::object();
+            for (const auto &[key, text] : *texts)
+                if (!text.empty())
+                    columns[key] = text;
+            changeView(page, "columns", columns);
+            return true;
+        };
+        d.button("Filter", show);
+        d.cancelButton();
+        d.sideButton("Show All", [texts, show] {
+            texts->clear();
+            return show();
+        });
+    });
+}
+
 std::string focusText(const Json &view)
 {
     std::string out;
+    for (const auto &[column, text] : daemon2::asObject(jget(view, "columns")).items())
+        if (text.is_string() && !base::trimmed(text.get<std::string>()).empty())
+            out += (out.empty() ? "" : ", ") + columnName(column) + " has “" + base::trimmed(text.get<std::string>()) + "”";
     for (const Json &x : asArray(jget(view, "focus")))
         out += (out.empty() ? "" : ", ") + std::string(jbool(x, "exclude") ? "not " : "") + jstr(x, "text");
     return out;

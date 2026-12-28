@@ -45,6 +45,7 @@ public:
     void set(std::vector<FormRow> rows);
     void restart();
     void commit();   // what is being typed
+    bool start();    // with typing, when a text comes first; false: nothing to go by yet
     bool empty() const { return m_rows.empty(); }
 
     void placed() override;
@@ -70,6 +71,7 @@ private:
     std::vector<Rect> buttonBoxes(size_t i) const;
     void drawRow(size_t i, const Rect &r);
     void edit(int i);
+    bool editNext(bool back);   // the text after the one being typed, around the end
     void stopEditing(bool keep);
     void slide(size_t i, const EventRecord &e);
     void press(size_t i, size_t button);

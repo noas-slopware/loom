@@ -47,6 +47,7 @@ public:
 
 private:
     std::function<std::vector<FormRow>(FormDialog &)> m_rows;
+    bool m_started = false;
 };
 // Made, given its buttons by `buttons` and shown.
 FormDialog *showForm(const std::string &title, int width, int height, std::set<std::string> props, std::function<std::vector<FormRow>(FormDialog &)> rows,

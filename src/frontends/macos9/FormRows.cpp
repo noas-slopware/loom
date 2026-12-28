@@ -47,7 +47,13 @@ FormDialog::~FormDialog()
         closed();
 }
 
-void FormDialog::redo() { form->set(m_rows(*this)); }
+void FormDialog::redo()
+{
+    form->set(m_rows(*this));
+    // Typing can start right away, but not where it would change something without a way back.
+    if (!m_started && canCancel() && IsWindowVisible(ref()))
+        m_started = form->start();
+}
 
 FormDialog *showForm(const std::string &title, int width, int height, std::set<std::string> props, std::function<std::vector<FormRow>(FormDialog &)> rows, const std::function<void(FormDialog &)> &buttons)
 {
@@ -59,6 +65,7 @@ FormDialog *showForm(const std::string &title, int width, int height, std::set<s
         raw->button("Done", {});
     raw->redo();
     App::get().show(std::unique_ptr<Dialog>(std::move(d)));
+    raw->redo();
     return raw;
 }
 

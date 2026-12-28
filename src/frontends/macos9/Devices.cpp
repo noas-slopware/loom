@@ -438,12 +438,15 @@ void groupZones()
         const int went = working(op, "link", *since, d);
         if (went)
             rows.push_back(note(went > 0 ? "Linking…" : "These zones couldn't be grouped (" + jstr(op, "error") + ")."));
-        const auto line = [&](const Json &o, const std::string &more, bool can) {
+        const auto line = [&](const Json &o, const std::string &more, bool can, const std::string &playing = {}) {
             FormRow r = check(outputName(o) + more, want->contains(jstr(o, "id")), [want, id = jstr(o, "id"), &d](bool on) {
                 on ? void(want->insert(id)) : void(want->erase(id));
                 d.redo();
             });
             r.enabled = can;
+            for (const std::string &part : {jget(o, "available") == Json(false) ? std::string("Not available") : jstr(o, "typeText"), std::string(jbool(o, "isPrivate") ? "Private" : ""), playing})
+                if (!part.empty())
+                    r.help += (r.help.empty() ? "" : ". ") + part;
             rows.push_back(std::move(r));
         };
         std::set<std::string> in, can;
@@ -465,7 +468,8 @@ void groupZones()
                     continue;
                 if (can.contains(id)) {
                     any = true;
-                    line(o, jstr(z, "name") == outputName(o) ? "" : " (" + jstr(z, "name") + ")", true);
+                    line(o, jstr(z, "name") == outputName(o) ? "" : " (" + jstr(z, "name") + ")", true,
+                         jstr(jget(z, "nowPlaying"), "title").empty() ? "Nothing playing" : (jstr(z, "state") == "playing" ? "Playing " : "Paused: ") + jstr(jget(z, "nowPlaying"), "title"));
                 } else {
                     ++cannot;
                     others += (others.empty() ? "" : ", ") + (outputName(o).empty() ? "Unnamed" : outputName(o));
@@ -566,6 +570,7 @@ void zoneSettings()
         for (const char *k : kIcons)
             options.push_back({std::string_view(k) == "default" ? "Default Icon" : iconName(k), k});
         const std::string icon = jstr(jget(prop("zoneSetup"), "zone"), "iconKey");
+        rows.push_back(head("Zone options"));
         rows.push_back(choice("icon", "Zone icon", options, icon.empty() ? "default" : icon, [](const Json &v) { call("zoneIcon", Json{{"key", v}}); }));
         options.clear();
         if (jbool(s, "analysisSupported")) {
@@ -590,6 +595,7 @@ void zoneSettings()
         for (const Json &e : asArray(jget(prop("zoneSetup"), "endpoints"))) {
             const std::string oid = jstr(e, "oid");
             rows.push_back(head(jstr(e, "name")));
+            bool limits = jbool(e, "supportsVolumeLimits");
             for (const Json &o : outputs)
                 if (outputName(o) == jstr(e, "name") || outputs.size() == 1) {
                     if (outputs.size() > 1)   // of a zone with only this one, the zone's name is its name
@@ -599,11 +605,12 @@ void zoneSettings()
                             rows.push_back(fact(label, jstr(o, key)));
                     if (jbool(o, "isPrivate"))
                         rows.push_back(note("Private audio output."));
+                    limits = limits && jstr(o, "controlType") != "Fixed" && jstr(o, "controlType") != "None";
                     break;
                 }
             std::vector<Action> actions = {{"Device Setup…", [oid] { setupEndpoint("device", oid); }}};
             if (jbool(e, "supportsVolumeLimits"))
-                actions.push_back({"Volume Limits…", [oid] { setupEndpoint("volumeLimits", oid); }});
+                actions.push_back({"Volume Limits…", [oid] { setupEndpoint("volumeLimits", oid); }, limits});
             if (jbool(e, "supportsAutoSleep"))
                 actions.push_back({"Auto Standby…", [oid] { setupEndpoint("autoStandby", oid); }});
             rows.push_back(buttons(std::move(actions)));

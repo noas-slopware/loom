@@ -1,10 +1,12 @@
 #include "Browser.h"
 
+#include "AlbumParts.h"
 #include "App.h"
 #include "Dates.h"
 #include "Focus.h"
 #include "Library.h"
 #include "PageBar.h"
+#include "Sheets.h"
 #include "Preferences.h"
 #include "Text.h"
 
@@ -501,8 +503,31 @@ void Browser::openRow(const Json &row, const std::string &kind, bool apart)
         Backend::get().call("playPlaylist", Json{{"how", "now"}, {"from", jstr(row, "key")}, {"playlist", ""}});
     else if (m_place.page == "all")
         openOfService(jstr(m_place.args, "service"), row, kind, apart);
+    else if (const std::string type = jstr(row, "auxType"); m_place.page == "folder" && !type.empty())
+        openFile(row);
     else
         openItem(row, kind, apart);
+}
+
+// A booklet opens in the web browser. A picture opens here, and goes on to the folder's others.
+void Browser::openFile(const Json &row) const
+{
+    const auto url = [](const Json &r) { return Backend::get().state.artBase() + "/auxfile/" + jstr(r, "auxFileId"); };
+    if (jstr(row, "auxType") != "image") {
+        openInBrowser(url(row));
+        return;
+    }
+    std::vector<Picture> all;
+    size_t at = 0;
+    for (int i = 0; rows() && i < rows()->count(); ++i) {
+        const Json r = rows()->row(i);
+        if (jstr(r, "auxType") != "image")
+            continue;
+        if (jstr(r, "auxFileId") == jstr(row, "auxFileId"))
+            at = all.size();
+        all.push_back({url(r), firstOf(r, {"title", "name"}), jstr(r, "size")});
+    }
+    showPictures(std::move(all), at);
 }
 
 void Browser::fillSources()
@@ -694,6 +719,12 @@ void Browser::status()
             none = "No " + m_spec->plural + ".";
         if (favorites() || !focused.empty())
             none += favorites() && !focused.empty() ? " Try turning off favorites, or remove some focus criteria." : favorites() ? " Try turning off favorites." : " Try removing some focus criteria.";
+        else if (static const std::set<std::string> own = {"albums", "artists", "tracks", "composers", "compositions", "folders"}; own.contains(m_spec->page) && filter.empty() && r->filter().empty()) {
+            none = "You don't have any " + (m_spec->page == "folders" ? "watched folders" : m_spec->plural) + " in your library. Choose Preferences from the Edit menu, then Storage, to add music.";
+            for (const Json &l : daemon2::asArray(jget(Backend::get().prop("storage"), "locations")))
+                if (jbool(l, "isEnabled") && !jbool(l, "isOnline"))
+                    none = "It looks like one of your storage locations could be offline. Look at Storage in Preferences and make sure everything is connected.";
+        }
         if (std::string &shown = m_table ? m_table->empty : m_grid->empty; shown != none) {
             shown = none;
             if (!n)
@@ -1025,6 +1056,7 @@ bool Browser::can(Command c) const
     case Command::Find:
     case Command::SourceList:
     case Command::Refresh: return true;
+    case Command::FilterColumns: return library() == "tracks" || library() == "works";
     case Command::Focus: return !library().empty() && library() != "genres" && library() != "tags" && library() != "playlists" && library() != "history";
     case Command::Favorites: return (!m_spec && m_place.page == "album") || !library().empty() && library() != "genres" && library() != "history" && library() != "tags";
     case Command::Columns: return m_table != nullptr;
@@ -1084,6 +1116,7 @@ void Browser::run(Command c)
         break;
     }
     case Command::Focus: focusDialog(library()); break;
+    case Command::FilterColumns: columnFilters(library()); break;
     case Command::Favorites:
         if (!m_spec) {
             m_pages.onlyFavorites(!m_pages.onlyFavorites());

@@ -23,6 +23,16 @@ using base::jstr;
 
 namespace {
 
+// The tags as they are in the file.
+void fileTags(const Json &file)
+{
+    const ListDialog l = listDialog("File Tags", 460, 300, {{"Name", 130, [](const Json &r) { return jstr(r, "key"); }}, {"Value", 270, [](const Json &r) { return jstr(r, "value"); }}}, false);
+    l.note->set(jstr(file, "filename").empty() ? jstr(file, "title") : jstr(file, "filename"));
+    l.table->rows.setList(asArray(jget(file, "fileTags")));
+    l.dialog->button("Done", {});
+    l.dialog->layout();
+}
+
 using Rows_ = std::vector<FormRow>;
 using Pending = std::shared_ptr<Json>;
 const Json &prop(const std::string &name) { return Backend::get().prop(name); }
@@ -938,6 +948,8 @@ void identifyAlbum(const std::string &oid)
                                     }});
                 if (file.is_object())
                     menu.push_back({.text = "File Information…", .run = [file] { ask(jstr(file, "filename"), jstr(file, "path"), {{"OK"}}, false); }});
+                if (!asArray(jget(file, "fileTags")).empty())
+                    menu.push_back({.text = "File Tags…", .run = [file] { fileTags(file); }});
                 return menu;
             };
             rows.push_back(std::move(row));
@@ -1057,6 +1069,7 @@ void groupTracks(const Json &start)
         out.push_back({.text = "File Information…", .run = [row] {
                            ask(jstr(row, "title"), std::format("Disc {}, track {}\n{}\n{}", jint(row, "fileMediaNumber"), jint(row, "fileTrackNumber"), jstr(row, "album"), jstr(row, "path")), {{"OK"}}, false);
                        }, .enabled = one});
+        out.push_back({.text = "File Tags…", .run = [row] { fileTags(row); }, .enabled = one && !asArray(jget(row, "fileTags")).empty()});
         out.push_back(line());
         out.push_back({.text = "Re-number Tracks", .run = [disc] { call("albumizerRenumberTracks", Json{{"disc", disc}}); }, .enabled = jbool(now, "canRenumberTracks")});
         out.push_back({.text = "Sort Tracks", .run = [disc] { call("albumizerSortTracks", Json{{"disc", disc}}); }, .enabled = jbool(now, "canSortTracks")});

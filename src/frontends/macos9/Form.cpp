@@ -1,5 +1,7 @@
 #include "Form.h"
 
+#include "Dialog.h"
+
 #include "Text.h"
 
 #include "base/Strings.h"
@@ -46,7 +48,28 @@ Form::Form(Window &w) : Scroller(w), m_field(w.add<TextField>())
         stopEditing(true);
         window.focus(this);
     };
+    m_field->passesReturn = dynamic_cast<Dialog *>(&w);
+    m_field->tabbed = [this](bool back) { return editNext(back); };
     m_field->left = [this] { stopEditing(true); };
+}
+
+bool Form::editNext(bool back)
+{
+    const int n = int(m_rows.size()), by = back ? n - 1 : 1;
+    for (int k = 1, i = m_editing >= 0 ? m_editing : m_at >= 0 ? m_at : back ? 0 : n - 1; k <= n; ++k) {
+        i = (i + by) % n;
+        if (!m_rows[size_t(i)].enabled || (m_rows[size_t(i)].kind != Kind::Text && m_rows[size_t(i)].kind != Kind::Number))
+            continue;
+        const std::string id = m_rows[size_t(i)].id;
+        stopEditing(true);   // may make the rows anew
+        for (size_t to = 0; to < m_rows.size(); ++to)
+            if (m_rows[to].id == id && m_rows[to].enabled && (m_rows[to].kind == Kind::Text || m_rows[to].kind == Kind::Number)) {
+                edit(int(to));
+                break;
+            }
+        return true;
+    }
+    return false;
 }
 
 std::string Form::valueText(const FormRow &row) const
@@ -90,6 +113,21 @@ void Form::restart()
 }
 
 void Form::commit() { stopEditing(true); }
+
+bool Form::start()
+{
+    if (m_laid.empty() || !shown())
+        return false;
+    for (size_t i = 0; i < m_rows.size() && m_at < 0; ++i) {
+        const FormRow &row = m_rows[i];
+        if (!row.enabled || row.kind == Kind::Head || row.kind == Kind::Note || row.kind == Kind::Fact || row.kind == Kind::Picture)
+            continue;
+        if (row.kind == Kind::Text || row.kind == Kind::Number)
+            edit(int(i));
+        return true;
+    }
+    return m_at >= 0;
+}
 
 void Form::placed()
 {
@@ -202,6 +240,8 @@ void Form::paintContent(const Rect &r, int top, int bottom)
     for (size_t i = 0; i < m_laid.size(); ++i)
         if (m_laid[i].top + m_laid[i].height + 4 >= top && m_laid[i].top - 4 < bottom)
             drawRow(i, r);
+    if (m_editing >= 0)   // it lies on the form, which has just painted over it
+        m_field->draw();
 }
 
 void Form::drawRow(size_t i, const Rect &r)
@@ -516,6 +556,8 @@ void Form::stopEditing(bool keep)
 
 bool Form::key(const EventRecord &e, char c)
 {
+    if (c == kTabCharCode)
+        return editNext(e.modifiers & shiftKey);
     const auto usable = [&](int i) { return m_rows[size_t(i)].enabled && m_rows[size_t(i)].kind != Kind::Head && m_rows[size_t(i)].kind != Kind::Note && m_rows[size_t(i)].kind != Kind::Fact && m_rows[size_t(i)].kind != Kind::Picture; };
     if (c == kUpArrowCharCode || c == kDownArrowCharCode) {
         const int by = c == kUpArrowCharCode ? -1 : 1;

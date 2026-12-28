@@ -42,6 +42,7 @@ public:
     void showMuse();
     void toasts();
     void shareLink(const Json &l);
+    void openLink(const std::string &url);   // a share link, from the menu or another application
     void hero();
     void handle(const EventRecord &e);
     void showInfo(const std::string &which);   // "signalPath", "activity", "messages"

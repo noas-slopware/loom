@@ -75,6 +75,18 @@ pascal OSErr openFiles(const AppleEvent *e, AppleEvent *, long)
     return noErr;
 }
 
+// A link another application hands over: roon:// ones, once the Internet control panel names Loom Legacy for them.
+pascal OSErr getUrl(const AppleEvent *e, AppleEvent *, long)
+{
+    char url[2048];
+    DescType type;
+    Size size;
+    if (const OSErr err = AEGetParamPtr(e, keyDirectObject, typeChar, &type, url, sizeof url, &size))
+        return err;
+    base::Loop::instance().invokeLater([link = std::string(url, size_t(std::min<Size>(size, sizeof url)))] { App::get().openLink(link); }, App::get().life());
+    return noErr;
+}
+
 pascal OSErr appleEvent(const AppleEvent *e, AppleEvent *, long)
 {
     AEEventID id = 0;
@@ -98,6 +110,7 @@ App::App() : prefs(base::paths::stateDir() + "/Mac OS.conf"), backend(base::path
     for (const AEEventID id : {AEEventID(kAEOpenApplication), AEEventID(kAEReopenApplication), AEEventID(kAEQuitApplication)})
         AEInstallEventHandler(kCoreEventClass, id, handler, 0, false);
     AEInstallEventHandler(kCoreEventClass, kAEOpenDocuments, NewAEEventHandlerUPP(openFiles), 0, false);
+    AEInstallEventHandler('GURL', 'GURL', NewAEEventHandlerUPP(getUrl), 0, false);
     filesDropped = [this](std::vector<std::string> paths) { base::Loop::instance().invokeLater([paths = std::move(paths)] { importMusic(paths); }, life()); };
     setMenuBar(menus());
     m_radio = std::make_unique<RadioNotice>();
@@ -129,6 +142,12 @@ App::App() : prefs(base::paths::stateDir() + "/Mac OS.conf"), backend(base::path
         if (names.contains("shareLinkOpen"))
             shareLink(backend.prop("shareLinkOpen"));
     });
+}
+
+void App::openLink(const std::string &url)
+{
+    m_link.clear();
+    backend.call("openShareLink", Json{{"url", base::trimmed(url)}});
 }
 
 // Where a share link leads, once the Server has told.
@@ -429,7 +448,7 @@ void App::showQueue()
 void App::showZones()
 {
     if (!m_zones)
-        m_zones = std::make_unique<ZonesWindow>(place("zones", box(100, 110, 460, 280)));
+        m_zones = std::make_unique<ZonesWindow>(place("zones", box(70, 110, 540, 280)));
     m_zones->bring();
 }
 
@@ -679,7 +698,7 @@ Entries App::fileMenu()
             {.text = "Import Music…", .run = [] { chooseMusic(false); }, .key = 'I', .modifiers = kMenuShiftModifier},
             {.text = "Import Folder…", .run = [] { chooseMusic(true); }},
             line(),
-            {.text = "Open Share Link…", .run = [this] { askText("Open Share Link", "Link:", "", "Open", [this](const std::string &l) { m_link.clear(); Backend::get().call("openShareLink", Json{{"url", base::trimmed(l)}}); }); }},
+            {.text = "Open Share Link…", .run = [this] { askText("Open Share Link", "Link:", "", "Open", [this](const std::string &l) { openLink(l); }); }},
             {.text = "Profile", .run = {}, .sub = who},
             {.text = "Choose Roon Server…", .run = [] { chooseServer(); }},
             line(),
@@ -723,6 +742,7 @@ Entries App::viewMenu()
             {.text = "Show Only Favorites", .run = [b] { b->run(Command::Favorites); }, .enabled = b && b->can(Command::Favorites), .checked = b && b->favorites()},
             {.text = "Show Only Classical Composers", .run = [classical] { Backend::get().call("setSetting", Json{{"key", "composersClassicalOnly"}, {"value", !classical}}); }, .enabled = b && b->library() == "composers", .checked = b && b->library() == "composers" && classical},
             command("Focus…", Command::Focus, 'J'),
+            command("Filter by Column…", Command::FilterColumns),
             line(),
             command(b && !b->showsSources() ? "Show Source List" : "Hide Source List", Command::SourceList),
             command("Refresh", Command::Refresh, 'R')};

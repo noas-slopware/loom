@@ -235,7 +235,9 @@ std::vector<Block> activityBlocks()
         const std::string severity = jstr(a, "severity");
         out.push_back({.kind = Block::Kind::Text, .id = "alert" + (jstr(a, "id").empty() ? std::to_string(n++) : jstr(a, "id")),
                        .title = (severity == "error" ? "Error: " : severity == "warning" ? "Attention: " : "") + jstr(a, "title"), .text = plain(text)});
-        if (const Json &act = jget(a, "action"); !jstr(act, "label").empty())
+        if (jstr(a, "kind") == "bgworkStale")
+            out.push_back({.kind = Block::Kind::Buttons, .id = "dostale", .actions = {{"Change Schedule", [] { preferences("Library"); }}, {"Remind Me Later", [] { call("alertsSnooze"); }}}});
+        else if (const Json &act = jget(a, "action"); !jstr(act, "label").empty())
             out.push_back({.kind = Block::Kind::Buttons, .id = "do" + out.back().id, .actions = {{capitals(jstr(act, "label")), [url = jstr(act, "url"), target = jstr(act, "target")] {
                                if (!url.empty())
                                    openInBrowser(url);

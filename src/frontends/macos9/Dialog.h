@@ -31,6 +31,7 @@ public:
     void enableDefault(bool on);
     void press(size_t i);
     void cancel();
+    bool canCancel() const { return m_cancel >= 0; }
 
     void layout() override;
     bool otherKey(char c) override;
