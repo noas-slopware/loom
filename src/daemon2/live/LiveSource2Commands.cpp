@@ -75,6 +75,18 @@ void LiveSource2::rememberPage(const std::string &command, const Json &args)
         m_openPages[command] = {command, args};
 }
 
+// The playlist that was open on the connection before this one, as soon as the Core has sent it.
+void LiveSource2::reopenPlaylist()
+{
+    if (!m_playlistWait.isActive())
+        return;
+    for (const RoonObject *p : m_session->graph().byType("Playlist"))
+        if (loom::base::toHex(p->field("PlaylistId").toByteArray()) == m_playlistId) {
+            const bool onlyDuplicates = loom::base::jbool(m_roon.playlistInfo(), "onlyDuplicates");
+            return handleCommand("openPlaylist", Json{{"oid", std::to_string(p->oid)}, {"onlyDuplicates", onlyDuplicates}});
+        }
+}
+
 void LiveSource2::reloadPages()
 {
     using loom::base::jstr;
@@ -88,6 +100,12 @@ void LiveSource2::reloadPages()
             args = Json{{"key", jstr(m_roon.artist(), "key")}};
         else if (page.first == "openGenre" && jstr(args, "name").empty())
             args = Json{{"name", jstr(m_roon.genre(), "name")}};
+        else if (page.first == "openPlaylist" && !m_playlistOid && !m_playlistId.empty()) {
+            m_roon.props().merge("playlistInfo", Json{{"status", "InProgress"}, {"statusText", ""}});
+            m_playlistWait.start(10000);
+            reopenPlaylist();
+            continue;
+        }
         else if (page.first == "openPlaylist" && m_playlistOid && jstr(args, "oid") != std::to_string(m_playlistOid))
             continue;
         if ((page.first == "openArtist" && jstr(args, "key").empty()) || (page.first == "openGenre" && jstr(args, "name").empty()))
@@ -166,11 +184,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         m_retry.stop();
         m_attempt = 0;
         m_haveCore = false;
-        if (m_session) {
-            m_sessionConns.clear();
-            m_loop.deleteLater(std::move(m_session));
-            dropZones();
-        }
+        dropSession();
         discover();
         if (drop) {
             m_roon.setConnection(std::string(), "disconnected");
@@ -645,6 +659,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
                                         {"statusText", "This playlist has been deleted. Please select another."}});
             return;
         }
+        m_playlistWait.stop();
         if (m_playlistOid)
             m_session->release(m_playlistOid);
         m_playlistOid = p;

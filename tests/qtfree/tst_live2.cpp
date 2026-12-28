@@ -1067,6 +1067,29 @@ void acceptListenLater(const Json &oracle, Json &mine)
     CHECK_EQ(reloads, calls);
 }
 
+// After a reconnect loomd2 asks again for every page that was open (loomd2ReconnectPages), the recorded daemon only for the artist and the
+// work: the recorded calls are all there, and what the pages add is taken as it is.
+void acceptReopenedPages(Json &oracle, Json &mine)
+{
+    std::multiset<std::string> asked;
+    for (const Json &c : jget(mine, "calls"))
+        asked.insert(c.dump());
+    for (const Json &c : jget(oracle, "calls")) {
+        const auto at = asked.find(c.dump());
+        if (at == asked.end())
+            return;   // the comparison says what is missing
+        asked.erase(at);
+    }
+    oracle["calls"] = jget(mine, "calls");
+    Json said = Json::array();
+    for (const Json &m : jget(mine, "messages"))
+        if (m != Json("Roon couldn't load Discover (NotFound)."))   // the fake Core has none
+            said.push_back(m);
+    mine["messages"] = said;
+    for (const char *page : {"artistExtras", "genre"})
+        oracle["props"][page] = jget(jget(mine, "props"), page);
+}
+
 // Changed on purpose: once connected, loomd2 asks for what the zone needs first and for the library and the open pages one turn
 // later. The calls have to be the same ones, only their order may differ.
 void acceptConnectOrder(const Json &oracle, Json &mine)
@@ -1247,6 +1270,8 @@ TEST_CASE(loomd2AgainstRecording)
         acceptArtistFollowed(oracle[i]["state"], mineCompared[i]["state"]);
         if (const std::string label = jstr(mine[i], "label"); label == "connected" || label == "reconnect")
             acceptConnectOrder(oracle[i]["state"], mineCompared[i]["state"]);
+        if (contains(jstr(mine[i], "label"), "reconnect"))   // and the step after it
+            acceptReopenedPages(oracle[i]["state"], mineCompared[i]["state"]);
     }
     for (size_t i = 0; i < mine.size(); ++i) {
         std::vector<std::string> d;

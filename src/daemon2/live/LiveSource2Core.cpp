@@ -849,6 +849,7 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
     , m_queueRefresh(m_loop)
     , m_queueFill(m_loop)
     , m_followZoneTimer(m_loop)
+    , m_playlistWait(m_loop)
     , m_audioDevicesTimer(m_loop)
     , m_museTimer(m_loop)
     , m_signalPathTimer(m_loop)
@@ -923,6 +924,10 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
         }
     }));
     m_followZoneTimer.setSingleShot(true);
+    m_playlistWait.setSingleShot(true);
+    m_playlistWait.setCallback([this] {
+        m_roon.props().merge("playlistInfo", Json{{"status", "Error"}, {"statusText", "There was an error loading your playlist (NotFound)."}});
+    });
     m_followZoneTimer.setInterval(0);
     m_followZoneTimer.setCallback([this] {
         followZone();

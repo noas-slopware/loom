@@ -1220,6 +1220,7 @@ void LiveSource2::publishPlaylists()
     // occurred." (componentlibrary.broo:35104). FolderDeleted is the frontend's (the open folder id is gone from
     // playlistFolders); the streaming sign-in states are account (excluded).
     m_roon.props().set("playlistsError", Json(svc && rootFolder ? std::string() : std::string("MissingLibrary")));
+    reopenPlaylist();
 }
 
 void LiveSource2::followZone()
@@ -1678,35 +1679,56 @@ void LiveSource2::loadShelf(const Json &a)
 void LiveSource2::onClosed(const std::string &reason)
 {
     loom::base::logWarning("loomd: internal link closed: {}", reason);
+    m_roon.setInternalLink("offline");
+    dropSession();
+    publishCorePrefs();
+    resetAccountState();
+    m_coreSettingsTimer.start();
+    scheduleRetry();
+}
+
+// The connection goes and every object with it. The Core numbers its objects anew on the next one: a number kept from this one would
+// be released, read or played there as whatever has it by then. The pages that are open are asked for again (loadPages).
+void LiveSource2::dropSession()
+{
+    if (!m_session)
+        return;
+    // A playlist is opened by its object: the next session finds it by its own id.
+    if (const RoonObject *p = m_playlistOid ? m_session->graph().object(m_playlistOid) : nullptr)
+        m_playlistId = loom::base::toHex(p->field("PlaylistId").toByteArray());
+    for (uint64_t *o : {&m_playlistOid, &m_albumOid, &m_albumImagesHeld, &m_artistOid, &m_artistFull, &m_artistWorksBrowser, &m_artistLibraryWorks,
+                        &m_workOid, &m_workFull, &m_workBrowser, &m_genreOid, &m_genreEditOid, &m_tagOid, &m_folderOid, &m_searchRoot, &m_recentsRoot,
+                        &m_radioStationOid, &m_radioCategoryOid, &m_shareCardOid, &m_dspConfigOid, &m_dspEndpointOid})
+        *o = 0;
+    for (std::vector<uint64_t> *held : {&m_selectionHeld, &m_mergeHeld, &m_storageHeld})
+        held->clear();
+    m_albumConn.disconnect();
+    m_playlistWait.stop();
     // Shelf items were this session's objects: every shelf asks again on its next showing.
     m_shelfRetained.clear();
     m_shelfTotal.clear();
     m_shelfLoading.clear();
     m_roon.refreshShelves();
-    m_roon.setInternalLink("offline");
-    m_albumOid = 0;
-    m_searchRoot = 0;
     m_searchWatch.clear();
     m_searchParts.clear();
-    m_recentsRoot = 0;
     m_recentsLoading = false;
     m_recentsWatch.clear();
     m_recentItems.clear();
-    m_genreOid = 0;
     m_genreName.clear();   // the next session asks for the genre again
-    // These oids went with the session: never release, Discard or read them on the next one.
-    m_folderOid = 0;   // the folder page resolves its location again
     m_listRoots.clear();
+    // Home stays on the screen until the next session's answers are there.
+    ++m_homeGen;
+    m_homeConn.disconnect();
+    m_homeWatching = false;
+    m_homeRoots.clear();
+    m_homeInline.clear();
+    m_homeParts.clear();
     resetGapState();
     dropFocus();
     dropDiscography();   // LiveDiscography2.cpp
     m_sessionConns.clear();
     m_loop.deleteLater(std::move(m_session));
     dropZones();
-    publishCorePrefs();
-    resetAccountState();
-    m_coreSettingsTimer.start();
-    scheduleRetry();
 }
 
 void LiveSource2::scheduleRetry()

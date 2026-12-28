@@ -150,16 +150,7 @@ void LiveSource2::discover()
 
 void LiveSource2::connectTo(const roon2::CoreInfo &core)
 {
-    if (m_session) {
-        m_sessionConns.clear();
-        m_loop.deleteLater(std::move(m_session));
-        // A replaced session takes its objects along (see onClosed).
-        m_folderOid = 0;
-        m_listRoots.clear();
-        m_openPages.erase("openPlaylist");   // named by an object of that session
-        resetGapState();
-        dropZones();
-    }
+    dropSession();
     m_roon.setArtBase("http://" + core.host + ":" + std::to_string(core.httpPort));
     m_roon.setCoreName(core.name);
     m_roon.setInternalLink("connecting");
@@ -345,21 +336,15 @@ void LiveSource2::loadPages()
     restartLibrary();
     publishPlaylists();
     loadHome();   // Home asks on open too, but at startup it opens before the Core answers
-    if (!m_artistOid && !jstr(m_roon.artist(), "key").empty())
-        openArtist(jstr(m_roon.artist(), "key"));   // an artist page opened before the link was up
-    if (!jstr(m_roon.work(), "key").empty())
-        openWork(jstr(m_roon.work(), "key"));   // a work page opened before the link was up
-    // Pages opened while connecting asked for their lists (and a tag) too early: ask now.
-    for (auto it = m_pendingLists.cbegin(); it != m_pendingLists.cend(); ++it)
-        loadList(it->first, it->second);
-    m_pendingLists.clear();
-    if (!m_pendingTag.empty())
-        openTag(std::exchange(m_pendingTag, std::string()));
-    // The search page may have opened before the link was up (or across a reconnect).
+    // Whatever was opened before the link was up, or on the connection before this one.
+    m_pendingTag.clear();
+    m_pendingSearch.clear();
+    for (const auto &[name, args] : std::exchange(m_pendingLists, {}))
+        if (!m_openPages.contains("loadList:" + name))
+            loadList(name, args);
     if (m_recentsWanted)
         loadRecentSearches();
-    if (!m_pendingSearch.empty())
-        search(std::exchange(m_pendingSearch, std::string()));
+    reloadPages();
 }
 
 // The zone DuxRoon controls, in the internal graph: public zone_id is the hex of

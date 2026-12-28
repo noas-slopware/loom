@@ -96,6 +96,7 @@ private:
     void connectTo(const roon2::CoreInfo &core);
     void onReady();
     void loadPages();
+    void dropSession();
     void onClosed(const std::string &reason);
     void scheduleRetry();
     void handleCommand(const std::string &command, const Json &args);
@@ -180,6 +181,7 @@ private:
     std::unordered_map<std::string, std::string> m_queueProfiles;   // ProfileId -> name
     Json queueRow(size_t row) const;
     Timer m_followZoneTimer;
+    Timer m_playlistWait;   // running: the playlist that was open is still to come (reopenPlaylist)
     Timer m_audioDevicesTimer;
     void loadQueue();
     // Library::<method>(<argType> target, Sooid profile, <ret>): retain the result, then call read()
@@ -298,6 +300,8 @@ private:
     bool handleMuseCommand(const std::string &command, const Json &args);
     Json museDump(uint64_t oid, int depth) const;
     uint64_t m_playlistOid = 0;
+    std::string m_playlistId;    // the open playlist's own id, when its session is gone (dropSession)
+    void reopenPlaylist();
     Json m_pendingDeletes = Json::array();
     // Home: retained answers by section, rebuilt into the home prop as objects land.
     std::map<std::string, uint64_t> m_homeRoots;
@@ -309,7 +313,7 @@ private:
     int m_homeGen = 0;           // answers asked for before resetHome() are dropped
     // The pages frontends have asked for ("openAlbum", "loadList:tags", ...) with their arguments, the last of each kind.
     void rememberPage(const std::string &command, const Json &args);
-    void reloadPages();          // ask for all of them again (another profile)
+    void reloadPages();          // ask for all of them again (another profile, another connection)
     std::map<std::string, std::pair<std::string, Json>> m_openPages;
     int m_statsSeq = 0;
     bool buildHome();
