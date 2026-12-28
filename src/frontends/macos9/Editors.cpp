@@ -512,6 +512,8 @@ Json bare(const Json &v)
     return jget(v, "performer").is_object() ? Json{{"performer", who(jget(v, "performer"))}, {"role", jstr(v, "role")}} : who(v);
 }
 
+constexpr const char *kFileDate = "_fileDate";   // among the changes: the import date is to come from the files
+
 void metadataEditor(const std::string &kind, const std::vector<std::string> &oids)
 {
     const bool multi = oids.size() > 1, many = oids.size() >= 1000;   // Roon: so many only get their sources chosen
@@ -591,10 +593,29 @@ void metadataEditor(const std::string &kind, const std::vector<std::string> &oid
                 rows.push_back(buttons({{"Edit Discs…", [oids] { discList(oids[0]); }}}, "", jstr(info, "discText")));
             }
         }
+        const Json &from = multi ? jget(info, "importDate") : jget(jget(info, "importDate"), "fileTimes");
+        const auto known = [&from](const char *time) { return jget(from, time).is_boolean() ? jbool(from, time) : !jget(from, time).is_null(); };
+        if (kind == "track" && !many && from.is_object()) {
+            // Instead of a date of one's own: that of each file.
+            const std::string now = jstr(*pending, kFileDate);
+            const auto take = [pending, now, &d](const char *which) {
+                return [pending, now, which, &d] {
+                    now == which ? void(pending->erase(kFileDate)) : void((*pending)[kFileDate] = which);
+                    pending->erase("importDate");
+                    d.redo();
+                };
+            };
+            rows.push_back(buttons({{"From Creation Date", take("creation"), known("fromCreation")}, {"From Modification Date", take("modification"), known("fromModification")}}, "Import date",
+                                   now.empty() ? "Takes the date from the files." : "Will be the " + now + " date of " + (oids.size() == 1 ? "the file." : "each file.")));
+        }
         return rows;
     }, [=](FormDialog &d) {
         d.button("Save", [=] {
             Json a = oidArgs(kind, oids);
+            if (const std::string from = jstr(*pending, kFileDate); !from.empty()) {
+                a["importDate"] = from;
+                pending->erase(kFileDate);
+            }
             a["fields"] = many ? Json::object() : *pending;
             if (multi)
                 for (const char *key : {"credits", "mainPerformers", "composers"})

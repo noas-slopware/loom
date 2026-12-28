@@ -1,6 +1,7 @@
 #include "Library.h"
 
 #include "App.h"
+#include "Dates.h"
 #include "Devices.h"
 #include "Preferences.h"
 #include "Sheets.h"
@@ -118,29 +119,67 @@ void chooseCoreFolder(bool dropbox, std::function<void(const std::string &, cons
     fill();
 }
 
+// Whether the folder that is being chosen is on a network share.
+static bool onShare()
+{
+    const Json &b = prop("storageBrowse");
+    for (const Json &d : asArray(jget(b, "drives")))
+        if (jstr(d, "oid") == jstr(b, "drive"))
+            return jint(d, "type") == 1;
+    return false;
+}
+
 void storageOptions(const Json &location, const std::string &entry)
 {
     const Json &config = jget(location, "config");
+    const bool adding = !entry.empty(), options = adding || jbool(location, "canEditOptions"), move = !adding && jbool(location, "canEditLocation");
+    const bool share = adding ? onShare() : jstr(location, "type") == "CIFSShare";
     auto st = std::make_shared<Json>(Json{{"ignoreItunes", jbool(config, "ignoreItunes")}, {"ignorePlaylists", jbool(config, "ignorePlaylists")},
                                           {"ignorePatterns", jget(config, "ignorePatterns").is_array() ? jget(config, "ignorePatterns") : asArray(jget(prop("storage"), "defaultIgnorePatterns"))},
-                                          {"rescanDelay", jint(config, "rescanDelay")}, {"schedule", jbool(config, "schedule")}});
-    showForm(entry.empty() ? "Edit " + jstr(location, "name") : "Add Folder", 460, 320, {}, [st](FormDialog &d) {
+                                          {"rescanDelay", adding ? 4 : jint(config, "rescanDelay")}, {"schedule", jbool(config, "schedule")}});
+    auto folder = std::make_shared<std::pair<std::string, std::string>>(entry, adding ? jstr(prop("storageBrowse"), "path") : jstr(location, "path"));   // the chosen one, and its path
+    showForm(adding ? "Add Folder" : "Edit " + jstr(location, "name"), 460, 340, {"backups"}, [=](FormDialog &d) {
         const auto flip = [st, &d](const char *key, bool inverse) {
             return [st, &d, key, inverse](bool on) {
                 (*st)[key] = on != inverse;
                 d.redo();
             };
         };
-        Rows_ rows = {check("Import iTunes playlists", !jbool(*st, "ignoreItunes"), flip("ignoreItunes", true)), check("Import other playlists", !jbool(*st, "ignorePlaylists"), flip("ignorePlaylists", true))};
-        std::vector<Option> hours = {{"Only on startup", 0}, {"1 hour", 1}};
-        for (int h : {2, 4, 8, 12, 24})
-            hours.push_back({std::format("{} hours", h), h});
-        rows.push_back(choice("rescan", "Automatic rescan", hours, jint(*st, "rescanDelay"), [st, &d](const Json &v) {
-            (*st)["rescanDelay"] = v;
-            d.redo();
-        }));
-        rows.push_back(check("Only during scheduled background work", jbool(*st, "schedule"), flip("schedule", false)));
-        rows.push_back(head("Ignored paths"));
+        Rows_ rows;
+        for (const Json &s : asArray(jget(prop("backups"), "schedules")))
+            if (!jstr(jget(s, "status"), "state").empty()) {
+                rows.push_back(note("Backup in progress. Please save after backup is complete."));
+                break;
+            }
+        rows.push_back(head("Folder", "Roon will scan this folder, and any supported files it finds will be added to your library. It will also monitor this folder for future imports."));
+        if (move)
+            rows.push_back(buttons({{"Choose…", [folder, &d] {
+                                         chooseCoreFolder(false, [folder, &d](const std::string &e, const std::string &path) {
+                                             *folder = {e, path};
+                                             d.redo();
+                                         });
+                                     }}}, folder->second));
+        else
+            rows.push_back(note(folder->second));
+        if (!options)
+            return rows;
+        rows.push_back(head("Options"));
+        rows.push_back(check("Import iTunes playlists", !jbool(*st, "ignoreItunes"), flip("ignoreItunes", true), "If an iTunes XML is found in this folder, Roon will import any iTunes playlists into your library."));
+        rows.push_back(check("Import other playlists", !jbool(*st, "ignorePlaylists"), flip("ignorePlaylists", true), "If any M3U files are found in this folder, Roon will import them into your library."));
+        if (share) {
+            std::vector<Option> hours = {{"Only on startup", 0}, {"1 hour", 1}};
+            for (int h : {2, 4, 8, 12, 24})
+                hours.push_back({std::format("{} hours", h), h});
+            FormRow every = choice("rescan", "Automatic rescan", hours, jint(*st, "rescanDelay"), [st, &d](const Json &v) {
+                (*st)["rescanDelay"] = v;
+                (*st)["schedule"] = false;
+                d.redo();
+            });
+            every.help = "How often the folder is also searched for changes that it didn't report.";
+            rows.push_back(std::move(every));
+            rows.push_back(check("Only rescan during scheduled background work", jbool(*st, "schedule"), flip("schedule", false)));
+        }
+        rows.push_back(head("Ignored paths", "Folders matching any of these patterns will be skipped when Roon scans."));
         const Json patterns = (*st)["ignorePatterns"];
         for (size_t i = 0; i < patterns.size(); ++i)
             rows.push_back(buttons({{"Remove", [st, &d, i] {
@@ -148,23 +187,30 @@ void storageOptions(const Json &location, const std::string &entry)
                                          d.redo();
                                      }}}, jstr(patterns[i])));
         rows.push_back(buttons({{"Add…", [st, &d] {
-                                     askText("Ignored Path", "Path:", "", "Add", [st, &d](const std::string &p) {
-                                         if (!base::trimmed(p).empty())
-                                             (*st)["ignorePatterns"].push_back(base::trimmed(p));
+                                     askText("Ignored Paths", "Pattern (several with ; between them):", "", "Add", [st, &d](const std::string &typed) {
+                                         Json &all = (*st)["ignorePatterns"];
+                                         for (size_t from = 0; from <= typed.size();) {
+                                             const size_t to = std::min(typed.find(';', from), typed.size());
+                                             if (const Json one = base::trimmed(typed.substr(from, to - from)); one != "" && std::find(all.begin(), all.end(), one) == all.end())
+                                                 all.push_back(one);
+                                             from = to + 1;
+                                         }
                                          d.redo();
                                      });
                                  }}}));
         return rows;
-    }, [st, entry, oid = jstr(location, "oid")](FormDialog &d) {
-        d.button(entry.empty() ? "Save" : "Add", [st, entry, oid] {
-            Json a = *st;
-            a[entry.empty() ? "oid" : "entry"] = entry.empty() ? oid : entry;
-            call(entry.empty() ? "storageEdit" : "storageAdd", a);
+    }, [=, oid = jstr(location, "oid")](FormDialog &d) {
+        d.button(adding ? "Add" : "Save", [=] {
+            Json a = options ? *st : Json::object();
+            if (!adding)
+                a["oid"] = oid;
+            if (!folder->first.empty())
+                a["entry"] = folder->first;
+            call(adding ? "storageAdd" : "storageEdit", a);
             return true;
         });
         d.cancelButton();
-        if (!entry.empty())
-            d.closed = releaseFolders;
+        d.closed = releaseFolders;
     });
 }
 
@@ -376,7 +422,7 @@ void skippedFiles()
             const Json &x = jget(st->up ? a : b, st->sort), &y = jget(st->up ? b : a, st->sort);
             return x < y;
         });
-        l.note->set(!all.is_array() ? "Loading…" : rows.empty() ? "No skipped files." : std::format("{} files Roon was unable to import", rows.size()));
+        l.note->set(!all.is_array() ? "Loading…" : rows.empty() ? "No skipped files." : std::format("Roon was unable to import {} file{}. Unsupported formats, and files whose names it can't read, aren't listed.", rows.size(), rows.size() == 1 ? "" : "s"));
         l.table->showSort(st->sort, st->up);
         l.table->rows.setList(Json(rows));
     };
@@ -521,10 +567,11 @@ static void restoring()
 
 void backupList(const std::string &location)
 {
-    const ListDialog l = listDialog("Backups", 420, 280, {{"Name", 210, [](const Json &r) { return jstr(r, "name").empty() ? jstr(r, "backupName") : jstr(r, "name"); }}, {"Date", 140, [](const Json &r) { return jstr(r, "date"); }}}, false);
+    const ListDialog l = listDialog("Backups", 540, 280, {{"Server", 140, [](const Json &r) { return jstr(r, "machineName"); }}, {"Date", 170, [](const Json &r) { return jdouble(r, "dateMs") > 0 ? dayAndTime(jdouble(r, "dateMs")) : std::string(); }},
+                                                             {"Backup", 180, [](const Json &r) { return jstr(r, "description").empty() ? jstr(r, "backupName") : jstr(r, "description"); }}}, false);
     const auto fill = [l] {
         const Json items = asArray(jget(prop("backups"), "items"));
-        l.note->set(items.empty() ? "No backups found." : std::format("{} backups", items.size()));
+        l.note->set(!items.empty() ? std::format("{} backup{}", items.size(), items.size() == 1 ? "" : "s") : jstr(prop("backups"), "itemsState") == "loading" ? "Loading…" : jstr(prop("backups"), "itemsText"));
         l.table->rows.setList(items);
     };
     const auto act = [l, location](const char *title, const char *question, const char *more, const char *method) {
@@ -537,7 +584,7 @@ void backupList(const std::string &location)
             const bool deletes = method == std::string("backupDelete");
             ask(question, more, {{"Cancel"}, {deletes ? "Delete" : "Restore", [=] {
                                                   deletes ? deleting() : restoring();
-                                                  call(method, Json{{"location", location}, {"machineId", jstr(b, "machineId")}, {"backupName", jstr(b, "backupName").empty() ? jstr(b, "name") : jstr(b, "backupName")}});
+                                                  call(method, Json{{"location", location}, {"machineId", jstr(b, "machineId")}, {"backupName", jstr(b, "backupName")}});
                                               }}});
             return false;
         });

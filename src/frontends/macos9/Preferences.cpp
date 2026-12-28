@@ -185,10 +185,24 @@ Rows_ storage(State &, FormDialog &)
                   buttons({{"Add Folder…", [] { chooseCoreFolder(false, [](const std::string &entry, const std::string &) { storageOptions(Json::object(), entry); }); }}, {"Add Network Share…", [] { addShare(); }}})};
     for (const Json &l : asArray(jget(s, "locations"))) {
         const std::string oid = jstr(l, "oid"), path = jstr(l, "path");
-        std::string state = jbool(l, "isScanning") ? "Scanning now…" : !jbool(l, "isOnline") ? (jstr(l, "offlineReason").empty() ? "Offline" : jstr(l, "offlineReason"))
-                          : jbool(l, "realTime") ? "Watching for new files in real time" : scanned(jdouble(l, "lastScanMs"));
-        if (jint(l, "musicFileCount") && jbool(l, "isOnline"))
-            state += std::format(", {} tracks imported", jint(l, "musicFileCount"));
+        static const std::map<std::string, std::string> reasons = {
+            {"DirectoryNotReady", "This directory is not available. Check the directory, or edit this folder if it's been moved."},
+            {"DirectoryEmpty", "This directory appears to be empty. Add some files, or edit this folder if it's been moved."},
+            {"DriveNotReady", "This drive is not available. Check the drive, or edit this folder if it's been moved."}, {"Disabled", "Disabled"}};
+        const std::string why = jstr(l, "offlineReason");
+        const bool online = jbool(l, "isOnline"), live = jbool(l, "realTime");
+        std::string state = why == "Removing" ? "Removing folder…" : jbool(l, "isScanning") ? "Scanning now…"
+                          : online && live ? "Watching for new files in real time" : online && jstr(l, "type") == "CIFSShare" ? "Connected" : scanned(jdouble(l, "lastScanMs"));
+        if (jbool(l, "isEnabled") && why != "Removing") {
+            const int tracks = jint(l, "musicFileCount"), files = jint(l, "scannedFileCount");
+            state += std::format(", {} track{} imported", tracks, tracks == 1 ? "" : "s");
+            if (jbool(l, "isScanning") || files > 0)
+                state += std::format(", {} file{} scanned", files, files == 1 ? "" : "s");
+        }
+        if (const auto known = reasons.find(why); known != reasons.end())
+            state += "\n" + known->second;
+        else if (!online && why != "Removing")
+            state += "\n" + (why.empty() ? "Offline" : why);
         rows.push_back(head(jstr(l, "name"), (path.empty() ? "" : path + "\n") + state));
         std::vector<Action> actions;
         if (jbool(l, "canEditLocation") || jbool(l, "canEditOptions"))
@@ -208,8 +222,24 @@ Rows_ storage(State &, FormDialog &)
         rows.push_back(head("iTunes libraries (Roon 1.2 and older)"));
         for (const Json &l : asArray(jget(it, "locations")))
             rows.push_back(buttons({{"Remove…", [oid = jstr(l, "oid")] {
-                                         ask("Remove this iTunes library?", "Roon has a new and improved way to import your iTunes library and playlists. Because the older one has been replaced, removing this library cannot be undone.",
-                                             {{"Cancel"}, {"Remove", [oid] { call("storageRemove", Json{{"oid", oid}}); }}});
+                                         const auto sure = std::make_shared<bool>(false);
+                                         showForm("Remove iTunes Library", 420, 210, {}, [sure](FormDialog &d) {
+                                             return Rows_{note("Roon has a new and improved way to import your iTunes library and playlists."),
+                                                          note("You can continue to use the previous one for now, but it is no longer available to new users and may be phased out. Because it has been replaced, removing this iTunes library cannot be undone."),
+                                                          check("I understand that I will not be able to undo this", *sure, [sure, &d](bool on) {
+                                                              *sure = on;
+                                                              d.redo();
+                                                          })};
+                                         }, [sure, oid](FormDialog &d) {
+                                             d.button("Cancel", [] { return true; });
+                                             d.sideButton("Remove", [sure, oid] {
+                                                 if (*sure)
+                                                     call("storageRemove", Json{{"oid", oid}});
+                                                 else
+                                                     SysBeep(1);
+                                                 return *sure;
+                                             });
+                                         });
                                      }}}, jstr(l, "name"), jbool(l, "isOnline") ? "" : jstr(l, "offlineReason")));
     }
     rows.push_back(head("Import location", jstr(s, "importLocationMissingText")));
@@ -330,7 +360,13 @@ Rows_ arc(State &, FormDialog &)
         call("arcSetPort", Json{{"port", n ? Json(*n) : Json(nullptr)}});
     }));
     rows.push_back(buttons({{"Reset", [] { call("arcSetPort", Json{{"port", nullptr}}); }}}));
-    if (const std::string why = jstr(a, "reason"); !ready && !why.empty()) {
+    rows.push_back(head("Roon Server information"));
+    const Json &server = jget(prop("serverSettings"), "server");
+    for (const auto &[label, value] : {std::pair{"Hostname", text("coreName")}, {"MAC address", jstr(a, "mac")}, {"IPv6 address", jstr(a, "externalIpv6")},
+                                       {"IPv4 address", jstr(a, "localIp").empty() ? jstr(server, "ipAddress") : jstr(a, "localIp")}})
+        if (!value.empty())
+            rows.push_back(fact(label, value));
+    if (const std::string why = jstr(a, "reason"); !ready && why.find_first_not_of("{} \t\r\n") != std::string::npos) {
         rows.push_back(head("Diagnostics data for Roon Support"));
         rows.push_back(note(why));
         rows.push_back(buttons({{"Copy", [why] { copyText(why); }}}));
@@ -489,6 +525,54 @@ void cleanUp()
     });
 }
 
+std::string hourText(int h) { return std::format("{} {}", h % 12 ? h % 12 : 12, h < 12 ? "AM" : "PM"); }
+
+void workSchedule()
+{
+    struct Hours {
+        int from, to;
+        bool off;
+    };
+    const Json &now = jget(prop("libraryMaintenance"), "analysis");
+    const auto st = std::make_shared<Hours>(jint(now, "scheduleStart") / 3600 % 24, jint(now, "scheduleEnd") / 3600 % 24, jbool(now, "scheduleDisabled"));
+    showForm("Background Work", 400, 210, {}, [st](FormDialog &d) {
+        std::vector<Option> hours;
+        for (int h = 0; h < 24; ++h)
+            hours.push_back({hourText(h), h});
+        const auto pick = [st, &d](int Hours::*which) {
+            return [st, &d, which](const Json &v) {
+                (*st).*which = v.get<int>();
+                d.redo();
+            };
+        };
+        Rows_ rows = {note("Configure when your server can run background metadata updates and maintenance processes."),
+                      check("Disable schedule (run continuously)", st->off, [st, &d](bool on) {
+                          st->off = on;
+                          d.redo();
+                      })};
+        if (!st->off) {
+            rows.push_back(choice("from", "Start time", hours, st->from, pick(&Hours::from)));
+            rows.push_back(choice("to", "End time", hours, st->to, pick(&Hours::to)));
+        }
+        return rows;
+    }, [st](FormDialog &d) {
+        d.button("Save", [st] {
+            if (!st->off && (st->to - st->from + 24) % 24 < 4) {
+                ask("The window must be at least 4 hours long.", "", {{"OK"}});
+                return false;
+            }
+            call("analysisSet", Json{{"scheduleStart", st->from * 3600}, {"scheduleEnd", st->to * 3600}, {"scheduleDisabled", st->off}});
+            return true;
+        });
+        d.cancelButton();
+        d.sideButton("Defaults", [st, &d] {
+            *st = {1, 5, false};
+            d.redo();
+            return false;
+        });
+    });
+}
+
 Rows_ library(State &, FormDialog &)
 {
     const Json &maps = prop("libraryMappings"), &status = prop("libraryStatus"), &analysis = jget(prop("libraryMaintenance"), "analysis"), &can = jget(maps, "supported");
@@ -496,7 +580,9 @@ Rows_ library(State &, FormDialog &)
     Rows_ rows = {head("Library", jint(status, "hiddenTrackCount") || jint(status, "hiddenAlbumCount") ? std::format("Hidden albums: {}, hidden tracks: {}", jint(status, "hiddenAlbumCount"), jint(status, "hiddenTrackCount")) : "")};
     rows.push_back(buttons({{"Import Settings…", [] { importSettings(); }}}, "", "Settings relating to how your music files are imported into Roon."));
     if (supported("genres"))
-        rows.push_back(buttons({{"Genre Mappings…", [] { genreMappings(); }}}, "", "Map genres embedded in your music files to genres within Roon."));
+        rows.push_back(buttons({{"Genre Mappings…", [] { genreMappings(); }}}, "",
+                               jget(jget(prop("libraryMaintenance"), "import"), "UseLocalGenres") == false ? "In order to use this feature, \"Use genres extracted from file tags\" must be enabled in Import Settings."
+                                                                                                          : "Map genres embedded in your music files to genres within Roon."));
     if (supported("skippedFiles"))
         rows.push_back(buttons({{"Skipped Files…", [] { skippedFiles(); }}}, "", "See a list of files that Roon skipped while importing."));
     rows.push_back(buttons({{"Clean Up Library…", [] {
@@ -524,14 +610,12 @@ Rows_ library(State &, FormDialog &)
         rows.push_back(std::move(background));
         if (jbool(analysis, "onDemandSupported"))
             rows.push_back(choice("ondemand", "On demand", {{"Off", "Off"}, {"Normal", "Normal"}, {"Fast", "Fast"}}, jget(analysis, "onDemand"), [](const Json &v) { call("analysisSet", Json{{"onDemand", v}}); }));
-        std::vector<Option> hours;
-        for (int h = 0; h < 24; ++h)
-            hours.push_back({std::format("{}:00 {}", h % 12 ? h % 12 : 12, h < 12 ? "AM" : "PM"), h});
-        const int from = jint(analysis, "scheduleStart") / 3600, to = jint(analysis, "scheduleEnd") / 3600;
-        const auto times = [](int a, int b) { call("analysisSet", Json{{"scheduleStart", a * 3600}, {"scheduleEnd", b * 3600}, {"scheduleDisabled", false}}); };
-        rows.push_back(head("Background work schedule", jbool(analysis, "scheduleDisabled") ? "The schedule is disabled." : ""));
-        rows.push_back(choice("from", "From", hours, from, [times, to](const Json &v) { times(v.get<int>(), to); }));
-        rows.push_back(choice("to", "To", hours, to, [times, from](const Json &v) { times(from, v.get<int>()); }));
+        const int from = jint(analysis, "scheduleStart") / 3600 % 24, to = jint(analysis, "scheduleEnd") / 3600 % 24;
+        std::string when = jbool(analysis, "scheduleDisabled") ? "Schedule disabled." : "Current schedule: " + hourText(from) + " to " + hourText(to) + ".";
+        if (jbool(analysis, "stale"))
+            when += "\nBackground work hasn't run in 7+ days! Consider adjusting your schedule.";
+        rows.push_back(head("Background work", "When the server updates metadata and does its maintenance."));
+        rows.push_back(buttons({{"Schedule…", workSchedule}}, "", when));
     }
     for (const auto &[what, list, kind, title] : {std::tuple{"performers", "artists", "artist", "Merged artists"}, {"works", "works", "work", "Merged compositions"}})
         if (jbool(can, what) && !asArray(jget(maps, list)).empty()) {
@@ -584,18 +668,18 @@ Rows_ backups(State &, FormDialog &)
         if (const std::string how = backupText(jget(s, "status").is_object() ? jget(s, "status") : s); !how.empty())
             rows.push_back(note(how));
         rows.push_back(buttons({{"Edit…", [s] { backupSchedule(s); }},
-                                {"Back Up Now…", [oid] { ask("Back up the database now?", "", {{"Back Up", [oid] { call("backupNowAutomatic", Json{{"oid", oid}}); }}, {"Cancel"}}); }},
+                                {"Back Up Now…", [oid] { ask("Back up the database now?", "Playback will stop and Roon will be unavailable for a few minutes before the backup starts.", {{"Back Up", [oid] { call("backupNowAutomatic", Json{{"oid", oid}}); }}, {"Cancel"}}); }},
                                 {"Remove…", [oid] {
                                      ask("Are you sure you want to remove this backup destination?", "This will not remove any backup files.", {{"Cancel"}, {"Remove", [oid] { call("backupScheduleRemove", Json{{"oid", oid}}); }}});
                                  }}}));
     }
     rows.push_back(buttons({{"Add a Schedule…", [] { backupSchedule(Json::object()); }}}));
-    rows.push_back(head("Backup now"));
+    rows.push_back(head("Backup now", "Backup your Roon database immediately. Playback will stop and Roon will be unavailable for a few minutes before the backup starts."));
     if (const std::string how = backupText(now); !how.empty())
         rows.push_back(note(how));
     rows.push_back(buttons({{"Choose Folder…", [] {
                                  chooseCoreFolder(true, [](const std::string &entry, const std::string &path) {
-                                     ask("Back up the database now?", path, {{"Back Up", [entry] {
+                                     ask("Back up the database now?", "To " + path + ".\nPlayback will stop and Roon will be unavailable for a few minutes before the backup starts.", {{"Back Up", [entry] {
                                                                                   call("backupNowManual", Json{{"entry", entry}});
                                                                                   releaseFolders();
                                                                               }}, {"Cancel", releaseFolders}});

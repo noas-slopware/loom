@@ -5,6 +5,7 @@
 #include "Dialog.h"
 #include "Pages.h"
 
+#include "base/ShareTargets.h"
 #include "daemon2/Ipc.h"
 
 #include <InternetConfig.h>
@@ -173,6 +174,20 @@ void previewDelete()
                 indexes.push_back(jget(i, "index"));
         call("setDeleteSelection", Json{{"indexes", indexes}});
     };
+    // Every line that can be chosen, or none.
+    const auto all = [](bool on) {
+        return [on] {
+            Json indexes = Json::array();
+            if (on)
+                for (const Json &i : asArray(jget(Backend::get().prop("deletePreview"), "items")))
+                    if (jbool(i, "selectable"))
+                        indexes.push_back(jget(i, "index"));
+            call("setDeleteSelection", Json{{"indexes", indexes}});
+            return false;
+        };
+    };
+    raw->sideButton("Select All", all(true));
+    raw->sideButton("Select None", all(false));
     raw->arrange = [=](Rect r) {
         const int h = text->fit(widthOf(r));
         text->place(rect(r.left, r.top, r.right, r.top + h));
@@ -272,6 +287,11 @@ void shareItem(const std::string &kind, const std::string &oid, const Json &head
     });
     raw->cancelButton("Cancel");
     raw->sideButton("Picture…", picture);
+    raw->sideButton("Email…", [url, about] {
+        if (!url().empty())
+            openInBrowser("mailto:?subject=" + share::percentEncoded(about) + "&body=" + share::percentEncoded(url()));
+        return false;
+    });
     const auto fill = [=] {
         const Json &s = Backend::get().prop("shareLink");
         link->set(jbool(s, "failed") ? "Roon couldn't make a link for this." : url().empty() ? "Getting the link…" : url());

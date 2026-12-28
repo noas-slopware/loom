@@ -1,6 +1,7 @@
 #include "Muse.h"
 
 #include "App.h"
+#include "FormRows.h"
 #include "Files.h"
 #include "Sheets.h"
 #include "Text.h"
@@ -30,14 +31,6 @@ void call(const std::string &method, const Json &args = Json::object()) { Backen
 void setValue(const std::string &oid, const std::string &prop, const Json &value) { call("dspSet", Json{{"oid", oid}, {"prop", prop}, {"value", value}}); }
 const Json &dsp() { return Backend::get().prop("zoneDsp"); }
 std::string named(const Json &j, const char *otherwise) { return jstr(j, "name").empty() ? otherwise : jstr(j, "name"); }
-FormRow head(std::string title, std::string help = {}) { return {.kind = RowKind::Head, .label = std::move(title), .help = std::move(help)}; }
-FormRow note(std::string text) { return {.kind = RowKind::Note, .text = std::move(text)}; }
-FormRow check(std::string label, bool on, std::function<void(bool)> fn) { return {.kind = RowKind::Check, .label = std::move(label), .on = on, .toggled = std::move(fn)}; }
-
-FormRow number(std::string id, std::string label, double value, double least, double most, std::string unit, std::function<void(double)> fn)
-{
-    return {.kind = RowKind::Number, .id = std::move(id), .label = std::move(label), .unit = std::move(unit), .value = value, .least = least, .most = most, .set = std::move(fn)};
-}
 
 // ---- the parametric equalizer
 
@@ -242,6 +235,18 @@ void addSpec(std::vector<FormRow> &rows, const std::string &oid, const Json &giv
                         if (moved)
                             sendSpec(oid, *shown);
                     }});
+    // What the graph shows, up and down: a part of the settings, so other clients show the same.
+    const Graph now(rect(0, 0, 100, 100), spec);
+    const double span = now.most - now.least;
+    const auto range = [oid, spec](double to) {
+        return [oid, spec, to] {
+            Json s = spec;
+            s["yMaxDb"] = to;
+            s["yMinDb"] = -to;
+            sendSpec(oid, s);
+        };
+    };
+    rows.push_back({.kind = RowKind::Buttons, .actions = {{"Zoom In", range(std::max(3.0, span / 4)), span > 6}, {"Zoom Out", range(std::min(48.0, span)), span < 96}}});
     rows.push_back(number("pre" + oid, "Pre-gain", jdouble(spec, "gainDb"), -12, 12, "dB", [oid, spec](double v) {
         Json s = spec;
         s["gainDb"] = v;
@@ -340,6 +345,35 @@ void addControl(std::vector<FormRow> &rows, const Json &c)
     rows.push_back(std::move(row));
 }
 
+void mixingRule(const std::string &sub, const Json &channels)
+{
+    struct Rule {
+        Json from, to;
+        double gain = 0;
+    };
+    const auto st = std::make_shared<Rule>(channels[0], channels[0]);
+    std::vector<Option> all;
+    for (const Json &c : channels)
+        all.push_back({jstr(c, "name"), c});
+    showForm("Add Mixing Rule", 380, 160, {}, [st, all](FormDialog &d) {
+        const auto pick = [st, &d](Json Rule::*which) {
+            return [st, &d, which](const Json &v) {
+                (*st).*which = v;
+                d.redo();
+            };
+        };
+        return std::vector<FormRow>{choice("from", "Input channel", all, st->from, pick(&Rule::from)), choice("to", "Output channel", all, st->to, pick(&Rule::to)),
+                     number("gain", "Gain", st->gain, 0, 0, "dB", [st](double v) { st->gain = v; })};
+    }, [st, sub](FormDialog &d) {
+        d.button("Add", [st, sub] {
+            const auto channel = [](const Json &c) { return Json{{"name", jstr(c, "name")}, {"channel", jget(c, "channel")}}; };
+            call("dspRemixAddRule", Json{{"oid", sub}, {"input", channel(st->from)}, {"output", channel(st->to)}, {"gainDb", st->gain}});
+            return true;
+        });
+        d.cancelButton();
+    });
+}
+
 // One step of a procedural equalizer.
 void addOperation(std::vector<FormRow> &rows, const std::string &peq, const Json &op, bool allChannels, size_t at, size_t count)
 {
@@ -358,7 +392,7 @@ void addOperation(std::vector<FormRow> &rows, const std::string &peq, const Json
         rows.push_back(number(oid + "gain", "Volume", jdouble(op, "gainDb"), 0, 0, "dB", [oid](double v) { setValue(oid, "GainDb", v); }));
     } else if (kind == "delay") {
         for (const Json &r : asArray(jget(op, "rules")))
-            if (!jbool(r, "hidden"))
+            if (allChannels || !jbool(r, "hidden"))
                 rows.push_back(number(jstr(r, "oid"), jstr(r, "name"), jdouble(r, "delayMs"), 0, 0, "ms", [o = jstr(r, "oid")](double v) { setValue(o, "DelayMs", v); }));
     } else if (kind == "remix") {
         const Json channels = asArray(jget(op, "allChannels"));
@@ -380,10 +414,7 @@ void addOperation(std::vector<FormRow> &rows, const std::string &peq, const Json
             rows.push_back(check("Invert phase", jbool(r, "invertPhase"), [o](bool on) { setValue(o, "InvertPhase", on); }));
             rows.push_back({.kind = RowKind::Buttons, .actions = {{"Remove Rule", [sub, o] { call("dspRemixRemoveRule", Json{{"oid", sub}, {"rule", o}}); }}}});
         }
-        rows.push_back({.kind = RowKind::Buttons, .actions = {{"Add Mixing Rule", [sub, channels] {
-                                                               const auto at = [&](size_t i) { return Json{{"name", jstr(channels[i], "name")}, {"channel", jget(channels[i], "channel")}}; };
-                                                               call("dspRemixAddRule", Json{{"oid", sub}, {"input", at(0)}, {"output", at(0)}, {"gainDb", 0}});
-                                                           }, !channels.empty()}}});
+        rows.push_back({.kind = RowKind::Buttons, .actions = {{"Add Mixing Rule…", [sub, channels] { mixingRule(sub, channels); }, !channels.empty()}}});
     }
     bool first = true;
     for (const Json &c : asArray(jget(op, "channels")))
@@ -662,6 +693,8 @@ std::vector<FormRow> MuseWindow::filter(const Json &it)
             rows.push_back(std::move(rate));
         }
     } else if (kind == "speakerSetup") {
+        const Json controls = asArray(jget(it, "controls"));
+        const bool inverts = std::any_of(controls.begin(), controls.end(), [](const Json &c) { return jstr(c, "prop") == "InvertPhase"; });
         for (const Json &s : asArray(jget(it, "speakers"))) {
             const std::string o = jstr(s, "oid");
             rows.push_back(head(jstr(s, "name")));
@@ -669,7 +702,8 @@ std::vector<FormRow> MuseWindow::filter(const Json &it)
             far.help = std::format("{:.2f} ms delay", jdouble(s, "delayMs"));
             rows.push_back(std::move(far));
             rows.push_back(number(o + "gain", "Gain", jdouble(s, "gainDb"), 0, 0, "dB", [o](double v) { setValue(o, "GainDb", v); }));
-            rows.push_back(check("Invert phase", jbool(s, "invertPhase"), [o](bool on) { setValue(o, "InvertPhase", on); }));
+            if (inverts)
+                rows.push_back(check("Invert phase", jbool(s, "invertPhase"), [o](bool on) { setValue(o, "InvertPhase", on); }));
         }
     } else if (kind == "convolution") {
         rows.push_back(head("Currently selected filter"));
@@ -710,6 +744,11 @@ std::vector<FormRow> MuseWindow::filter(const Json &it)
                                                            }}}});
     } else if (kind == "headphoneEq") {
         headphones(rows, it);
+    }
+    static const std::set<std::string> known = {"src", "speakerSetup", "convolution", "parametricEq", "peq", "headphoneEq", "radiance"};
+    if (asArray(jget(it, "controls")).empty() && !known.contains(kind)) {
+        rows.push_back(head("Precision audio control", "MUSE algorithmically alters the audio signal, using tools like EQ, upsampling, and more."));
+        rows.push_back(note("No system is perfect. No room is perfect. No content is perfect. Roon offers a suite of algorithms that can be used to help all of them reach their full potential."));
     }
     FormRow place{.kind = RowKind::Buttons};
     const auto move = [oid](const char *dir) { return [oid, dir] { call("dspMoveItem", Json{{"oid", oid}, {"dir", dir}}); }; };
