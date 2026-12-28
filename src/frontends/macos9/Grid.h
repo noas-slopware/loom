@@ -13,9 +13,11 @@ namespace loom::macos9 {
 // What a cell shows of its row.
 struct CellText {
     std::string image, title, subtitle;
+    std::string note = {};   // an album's badges, in words
 };
+const int kCoverHeight = 146, kNotedHeight = 159;   // of a cell without and with room for the note
 
-// A cell of 124 by 146: the picture and its two lines.
+// A cell 124 wide: the picture and its two or three lines.
 void paintCover(const CellText &t, const Rect &cell, Icon icon, bool selected);
 
 class Grid : public Scroller {
@@ -31,6 +33,7 @@ public:
     std::function<void(const std::string &)> jump;   // typed: a beginning of a name
     Icon icon = Icon::Album;                          // where there is no picture
     std::string empty;                                // said when there is nothing
+    void setNoted(bool on);                           // cells have room for the note
 
     const std::set<int> &selection() const { return m_selection; }
     void select(int i);
@@ -50,6 +53,7 @@ protected:
     void scrolled() override;
 
 private:
+    int m_height = kCoverHeight;
     int columns() const;
     int at(Point p) const;       // -1: between them
     Rect cellBox(int i) const;   // in the contents

@@ -15,6 +15,15 @@ std::string dayText(const std::string &iso)
     return d.isValid() ? base::englishMonthName(d.month) + " " + std::to_string(d.day) : std::string();
 }
 
+std::string dayAndTime(double ms)
+{
+    const std::time_t at = std::time_t(ms / 1000);
+    const std::tm *t = std::localtime(&at);
+    if (!t || ms <= 0)
+        return {};
+    return std::format("{} {} {}, {}:{:02} {}", t->tm_mday, base::englishMonthName(t->tm_mon + 1), t->tm_year + 1900, t->tm_hour % 12 ? t->tm_hour % 12 : 12, t->tm_min, t->tm_hour < 12 ? "AM" : "PM");
+}
+
 std::string agoText(const std::string &iso)
 {
     const base::Date d = base::Date::fromIsoString(std::string_view(iso).substr(0, 10));

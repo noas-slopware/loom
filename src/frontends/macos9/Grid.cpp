@@ -4,11 +4,12 @@
 #include "Text.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace loom::macos9 {
 
 namespace {
-const int kSide = 100, kWidth = 124, kHeight = 146, kTop = 8;
+const int kSide = 100, kWidth = 124, kTop = 8;
 }
 
 void paintCover(const CellText &t, const Rect &c, Icon icon, bool selected)
@@ -46,6 +47,10 @@ void paintCover(const CellText &t, const Rect &c, Icon icon, bool selected)
     const RGBColor dark = {0x6666, 0x6666, 0x6666};
     RGBForeColor(&dark);
     drawText(t.subtitle, inset(sub, 2, 0), kThemeViewsFont, teCenter);
+    if (!t.note.empty() && heightOf(c) >= kNotedHeight) {
+        OffsetRect(&sub, 0, 13);
+        drawText(t.note, inset(sub, 2, 0), kThemeViewsFont, teCenter);
+    }
     ForeColor(blackColor);
 }
 
@@ -65,31 +70,39 @@ Grid::Grid(Window &w) : Scroller(w)
         if (last < first)
             contentChanged();   // only whether more is coming
         else
-            redrawContent(kTop + first / n * kHeight, kTop + (last / n + 1) * kHeight);
+            redrawContent(kTop + first / n * m_height, kTop + (last / n + 1) * m_height);
         scrolled();
     });
     Images::get().arrived.connect(m_life, [this](const ImageKey &key) {
-        const int n = columns(), first = std::max(0, (offset() - kTop) / kHeight * n), last = std::min(rows.count(), ((offset() + heightOf(frame) - kTop) / kHeight + 1) * n);
+        const int n = columns(), first = std::max(0, (offset() - kTop) / m_height * n), last = std::min(rows.count(), ((offset() + heightOf(frame) - kTop) / m_height + 1) * n);
         for (int i = first; key.second == kSide && i < last; ++i)
             if (cell(rows.row(i)).image == key.first)
                 repaint(i);
     });
 }
 
+void Grid::setNoted(bool on)
+{
+    if (std::exchange(m_height, on ? kNotedHeight : kCoverHeight) == m_height)
+        return;
+    contentChanged();
+    scrolled();
+}
+
 Grid::~Grid() { Images::get().forget(this); }
 
 int Grid::columns() const { return std::max(1, (widthOf(inner()) - 8) / kWidth); }
-int Grid::contentHeight() const { return kTop + (rows.count() + columns() - 1) / columns() * kHeight; }
+int Grid::contentHeight() const { return kTop + (rows.count() + columns() - 1) / columns() * m_height; }
 
 Rect Grid::cellBox(int i) const
 {
     const int n = columns(), wide = (widthOf(inner()) - 8) / n;
-    return box(4 + i % n * wide + (wide - kWidth) / 2, kTop + i / n * kHeight, kWidth, kHeight);
+    return box(4 + i % n * wide + (wide - kWidth) / 2, kTop + i / n * m_height, kWidth, m_height);
 }
 
 int Grid::at(Point p) const
 {
-    const int n = columns(), wide = (widthOf(inner()) - 8) / n, i = (p.v - kTop) / kHeight * n + std::clamp((p.h - 4) / wide, 0, n - 1);
+    const int n = columns(), wide = (widthOf(inner()) - 8) / n, i = (p.v - kTop) / m_height * n + std::clamp((p.h - 4) / wide, 0, n - 1);
     if (p.v < kTop || i >= rows.count())
         return -1;
     const Rect r = inset(cellBox(i), 8, 2);
@@ -108,7 +121,7 @@ void Grid::scrolled()
         Images::get().forget(this);
         return;
     }
-    const int n = columns(), first = std::max(0, (offset() - kTop) / kHeight * n), last = std::min(rows.count(), ((offset() + heightOf(frame) - kTop) / kHeight + 1) * n);
+    const int n = columns(), first = std::max(0, (offset() - kTop) / m_height * n), last = std::min(rows.count(), ((offset() + heightOf(frame) - kTop) / m_height + 1) * n);
     rows.want(first, last - first);
     std::vector<ImageKey> keys;
     for (int i = first; i < last; ++i)
@@ -125,7 +138,7 @@ void Grid::paintContent(const Rect &r, int top, int bottom)
         return;
     }
     const int n = columns();
-    for (int i = std::max(0, (top - kTop) / kHeight * n), last = std::min(rows.count(), ((bottom - kTop) / kHeight + 1) * n); i < last; ++i) {
+    for (int i = std::max(0, (top - kTop) / m_height * n), last = std::min(rows.count(), ((bottom - kTop) / m_height + 1) * n); i < last; ++i) {
         Rect c = cellBox(i);
         OffsetRect(&c, r.left, r.top);
         const Json row = rows.row(i);
@@ -253,7 +266,7 @@ void Grid::drag(Point from, const EventRecord &)
         if (by)
             scrollTo(offset() + by);
         std::set<int> s = before;
-        for (int i = std::max(0, (now.top - kTop) / kHeight * columns()), last = std::min(rows.count(), ((now.bottom - kTop) / kHeight + 1) * columns()); i < last; ++i) {
+        for (int i = std::max(0, (now.top - kTop) / m_height * columns()), last = std::min(rows.count(), ((now.bottom - kTop) / m_height + 1) * columns()); i < last; ++i) {
             const Rect cellRect = inset(cellBox(i), 12, 4);
             if (Rect both; SectRect(&cellRect, &now, &both))
                 s.insert(i);

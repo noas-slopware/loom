@@ -1,11 +1,15 @@
 #include "Preferences.h"
 
 #include "App.h"
+#include "Dates.h"
 #include "Devices.h"
+#include "Files.h"
 #include "FormRows.h"
 #include "Library.h"
 #include "Sheets.h"
 
+
+#include "base/System.h"
 #include "base/Strings.h"
 #include "daemon2/Ipc.h"
 
@@ -145,6 +149,7 @@ Rows_ general(State &, FormDialog &)
     const Json &genres = prop("subgenreOrder");
     rows.push_back(choice("subgenres", "Subgenres by", {{"Albums, most first", Json{{"order", "albums"}, {"ascending", false}}}, {"Name, A to Z", Json{{"order", "name"}, {"ascending", true}}}},
                           Json{{"order", jstr(genres, "order") == "name" ? "name" : "albums"}, {"ascending", jstr(genres, "order") == "name"}}, [](const Json &v) { setSetting("subgenreOrder", v); }));
+    rows.push_back(setting("Show playlists in the list at the left", "playlistsInRail"));
     for (const auto &[key, label] : {std::pair{"playlistsSort", "My Playlists by"}, {"railPlaylistsSort", "Playlists at the left by"}})
         rows.push_back(choice(key, label, {{"Name", "name"}, {"Number of tracks", "tracks"}, {"Length", "length"}, {"Date modified", "modified"}}, jstr(prop(key), "key"), [key](const Json &v) { setSetting(key, Json{{"key", v}}); }));
     rows.push_back(head("Listen Later"));
@@ -332,25 +337,53 @@ Rows_ arc(State &, FormDialog &)
 void profileDialog(const Json &p)
 {
     struct Draft {
-        std::string name, birth;
+        std::string name, birth, picture = {};
+        bool noPicture = false;
     };
-    auto st = std::make_shared<Draft>(Draft{jstr(p, "name"), jstr(p, "birthDate")});
+    const std::string born = jstr(p, "birthDate");
+    auto st = std::make_shared<Draft>(Draft{jstr(p, "name"), born.size() == 8 ? born.substr(0, 4) + "-" + born.substr(4, 2) + "-" + born.substr(6) : born});
     const std::string oid = jstr(p, "oid").empty() ? jstr(p, "id") : jstr(p, "oid");
-    showForm(oid.empty() ? "New Profile" : "Edit Profile", 400, 150, {}, [st](FormDialog &d) {
+    const bool had = !jstr(p, "image").empty();
+    showForm(oid.empty() ? "New Profile" : "Edit Profile", 420, oid.empty() ? 160 : 220, {}, [st, oid, had](FormDialog &d) {
         d.enableDefault(!base::trimmed(st->name).empty());
         FormRow birth = field("birth", "Birth date", st->birth, [st](const std::string &t) { st->birth = base::trimmed(t); });
-        birth.help = "YYYYMMDD, or empty.";
-        return Rows_{field("name", "Name", st->name, [st, &d](const std::string &t) {
-                         st->name = t;
-                         d.enableDefault(!base::trimmed(t).empty());
-                     }), birth};
-    }, [st, oid](FormDialog &d) {
-        d.button(oid.empty() ? "Create" : "Save", [st, oid] {
+        birth.help = "YYYY-MM-DD, or empty. Your age and birthday are used to improve and personalize music recommendations. Roon never shares your age with anyone.";
+        Rows_ rows = {field("name", "Name", st->name, [st, &d](const std::string &t) {
+                          st->name = t;
+                          d.enableDefault(!base::trimmed(t).empty());
+                      }), birth};
+        if (!oid.empty())
+            rows.push_back(buttons({{"Choose Picture…", [st, &d] {
+                                         if (const auto files = chooseFiles("Choose a picture (PNG or JPEG).", {"png", "jpg", "jpeg"}, false); !files.empty())
+                                             st->picture = files[0], st->noPicture = false;
+                                         d.redo();
+                                     }}, {"Remove Picture", [st, &d] {
+                                         st->picture.clear();
+                                         st->noPicture = true;
+                                         d.redo();
+                                     }, !st->picture.empty() || (had && !st->noPicture)}}, "Picture", st->picture.empty() ? st->noPicture ? "It will be removed." : "" : st->picture.substr(st->picture.find_last_of(":/") + 1)));
+        return rows;
+    }, [st, oid, born](FormDialog &d) {
+        d.button(oid.empty() ? "Create" : "Save", [st, oid, born] {
             if (base::trimmed(st->name).empty())
                 return false;
-            Json a{{"name", base::trimmed(st->name)}, {"birthDate", st->birth}};
+            std::string birth;
+            for (char c : st->birth)
+                if (c >= '0' && c <= '9')
+                    birth += c;
+            if (!st->birth.empty() && (birth.size() != 8 || !base::Date::fromIsoString(birth.substr(0, 4) + "-" + birth.substr(4, 2) + "-" + birth.substr(6)).isValid())) {
+                ask("Please enter a valid birth date.", "", {{"OK"}});
+                return false;
+            }
+            Json a{{"name", base::trimmed(st->name)}};
+            if (oid.empty() || birth != born)
+                a["birthDate"] = birth;
             if (!oid.empty())
                 a["oid"] = oid;
+            if (!st->picture.empty())
+                a["imagePath"] = st->picture;
+            else if (st->noPicture)
+                a["removeImage"] = true;
             call(oid.empty() ? "createProfile" : "editProfile", a);
             return true;
         });
@@ -369,8 +402,8 @@ Rows_ profiles(State &, FormDialog &)
     }
     return {head("Profiles", "Favorites, tags, history and playlists belong to a profile."), choice("profile", "Profile", all, text("profileId"), [](const Json &v) { call("profile", Json{{"id", v}}); }),
             buttons({{"New…", [] { profileDialog(Json::object()); }}, {"Edit…", [now] { profileDialog(now); }, now.is_object()}, {"Delete…", [now] {
-                          ask("Delete the profile \"" + jstr(now, "name") + "\"?", "Its history and tags go with it.",
-                              {{"Cancel"}, {"Delete", [oid = jstr(now, "oid").empty() ? jstr(now, "id") : jstr(now, "oid")] { call("deleteProfile", Json{{"oid", oid}}); }}});
+                          ask("Are you sure you want to delete the profile “" + jstr(now, "name") + "”?", "Deleting this profile will destroy favorites, play history, and other data associated with this profile. This can not be undone.",
+                              {{"Cancel"}, {"Permanently Delete", [oid = jstr(now, "oid").empty() ? jstr(now, "id") : jstr(now, "oid")] { call("deleteProfile", Json{{"oid", oid}}); }}});
                       }, now.is_object() && all.size() > 1}})};
 }
 
@@ -506,6 +539,34 @@ Rows_ library(State &, FormDialog &)
     return rows;
 }
 
+// How a backup goes and how the last one went, in Roon's words.
+std::string backupText(const Json &st)
+{
+    static const std::map<std::string, std::string> states = {{"Restarting", "Unstalling after network issues"}, {"CleaningUp", "Cleaning up"}, {"RemovingOldBackups", "Removing old backups"}, {"RemovingOld", "Removing old backups"},
+                                                              {"NetworkDelayed", "Stalled due to network issues"}},
+        errors = {{"Unauthorized", "Unable to create backup directory"}, {"MusicPlaying", "Roon cannot start a backup while music is playing"}, {"AlreadyInProgress", "Another backup has already started"},
+                  {"NotFound", "Cannot find the backup directory"}, {"NetworkError", "Unable to connect, please check your internet connection"}, {"NetworkTimeout", "Unable to connect, please check your internet connection"},
+                  {"NotAvailable", "Backup directory not available"}, {"QuotaExceeded", "Selected drive is full"}, {"UnexpectedError", "Error backing up database"}};
+    const auto said = [](const auto &map, const std::string &key) {
+        const auto at = map.find(key);
+        return at == map.end() ? key : at->second;
+    };
+    std::string out;
+    const auto line = [&](const std::string &t) { out += (out.empty() ? "" : "\n") + t; };
+    if (const std::string state = jstr(st, "state"); state == "Copying" || state == "Transferring")
+        line(std::format("Backing up, {}%", int(std::lround(jdouble(st, "percent")))));
+    else if (!state.empty() && state != "Idle" && state != "None")
+        line(said(states, state));
+    const double failed = jdouble(st, "lastFailedMs"), done = jdouble(st, "lastSuccessMs");
+    if (failed > 0 && failed >= done)
+        line("Backup failed at " + dayAndTime(failed) + (jstr(st, "lastFailedError").empty() ? "" : ": " + said(errors, jstr(st, "lastFailedError"))));
+    else if (done > 0)
+        line("Last successful backup at " + dayAndTime(done));
+    if (jbool(st, "retentionStalled"))
+        line("Old backups are no longer being removed from this destination. Check that Roon can read and write every file there.");
+    return out;
+}
+
 Rows_ backups(State &, FormDialog &)
 {
     const Json &b = prop("backups"), &now = jget(b, "immediate");
@@ -516,6 +577,8 @@ Rows_ backups(State &, FormDialog &)
         const std::string oid = jstr(s, "oid");
         const int at = jint(s, "secondsAfterMidnightLocal"), days = std::max(1, jint(s, "secondsBetweenBackups") / 86400);
         rows.push_back(note(std::format("{}\nEvery {} at {}:{:02} {}, {} kept.", jstr(jget(s, "location"), "path"), days == 1 ? "day" : std::to_string(days) + " days", at / 3600 % 12 ? at / 3600 % 12 : 12, at / 60 % 60, at < 43200 ? "AM" : "PM", jint(s, "backupsKept"))));
+        if (const std::string how = backupText(jget(s, "status").is_object() ? jget(s, "status") : s); !how.empty())
+            rows.push_back(note(how));
         rows.push_back(buttons({{"Edit…", [s] { backupSchedule(s); }},
                                 {"Back Up Now…", [oid] { ask("Back up the database now?", "", {{"Back Up", [oid] { call("backupNowAutomatic", Json{{"oid", oid}}); }}, {"Cancel"}}); }},
                                 {"Remove…", [oid] {
@@ -524,10 +587,8 @@ Rows_ backups(State &, FormDialog &)
     }
     rows.push_back(buttons({{"Add a Schedule…", [] { backupSchedule(Json::object()); }}}));
     rows.push_back(head("Backup now"));
-    if (!jstr(now, "state").empty())
-        rows.push_back(fact("Status", jstr(now, "state") + (jget(now, "percent").is_null() ? "" : std::format(", {}%", jint(now, "percent")))));
-    if (!jstr(now, "lastFailedError").empty())
-        rows.push_back(note(jstr(now, "lastFailedError")));
+    if (const std::string how = backupText(now); !how.empty())
+        rows.push_back(note(how));
     rows.push_back(buttons({{"Choose Folder…", [] {
                                  chooseCoreFolder(true, [](const std::string &entry, const std::string &path) {
                                      ask("Back up the database now?", path, {{"Back Up", [entry] {

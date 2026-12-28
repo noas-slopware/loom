@@ -116,7 +116,9 @@ protected:
 
 private:
     int listed() const;
-    struct Laid {   // a block at the width of the view
+    // A block at the width of the view.
+    struct Laid {
+        int cell = kCoverHeight;   // the height of its covers
         int top = 0, height = 0, body = 0;   // body: where it starts below the heading
         std::vector<std::vector<Piece>> texts;   // Text: one; Head: one for each line; Facts: one for each value
         std::vector<int> tops, lines;            // of `texts`

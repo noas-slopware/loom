@@ -12,7 +12,7 @@ using base::jstr;
 namespace {
 
 const int kMargin = 12, kHeading = 22, kLine = kTextLine, kRow = 18, kArt = 160;
-const int kSide = 100, kCell = 124, kCellHeight = 146, kLabels = 120;
+const int kSide = 100, kCell = 124, kLabels = 120;
 const RGBColor kBlue = {0x0000, 0x0000, 0xCCCC}, kGrey = {0x6666, 0x6666, 0x6666}, kPale = {0xDDDD, 0xDDDD, 0xDDDD};
 
 size_t characterLength(unsigned char c) { return c < 0x80 ? 1 : c < 0xe0 ? 2 : c < 0xf0 ? 3 : 4; }
@@ -250,7 +250,8 @@ void Page::lay(const Block &b, Laid &l, int width) const
         const int n = int(total(b)), per = perRow(), most = b.show && !m_toggled.contains(b.id + "+") ? per * b.show : n;
         l.shown = std::min(int(b.rows.size()), most);
         l.cut = n > per * std::max(1, b.show) && b.show;
-        l.height = (l.shown + per - 1) / per * kCellHeight;
+        l.cell = std::any_of(b.rows.begin(), b.rows.begin() + l.shown, [&](const Json &r) { return !b.cell(r).note.empty(); }) ? kNotedHeight : kCoverHeight;
+        l.height = (l.shown + per - 1) / per * l.cell;
         break;
     }
     case Block::Kind::Tracks: {
@@ -279,7 +280,7 @@ Rect Page::itemBox(Item i) const
     if (m_blocks[size_t(i.first)].kind == Block::Kind::Tracks)
         return box(kMargin, l.top + l.body + i.second * kRow, m_width - 2 * kMargin, kRow);
     const int per = perRow();
-    return box(kMargin - 12 + i.second % per * kCell, l.top + l.body + i.second / per * kCellHeight, kCell, kCellHeight);
+    return box(kMargin - 12 + i.second % per * kCell, l.top + l.body + i.second / per * l.cell, kCell, l.cell);
 }
 
 // ---- drawing

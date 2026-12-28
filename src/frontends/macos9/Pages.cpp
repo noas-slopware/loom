@@ -205,7 +205,12 @@ const std::function<bool(const std::string &)> *g_whole = nullptr;   // of the p
 
 Block covers(std::string id, std::string title, const Json &rows, std::string kind, Icon icon = Icon::Album, int show = 1)
 {
-    Block b{.kind = Block::Kind::Covers, .id = std::move(id), .title = std::move(title), .icon = icon, .show = show, .rowKind = kind, .cell = cellOf};
+    Block b{.kind = Block::Kind::Covers, .id = std::move(id), .title = std::move(title), .icon = icon, .show = show, .rowKind = kind, .cell = [kind](const Json &r) {
+        CellText t = cellOf(r);
+        if ((kind.empty() ? jstr(r, "kind") : kind) == "album")
+            t.note = albumNote(r);
+        return t;
+    }};
     const Json &all = asArray(rows);
     b.total = all.size();
     const size_t most = show && g_whole && *g_whole && !(*g_whole)(b.id) ? std::min(b.total, size_t(show) * 32) : b.total;   // 32: more than fit in a row
@@ -300,6 +305,35 @@ void openItem(const Json &row, const std::string &kind, bool apart)
         app.open("station", Json{{"key", key}}, apart);
     else
         call("activateRow", row);
+}
+
+// An album's badges.
+std::string albumNote(const Json &row, bool inLibrary)
+{
+    const Json &prefs = Backend::get().prop("prefs");
+    const auto on = [&](const char *key, bool otherwise) { return jget(prefs, key).is_boolean() ? jbool(prefs, key) : otherwise; };
+    std::string out;
+    const auto say = [&](const std::string &what) { out += what.empty() ? "" : (out.empty() ? "" : ", ") + what; };
+    if (const int r = jint(row, "rating"); r > 0 && on("albumRating", false))
+        say(stars(r));
+    struct Badge {
+        const char *field, *pref;
+        bool otherwise;
+        const char *text;
+    };
+    static constexpr Badge badges[] = {{"favorite", "albumFavorite", true, "♥"}, {"isPick", "albumPick", false, "Pick"}, {"banned", "albumBanned", true, "Banned"}, {"listenLater", "albumListenLater", true, "Listen Later"},
+                                       {"isTidal", "albumTidal", true, "TIDAL"}, {"isQobuz", "albumQobuz", true, "Qobuz"}, {"isKkbox", "albumKkbox", true, "KKBOX"}, {"isShow", "albumNugs", true, "nugs"},
+                                       {"isMqa", "albumMqa", false, "MQA"}, {"explicit", "albumExplicit", true, "Explicit"}, {"compilation", "albumCompilation", false, "Compilation"}, {"isLive", "albumLive", false, "Live"},
+                                       {"isBootleg", "albumBootleg", false, "Bootleg"}};
+    for (const Badge &b : badges)
+        if (jbool(row, b.field) && on(b.pref, b.otherwise))
+            say(b.text);
+    if (inLibrary && jbool(row, "inLibrary") && on("albumInLibrary", true))
+        say("In library");
+    say(jstr(row, "format"));   // empty unless it is wanted
+    if (on("albumVersion", false))
+        say(jstr(row, "version"));
+    return out;
 }
 
 // What a service has under a genre, a mood or a year.

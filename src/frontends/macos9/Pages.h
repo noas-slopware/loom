@@ -18,6 +18,7 @@ namespace loom::macos9 {
 void openOfService(const std::string &service, const Json &row, const std::string &kind, bool apart);
 void openItem(const Json &row, const std::string &kind, bool newWindow);
 CellText cellOf(const Json &row);
+std::string albumNote(const Json &row, bool inLibrary = true);   // what Customize Album Display asks for; `inLibrary`: that as well
 std::string clock(int seconds);   // 3:07, empty for none
 std::string firstOf(const Json &row, std::initializer_list<const char *> keys);
 

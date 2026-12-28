@@ -227,7 +227,12 @@ Browser::Browser(Rect where) : Window(Kind::Document, "Loom Legacy", where), m_p
     };
     m_grid = add<Grid>();
     m_grid->show(false);
-    m_grid->cell = cellOf;
+    m_grid->cell = [this](const Json &r) {
+        CellText t = cellOf(r);
+        if (m_spec && m_spec->kind == "album")
+            t.note = albumNote(r, m_place.page != "albums");
+        return t;
+    };
     m_grid->open = [this](int i, bool apart) { openRow(m_grid->rows.row(i), m_spec ? m_spec->kind : "", apart); };
     m_grid->selectionChanged = [this] { status(); };
     m_grid->jump = [this](const std::string &typed) { jump(typed); };
@@ -328,6 +333,7 @@ void Browser::showPlace(const Place &p)
     m_forward->enable(canForward());
     if (p.page == "search")
         m_search->set(jstr(p.args, "terms"));
+    m_grid->setNoted(m_spec && m_spec->kind == "album");
     m_grid->icon = !m_spec ? Icon::Album : m_spec->kind == "artist" ? Icon::Artist : m_spec->kind == "playlist" || m_spec->kind == "mix" ? Icon::Playlist : m_spec->kind == "album" ? Icon::Album : Icon::Genre;
     m_list->mark(p.page == "playlist" ? "playlist:" + jstr(p.args, "oid") : p.page);
     if (m_table)
@@ -498,8 +504,10 @@ void Browser::fillSources()
                        {"myliveradio", "My Live Radio", Icon::MyRadio},
                        {"folders", "Folders", Icon::Folder}});
     s.push_back({"playlists", "Playlists", Icon::Playlist, 0});
-    m_playlists.want(0, m_playlists.count());
-    for (int i = 0; i < m_playlists.count(); ++i) {
+    const bool listed = b.prop("playlistsInRail") != Json(false);
+    if (listed)
+        m_playlists.want(0, m_playlists.count());
+    for (int i = 0; listed && i < m_playlists.count(); ++i) {
         const Json row = m_playlists.row(i);
         const std::string oid = jstr(row, "oid");
         if (!oid.empty())
@@ -515,7 +523,7 @@ void Browser::fillSources()
 
 void Browser::changed(const std::set<std::string> &names)
 {
-    if (names.contains("services") || names.contains("railPlaylistsSort") || names.contains("internalLink"))
+    if (names.contains("services") || names.contains("playlistsInRail") || names.contains("railPlaylistsSort") || names.contains("internalLink"))
         fillSources();
     if (names.contains("internalLink") || names.contains("libraryStatus") || names.contains("coreVersionMismatch"))
         connection();
@@ -527,6 +535,10 @@ void Browser::changed(const std::set<std::string> &names)
     if (std::any_of(names.begin(), names.end(), [](const std::string &n) { return forBar.contains(n); }))
         status();
     m_pages.changed(names);
+    if (names.contains("prefs") && m_grid->shown())   // the badges under the covers
+        m_grid->redraw();
+    if (names.contains("prefs") && m_page->shown())
+        remake();
     if (!m_spec || m_spec->sorts.empty())
         return;
     const Backend &b = Backend::get();
