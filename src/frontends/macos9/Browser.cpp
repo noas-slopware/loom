@@ -589,6 +589,16 @@ void Browser::changed(const std::set<std::string> &names)
         fillSources();
     if (names.contains("internalLink") || names.contains("libraryStatus") || names.contains("coreVersionMismatch"))
         connection();
+    // The Server came back and numbered its playlists anew: the open one keeps its page, and the places to go back to keep theirs.
+    if (names.contains("playlistInfo"))
+        if (const Json &info = Backend::get().prop("playlistInfo"); !jstr(info, "was").empty()) {
+            const auto follow = [&info](Place &p) {
+                if (p.page == "playlist" && jstr(p.args, "oid") == jstr(info, "was"))
+                    p.args["oid"] = jstr(info, "oid");
+            };
+            follow(m_place);
+            std::ranges::for_each(m_history, follow);
+        }
     if (names.contains("playlistInfo") || names.contains("mix") || names.contains("folderInfo") || names.contains("playlistFolders") || names.contains("tagsView") || names.contains("browserViews"))
         retitle();
     if (names.contains("playlistRows"))
