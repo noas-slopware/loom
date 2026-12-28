@@ -136,7 +136,19 @@ bool Dialog::otherKey(char c)
 
 void Dialog::layout()
 {
-    const Rect all = size();
+    Rect all = size();
+    // As wide as its buttons need.
+    int need = 2 * kEdge - 12;
+    for (const Choice &c : m_choices)
+        need += std::max(58, c.button->width()) + 12;
+    if (need > all.right) {
+        Rect now;
+        GetWindowBounds(ref(), kWindowContentRgn, &now);
+        MoveWindow(ref(), short(std::max(8, now.left - (need - all.right) / 2)), now.top, false);
+        SizeWindow(ref(), short(need), all.bottom, true);
+        all = size();
+        InvalWindowRect(ref(), &all);
+    }
     int right = all.right - kEdge, left = kEdge;
     const int top = all.bottom - kEdge - kButton;
     for (const Choice &c : m_choices) {

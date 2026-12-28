@@ -128,8 +128,6 @@ PageBar playlistBar(const std::string &oid)
         if (!t.empty())
             parts.push_back(t);
     };
-    if (const int n = jint(info, "length"); n > 0 && !jbool(info, "onlyDuplicates"))
-        part(lasting(n));
     if (const std::string folder = jstr(jget(extras, "folder"), "name"); !folder.empty() && jstr(extras, "oid") == oid)
         part("in “" + folder + "”");
     part(jbool(info, "onlyDuplicates") ? "only duplicates" : "");

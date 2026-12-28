@@ -358,7 +358,11 @@ void Form::drawRow(size_t i, const Rect &r)
     }
     ForeColor(blackColor);
     if (int(i) == m_at && window.focus() == this && active && (row.kind == Kind::Check || row.kind == Kind::Choice || row.kind == Kind::Slide || row.kind == Kind::Buttons)) {
-        const Rect f = inset(rect(c.left, y, c.right, y + l.control), -2, -1);
+        Rect at = rect(c.left, y, c.right, y + l.control);
+        if (row.kind == Kind::Buttons)   // the one Space presses
+            if (const auto boxes = buttonBoxes(i); !boxes.empty())
+                at = on(boxes[0]);
+        const Rect f = inset(at, -2, -1);
         Pattern grey;
         PenPat(GetQDGlobalsGray(&grey));
         FrameRect(&f);
