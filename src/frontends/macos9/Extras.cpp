@@ -218,7 +218,7 @@ namespace {
 // Rows of {title | name, minutes}, the most played first.
 ListDialog playedList(const std::string &title, const std::string &what)
 {
-    return listDialog(title, 420, 300, {{"#", 34, [](const Json &r) { return jstr(r, "_n"); }, {}, teFlushRight},
+    return listDialog(title, 420, 300, {{"#", 44, [](const Json &r) { return jstr(r, "_n"); }, {}, teFlushRight},
                                         {what, 230, [](const Json &r) { return jstr(r, "title").empty() ? jstr(r, "name") : jstr(r, "title"); }},
                                         {"Played", 100, [](const Json &r) { return lasting(jint(r, "minutes")); }, {}, teFlushRight}}, false);
 }

@@ -44,7 +44,7 @@ public:
     void select(int i);
     void selectAll(const std::vector<int> &rows);   // these and no others
     void clearSelection();
-    void reveal(int i);
+    void reveal(int i, int above = -1);   // `above`: always scrolls, with so many rows before it
     void showSort(const std::string &key, bool ascending);
 
     void placed() override;

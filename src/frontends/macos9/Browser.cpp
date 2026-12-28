@@ -101,7 +101,7 @@ const std::vector<Browser::Spec> &Browser::specs()
          {{"Name", 220, [](const Json &r) { return firstOf(r, {"title", "name"}); }}, {"Path", 220, field("path")}},
          "No folders"},
         {"playlist", "Playlist", "list:playlist", "track", "tracks", "track", "", "",
-         {{.title = "#", .width = 34, .text = field("number"), .just = teFlushRight, .place = true},
+         {{.title = "#", .width = 44, .text = field("number"), .just = teFlushRight, .place = true},
           {"Track", 180, field("title")},
           {"Time", 46, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight},
           {"Artist", 120, [](const Json &r) { return firstOf(r, {"artist", "subtitle"}); }},
@@ -480,7 +480,11 @@ void Browser::changed(const std::set<std::string> &names)
             m_sortKeys.push_back(jstr(o, "key"));
             titles.push_back(jstr(o, "text"));
         }
+        const int was = m_sort->width();
+        const bool any = m_sort->shown();
         m_sort->set(titles, current);
+        if (m_sort->width() != was || any == titles.empty())
+            layout();
         if (m_table)
             m_table->showSort(jstr(now, "key"), jbool(now, "asc"));
     }

@@ -9,6 +9,7 @@ namespace loom::macos9 {
 namespace {
 
 const UInt16 kRow = 18, kHeader = 17;
+const int kPitch = kRow + 1;   // with the line between two rows
 const DataBrowserPropertyID kFirst = 'col\0';   // and one more for each column
 
 Table *of(ControlRef c) { return static_cast<Table *>(reinterpret_cast<ControlView *>(GetControlReference(c))); }
@@ -350,7 +351,25 @@ void Table::clearSelection()
     if (!ids.empty())
         SetDataBrowserSelectedItems(m_ref, UInt32(ids.size()), ids.data(), kDataBrowserItemsRemove);
 }
-void Table::reveal(int i) { RevealDataBrowserItem(m_ref, DataBrowserItemID(i + 1), kFirst, kDataBrowserRevealOnly); }
+// Not RevealDataBrowserItem: that one stops short of the row in a long list.
+void Table::reveal(int i, int above)
+{
+    if (i < 0 || i >= m_count)
+        return;
+    UInt32 top = 0, left = 0;
+    GetDataBrowserScrollPosition(m_ref, &top, &left);
+    const int room = std::max(kPitch, heightOf(frame) - kHeader - 2), y = i * kPitch;
+    int to = int(top);
+    if (above >= 0)
+        to = y - above * kPitch;
+    else if (y < to)
+        to = y;
+    else if (y + kPitch > to + room)
+        to = y + kPitch - room;
+    to = std::max(0, std::min(to, m_count * kPitch - room));
+    if (to != int(top))
+        SetDataBrowserScrollPosition(m_ref, UInt32(to), left);
+}
 
 void Table::showSort(const std::string &key, bool ascending)
 {
@@ -370,7 +389,7 @@ int Table::rowAt(Point p) const
     UInt32 top = 0, left = 0;
     GetDataBrowserScrollPosition(m_ref, &top, &left);
     const int y = p.v - frame.top - kHeader - 1;
-    const int i = (y + int(top)) / kRow;
+    const int i = (y + int(top)) / kPitch;
     return y >= 0 && i < m_count ? i : -1;
 }
 

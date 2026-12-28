@@ -56,6 +56,24 @@ std::vector<ScriptCode> candidates(CFStringRef s)
     return out;
 }
 
+// Spaces and hyphens of special widths, and marks nobody sees: no font here has them. True: something changed.
+bool plainer(std::vector<UniChar> &u)
+{
+    bool changed = false;
+    std::erase_if(u, [&](UniChar &c) {
+        if (c < 0xad || (c > 0xad && c < 0x2000))
+            return false;
+        // 0x200d stays, it joins emoji.
+        if (c == 0xad || c == 0x200b || c == 0x200c || c == 0x200e || c == 0x200f || (c >= 0x202a && c <= 0x202e) || c == 0x2060 || c == 0xfeff)
+            return changed = true;
+        const UniChar plain = (c >= 0x2000 && c <= 0x200a) || c == 0x202f || c == 0x205f ? ' ' : c == 0x2010 || c == 0x2011 ? '-' : c;
+        changed |= plain != c;
+        c = plain;
+        return false;
+    });
+    return changed;
+}
+
 void useFont(ThemeFontID font, ScriptCode script)
 {
     Str255 name;
@@ -81,9 +99,16 @@ std::vector<TextRun> textRuns(std::string_view utf8, ScriptCode first)
     CFStringRef s = CFStringCreateWithBytes(nullptr, reinterpret_cast<const UInt8 *>(utf8.data()), CFIndex(utf8.size()), kCFStringEncodingUTF8, false);
     if (!s)
         return runs;
-    const CFIndex n = CFStringGetLength(s);
+    CFIndex n = CFStringGetLength(s);
     std::vector<UniChar> u(static_cast<size_t>(n));
     CFStringGetCharacters(s, CFRangeMake(0, n), u.data());
+    if (plainer(u)) {
+        CFRelease(s);
+        n = CFIndex(u.size());
+        s = CFStringCreateWithCharacters(nullptr, u.data(), n);
+        if (!s)
+            return runs;
+    }
 
     // The text between the emoji.
     struct Piece {

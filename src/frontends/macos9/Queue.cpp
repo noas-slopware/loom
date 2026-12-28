@@ -170,7 +170,7 @@ void QueueWindow::refresh()
     if (const int now = q.contains("currentIndex") ? jint(q, "currentIndex") : -1; now != m_current && now < m_table->rows.count()) {
         m_current = now;
         if (now >= 0)
-            m_table->reveal(now);
+            m_table->reveal(now, 2);
     }
     setTitle(App::get().zone().empty() ? "Queue" : "Queue: " + jstr(App::get().zone(), "name"));
 }
@@ -247,7 +247,7 @@ Entries QueueWindow::menu()
                                                                   {.text = "Added by Others", .run = pick([me](const Json &r, int) { return !jstr(r, "addedBy").empty() && jstr(r, "addedBy") != me; })}}},
             {.text = "Show What Plays", .run = [this] {
                  if (m_current >= 0)
-                     m_table->reveal(m_current);
+                     m_table->reveal(m_current, 2);
              }, .enabled = m_current >= 0},
             {.text = "Export…", .run = [] { exportItems("queue", "Queue", "queueExport", Json{{"scope", "upcoming"}}); }, .enabled = any},
             {.text = "-"},
