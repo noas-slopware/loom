@@ -346,6 +346,9 @@ void Browser::showPlace(const Place &p)
     m_page->restart();
     m_pages.open(p.page, p.args);
     m_pages.setChoices(p.choices);
+    m_filtering = blocks && !m_pages.filterText().empty();
+    if (m_filtering)
+        m_filter->set(m_pages.filterText());
     if (!blocks)
         load();
     const bool grid = icons();
@@ -589,13 +592,15 @@ void Browser::filter(const std::string &text)
         Backend::get().call("openFolder", Json{{"location", jstr(m_place.args, "location")}, {"path", jstr(m_place.args, "path")}, {"filter", text}});
     else if (!library().empty())
         changeView(library(), "filter", text);
+    else if (!m_spec)
+        m_pages.filter(base::trimmed(text));
     else if (hasFilter())
         (m_table ? m_table->rows : m_grid->rows).filter(text);
 }
 
 std::string Browser::library() const { return m_spec ? m_spec->sorts : std::string(); }
 bool Browser::icons() const { return m_spec && m_spec->covers && !App::get().prefs.boolValue("list/" + m_spec->page); }
-bool Browser::favorites() const { return !library().empty() && jbool(viewOf(library()), "favorites"); }
+bool Browser::favorites() const { return m_spec ? !library().empty() && jbool(viewOf(library()), "favorites") : m_pages.onlyFavorites(); }
 
 void Browser::jump(const std::string &typed)
 {
@@ -937,7 +942,9 @@ std::vector<Json> Browser::chosenRows() const
 bool Browser::hasFilter() const
 {
     static const std::set<std::string> own = {"all", "alltracks", "playlist", "listenlater", "folder", "myliveradio"};
-    return m_spec && (!m_spec->sorts.empty() || own.contains(m_spec->page));
+    if (!m_spec)
+        return m_pages.filterable() && m_filtering;
+    return !m_spec->sorts.empty() || own.contains(m_spec->page);
 }
 
 // Called whenever the page or its selection changed; the window is only laid out when a button did.
@@ -996,12 +1003,12 @@ bool Browser::can(Command c) const
     switch (c) {
     case Command::Back: return canBack();
     case Command::Forward: return canForward();
-    case Command::Filter: return hasFilter();
+    case Command::Filter: return hasFilter() || (!m_spec && m_pages.filterable());
     case Command::Find:
     case Command::SourceList:
     case Command::Refresh: return true;
     case Command::Focus: return !library().empty() && library() != "genres" && library() != "tags" && library() != "playlists" && library() != "history";
-    case Command::Favorites: return !library().empty() && library() != "genres" && library() != "history" && library() != "tags";
+    case Command::Favorites: return (!m_spec && m_place.page == "album") || !library().empty() && library() != "genres" && library() != "history" && library() != "tags";
     case Command::Columns: return m_table != nullptr;
     case Command::AsIcons:
     case Command::AsList: return m_spec && m_spec->covers;
@@ -1032,6 +1039,12 @@ void Browser::run(Command c)
         m_search->selectAll();
         break;
     case Command::Filter:
+        if (!hasFilter()) {
+            m_filtering = true;
+            layout();
+            const Rect all = size();
+            InvalWindowRect(ref(), &all);
+        }
         focus(m_filter);
         m_filter->selectAll();
         break;
@@ -1053,7 +1066,12 @@ void Browser::run(Command c)
         break;
     }
     case Command::Focus: focusDialog(library()); break;
-    case Command::Favorites: changeView(library(), "favorites", !favorites()); break;
+    case Command::Favorites:
+        if (!m_spec) {
+            m_pages.onlyFavorites(!m_pages.onlyFavorites());
+            break;
+        }
+        changeView(library(), "favorites", !favorites()); break;
     case Command::Columns: columnsDialog(m_spec->page, m_table); break;
     case Command::AsIcons:
     case Command::AsList:

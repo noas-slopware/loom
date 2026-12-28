@@ -718,6 +718,23 @@ std::string trackLine(const Json &t, const std::string &albumArtist)
     return out;
 }
 
+// Has `r` the words of a page's filter in it, or in the names of its people?
+bool matches(const Json &r, const std::string &words)
+{
+    const std::string w = base::toLowerAscii(base::trimmed(words));
+    if (w.empty())
+        return true;
+    const auto has = [&](const std::string &s) { return base::toLowerAscii(s).find(w) != std::string::npos; };
+    for (const char *key : {"title", "name", "subtitle", "artist", "album", "partName", "workTitle"})
+        if (has(jstr(r, key)))
+            return true;
+    for (const char *list : {"performedBy", "composedBy", "arrangedBy", "lyricsBy", "conductedBy", "ensembles"})
+        for (const Json &p : asArray(jget(r, list)))
+            if (has(p.is_string() ? p.get<std::string>() : firstOf(p, {"name", "title"})))
+                return true;
+    return false;
+}
+
 Pages::Blocks Pages::album()
 {
     const Json &a = prop();
@@ -820,7 +837,7 @@ Pages::Blocks Pages::album()
     for (size_t i = 0; list.is_array() && i < list.size(); ++i) {
         Json r = list[i];
         const int d = std::max(1, jint(r, "disc"));
-        if (only && d != only)
+        if ((only && d != only) || (onlyFavorites() && !jbool(r, "favorite")) || !matches(r, filterText()))
             continue;
         if (discs && std::to_string(d) != disc) {
             disc = std::to_string(d);
@@ -841,6 +858,8 @@ Pages::Blocks Pages::album()
         if (!more.empty())
             t.rows.push_back(Json{{"_head", more}, {"_sub", true}});
     }
+    if (t.rows.empty() && list.is_array() && !list.empty())
+        add(out, {.kind = Block::Kind::Text, .id = "notracks", .title = "Tracks", .text = plain(filterText().empty() ? "No favorite tracks on this album." : "No tracks match “" + filterText() + "”.")});
     if (Backend::get().prop("showTrackNumbers") == Json(true))
         t.columns.push_back({"", 28, field("number"), {}, teFlushRight});
     t.columns.push_back({"", 200, [](const Json &r) {
@@ -1305,6 +1324,8 @@ Pages::Blocks Pages::work()
     using Orders = std::vector<std::pair<std::string, std::string>>;
     const Orders orders = how == "albums" ? Orders{{"ReleaseDate", "Date"}, {"Popularity", "Popularity"}, {"Title", "Title"}}
                                           : Orders{{"Date", "Recording date"}, {"ReleaseDate", "Release date"}, {"Popularity", "Popularity"}, {"AlbumTitle", "Album"}};
+    // As Roon sorts when nobody chose: titles from A, everything else from the newest or best known.
+    const bool up = jget(view, "ascending").is_boolean() ? jbool(view, "ascending") : order == "Title" || order == "AlbumTitle";
     std::string sorted = "Popularity";
     for (const auto &[id, text] : orders)
         if (id == order)
@@ -1313,10 +1334,12 @@ Pages::Blocks Pages::work()
                        {.title = how == "albums" ? "Albums" : "Recordings", .run = {}, .menu = [how, change] {
                             return Entries{{.text = "Albums", .run = change("view", "albums"), .checked = how == "albums"}, {.text = "Recordings", .run = change("view", "recordings"), .checked = how != "albums"}};
                         }},
-                       {.title = "By " + sorted, .run = {}, .menu = [orders, order, change] {
+                       {.title = "By " + sorted, .run = {}, .menu = [orders, order, change, up] {
                             Entries e;
                             for (const auto &[id, text] : orders)
                                 e.push_back({.text = text, .run = change("ordering", id), .checked = id == order});
+                            e.push_back(line());
+                            e.push_back({.text = "Ascending", .run = change("ascending", !up), .checked = up});
                             return e;
                         }},
                        {.title = "Show", .run = {}, .menu = [view, change, how] {
@@ -1418,6 +1441,19 @@ Pages::Blocks Pages::tag()
     for (const Json &r : rowsOf("list:tagItems", 1000)) {
         Json &to = by.try_emplace(jstr(r, "kind"), Json::array()).first->second;
         to.push_back(r);
+    }
+    size_t found = 0;
+    if (!filterText().empty()) {
+        for (auto &[kind, rows] : by) {
+            Json some = Json::array();
+            for (const Json &r : rows)
+                if (matches(r, filterText()))
+                    some.push_back(r);
+            found += some.size();
+            rows = std::move(some);
+        }
+        if (!found)
+            out.push_back({.kind = Block::Kind::Text, .id = "nomatch", .text = plain("Nothing in this tag matches “" + filterText() + "”.")});
     }
     const auto shelfOf = [&](const char *kind, const char *title, Icon icon) { add(out, covers(kind, title, by[kind], kind, icon, 0)); };
     shelfOf("album", "Albums", Icon::Album);

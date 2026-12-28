@@ -71,6 +71,12 @@ private:
 public:
     const std::map<std::string, std::string> &choices() const { return m_chosen; }
     void setChoices(std::map<std::string, std::string> c) { m_chosen = std::move(c); }
+    // An album's tracks and a tag's things can be narrowed down on the page itself.
+    bool filterable() const { return m_kind == "album" || m_kind == "tag"; }
+    std::string filterText() const { return chosen("filter", ""); }
+    bool onlyFavorites() const { return m_kind == "album" && !chosen("hearts", "").empty(); }
+    void filter(const std::string &text) { choose("filter", text); }
+    void onlyFavorites(bool on) { choose("hearts", on ? "1" : ""); }
 private:
     std::map<std::string, std::unique_ptr<Rows>> m_rows;
     std::set<std::string> m_asked;

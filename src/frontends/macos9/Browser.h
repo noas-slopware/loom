@@ -66,6 +66,7 @@ private:
     void retitle();
     void bar();          // the buttons of the page
     bool hasFilter() const;
+    bool m_filtering = false;   // the field is out on a page that has it only when asked
     void folderRows();   // the playlists of one folder
     void status();
     void openRow(const Json &row, const std::string &kind, bool newWindow);
