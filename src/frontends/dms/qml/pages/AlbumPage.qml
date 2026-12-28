@@ -1182,9 +1182,24 @@ Flickable {
                 AlbumCell { width: parent.width; imageKey: modelData.image || ""; title: modelData.title || ""; subtitle: modelData.artist || ""; detail: modelData.format || ""; onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key }); playable: true; onPlayClicked: Roon.playAlbum(modelData.key, "now") }
             }
         }
-        AlbumShelf {
-            title: "More from " + (root.album.artist || "this artist") + " in your library"
-            rows: (root.album.moreFromArtist || []).filter(a => a.key !== root.album.key)
+        // A shelf with tabs in its header, [{value, text, rows}]; one that has nothing isn't there.
+        component TabShelf: AlbumShelf {
+            id: ts
+            property var tabs: []
+            property string which: ""
+            readonly property var filled: tabs.filter(t => (t.rows || []).length > 0)
+            readonly property var current: filled.find(t => t.value === which) || filled[0] || ({ value: "", rows: [] })
+            rows: current.rows
+            headerExtra: filled.length > 1 ? group : null
+            Component {
+                id: group
+                ConnectedButtonGroup { buttonHeight: Ui.buttonHeightXS; options: ts.filled; value: ts.current.value; onSelected: v => ts.which = v }
+            }
+        }
+        TabShelf {
+            title: "More from " + (root.album.artist || "this artist") + (filled.length === 1 && current.value === "library" ? " in your library" : "")
+            tabs: [{ value: "library", text: "My library", rows: (root.album.moreFromArtist || []).filter(a => a.key !== root.album.key) },
+                   { value: "timeline", text: root.album.moreFromArtistTimelineTitle || "Popular releases", rows: root.album.moreFromArtistTimeline || [] }]
         }
         AlbumShelf { title: "Recommended for you"; rows: root.album.recommended || [] }
         AlbumShelf { title: "Similar albums"; rows: root.album.similar || [] }
@@ -1203,8 +1218,22 @@ Flickable {
                 AlbumCell { width: parent.width; circle: true; imageKey: modelData.image || ""; title: modelData.title || modelData.name || ""; onClicked: root.openArtist(modelData.key); menuKind: "artist"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.name || "", image: modelData.image || "", round: true }) }
             }
         }
-        AlbumShelf { readonly property var g: root.album.moreFromGenre || ({}); title: g.title || ""; rows: g.albums || [] }
-        AlbumShelf { readonly property var n: root.album.nugsLiveShows || ({}); title: n.title || ""; rows: n.albums || n.rows || [] }
+        Repeater {
+            model: root.album.moreFromGenre || []
+            delegate: AlbumShelf {
+                id: genreShelf
+                required property var modelData
+                title: [modelData.header, modelData.title, modelData.subheader].filter(x => !!x).join(" ")
+                rows: modelData.albums || []
+                headerExtra: Component { DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: genreShelf.modelData.title; onClicked: root.openGenre(genreShelf.modelData.genre || genreShelf.modelData.title) } }
+            }
+        }
+        TabShelf {
+            readonly property var shows: root.album.nugsLiveShows || ({})
+            title: shows.title || ""
+            tabs: [{ value: "latest", text: "Latest", rows: shows.latest || [] }, { value: "popular", text: "Popular", rows: shows.popular || [] }]
+        }
+        AlbumShelf { title: "Fans also listened to"; rows: (root.album.nugsFansAlsoListenedTo || {}).albums || [] }
     }
 
     TagPicker { id: tagPicker }
