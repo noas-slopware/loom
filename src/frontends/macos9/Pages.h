@@ -15,6 +15,7 @@
 namespace loom::macos9 {
 
 // Opens (or plays, where there is nothing to open) what a row stands for.
+void openOfService(const std::string &service, const Json &row, const std::string &kind, bool apart);
 void openItem(const Json &row, const std::string &kind, bool newWindow);
 CellText cellOf(const Json &row);
 std::string clock(int seconds);   // 3:07, empty for none
@@ -66,6 +67,10 @@ private:
     Json m_args;
     bool m_fresh = false;
     std::map<std::string, std::string> m_chosen;
+public:
+    const std::map<std::string, std::string> &choices() const { return m_chosen; }
+    void setChoices(std::map<std::string, std::string> c) { m_chosen = std::move(c); }
+private:
     std::map<std::string, std::unique_ptr<Rows>> m_rows;
     std::set<std::string> m_asked;
     base::Timer m_soon;

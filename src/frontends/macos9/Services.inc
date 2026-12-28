@@ -1,6 +1,6 @@
 // Generated once from the shelves of tui/Streaming.cpp: {service, {tabs}}.
 {"tidal", {
-    {"new", "WHAT'S NEW", {
+    {"new", "What's New", {
         {"Mixes for you", "GetDailyMixes", "mix", "Nothing here."},
         {"Recommended new tracks", "GetNewTracks", "track", "Nothing here."},
         {"Suggested new albums", "GetNewAlbums", "album", "Nothing here."},
@@ -8,7 +8,7 @@
         {"Your listening history", "GetHistoryMixes", "mix"},
         {"Just updated", "GetRecentlyUpdatedPlaylists", "playlist"},
     }},
-    {"explore", "EXPLORE", {
+    {"explore", "Explore", {
         {"Genres", "GetGenres", "genre", "Nothing here."},
         {"HiRes: Headphone Classics", "GetHiResHeadphoneClassicsPlaylists", "playlist"},
         {"Staff Picks: Albums", "GetRecommendedAlbums", "album", "Nothing here."},
@@ -20,20 +20,20 @@
         {"TIDAL rising", "GetRisingAlbums", "album", "Nothing here."},
         {"Rising tracks", "GetRisingTracks", "track", "Nothing here."},
     }},
-    {"playlists", "PLAYLISTS", {
+    {"playlists", "Playlists", {
         {"New playlists", "GetNewPlaylists", "playlist", "Nothing here."},
         {"Staff picks", "GetRecommendedPlaylists", "playlist", "Nothing here."},
         {"Popular playlists on TIDAL", "GetPopularPlaylists", "playlist", "Nothing here."},
         {"Essentials to explore", "GetEssentialPlaylists", "playlist"},
     }},
-    {"collection", "MY TIDAL COLLECTION", {
+    {"collection", "My TIDAL Collection", {
         {"Favorite Artists", "GetFavoriteArtists", "artist", "You don't have any favorited artists."},
         {"Favorite Albums", "GetFavoriteAlbums", "album", "You don't have any favorited albums"},
         {"Favorite Tracks", "GetFavoriteTracks", "track", "You don't have any favorited tracks."},
     }},
 }},
 {"qobuz", {
-    {"new", "New releases", {
+    {"new", "New Releases", {
         {"Qobuz Grand Selection", "GetNewAlbums", "album"},
         {"Qobuz still trending", "GetStillTrendingAlbums", "album"},
         {"Qobuz press awards", "GetPressAwardsAlbums", "album"},
@@ -61,18 +61,18 @@
     }},
 }},
 {"kkbox", {
-    {"foryou", "FOR YOU", {
+    {"foryou", "For You", {
         {"Because you listened to", "GetRecommendedSeeds", "playlist"},
         {"Daily picks for you", "GetRadioCategories", "playlist"},
     }},
-    {"playlists", "PLAYLISTS", {
+    {"playlists", "Playlists", {
         {"New hits playlists", "GetNewHitsPlaylists", "playlist"},
         {"Session playlists", "GetSessionPlaylists", "playlist"},
         {"Featured playlists", "GetFeaturedPlaylists", "playlist"},
         {"Genre playlists", "GetGenres", "playlist"},
         {"Mood playlists", "GetMoods", "playlist"},
     }},
-    {"library", "MY LIBRARY", {
+    {"library", "My Library", {
         {"Favorite playlists", "GetCollectedPlaylists", "playlist", "You don't have any favorited playlists."},
         {"Favorite albums", "GetFavoriteAlbums", "album", "You don't have any favorited albums."},
         {"Favorite tracks", "GetFavoriteTracks", "track", "You don't have any favorited tracks."},

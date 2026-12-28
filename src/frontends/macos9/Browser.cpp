@@ -132,6 +132,14 @@ const std::vector<Browser::Spec> &Browser::specs()
           {"Plays", 40, [](const Json &r) { return number(r, "plays"); }, "12", teFlushRight, false},
           {"Last Played", 80, field("lastPlayed"), "13", teFlushLeft, false}},
          "This folder is empty"},
+        // One whole shelf of a service; its model, kind and title come with the arguments.
+        {"all", "", "", "item", "items", "", "", "", {{"Name", 220, [](const Json &r) { return cellOf(r).title; }}, {"Details", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "No items", true},
+        {"alltracks", "", "", "track", "tracks", "track", "", "",
+         {{"Track", 200, field("title")},
+          {"Time", 46, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight},
+          {"Artist", 140, [](const Json &r) { return firstOf(r, {"artist", "subtitle"}); }},
+          {"Album", 140, [](const Json &r) { return firstOf(r, {"albumTitle", "detail", "album"}); }}},
+         "No tracks"},
     };
     return all;
 }
@@ -256,12 +264,18 @@ Browser::Browser(Rect where) : Window(Kind::Document, "Loom Legacy", where), m_p
 
 // ---- places
 
+void Browser::keepPlace()
+{
+    m_history[size_t(m_at)].offset = offset();
+    m_history[size_t(m_at)].choices = m_pages.choices();
+}
+
 void Browser::go(const std::string &page, const Json &args)
 {
     if (m_at >= 0) {
         if (m_place.page == page && m_place.args == args)
             return;
-        m_history[size_t(m_at)].offset = offset();
+        keepPlace();
     }
     m_history.resize(size_t(m_at + 1));
     m_history.push_back({page, args});
@@ -273,7 +287,7 @@ void Browser::back()
 {
     if (!canBack())
         return;
-    m_history[size_t(m_at)].offset = offset();
+    keepPlace();
     showPlace(m_history[size_t(--m_at)]);
 }
 
@@ -281,18 +295,32 @@ void Browser::forward()
 {
     if (!canForward())
         return;
-    m_history[size_t(m_at)].offset = offset();
+    keepPlace();
     showPlace(m_history[size_t(++m_at)]);
 }
 
 void Browser::showPlace(const Place &p)
 {
     m_place = p;
-    m_spec = spec(p.page);
+    m_spec = spec(p.page == "all" && jstr(p.args, "kind") == "track" ? "alltracks" : p.page);
+    if (p.page == "all") {
+        m_own = std::make_shared<Spec>(*m_spec);
+        const std::string kind = jstr(p.args, "kind");
+        m_own->title = jstr(p.args, "title");
+        m_own->model = "shelf:" + jstr(p.args, "key");
+        static const std::map<std::string, std::pair<const char *, const char *>> words = {{"album", {"album", "albums"}}, {"artist", {"artist", "artists"}}, {"playlist", {"playlist", "playlists"}}, {"genre", {"genre", "genres"}}, {"mood", {"mood", "moods"}}, {"year", {"year", "years"}}, {"decade", {"decade", "decades"}}};
+        if (const auto w = words.find(kind); w != words.end())
+            m_own->singular = w->second.first, m_own->plural = w->second.second;
+        m_own->empty = "No " + m_own->plural;
+        m_own->kind = kind;
+        m_spec = m_own.get();
+        m_moreFrom = 0;
+    }
     m_back->enable(canBack());
     m_forward->enable(canForward());
     if (p.page == "search")
         m_search->set(jstr(p.args, "terms"));
+    m_grid->icon = !m_spec ? Icon::Album : m_spec->kind == "artist" ? Icon::Artist : m_spec->kind == "playlist" || m_spec->kind == "mix" ? Icon::Playlist : m_spec->kind == "album" ? Icon::Album : Icon::Genre;
     m_list->mark(p.page == "playlist" ? "playlist:" + jstr(p.args, "oid") : p.page);
     if (m_table)
         m_table->show(false);
@@ -303,6 +331,7 @@ void Browser::showPlace(const Place &p)
     const bool blocks = Pages::has(p.page);
     m_page->restart();
     m_pages.open(p.page, p.args);
+    m_pages.setChoices(p.choices);
     if (!blocks)
         load();
     const bool grid = icons();
@@ -420,6 +449,13 @@ void Browser::load()
         b.call("openMix", m_place.args);
     else if (m_place.page == "folder")
         b.call("openFolder", Json{{"location", jstr(m_place.args, "location")}, {"path", jstr(m_place.args, "path")}, {"filter", ""}});
+    else if (m_place.page == "all") {
+        Json a = jget(m_place.args, "more").is_object() ? jget(m_place.args, "more") : Json::object();
+        for (const char *k : {"service", "method", "key"})
+            a[k] = jget(m_place.args, k);
+        a["count"] = 100;
+        b.call("shelf", a);
+    }
     else if (m_spec && !m_spec->list.empty())
         b.call("loadList", Json{{"name", m_spec->list}});
 }
@@ -428,6 +464,8 @@ void Browser::openRow(const Json &row, const std::string &kind, bool apart)
 {
     if (m_place.page == "playlist" && !row.empty())
         Backend::get().call("playPlaylist", Json{{"how", "now"}, {"from", jstr(row, "key")}, {"playlist", ""}});
+    else if (m_place.page == "all")
+        openOfService(jstr(m_place.args, "service"), row, kind, apart);
     else
         openItem(row, kind, apart);
 }
@@ -589,6 +627,15 @@ void Browser::status()
     std::string text = m_said;
     if (const Rows *r = rows(); r && text.empty() && m_spec) {
         const int n = r->total(), chosen = int(selection().size());
+        // The next part of a shelf, once the last one is there.
+        if (m_place.page == "all" && r->filter().empty() && r->count() < std::min(n, 1000) && r->count() > m_moreFrom) {
+            m_moreFrom = r->count();
+            Json a = jget(m_place.args, "more").is_object() ? jget(m_place.args, "more") : Json::object();
+            for (const char *k : {"service", "method", "key"})
+                a[k] = jget(m_place.args, k);
+            a["more"] = true;
+            Backend::get().call("shelf", a);
+        }
         text = !n && r->loading() ? "Loading…" : std::to_string(n) + " " + (n == 1 ? m_spec->singular : m_spec->plural);
         static const std::map<std::string, const char *> counts = {{"albums", "albums"}, {"artists", "artists"}, {"tracks", "tracks"}, {"composers", "composers"}};
         const Json view = library().empty() ? Json() : viewOf(library());
@@ -869,7 +916,7 @@ std::vector<Json> Browser::chosenRows() const
 
 bool Browser::hasFilter() const
 {
-    static const std::set<std::string> own = {"playlist", "listenlater", "folder", "myliveradio"};
+    static const std::set<std::string> own = {"all", "alltracks", "playlist", "listenlater", "folder", "myliveradio"};
     return m_spec && (!m_spec->sorts.empty() || own.contains(m_spec->page));
 }
 

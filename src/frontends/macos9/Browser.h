@@ -11,6 +11,8 @@
 #include "base/Loop.h"
 
 #include <map>
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -20,6 +22,7 @@ struct Place {
     std::string page;
     Json args = Json::object();
     int offset = 0;
+    std::map<std::string, std::string> choices = {};   // the pop-up menus of the page
 };
 
 class Browser : public Window {
@@ -54,6 +57,7 @@ private:
     static const std::vector<Spec> &specs();
     static const Spec *spec(const std::string &page);
 
+    void keepPlace();
     void showPlace(const Place &p);
     void load();
     void remake();
@@ -76,6 +80,8 @@ private:
     int m_at = -1;
     Place m_place;
     const Spec *m_spec = nullptr;
+    std::shared_ptr<Spec> m_own;   // of a page that shows one whole shelf
+    int m_moreFrom = 0;            // rows it had when more were asked for
     std::vector<Source> m_sources;
     bool m_showSources = true, m_jumping = false;
 
