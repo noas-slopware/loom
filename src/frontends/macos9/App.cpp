@@ -741,6 +741,7 @@ Entries App::viewMenu()
             command("Columns…", Command::Columns),
             {.text = "Show Only Favorites", .run = [b] { b->run(Command::Favorites); }, .enabled = b && b->can(Command::Favorites), .checked = b && b->favorites()},
             {.text = "Show Only Classical Composers", .run = [classical] { Backend::get().call("setSetting", Json{{"key", "composersClassicalOnly"}, {"value", !classical}}); }, .enabled = b && b->library() == "composers", .checked = b && b->library() == "composers" && classical},
+            {.text = "Show Only Classical Compositions", .run = [on = jbool(viewOf("works"), "classical")] { changeView("works", "classical", !on); }, .enabled = b && b->library() == "works", .checked = b && b->library() == "works" && jbool(viewOf("works"), "classical")},
             command("Focus…", Command::Focus, 'J'),
             command("Filter by Column…", Command::FilterColumns),
             line(),

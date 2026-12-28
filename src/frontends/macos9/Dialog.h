@@ -80,6 +80,7 @@ protected:
 private:
     int indent(const Line &l) const { return m_folds ? 16 + l.depth * 16 : 0; }
     std::vector<Line> m_lines;
+    std::string m_said;   // `empty` as it is on the screen
     bool m_folds = false;
     int m_at = 0;
 };

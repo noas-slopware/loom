@@ -113,7 +113,7 @@ PageBar playlistBar(const std::string &oid)
         if (!t.empty())
             parts.push_back(t);
     };
-    if (const int n = jint(info, "length"); n > 0)
+    if (const int n = jint(info, "length"); n > 0 && !jbool(info, "onlyDuplicates"))
         part(lasting(n));
     if (const std::string folder = jstr(jget(extras, "folder"), "name"); !folder.empty() && jstr(extras, "oid") == oid)
         part("in “" + folder + "”");
@@ -302,8 +302,9 @@ PageBar listenLaterBar()
                                        {.text = "-"},
                                        {.text = "Show on Home", .run = [home] { call("setSetting", Json{{"key", "listenLaterOnHome"}, {"value", !home}}); }, .checked = home}};
                     }}};
+    const Model *all = Backend::get().model("list:listenlater");
     if (played)
-        bar.note = many(played, "played item");
+        bar.note = (played == all->count() ? "you're all caught up, " : "") + many(played, "played item");
     return bar;
 }
 

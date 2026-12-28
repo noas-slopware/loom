@@ -201,7 +201,12 @@ bool TextField::takeByte(char c, ScriptCode script)
     return true;
 }
 
-void TextField::selectAll() { TXNSelectAll(m_text); }
+void TextField::selectAll()
+{
+    TXNSelectAll(m_text);
+    if (!m_lines)   // a long text from its start
+        TXNShowSelection(m_text, kTXNShowStart);
+}
 
 void TextField::check()
 {

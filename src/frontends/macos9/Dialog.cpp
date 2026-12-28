@@ -160,8 +160,9 @@ void Dialog::background()
 
 void CheckList::set(std::vector<Line> lines)
 {
-    if (lines == m_lines)
+    if (lines == m_lines && (empty == m_said || !lines.empty()))
         return;
+    m_said = empty;
     m_lines = std::move(lines);
     m_folds = std::any_of(m_lines.begin(), m_lines.end(), [](const Line &l) { return l.fold >= 0; });
     m_at = std::clamp(m_at, 0, std::max(0, int(m_lines.size()) - 1));

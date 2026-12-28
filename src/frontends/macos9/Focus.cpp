@@ -9,6 +9,8 @@
 #include "daemon2/Ipc.h"
 
 #include <algorithm>
+#include <format>
+#include <functional>
 #include <map>
 #include <memory>
 #include <set>
@@ -66,6 +68,41 @@ void askRange(const std::string &title, int least, int most, std::function<void(
     from->selectAll();
 }
 
+// Two days, as 2003-08-14.
+void askDays(const std::string &least, const std::string &most, const Json &years, std::function<void(std::string, std::string)> then)
+{
+    const auto from = std::make_shared<std::string>(least), to = std::make_shared<std::string>(most);
+    showForm("Import Date", 360, 196, {}, [from, to, least, most, years = optionsOf(years)](FormDialog &d) {
+        std::vector<Option> spans = {{"All", ""}};
+        spans.insert(spans.end(), years.begin(), years.end());
+        const std::string year = *from == least && *to == most ? "" : from->ends_with("-01-01") && *to == from->substr(0, 4) + "-12-31" ? from->substr(0, 4) : "-";
+        return std::vector<FormRow>{choice("year", "Year", spans, year, [=, &d](const Json &v) {
+                                        const std::string y = v.is_string() ? v.get<std::string>() : "";
+                                        *from = y.empty() ? least : y + "-01-01";
+                                        *to = y.empty() ? most : y + "-12-31";
+                                        d.redo();
+                                    }),
+                                    note("Year, month and day, like 2003-08-14."), field("from", "From", *from, [from](const std::string &t) { *from = base::trimmed(t); }),
+                                    field("to", "To", *to, [to](const std::string &t) { *to = base::trimmed(t); })};
+    }, [from, to, then = std::move(then)](FormDialog &d) {
+        d.button("OK", [from, to, then] {
+            const auto day = [](const std::string &s) {
+                if (s.size() != 10 || s[4] != '-' || s[7] != '-')
+                    return false;
+                const auto y = base::parseInt32(s.substr(0, 4)), m = base::parseInt32(s.substr(5, 2)), d = base::parseInt32(s.substr(8));
+                return y && m && d && *y > 0 && *m >= 1 && *m <= 12 && *d >= 1 && *d <= 31;
+            };
+            if (!day(*from) || !day(*to) || *from > *to) {
+                SysBeep(1);
+                return false;
+            }
+            then(*from, *to);
+            return true;
+        });
+        d.cancelButton();
+    });
+}
+
 // A detail page's view: where it is, what changes it, and what its Focus offers.
 struct Detail {
     const char *page, *prop, *view, *method, *focus;
@@ -99,7 +136,9 @@ struct FocusPanel {
     std::set<std::string> unfolded;
     Table *columns;
     CheckList *list;
-    PopUp *how, *match;
+    PopUp *how, *match, *whose;
+    std::string owner;       // of the tags: a profile, or empty for one's own
+    bool shared = false;     // the tags of all, too
     Label *matchLabel, *summary;
     TextField *find;
     Label *findLabel;
@@ -169,6 +208,15 @@ struct FocusPanel {
     }
 
     bool searched() const { return jstr(open(), "more") == "remote"; }
+    bool tags() const { return !detail(page) && base::toLowerAscii(column).find("tags") != std::string::npos; }
+
+    void ask() const
+    {
+        Json a{{"column", column}, {"filter", base::trimmed(find->text())}};
+        if (tags())
+            a["tagProfile"] = owner, a["sharedTags"] = shared;
+        call("focusMore", a);
+    }
 
     void fill()
     {
@@ -189,10 +237,18 @@ struct FocusPanel {
                     least = std::min(least, jint(y, "year")), most = std::max(most, jint(y, "year"));
                 values.push_back(Json{{"kind", "years"}, {"text", "Years"}, {"rangeMin", least}, {"rangeMax", most}});
             }
+        if (jstr(c, "more") == "daterange") {
+            std::map<std::string, int, std::greater<>> years;
+            for (const Json &d : asArray(jget(c, "days")))
+                years[jstr(d, "date").substr(0, 4)] += jint(d, "count");
+            values.push_back(Json{{"kind", "days"}, {"text", "Between two days"}, {"from", jstr(c, "minDate")}, {"to", jstr(c, "maxDate")}, {"years", Json::array()}});
+            for (const auto &[year, n] : years)
+                values.back()["years"].push_back(Json{{"value", year}, {"label", std::format("{} ({})", year, n)}});
+        }
         const Json applied = focus();
         // What is applied stays in sight, also when it isn't among the values that came.
         for (const Json &x : applied)
-            if (jstr(x, "column") == column && !x.contains("min") && std::none_of(values.begin(), values.end(), [&](const Json &v) { return jstr(v, "id") == jstr(x, "id"); }))
+            if (jstr(x, "column") == column && !x.contains("min") && jstr(x, "id").find("..") == std::string::npos && std::none_of(values.begin(), values.end(), [&](const Json &v) { return jstr(v, "id") == jstr(x, "id"); }))
                 values.insert(values.begin(), x);
         if (column == "genres" && !detail(page)) {
             if (const Json &g = Backend::get().prop("genreTree"); jget(g, "subgenres").is_array())
@@ -213,8 +269,15 @@ struct FocusPanel {
                 l.note = std::to_string(jint(v, "rangeMin")) + " to " + std::to_string(jint(v, "rangeMax")) + "…";
             else if (jint(v, "count") > 0)
                 l.note = std::to_string(jint(v, "count"));
+            if (kind == "days")
+                l.note = "…";
             for (const Json &x : applied) {
                 const std::string of = jstr(x, "column");
+                if (kind == "days") {
+                    if (of == column && jstr(x, "id").find("..") != std::string::npos)
+                        l.state = 1, l.note = jstr(x, "id").substr(0, 10) + " to " + jstr(x, "id").substr(12);
+                    continue;
+                }
                 const bool same = range ? of == (kind == "bitrate" ? "bitrate" : column) && x.contains("min") : of == column && jstr(x, "id") == jstr(v, "id");
                 if (!same)
                     continue;
@@ -234,6 +297,7 @@ struct FocusPanel {
         match->show(modes);
         matchLabel->show(modes);
         find->show(searched());
+        whose->show(tags() && searched());
         findLabel->show(searched());
         const std::string text = focusText(viewOf(page));
         summary->set(text.empty() ? "Everything is shown." : "Shown: " + text);
@@ -249,7 +313,7 @@ struct FocusPanel {
         find->set("");
         list->scrollTo(0);
         if (searched())
-            call("focusMore", Json{{"column", column}, {"filter", ""}});
+            ask();
         fill();
         const Rect all = dialog->size();
         dialog->layout();
@@ -273,6 +337,21 @@ struct FocusPanel {
                 const std::string range = a == b ? std::to_string(a) : std::to_string(a) + " to " + std::to_string(b);
                 rest.push_back(Json{{"column", of}, {"id", std::to_string(a) + "-" + std::to_string(b)}, {"text", kind == "bitrate" ? "Lossy " + range + " kbps" : kind == "years" ? range : text + " " + range},
                                     {"exclude", false}, {"min", a}, {"max", b}});
+                changeView(page, "focus", rest);
+            });
+            return;
+        }
+        if (kind == "days") {
+            Json rest = Json::array();
+            bool was = false;
+            for (const Json &x : focus())
+                jstr(x, "column") == column && jstr(x, "id").find("..") != std::string::npos ? void(was = true) : rest.push_back(x);
+            if (was) {
+                changeView(page, "focus", rest);
+                return;
+            }
+            askDays(jstr(v, "from"), jstr(v, "to"), jget(v, "years"), [page = page, of = column, rest](const std::string &a, const std::string &b) mutable {
+                rest.push_back(Json{{"column", of}, {"id", a + ".." + b}, {"text", "Added " + a + " to " + b}, {"exclude", false}});
                 changeView(page, "focus", rest);
             });
             return;
@@ -401,13 +480,27 @@ void focusDialog(const std::string &page)
         modes[p->column] = i == 1 ? "any" : "all";
         changeView(p->page, "modes", modes);
     });
+    std::vector<std::string> owners = {"My Tags"};
+    const std::string mine = Backend::get().prop("profileId").is_string() ? Backend::get().prop("profileId").get<std::string>() : "";
+    std::vector<std::string> ids = {mine};
+    p->owner = mine;
+    for (const Json &x : asArray(Backend::get().prop("profiles")))
+        if (jstr(x, "id") != mine)
+            owners.push_back(jstr(x, "name")), ids.push_back(jstr(x, "id"));
+    owners.push_back("Mine and Shared");
+    p->whose = raw->add<PopUp>([q = p.get(), ids](int i) {
+        q->shared = size_t(i) == ids.size();
+        q->owner = q->shared ? ids[0] : ids[size_t(i)];
+        q->ask();
+    });
+    p->whose->set(owners, 0);
     p->findLabel = raw->add<Label>(kThemeSystemFont, teFlushRight);
     p->findLabel->set("Find:");
     p->find = raw->add<TextField>();
     const auto soon = std::make_shared<base::Timer>();
     soon->setSingleShot(true);
     soon->setInterval(500);
-    soon->setCallback([q = p.get()] { call("focusMore", Json{{"column", q->column}, {"filter", base::trimmed(q->find->text())}}); });
+    soon->setCallback([q = p.get()] { q->ask(); });
     p->find->changed = [soon] { soon->start(); };
     p->summary = raw->add<Label>(kThemeSmallSystemFont);
     p->columns->selectionChanged = [q = p.get()] { q->openColumn(); };
@@ -447,7 +540,9 @@ void focusDialog(const std::string &page)
             q->find->place(rect(left + 156, r.top - 1, right, r.top + 21));
             q->findLabel->place(box(left + 112, r.top + 2, 38, 16));
         }
-        q->list->place(rect(left, r.top + 28, r.right, r.bottom - 24));
+        if (q->whose->shown())
+            q->whose->place(box(left, r.top + 28, 160, 20));
+        q->list->place(rect(left, r.top + (q->whose->shown() ? 56 : 28), r.right, r.bottom - 24));
         q->summary->place(rect(r.left, r.bottom - 14, r.right, r.bottom));
     };
     raw->watch({"focusColumns", "focusMore", "genreTree", "albumsView", "browserViews", "artist", "work"}, [q = p.get()] {

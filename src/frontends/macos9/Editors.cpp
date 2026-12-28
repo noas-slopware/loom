@@ -1462,6 +1462,7 @@ void editPlays(const std::vector<std::string> &plays)
     }, [plays, to](FormDialog &d) {
         d.button("Move", [plays, to] {
             call("historyMove", Json{{"plays", plays}, {"profile", *to}});
+            App::get().message("Moved " + counted(int(plays.size()), "play"));
             return true;
         });
         d.cancelButton();

@@ -45,6 +45,19 @@ std::string names(const Json &row, const char *list)
     return out;
 }
 
+// A track's title and what is special about it.
+std::string marked(const Json &row)
+{
+    std::string t = jstr(row, "title");
+    if (jbool(row, "corrupt"))
+        t += " (Corrupt)";
+    else if (row.contains("available") && !jbool(row, "available"))
+        t += " (Unavailable)";
+    if (jbool(row, "isLive") && base::toLowerAscii(t).find("live") == std::string::npos)
+        t += " (Live)";
+    return t;
+}
+
 Column length() { return {"Time", 46, [](const Json &r) { return clock(jint(r, "length")); }, "length", teFlushRight}; }
 
 } // namespace
@@ -71,7 +84,7 @@ const std::vector<Browser::Spec> &Browser::specs()
         {"playlists", "Playlists", "playlists", "playlist", "playlists", "playlist", "playlists", "", {{"Playlist", 220, [](const Json &r) { return cellOf(r).title; }}, {"Contents", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "Your playlists will go here. Create one to get started!", true},
         {"myliveradio", "My Live Radio", "list:myliveradio", "station", "stations", "station", "", "myliveradio", {{"Station", 220, [](const Json &r) { return cellOf(r).title; }}, {"Details", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "You have no radio stations", true},
         {"tracks", "Tracks", "library:tracks", "track", "tracks", "track", "tracks", "",
-         {{"Track", 170, field("title"), "title"},
+         {{"Track", 170, marked, "title"},
           length(),
           {"Album Artist", 120, field("artist"), "album_artist"},
           {"Album", 140, field("albumTitle"), "album"},
@@ -104,13 +117,13 @@ const std::vector<Browser::Spec> &Browser::specs()
          "Nothing has been played yet"},
         {"listenlater", "Listen Later", "list:listenlater", "item", "items", "", "", "listenlater",
          {{"Name", 200, field("title")}, {"Artist", 160, [](const Json &r) { return firstOf(r, {"subtitle", "artist"}); }}, {"Kind", 80, field("kind")}},
-         "You're all caught up. Drag albums and tracks to Listen Later to find them here."},
+         "Your musical to do list. Drag albums, artists or tracks to Listen Later in the source list, or choose Add to Listen Later from the Item menu."},
         {"folders", "Folders", "list:folderRoots", "folder", "folders", "folder", "", "folders",
          {{"Name", 220, [](const Json &r) { return firstOf(r, {"title", "name"}); }}, {"Path", 220, field("path")}},
          "No folders"},
         {"playlist", "Playlist", "list:playlist", "track", "tracks", "track", "", "",
          {{.title = "#", .width = 44, .text = field("number"), .just = teFlushRight, .place = true},
-          {"Track", 180, field("title")},
+          {"Track", 180, marked},
           {"Time", 46, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight},
           {"Artist", 120, [](const Json &r) { return firstOf(r, {"artist", "subtitle"}); }},
           {"Album", 130, [](const Json &r) { return firstOf(r, {"albumTitle", "album"}); }},
@@ -136,6 +149,9 @@ const std::vector<Browser::Spec> &Browser::specs()
           {"Time", 46, [](const Json &r) { return jint(r, "length") > 0 ? clock(jint(r, "length")) : std::string(); }, "2", teFlushRight},
           {"Size", 78, [](const Json &r) { return jstr(r, "kind") == "folder" ? jstr(r, "subtitle") : jstr(r, "size"); }, "11", teFlushRight},
           {"Format", 90, field("format"), "7", teFlushLeft, false},
+          {"Release Date", 80, field("date"), "8", teFlushLeft, false},
+          {"Number", 50, field("number"), "0", teFlushRight, false},
+          {"Album Artist", 110, field("albumArtist"), "3", teFlushLeft, false},
           {"Composer", 110, field("composer"), "5", teFlushLeft, false},
           {"Date Added", 80, field("added"), "9", teFlushLeft, false},
           {"Date Modified", 80, field("modified"), "10", teFlushLeft, false},
@@ -573,7 +589,7 @@ void Browser::changed(const std::set<std::string> &names)
         fillSources();
     if (names.contains("internalLink") || names.contains("libraryStatus") || names.contains("coreVersionMismatch"))
         connection();
-    if (names.contains("playlistInfo") || names.contains("mix") || names.contains("folderInfo") || names.contains("playlistFolders"))
+    if (names.contains("playlistInfo") || names.contains("mix") || names.contains("folderInfo") || names.contains("playlistFolders") || names.contains("tagsView") || names.contains("browserViews"))
         retitle();
     if (names.contains("playlistRows"))
         folderRows();
@@ -671,6 +687,15 @@ void Browser::retitle()
         for (const Json &f : daemon2::asArray(Backend::get().prop("playlistFolders")))
             if (jstr(f, "id") == folder)
                 t = jstr(f, "name");
+    if (m_place.page == "tags") {
+        t = "My Tags";
+        if (const std::string of = jstr(Backend::get().prop("tagsView"), "profile"); !of.empty())
+            for (const Json &p : daemon2::asArray(Backend::get().prop("profiles")))
+                if (jstr(p, "id") == of)
+                    t = jstr(p, "name") + "'s Tags";
+    } else if (library() == "works" && jbool(viewOf("works"), "classical")) {
+        t = "Classical Compositions";
+    }
     if (prop)
         if (const std::string name = jstr(Backend::get().prop(prop), "title"); !name.empty())
             t = name;
@@ -725,6 +750,8 @@ void Browser::status()
                 if (jbool(l, "isEnabled") && !jbool(l, "isOnline"))
                     none = "It looks like one of your storage locations could be offline. Look at Storage in Preferences and make sure everything is connected.";
         }
+        else if (m_spec->page == "playlist" && jbool(Backend::get().prop("playlistInfo"), "onlyDuplicates") && r->filter().empty())
+            none = "Nothing is in this playlist twice.";
         if (std::string &shown = m_table ? m_table->empty : m_grid->empty; shown != none) {
             shown = none;
             if (!n)
