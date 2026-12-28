@@ -387,7 +387,7 @@ void Page::paintBlock(size_t i, const Rect &r, int from, int to)
         for (int k = 0; k < l.shown; ++k) {
             Rect c = itemBox({int(i), k});
             OffsetRect(&c, r.left, r.top);
-            if (c.bottom <= from || c.top >= to)
+            if (c.bottom <= from || c.top - 3 >= to)
                 continue;
             const CellText t = b.cell(b.rows[size_t(k)]);
             paintCover(t, c, b.icon, m_selection.contains({int(i), k}));
@@ -642,7 +642,9 @@ void Page::setSelection(std::set<Item> s)
     m_selection = std::move(s);
     int from = 0, to = -1;   // one stretch when they lie together
     for (const Item &i : differ) {
-        const Rect c = itemBox(i);
+        Rect c = itemBox(i);
+        if (m_blocks[size_t(i.first)].kind == Block::Kind::Covers)
+            c.top -= 3;   // the ring around its picture
         if (to >= 0 && c.top <= to) {
             to = std::max<int>(to, c.bottom);
             continue;
