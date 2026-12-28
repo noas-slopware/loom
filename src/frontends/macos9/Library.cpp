@@ -821,12 +821,12 @@ void versionMismatch()
     showForm("Roon Server", 440, 230, {"coreVersionMismatch"}, [](FormDialog &) {
         const Json &m = prop("coreVersionMismatch"), &its = jget(m, "serverUpdates");
         if (!jbool(m, "active"))
-            return Rows_{note("Loom and your Roon Server understand each other again.")};
+            return Rows_{note("Loom Legacy and your Roon Server understand each other again.")};
         const std::string screen = jstr(m, "screen"), version = jstr(jget(its, "currentVersion"), "displayValue");
-        Rows_ rows = {screen == "softwareUpdateNeeded"   ? head("Software update needed", "Loom is trying to connect, but it looks like one or more devices on your network need a software update.")
-                      : screen == "legacy"               ? head("One of your devices is running Roon Legacy", "Loom needs a Roon Server of the current generation.")
+        Rows_ rows = {screen == "softwareUpdateNeeded"   ? head("Software update needed", "Loom Legacy is trying to connect, but it looks like one or more devices on your network need a software update.")
+                      : screen == "legacy"               ? head("One of your devices is running Roon Legacy", "Loom Legacy needs a Roon Server of the current generation.")
                       : screen == "upgrade"              ? head("Time for an upgrade", "Install a new version of Roon Server to continue.")
-                                                         : head("Incompatible versions", "Loom is trying to connect, but your Roon Server is running a different version."),
+                                                         : head("Incompatible versions", "Loom Legacy is trying to connect, but your Roon Server is running a different version."),
                       fact(jstr(m, "coreName").empty() ? "Roon Server" : jstr(m, "coreName"), version.empty() ? jstr(m, "serverBranchLabel") : version + ", " + jstr(m, "serverBranchLabel"))};
         std::vector<Action> actions;
         if (jbool(m, "updateNowVisible"))
@@ -861,7 +861,7 @@ Rows_ stepRows(const std::string &step)
         const std::string state = jstr(l, "state");
         rows.push_back(head("Log in to Roon"));
         if (state == "waiting") {
-            rows.push_back(note("Finish logging in in your browser. Loom continues by itself."));
+            rows.push_back(note("Finish logging in in your browser. Loom Legacy continues by itself."));
             address(rows, jstr(l, "url"));
             rows.push_back(buttons({{"Nothing Happens…", [] {
                                          askText("Log In to Roon", "Address the browser stopped at (roon://login?code=…):", "", "Continue", [](const std::string &u) {
@@ -876,7 +876,7 @@ Rows_ stepRows(const std::string &step)
             if (!jstr(l, "error").empty())
                 rows.push_back(note(jstr(l, "error")));
             if (l.contains("supported") && !jbool(l, "supported"))
-                rows.push_back(note("This Roon Server is too old for signing in from Loom. Update it first."));
+                rows.push_back(note("This Roon Server is too old for signing in from Loom Legacy. Update it first."));
             else
                 rows.push_back(buttons({{"Log In", [] { call("accountSignIn"); }}}));
         }

@@ -127,7 +127,7 @@ void albumPictures(const std::string &oid)
         const Json &a = prop("albumImages");
         const bool here = jstr(a, "oid") == oid;
         const Json all = here ? asArray(jget(a, "images")) : Json::array();
-        l.note->set(!here || jbool(a, "loading") ? "Loading…" : all.empty() ? "Loom has no images for this album." : many(int(all.size()), "image"));
+        l.note->set(!here || jbool(a, "loading") ? "Loading…" : all.empty() ? "Loom Legacy has no images for this album." : many(int(all.size()), "image"));
         l.table->rows.setList(all);
     };
     const auto show = [l] {

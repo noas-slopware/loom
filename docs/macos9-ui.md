@@ -1,4 +1,4 @@
-# Loom for Mac OS 9: the interface
+# Loom Legacy: the interface
 
 What exists comes from the DMS frontend: features, menu entries, texts, conditions. How it looks and how it is used comes
 from Mac OS 9. Where the two disagree on how something is used, Mac OS 9 wins. The rows of `roon-parity.md` and where each
@@ -35,8 +35,8 @@ shows the real title in its header.
 
 MLTE (`TXN…`), one line or many. `CreateEditUnicodeTextControl` isn't in CarbonLib. Tested in QEMU: U.S., Russian, the
 Korean Power Input Method and Kotoeri, with conversion inside the field. MLTE doesn't find a font for text it is given, so
-`TextField` sets the font of each script run itself. Open: the "direct Hangul" method (한글 직접 입력) puts an "a" for
-every key.
+`TextField` sets the font of each script run itself. The "direct Hangul" method (한글 직접 입력)
+posts bytes with key code 0, which `TextField` puts together itself.
 
 ## Windows
 
@@ -155,7 +155,7 @@ Record, then the open windows.
 ### Help
 
 Keyboard Shortcuts, made from the menus. Balloon Help covers the controls whose title doesn't say it all; menu items have none,
-CarbonLib doesn't show them. About Loom… is in the Apple menu.
+CarbonLib doesn't show them. About Loom Legacy… is in the Apple menu.
 
 ### Coming up
 

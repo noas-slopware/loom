@@ -1,4 +1,6 @@
-# Loom for Mac OS 9
+# Loom Legacy
+
+Loom for Mac OS 9.2.
 
 One app for the G3 and the G4, cross-compiled on Linux. Tested on Mac OS 9.2.2.
 
@@ -26,7 +28,7 @@ bash packaging/macos9/build.sh NAME main.cpp [...]     # $LOOM_OS9/build/NAME.bi
 The app itself:
 
 ```sh
-LIBS="-lQuickTimeLib -lTextension" CREATOR=Loom bash packaging/macos9/build.sh Loom $(cat packaging/macos9/interface.txt)
+LIBS="-lQuickTimeLib -lTextension" CREATOR=Loom bash packaging/macos9/build.sh LoomLegacy $(cat packaging/macos9/interface.txt)
 ```
 
 `sources.txt` lists the parts of Loom that go in, `interface.txt` the windows and views. `build.sh` takes `VERSION`, `FLAGS` (compiler flags), `LIBS` (`-lQuickTimeLib`) and `JOBS`.

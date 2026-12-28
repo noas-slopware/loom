@@ -138,7 +138,7 @@ const Browser::Spec *Browser::spec(const std::string &page)
     return nullptr;
 }
 
-Browser::Browser(Rect where) : Window(Kind::Document, "Loom", where), m_pages([this] { remake(); })
+Browser::Browser(Rect where) : Window(Kind::Document, "Loom Legacy", where), m_pages([this] { remake(); })
 {
     minWidth = 420;
     minHeight = 220;

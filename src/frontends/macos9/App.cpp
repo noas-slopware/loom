@@ -137,7 +137,7 @@ void App::shareLink(const Json &l)
     else if (!artist.empty())
         open("artist", Json{{"key", artist}});
     else
-        ask(jstr(e, "title").empty() ? "Loom can’t open this link." : jstr(e, "title"), jstr(e, "text"), {{"OK"}});
+        ask(jstr(e, "title").empty() ? "Loom Legacy can’t open this link." : jstr(e, "title"), jstr(e, "text"), {{"OK"}});
 }
 
 App::~App()
@@ -577,11 +577,11 @@ Entry App::command(const std::string &text, Command c, char key, UInt8 modifiers
 
 static void about()
 {
-    auto d = std::make_unique<Dialog>("About Loom", 320, 150);
+    auto d = std::make_unique<Dialog>("About Loom Legacy", 320, 150);
     Dialog *raw = d.get();
     auto *name = raw->add<Label>(kThemeSystemFont, teCenter);
     auto *more = raw->add<Paragraph>("A remote for Roon. Not made by Roon Labs, nor with their help.\nFree software under the GPL, version 3 or later.");
-    name->set(std::string("Loom ") + LOOM_VERSION);
+    name->set(std::string("Loom Legacy ") + LOOM_VERSION);
     raw->button("OK", {});
     raw->arrange = [=](Rect r) {
         name->place(rect(r.left, r.top + 4, r.right, r.top + 22));
@@ -592,7 +592,7 @@ static void about()
 
 std::vector<MenuTitle> App::menus()
 {
-    std::vector<MenuTitle> all = {{"", [] { return Entries{{"About Loom…", [] { about(); }}}; }},
+    std::vector<MenuTitle> all = {{"", [] { return Entries{{"About Loom Legacy…", [] { about(); }}}; }},
             {"File", [this] { return fileMenu(); }},
             {"Edit", [this] { return editMenu(); }},
             {"View", [this] { return viewMenu(); }},

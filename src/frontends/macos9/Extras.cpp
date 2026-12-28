@@ -136,7 +136,7 @@ void SoundClip::play(const std::string &url, std::function<void(const std::strin
             return;
         if (!r || r->status != 200 || r->body.empty())
             return finish("The clip couldn't be loaded.");
-        if (const std::string problem = startMovie(std::string(r->body.begin(), r->body.end()), "Loom SoundClip"); !problem.empty())
+        if (const std::string problem = startMovie(std::string(r->body.begin(), r->body.end()), "Loom Legacy SoundClip"); !problem.empty())
             return finish(problem);
         base::Timer &t = playing().tasks;
         t.setInterval(100);

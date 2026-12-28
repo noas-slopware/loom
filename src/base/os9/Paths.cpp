@@ -73,7 +73,7 @@ std::string home()
 {
     if (const char *h = std::getenv("HOME"); h && *h == '/')
         return h;
-    static const std::string dir = preferencesFolder() + "/Loom";
+    static const std::string dir = preferencesFolder() + "/Loom Legacy";
     return dir;
 }
 

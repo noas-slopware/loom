@@ -115,7 +115,7 @@ void importMusic(const std::vector<std::string> &paths)
                 *to = jstr(l, "oid");
         }
         d.enableDefault(!to->empty());
-        Rows_ rows = {note(paths.size() == 1 ? "Copy “" + paths[0].substr(paths[0].rfind('/') + 1) + "” to your Loom library?" : std::format("Copy these {} items to your Loom library?", paths.size())),
+        Rows_ rows = {note(paths.size() == 1 ? "Copy “" + paths[0].substr(paths[0].rfind('/') + 1) + "” to your library?" : std::format("Copy these {} items to your library?", paths.size())),
                       choice("to", "Copy to", places, *to, [to, asked, &d](const Json &v) {
                           *asked = true;
                           *to = v.is_string() ? v.get<std::string>() : std::string();

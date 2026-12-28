@@ -435,7 +435,7 @@ std::string Pages::title() const
 
 std::string Pages::kindTitle() const
 {
-    return m_kind == "album" ? "Album" : m_kind == "artist" ? "Artist" : m_kind == "work" ? "Composition" : m_kind == "tag" ? "Tag" : m_kind == "genre" ? "Genre" : "Loom";
+    return m_kind == "album" ? "Album" : m_kind == "artist" ? "Artist" : m_kind == "work" ? "Composition" : m_kind == "tag" ? "Tag" : m_kind == "genre" ? "Genre" : "Loom Legacy";
 }
 
 std::string Pages::waiting() const
@@ -1529,7 +1529,7 @@ Pages::Blocks Pages::service()
     const std::vector<Tab> &tabs = tabsOf(id);
     Blocks out;
     if (tabs.empty()) {
-        add(out, {.kind = Block::Kind::Text, .id = "none", .text = plain("Loom has no page for this service.")});
+        add(out, {.kind = Block::Kind::Text, .id = "none", .text = plain("Loom Legacy has no page for this service.")});
         return out;
     }
     std::vector<std::pair<std::string, std::string>> names;

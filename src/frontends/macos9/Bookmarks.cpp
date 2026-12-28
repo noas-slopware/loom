@@ -88,7 +88,7 @@ void openBookmark(const Json &b)
     for (const auto &[mine, theirs] : kPlain)
         if (theirs == page)
             return app.open(mine);
-    app.message("Loom can’t open “" + jstr(b, "name") + "”.");
+    app.message("Loom Legacy can’t open “" + jstr(b, "name") + "”.");
 }
 
 void manage()

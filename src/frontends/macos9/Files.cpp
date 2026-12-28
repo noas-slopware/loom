@@ -43,7 +43,7 @@ NavDialogOptions options(const std::string &message)
     NavDialogOptions o;
     NavGetDefaultDialogOptions(&o);
     o.dialogOptionFlags = kNavNoTypePopup | kNavDontAutoTranslate | kNavDontAddTranslateItems;
-    CopyCStringToPascal("Loom", o.clientName);
+    CopyCStringToPascal("Loom Legacy", o.clientName);
     CopyCStringToPascal(message.c_str(), o.message);
     return o;
 }

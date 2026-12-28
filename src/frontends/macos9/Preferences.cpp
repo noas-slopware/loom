@@ -574,7 +574,7 @@ Rows_ about(State &, FormDialog &)
         }
         rows.push_back(buttons({{"Refresh", [] { call("roonBridgesRefresh"); }}}));
     }
-    rows.push_back(head("Loom"));
+    rows.push_back(head("Loom Legacy"));
     rows.push_back(fact("Version", LOOM_VERSION));
     return rows;
 }

@@ -1,4 +1,4 @@
-# Loom for Mac OS 9: Roon parity
+# Loom Legacy: Roon parity
 
 Every row of `roon-parity.md` and where it lives in `macos9-ui.md`. Status: `planned`; `done <file:line>` when it was seen
 working in QEMU against a real Core; `not exercised <file:line>` when the code is there but the test build refuses the call
