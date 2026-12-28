@@ -274,6 +274,17 @@ Block tracks(std::string id, std::string title, const Json &rows)
     return b;
 }
 
+// Whose a search result is, where the album setting for that service doesn't hide it.
+std::string serviceOf(const Json &r)
+{
+    static const std::map<std::string, std::pair<const char *, const char *>> all = {{"tidal", {"TIDAL", "albumTidal"}}, {"qobuz", {"Qobuz", "albumQobuz"}}, {"kkbox", {"KKBOX", "albumKkbox"}}, {"nugs", {"nugs", ""}}};
+    std::string out;
+    for (const Json &x : asArray(jget(r, "sources")))
+        if (const auto s = all.find(x.is_string() ? x.get<std::string>() : ""); s != all.end() && jget(Backend::get().prop("prefs"), s->second.second) != Json(false))
+            out += (out.empty() ? "" : ", ") + std::string(s->second.first);
+    return out;
+}
+
 Json head(const Json &rows, size_t n)
 {
     Json out = Json::array();
@@ -330,6 +341,10 @@ void openItem(const Json &row, const std::string &kind, bool apart)
         call("trackAction", Json{{"oid", oid}, {"action", "now"}});
     else if (k == "station")
         app.open("station", Json{{"key", key}}, apart);
+    else if (k == "nugsSong")
+        app.open("all", Json{{"service", "nugs"}, {"method", "GetSongReleases"}, {"key", "nugs/GetSongReleases/" + title}, {"kind", "album"}, {"title", title}, {"more", Json{{"song", title}, {"path", title}}}}, apart);
+    else if (k == "nugsVenue")
+        app.open("all", Json{{"service", "nugs"}, {"method", "GetReleasesByVenues"}, {"key", "nugs/GetReleasesByVenues/" + key}, {"kind", "album"}, {"title", title}, {"more", Json{{"venues", Json::array({jget(row, "id")})}, {"path", key}}}}, apart);
     else
         call("activateRow", row);
 }
@@ -367,7 +382,29 @@ std::string albumNote(const Json &row, bool inLibrary)
 void openOfService(const std::string &service, const Json &row, const std::string &kind, bool apart)
 {
     const std::string name = firstOf(row, {"name", "title"}), path = jstr(row, "path");
-    if (kind == "year" || kind == "decade")
+    if (const Json years = asArray(jget(row, "years")); kind != "genre" && years.size() > 1) {
+        const ListDialog l = listDialog(name, 240, 240, {{"Year", 180, [](const Json &r) { return jstr(r, "title"); }}}, false);
+        Json rows = Json::array();
+        for (const Json &y : years)
+            rows.push_back(Json{{"title", y.is_string() ? y.get<std::string>() : y.dump()}});
+        l.note->set("Artists who played in:");
+        l.table->rows.setList(std::move(rows));
+        const auto open = [l, service] {
+            const Json r = chosenRow(l.table);
+            if (r.empty())
+                return false;
+            openOfService(service, r, "year", false);
+            return true;
+        };
+        l.table->open = [open, d = l.dialog](int, bool) {
+            if (open())
+                App::get().close(d);
+        };
+        l.dialog->button("Open", open);
+        l.dialog->needs(l.table);
+        l.dialog->cancelButton();
+        l.dialog->layout();
+    } else if (kind == "year" || kind == "decade")
         App::get().open("all", Json{{"service", service}, {"method", "GetArtistsByYear"}, {"key", service + "/GetArtistsByYear/" + name}, {"kind", "artist"}, {"title", name}, {"more", Json{{"year", std::atoi(name.c_str())}, {"path", name}}}}, apart);
     else if (kind == "genre" || kind == "mood")
         App::get().open("shelves", Json{{"service", service}, {"kind", kind}, {"name", name}, {"path", path}}, apart);
@@ -800,11 +837,11 @@ void narrowed(std::vector<Block> &all, const std::string &words)
     std::vector<Block> out;
     bool some = false;
     for (Block &b : all) {
-        if (b.kind == Block::Kind::Head || b.kind == Block::Kind::Buttons) {
+        if (b.kind == Block::Kind::Head) {
             out.push_back(std::move(b));
             continue;
         }
-        if (b.kind == Block::Kind::Text)
+        if (b.kind == Block::Kind::Text || b.kind == Block::Kind::Buttons)
             continue;
         if (b.kind == Block::Kind::Facts) {
             if (!b.id.starts_with("credits"))
@@ -1855,7 +1892,7 @@ Pages::Blocks Pages::search()
         Json r = Json::array();
         for (const Json &x : asArray(rows))
             if ((!library || !jget(x, "lib").is_boolean() || jbool(x, "lib")) && matches(x, filterText()))
-                r.push_back(x);
+                r.push_back(library && jget(x, "libRow").is_object() ? jget(x, "libRow") : x);   // its copy in the library
         return r;
     };
     if (const Json &top = jget(s, library ? "libTop" : "top"); top.is_object() && !firstOf(top, {"title", "name"}).empty() && matches(top, filterText())) {
@@ -1877,16 +1914,27 @@ Pages::Blocks Pages::search()
         all.insert(all.end(), classical.begin(), classical.end());
     all.push_back({"genres", "Genres", "genre", Icon::Genre});
     all.push_back({"labels", "Labels", "label", Icon::Album});
+    all.push_back({"nugsVenues", "Shows by Venue", "nugsVenue", Icon::Genre});
+    all.push_back({"nugsSongs", "Shows by Song", "nugsSong", Icon::Genre});
     if (!jbool(m_args, "radio"))
         all.insert(all.end(), radio.begin(), radio.end());
     for (const Section &x : all) {
         const Json rows = kept(jget(s, x.field));
         if (std::string_view(x.kind) != "track") {
-            add(out, covers(x.field, x.title, rows, x.kind, x.icon));
+            Block b = covers(x.field, x.title, rows, x.kind, x.icon);
+            if (std::string_view(x.kind) == "playlist")
+                b.cell = [](const Json &r) {
+                    CellText t = cellOf(r);
+                    t.note = serviceOf(r);
+                    return t;
+                };
+            add(out, std::move(b));
             continue;
         }
         const bool more = !chosen("alltracks", "").empty();
         Block b = tracks("tracks", "Tracks", more ? rows : head(rows, 6));
+        if (std::any_of(b.rows.begin(), b.rows.end(), [](const Json &r) { return !serviceOf(r).empty(); }))
+            b.columns.push_back({"", 46, serviceOf});
         if (rows.size() > 6)
             b.link = {more ? "Show less" : "Show all " + std::to_string(rows.size()), [this, more](bool) {
                           m_chosen["alltracks"] = more ? "" : "1";
@@ -2259,6 +2307,40 @@ Pages::Blocks Pages::service()
         names.emplace_back(t.id, t.title);
     const std::string now = chosen("tab", tabs[0].id);
     out.push_back({.kind = Block::Kind::Buttons, .id = "tabs", .actions = {choice("tab", tabs[0].id, std::move(names)), {"Settings…", [] { preferences("Services"); }}}});
+    // Qobuz: only these genres, on every tab with its own choices.
+    const bool byGenre = id == "qobuz" && now != "my";
+    const std::string styles = byGenre ? chosen("genres", "") : "";
+    if (byGenre) {
+        shelf(id, "GetGenres", 0);
+        const std::vector<std::string> on = base::split(styles, ',');
+        std::vector<std::pair<std::string, std::string>> all;
+        std::string text;
+        int n = 0;
+        for (const Json &g : rowsOf("shelf:qobuz/GetGenres", 100)) {
+            all.emplace_back(firstOf(g, {"key", "id"}), firstOf(g, {"title", "name"}));
+            if (std::find(on.begin(), on.end(), all.back().first) != on.end() && ++n <= 3)
+                text += (text.empty() ? "" : ", ") + all.back().second;
+        }
+        if (n > 3)
+            text += " +" + std::to_string(n - 3);
+        if (!all.empty())
+            out.back().actions.push_back({.title = "Genres: " + (text.empty() ? "All" : text), .run = {}, .menu = [this, all, styles, on] {
+                                              Entries e = {{.text = "All Genres", .run = [this] { choose("genres", ""); }, .checked = styles.empty()}, line()};
+                                              for (const auto &[key, name] : all) {
+                                                  const bool set = std::find(on.begin(), on.end(), key) != on.end();
+                                                  e.push_back({.text = name, .run = [this, on, key, set] {
+                                                                   std::string next;
+                                                                   for (const std::string &x : on)
+                                                                       if (!x.empty() && x != key)
+                                                                           next += (next.empty() ? "" : ",") + x;
+                                                                   if (!set)
+                                                                       next += (next.empty() ? "" : ",") + key;
+                                                                   choose("genres", next);
+                                                               }, .checked = set});
+                                              }
+                                              return e;
+                                          }});
+    }
     for (const Json &l : asArray(Backend::get().prop("serviceLogins")))
         if (jstr(l, "id") == id) {
             const std::string how = jstr(l, "status"), name = jstr(l, "name");
@@ -2272,8 +2354,9 @@ Pages::Blocks Pages::service()
     for (const Tab &t : tabs)
         if (now == t.id)
             for (const Shelf &s : t.shelves) {
-                const std::string model = "shelf:" + id + "/" + s.method, kind = s.kind;
-                shelf(id, s.method, 12);
+                const std::string key = id + "/" + s.method + (styles.empty() ? "" : "/" + styles), model = "shelf:" + key, kind = s.kind;
+                const Json more = styles.empty() ? Json::object() : Json{{"path", styles}};
+                shelf(id, s.method, 12, more);
                 const Json rows = rowsOf(model, 12);
                 if (jbool(jget(status, model.c_str()), "failed")) {
                     add(out, {.kind = Block::Kind::Text, .id = s.method, .title = s.title, .text = plain(jstr(jget(status, model.c_str()), "text").empty() ? "Error loading content" : jstr(jget(status, model.c_str()), "text"))});
@@ -2285,7 +2368,7 @@ Pages::Blocks Pages::service()
                         b.open = [id, kind](const Json &r, bool apart) { openOfService(id, r, kind, apart); };
                     if (rows.size() > 3) {
                         b.wholePage = true;
-                        b.link = {"View all", [a = Json{{"service", id}, {"method", s.method}, {"key", id + "/" + s.method}, {"kind", kind}, {"title", s.title}}](bool apart) { App::get().open("all", a, apart); }};
+                        b.link = {"View all", [a = Json{{"service", id}, {"method", s.method}, {"key", key}, {"kind", kind}, {"title", s.title}, {"more", more}}](bool apart) { App::get().open("all", a, apart); }};
                     }
                     out.push_back(std::move(b));
                 } else if (!known(model)) {
@@ -2514,6 +2597,7 @@ Pages::Blocks Pages::station()
         h.actions.push_back({"Remove from Library", [oid] { call("stationLibrary", Json{{"oid", oid}, {"add", false}}); }});
     if (jbool(s, "editable"))
         h.actions.push_back({"Edit…", [key = jstr(s, "key")] { editItems("station", {}, Json{{"stationKey", key}}); }});
+    h.actions.push_back({"Copy Name", [name = h.name] { copyText(name); }});
     out.push_back(std::move(h));
     if (const std::string d = jstr(s, "description"); !d.empty())
         out.push_back({.kind = Block::Kind::Text, .id = "about", .title = "Description", .text = plain(d), .show = 6});

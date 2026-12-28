@@ -92,6 +92,8 @@ struct Answer {
 // An alert. The first answer is the default one, Escape is the one called Cancel (or the last).
 void ask(const std::string &question, const std::string &more, std::vector<Answer> answers, bool caution = true);
 // One line of text.
+// The same with a field of many lines, which may be left empty.
+void askLongText(const std::string &title, const std::string &value, const std::string &ok, std::function<void(const std::string &)> then);
 void askText(const std::string &title, const std::string &label, const std::string &value, const std::string &ok, std::function<void(const std::string &)> then);
 
 } // namespace loom::macos9

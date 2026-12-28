@@ -298,6 +298,31 @@ void ask(const std::string &question, const std::string &more, std::vector<Answe
     App::get().show(std::move(d));
 }
 
+void askLongText(const std::string &title, const std::string &value, const std::string &ok, std::function<void(const std::string &)> then)
+{
+    auto d = std::make_unique<Dialog>(title, 440, 260);
+    Dialog *raw = d.get();
+    auto *f = raw->add<TextField>(true);
+    f->set(value);
+    raw->button(ok, [f, then] {
+        then(f->text());
+        return true;
+    });
+    raw->cancelButton();
+    raw->mayCancel = [raw, f, was = f->text()] {
+        if (f->text() == was)
+            return true;
+        ask("Are you sure you want to leave without saving your changes?", "", {{"Don't Leave"}, {"Leave", [raw, f, was] {
+                                                                                     f->set(was);
+                                                                                     raw->cancel();
+                                                                                 }}});
+        return false;
+    };
+    raw->arrange = [f](Rect r) { f->place(r); };
+    App::get().show(std::move(d));
+    raw->focus(f);
+}
+
 void askText(const std::string &title, const std::string &label, const std::string &value, const std::string &ok, std::function<void(const std::string &)> then)
 {
     auto d = std::make_unique<Dialog>(title, 340, 108);

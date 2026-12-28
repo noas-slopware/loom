@@ -325,7 +325,7 @@ void discVersions(int disc, const std::string &albumKey)
 
 // ---- merging
 
-bool canMerge(const std::string &kind, size_t n) { return (kind == "artist" || kind == "composer" || kind == "work") && n >= 2 && n <= 30; }
+bool canMerge(const std::string &kind, size_t n) { return n >= 2 && (kind == "work" || ((kind == "artist" || kind == "composer") && n <= 30)); }
 
 void mergeItems(const std::string &kind, const std::vector<std::string> &oids)
 {

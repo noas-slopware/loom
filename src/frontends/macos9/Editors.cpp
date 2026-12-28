@@ -29,7 +29,8 @@ using base::jstr;
 void fileTags(const Json &file)
 {
     const ListDialog l = listDialog("File Tags", 460, 300, {{"Name", 130, [](const Json &r) { return jstr(r, "key"); }}, {"Value", 270, [](const Json &r) { return jstr(r, "value"); }}}, false);
-    l.note->set(jstr(file, "filename").empty() ? jstr(file, "title") : jstr(file, "filename"));
+    const std::string name = jstr(file, "filename").empty() ? jstr(file, "path") : jstr(file, "filename");
+    l.note->set(name.empty() ? jstr(file, "title") : name.substr(name.find_last_of("/\\") + 1));
     l.table->rows.setList(asArray(jget(file, "fileTags")));
     l.dialog->button("Done", {});
     l.dialog->layout();
@@ -309,12 +310,36 @@ void addField(Rows_ &rows, const std::string &key, const Json &u, const Pending 
             values = asArray(jget(u, "base"));
         rows.push_back(head(label, change.contains("values") ? "Changed." : ""));
         const auto all = [put](const Json &v) { put(Json{{"values", v}}); };
-        for (size_t i = 0; i < values.size(); ++i) {
-            const Json &v = values[i], &who = jget(v, "performer");
+        const auto nameOf = [](const Json &v) { return v.is_string() ? v.get<std::string>() : jget(v, "performer").is_object() ? jstr(jget(v, "performer"), "name") : jstr(v, "name"); };
+        std::vector<size_t> order(values.size());
+        for (size_t i = 0; i < order.size(); ++i)
+            order[i] = i;
+        static bool byRole = false;
+        if (kind == "credits" && values.size() > 1) {
+            std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+                const auto of = [&](size_t i) { return base::toLowerAscii(byRole ? jstr(values[i], "role") + " " + nameOf(values[i]) : nameOf(values[i]) + " " + jstr(values[i], "role")); };
+                return of(a) < of(b);
+            });
+            rows.push_back(choice(key + "Order", "Sort by", {{"Name", false}, {"Role", true}}, byRole, [&d](const Json &v) {
+                byRole = v.get<bool>();
+                d.redo();
+            }));
+        }
+        for (const size_t i : order) {
+            const Json &v = values[i];
             Json rest = values;
             rest.erase(i);
-            rows.push_back(buttons({{"Remove", [all, rest] { all(rest); }}}, v.is_string() ? v.get<std::string>() : who.is_object() ? jstr(who, "name") : jstr(v, "name"), jstr(v, "role")));
+            rows.push_back(buttons({{"Remove", [all, rest] { all(rest); }}}, nameOf(v), jstr(v, "role")));
         }
+        // What was taken out can come back.
+        if (change.contains("values"))
+            for (const Json &v : asArray(jget(u, "values")).empty() ? asArray(jget(u, "base")) : asArray(jget(u, "values")))
+                if (std::find(values.begin(), values.end(), v) == values.end())
+                    rows.push_back(buttons({{"Restore", [all, values, v] {
+                                                 Json next = values;
+                                                 next.push_back(v);
+                                                 all(next);
+                                             }}}, nameOf(v), (jstr(v, "role").empty() ? "" : jstr(v, "role") + ", ") + std::string("removed")));
         rows.push_back(buttons({{"Add…", [key, kind, label, values, all] {
                                      const auto with = [values, all](const Json &v) {
                                          Json next = values;
@@ -600,6 +625,32 @@ Json bare(const Json &v)
     return jget(v, "performer").is_object() ? Json{{"performer", who(jget(v, "performer"))}, {"role", jstr(v, "role")}} : who(v);
 }
 
+// Whether Roon's metadata or the files' is preferred, field by field.
+void sourcePreferences(const std::string &kind, const std::vector<std::string> &oids)
+{
+    const Pending prefs = std::make_shared<Json>(Json::object());
+    showForm("Sources", 440, 300, {}, [kind, prefs, n = oids.size()](FormDialog &d) {
+        d.enableDefault(!prefs->empty());
+        Rows_ rows = {note("Roon uses data from its own metadata databases and your files to present you with the data you see. If you prefer some fields to come from files or from Roon, you can set that up here."),
+                      head("Set preference for " + counted(int(n), kind))};
+        for (const auto &[key, label] : kind == "album" ? std::vector(std::begin(kAlbumFields), std::end(kAlbumFields)) : std::vector(std::begin(kTrackFields), std::end(kTrackFields)))
+            rows.push_back(choice(key, label, {{"Unchanged", ""}, {"Prefer Roon", "meta"}, {"Prefer File", "file"}}, jstr(*prefs, key), [prefs, &d, key = std::string(key)](const Json &v) {
+                v == "" ? void(prefs->erase(key)) : void((*prefs)[key] = v);
+                d.redo();
+            }));
+        return rows;
+    }, [kind, oids, prefs](FormDialog &d) {
+        d.button("Save", [kind, oids, prefs] {
+            Json a = oidArgs(kind, oids);
+            a["fields"] = Json::object();
+            a["prefs"] = *prefs;
+            call("editSave", a);
+            return true;
+        });
+        d.cancelButton();
+    });
+}
+
 constexpr const char *kFileDate = "_fileDate";   // among the changes: the import date is to come from the files
 
 void metadataEditor(const std::string &kind, const std::vector<std::string> &oids)
@@ -726,6 +777,11 @@ void metadataEditor(const std::string &kind, const std::vector<std::string> &oid
             revertEdits(kind, oids);
             return false;
         });
+        if (multi && !many && (kind == "album" || kind == "track"))
+            d.sideButton("Sources…", [kind, oids] {
+                sourcePreferences(kind, oids);
+                return false;
+            });
         if (kind == "album" || kind == "track")
             d.sideButton("Options…", [kind, oids] {
                 moreOptions(kind, oids);
@@ -1242,7 +1298,14 @@ void genreEditor(const std::string &oid)
         rows.push_back(head("Description"));
         rows.push_back(source("text", &State::textMine));
         if (st->textMine)
-            rows.push_back(field("description", "Description", st->text, [st](const std::string &t) { st->text = t; }));
+            rows.push_back(buttons({{"Edit Text…", [st, &d] {
+                                         askLongText("Description", st->text, "OK", [st, &d, alive = d.life()](const std::string &t) {
+                                             if (!alive)
+                                                 return;
+                                             st->text = t;
+                                             d.redo();
+                                         });
+                                     }}}, "", st->text.empty() ? "No value" : st->text));
         else
             rows.push_back(note(jstr(g, "descriptionMeta").empty() ? "No value" : jstr(g, "descriptionMeta")));
         return rows;
@@ -1287,6 +1350,14 @@ void stationEditor(const std::string &key)
         Rows_ rows;
         if (!why.empty())
             rows.push_back(note(why));
+        const auto reset = [st, &d](const std::string &name) {
+            return [st, name, &d] {
+                return Entries{{.text = "Reset", .run = [st, name, &d] {
+                                    st->changed.erase(name);
+                                    d.redo();
+                                }}};
+            };
+        };
         for (const auto &[label, name] : {std::pair{"Name", "name"}, {"Description", "description"}, {"Website", "website"}, {"Broadcast location", "location"}, {"Frequency", "frequency"}, {"Band", "band"}}) {
             const Json now = st->now(name);
             FormRow r = field(name, label, now.is_string() ? now.get<std::string>() : "", [st, name = name, &d](const std::string &t) {
@@ -1294,12 +1365,19 @@ void stationEditor(const std::string &key)
                 d.redo();
             });
             if (st->changed.contains(name) && st->changed[name] != jget(st->was, name))
-                r.more = [st, name = name, &d] {
-                    return Entries{{.text = "Reset", .run = [st, name, &d] {
-                                        st->changed.erase(name);
-                                        d.redo();
-                                    }}};
-                };
+                r.more = reset(name);
+            if (std::string_view(name) == "description") {   // of many lines
+                r = buttons({{"Edit Text…", [st, &d, text = r.text] {
+                                  askLongText("Description", text, "OK", [st, &d, alive = d.life()](const std::string &t) {
+                                      if (!alive)
+                                          return;
+                                      st->changed["description"] = base::trimmed(t);
+                                      d.redo();
+                                  });
+                              }}}, label, r.text);
+                if (st->changed.contains(name))
+                    r.more = reset(name);
+            }
             rows.push_back(std::move(r));
         }
         const auto list = [&](const char *key, const char *title, const char *one) {
@@ -1322,10 +1400,17 @@ void stationEditor(const std::string &key)
                                              put(std::move(next));
                                          });
                                      }}}));
+            if (st->changed.contains(key))
+                rows.back().actions.push_back({"Reset", [st, key = std::string(key), &d] {
+                                                   st->changed.erase(key);
+                                                   d.redo();
+                                               }});
         };
         list("languages", "Languages", "Language:");
         list("urls", "Stream URLs", "Stream URL:");
         const bool gone = st->changed.contains("removeImage");
+        if (const std::string image = jstr(st->was, "image"); !gone && !st->changed.contains("image") && !image.empty())
+            addPicture(rows, image, "", d);
         rows.push_back(head("Image", gone ? "It will be removed." : st->changed.contains("image") ? jstr(st->changed, "image") : ""));
         rows.push_back(buttons({{"Choose Image…", [st, &d] {
                                      if (const std::string path = pictureFile(); !path.empty()) {

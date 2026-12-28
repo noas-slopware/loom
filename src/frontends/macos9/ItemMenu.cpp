@@ -488,6 +488,7 @@ void pickPlaylist(const std::string &kind, const std::vector<std::string> &oids)
     list->open = [raw](int, bool) { raw->press(0); };
     raw->arrange = [=](Rect r) {
         order->place(box(r.left, r.top + 1, 90, 20));
+        within->show(!asArray(Backend::get().prop("playlistFolders")).empty());
         within->place(box(r.left + 96, r.top + 1, within->width(), 20));
         findLabel->place(rect(r.right - 210, r.top + 3, r.right - 164, r.top + 19));
         find->place(rect(r.right - 160, r.top, r.right, r.top + 22));

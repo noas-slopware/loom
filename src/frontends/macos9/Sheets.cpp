@@ -366,6 +366,21 @@ void shareItem(const std::string &kind, const std::string &oid, const Json &head
             about["artist"] = jstr(page, "artist");
             about["date"] = jstr(page, "date");
             about["genres"] = jget(page, "genres");
+            about["rating"] = jget(page, "rating");
+            about["profileRating"] = jget(page, "profileRating");
+            Json credits = Json::array(), albums = Json::array();
+            for (const Json &c : asArray(jget(page, "credited")))
+                credits.push_back(Json{{"oid", jstr(c, "oid")}, {"name", jstr(c, "name")}, {"role", jstr(c, "role")}});
+            for (const Json &group : asArray(jget(page, "discography")))
+                for (const Json &a : asArray(jget(group, "albums")))
+                    if (albums.size() < 60)
+                        albums.push_back(Json{{"oid", jstr(a, "oid")}, {"title", jstr(a, "title")}, {"date", jstr(a, "date")}});
+            if (kind == "artist") {
+                about["albums"] = std::move(albums);
+                about["similar"] = jget(page, "similar");
+            } else {
+                about["credits"] = std::move(credits);
+            }
         }
         shareCard(kind, oid.empty() ? jstr(page, "oid") : oid, about);
         return true;

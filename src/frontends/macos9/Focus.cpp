@@ -139,6 +139,8 @@ struct FocusPanel {
     PopUp *how, *match, *whose;
     std::string owner;       // of the tags: a profile, or empty for one's own
     bool shared = false;     // the tags of all, too
+    bool byName = false;     // the genres; else those with the most first
+    PopUp *order;
     Label *matchLabel, *summary;
     TextField *find;
     Label *findLabel;
@@ -253,6 +255,8 @@ struct FocusPanel {
         if (column == "genres" && !detail(page)) {
             if (const Json &g = Backend::get().prop("genreTree"); jget(g, "subgenres").is_array())
                 tree[jstr(g, "name")] = jget(g, "subgenres");
+            if (byName)
+                std::stable_sort(values.begin(), values.end(), [](const Json &a, const Json &b) { return base::toLowerAscii(jstr(a, "text")) < base::toLowerAscii(jstr(b, "text")); });
             std::vector<Json> all;
             for (Json &v : values)
                 addGenre(all, std::move(v), 0);
@@ -299,6 +303,7 @@ struct FocusPanel {
         find->show(searched());
         whose->show(tags() && searched());
         findLabel->show(searched());
+        order->show(column == "genres" && !detail(page));
         const std::string text = focusText(viewOf(page));
         summary->set(text.empty() ? "Everything is shown." : "Shown: " + text);
     }
@@ -494,6 +499,11 @@ void focusDialog(const std::string &page)
         q->ask();
     });
     p->whose->set(owners, 0);
+    p->order = raw->add<PopUp>([q = p.get()](int i) {
+        q->byName = i == 1;
+        q->fill();
+    });
+    p->order->set({"Sort by Library", "Sort Alphabetically"}, 0);
     p->findLabel = raw->add<Label>(kThemeSystemFont, teFlushRight);
     p->findLabel->set("Find:");
     p->find = raw->add<TextField>();
@@ -554,7 +564,9 @@ void focusDialog(const std::string &page)
         }
         if (q->whose->shown())
             q->whose->place(box(left, r.top + 28, 160, 20));
-        q->list->place(rect(left, r.top + (q->whose->shown() ? 56 : 28), r.right, r.bottom - 24));
+        if (q->order->shown())
+            q->order->place(box(left, r.top + 28, 160, 20));
+        q->list->place(rect(left, r.top + (q->whose->shown() || q->order->shown() ? 56 : 28), r.right, r.bottom - 24));
         q->summary->place(rect(r.left, r.bottom - 14, r.right, r.bottom));
     };
     raw->watch({"focusColumns", "focusMore", "genreTree", "albumsView", "browserViews", "artist", "work"}, [q = p.get()] {

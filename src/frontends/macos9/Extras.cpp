@@ -317,6 +317,8 @@ void shareCard(const std::string &kind, const std::string &oid, const Json &abou
         std::string comment, author;
         bool artist = true, album = true, track = true, date = false, genres = false, review = false, asked = false;
         std::set<int> lyrics;
+        std::string rating;              // "editorial", "yours", or none
+        Json credits = Json::array(), albums = Json::array(), similar = Json::array();
     };
     const auto c = std::make_shared<Card>();
     for (const Json &p : asArray(prop("profiles")))
@@ -345,6 +347,53 @@ void shareCard(const std::string &kind, const std::string &oid, const Json &abou
             f.push_back(check("Share date", c->date, [c](bool on) { c->date = on; }));
         if (!asArray(jget(about, "genres")).empty())
             f.push_back(check("Share genres", c->genres, [c](bool on) { c->genres = on; }));
+        if (kind == "album" && (jint(about, "rating") > 0 || jint(about, "profileRating") > 0)) {
+            std::vector<Option> ratings = {{"Do not show rating", ""}};
+            if (jint(about, "rating") > 0)
+                ratings.push_back({"Editorial rating", "editorial"});
+            if (jint(about, "profileRating") > 0)
+                ratings.push_back({"Your rating", "yours"});
+            f.push_back(choice("rating", "Share rating", ratings, c->rating, [c](const Json &v) { c->rating = v.get<std::string>(); }));
+        }
+        const auto pick = [&](Json Card::*list, const char *title, const char *pool, const char *one) {
+            const Json from = asArray(jget(about, pool));
+            if (from.empty())
+                return;
+            const Json now = (*c).*list;
+            f.push_back(head(title));
+            const auto text = [](const Json &x) { return firstOf(x, {"title", "name"}) + (jstr(x, "role").empty() ? "" : ", " + jstr(x, "role")); };
+            for (size_t i = 0; i < now.size(); ++i)
+                f.push_back(buttons({{"Remove", [c, list, i, d = &d] {
+                                          ((*c).*list).erase(i);
+                                          d->redo();
+                                      }}}, text(now[i])));
+            f.push_back(buttons({{one, [c, list, from, text, title = std::string(title), d = &d] {
+                                      const ListDialog l = listDialog(title, 360, 280, {{"Name", 200, [](const Json &r) { return firstOf(r, {"title", "name"}); }}, {"", 110, [](const Json &r) { return firstOf(r, {"role", "date", "year"}); }}}, true);
+                                      l.table->rows.setList(from);
+                                      l.filter->changed = [l] { l.table->rows.filter(l.filter->text()); };
+                                      const auto add = [l, c, list, d, alive = d->life()] {
+                                          const Json r = chosenRow(l.table);
+                                          if (r.empty() || !alive)
+                                              return false;
+                                          Json &to = (*c).*list;
+                                          if (std::find(to.begin(), to.end(), r) == to.end())
+                                              to.push_back(r);
+                                          d->redo();
+                                          return true;
+                                      };
+                                      l.dialog->button("Add", add);
+                                      l.dialog->needs(l.table);
+                                      l.dialog->cancelButton();
+                                      l.table->open = [l, add](int, bool) {
+                                          if (add())
+                                              App::get().close(l.dialog);
+                                      };
+                                      l.dialog->layout();
+                                  }}}));
+        };
+        pick(&Card::credits, "Share credits", "credits", "Add Credit…");
+        pick(&Card::albums, "Share albums", "albums", "Add Album…");
+        pick(&Card::similar, "Share related artists", "similar", "Add Artist…");
         if (kind == "album")
             f.push_back(check("Share album review", c->review, [c](bool on) { c->review = on; }));
         if (const Json &lines = asArray(jget(s, "lyricsLines")); kind == "track" && !lines.empty()) {
@@ -372,7 +421,9 @@ void shareCard(const std::string &kind, const std::string &oid, const Json &abou
                     out.push_back(g.is_string() ? g : Json(jstr(g, "name")));
                 return out;
             };
-            Json a{{"quote", c->comment}, {"author", c->author}, {"credits", Json::array()}};
+            Json a{{"quote", c->comment}, {"author", c->author}, {"credits", c->credits}};
+            if (!c->rating.empty())
+                a["rating"] = jint(about, c->rating == "yours" ? "profileRating" : "rating");
             const std::string title = jstr(about, "title"), artist = jstr(about, "artist"), album = jstr(about, "album");
             if (c->artist)
                 a["artistName"] = kind == "artist" ? title : artist;
@@ -394,8 +445,10 @@ void shareCard(const std::string &kind, const std::string &oid, const Json &abou
                         lines.push_back(all[size_t(i)].is_string() ? all[size_t(i)] : Json(jstr(all[size_t(i)], "text")));
                 a["lyrics"] = std::move(lines);
             }
-            if (kind == "artist")
-                a["albums"] = a["similar"] = Json::array();
+            if (kind == "artist") {
+                a["albums"] = c->albums;
+                a["similar"] = c->similar;
+            }
             c->asked = true;
             call("shareCardGenerate", a);
             return false;
