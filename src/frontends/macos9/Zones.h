@@ -15,8 +15,9 @@ public:
 private:
     void refresh();
     void showControls();
+    void step(const char *dir);
     Table *m_table;
-    BevelButton *m_play;
+    BevelButton *m_play, *m_less, *m_more;
     Label *m_name, *m_level;
     Slider *m_volume;
     CheckBox *m_mute;

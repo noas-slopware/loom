@@ -3,6 +3,7 @@
 
 #include "Window.h"
 
+#include <climits>
 #include <functional>
 #include <string>
 #include <utility>
@@ -125,6 +126,7 @@ public:
     void range(int least, int most);
     void setValue(int v);
     bool dragging() const { return m_dragging; }
+    void stopAt(int v) { m_soft = v; }   // a drag from below doesn't go past it, the next one does
 
 protected:
     void pressed(ControlPartCode part) override;
@@ -132,7 +134,8 @@ protected:
 
 private:
     static pascal void action(ControlRef c, ControlPartCode part);
-    int m_least = 0, m_most = 0;
+    void hold();
+    int m_least = 0, m_most = 0, m_soft = INT_MAX, m_cap = INT_MAX;
     bool m_dragging = false;
     std::function<void(int)> m_set, m_moved;
 };

@@ -102,6 +102,7 @@ public:
     virtual bool can(Command) const { return false; }
     virtual void run(Command) {}
     virtual Chosen chosen() const { return {}; }   // what the Item menu is about
+    virtual bool click(Point) { return false; }   // where no view is
     virtual bool otherKey(char) { return false; }   // that no view wanted
     virtual bool closing() { return true; }   // the close box; false: stay
 

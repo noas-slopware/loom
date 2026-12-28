@@ -45,6 +45,7 @@ public:
     void opened() override;
     bool can(Command c) const override;
     void run(Command c) override;
+    bool otherKey(char c) override;
     Chosen chosen() const override;
     std::vector<Json> chosenRows() const;   // the ones that have come
 

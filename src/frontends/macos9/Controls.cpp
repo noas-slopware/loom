@@ -345,20 +345,30 @@ void Slider::setValue(int v)
 bool Slider::click(const EventRecord &e, Point p)
 {
     m_dragging = true;
+    m_cap = GetControl32BitValue(m_ref) < m_soft ? m_soft : INT_MAX;
     const bool taken = ControlView::click(e, p);
     m_dragging = false;
     return taken;
 }
 
+void Slider::hold()
+{
+    if (GetControl32BitValue(m_ref) > m_cap)
+        SetControl32BitValue(m_ref, m_cap);
+}
+
 void Slider::pressed(ControlPartCode)
 {
+    hold();
     if (const auto set = m_set)
         set(int(GetControl32BitValue(m_ref)));
 }
 
 pascal void Slider::action(ControlRef c, ControlPartCode)
 {
-    if (auto *self = reinterpret_cast<Slider *>(GetControlReference(c)); self->m_moved)
+    auto *self = reinterpret_cast<Slider *>(GetControlReference(c));
+    self->hold();
+    if (self->m_moved)
         self->m_moved(int(GetControl32BitValue(c)));
 }
 

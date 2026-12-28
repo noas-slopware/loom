@@ -390,7 +390,9 @@ std::string fieldName(const std::string &kind, const std::string &key)
     for (const auto &[k, label] : kind == "album" ? std::vector(std::begin(kAlbumFields), std::end(kAlbumFields)) : std::vector(std::begin(kTrackFields), std::end(kTrackFields)))
         if (key == k)
             return label;
-    return key;
+    static const std::map<std::string, std::string> more = {{"bootleg", "Bootleg"}, {"explicit", "Explicit"}, {"hidden", "Hidden"}, {"importDate", "Import date"}, {"live", "Live"}, {"period", "Period"}, {"form", "Form"}, {"type", "Type"}};
+    const auto m = more.find(key);
+    return m == more.end() ? capitals(key) : m->second;
 }
 
 // Genres, labels, credits and primary artist links of several items: what is added to all of them and removed from all.
@@ -518,7 +520,16 @@ void metadataEditor(const std::string &kind, const std::vector<std::string> &oid
                 for (const auto &[key, label] : kTrackFields)
                     line(key, label);
         } else if (multi) {
-            for (const auto &[key, f] : jget(info, "fields").items()) {
+            static const std::vector<std::string> first = {"title", "performedBy", "type", "mediaNumber", "trackNumber", "genres", "originalReleaseDate", "releaseDate", "labels", "country", "productCode", "catalogNumber", "compilation"};
+            std::vector<std::string> order;   // the known ones as Roon has them, then the rest
+            for (const std::string &key : first)
+                if (jget(info, "fields").contains(key))
+                    order.push_back(key);
+            for (const auto &[key, f] : jget(info, "fields").items())
+                if (std::find(first.begin(), first.end(), key) == first.end())
+                    order.push_back(key);
+            for (const std::string &key : order) {
+                const Json &f = jget(jget(info, "fields"), key.c_str());
                 if (jget(f, "values").is_array()) {
                     static const std::map<std::string, std::string> names = {{"genres", "Genres"}, {"labels", "Labels"}, {"credits", "Credits"}, {"mainPerformers", "Primary Artist Links"}, {"composers", "Composers"}};
                     if (const auto n = names.find(key); n != names.end())   // a kind that isn't known here must not be written

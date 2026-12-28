@@ -55,6 +55,7 @@ public:
     // The zone chosen now, {} when there is none.
     Json zone() const { return backend.state.currentZone(); }
     void playPause();
+    void sayVolume();
     void volumeStep(bool up);
     void mute();
 
@@ -78,7 +79,7 @@ private:
     std::vector<std::unique_ptr<Dialog>> m_dialogs;
     std::vector<std::unique_ptr<Window>> m_others;
     bool m_mismatch = false;
-    bool m_behind = false, m_calling = false;
+    bool m_behind = false, m_calling = false, m_sayVolume = false;
     NMRec m_call{};
     std::string m_missed;
     std::string m_hero;   // the message that was shown

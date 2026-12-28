@@ -920,6 +920,14 @@ bool Browser::can(Command c) const
     }
 }
 
+bool Browser::otherKey(char c)
+{
+    if ((c != kBackspaceCharCode && c != kDeleteCharCode) || !can(Command::Clear))
+        return false;
+    run(Command::Clear);
+    return true;
+}
+
 void Browser::run(Command c)
 {
     switch (c) {

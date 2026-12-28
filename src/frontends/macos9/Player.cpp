@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <map>
 
 namespace loom::macos9 {
 
@@ -18,6 +19,40 @@ namespace {
 
 const int kArt = 80;
 const Rect kArtBox = box(12, 12, kArt, kArt);
+const Rect kLight = box(104, 86, 9, 9);
+
+// The signal path's light, in Roon's colours.
+RGBColor lightColour(const std::string &tone)
+{
+    static const std::map<std::string, RGBColor> tones = {{"purple", {0x9999, 0x6666, 0xFFFF}}, {"blue", {0x3333, 0x99FF, 0xFFFF}}, {"green", {0x3333, 0xCCCC, 0x9999}}, {"yellow", {0xFFFF, 0xCCCC, 0x3333}}, {"red", {0xDDDD, 0x0000, 0x0000}}};
+    const auto t = tones.find(tone);
+    return t == tones.end() ? RGBColor{0xBBBB, 0xBBBB, 0xBBBB} : t->second;
+}
+
+// What isn't as usual: "Shuffle, Repeat One, Sleep in 20 min".
+std::string modes(const Json &zone, const Json &settings)
+{
+    std::vector<std::string> out;
+    if (const std::string mode = jstr(zone, "mode"); mode.empty() || mode == "Track") {
+        if (jbool(zone, "shuffle"))
+            out.push_back("Shuffle");
+        if (const std::string loop = jstr(zone, "loop"); loop == "loop" || loop == "loop_one")
+            out.push_back(loop == "loop" ? "Repeat" : "Repeat One");
+    }
+    if (jbool(zone, "sleepPendingAtTrackEnd") || jbool(settings, "sleepPendingAtTrackEnd"))
+        out.push_back("Stops after this track");
+    else if (jbool(settings, "sleepOn"))
+        out.push_back(std::format("Sleep in {} min", jint(settings, "sleepMinutes")));
+    if (const Json &outputs = jget(zone, "outputs"); outputs.is_array())
+        for (const Json &o : outputs)
+            if (jstr(o, "controlType") == "TemporarilyUnavailable") {
+                out.push_back("Volume control is unavailable");
+                break;
+            } else if (jstr(o, "controlType") == "Fixed" && outputs.size() == 1) {
+                out.push_back("Fixed volume");
+            }
+    return base::join(out, ", ");
+}
 
 std::string clock(int s)
 {
@@ -27,18 +62,20 @@ std::string clock(int s)
 
 } // namespace
 
-PlayerWindow::PlayerWindow(Point where) : Window(Kind::Fixed, "Player", box(where.h, where.v, 420, 136))
+PlayerWindow::PlayerWindow(Point where) : Window(Kind::Fixed, "Player", box(where.h, where.v, 420, 146))
 {
     m_title = add<Label>(kThemeEmphasizedSystemFont);
     m_artist = add<Label>(kThemeViewsFont);
     m_album = add<Label>(kThemeViewsFont);
     m_now = add<Label>(kThemeSmallSystemFont, teFlushRight);
     m_left = add<Label>(kThemeSmallSystemFont);
+    m_path = add<Label>(kThemeSmallSystemFont);
+    m_modes = add<Label>(kThemeSmallSystemFont, teFlushRight);
     m_seek = add<Slider>([this](int s) { App::get().backend.call("seek", Json{{"seconds", s}, {"zone", jstr(App::get().zone(), "id")}}); tick(); },
                          [this](int s) { m_now->set(clock(s)); });
     m_previous = add<BevelButton>(Glyph::Previous, [] { App::get().backend.call("previous"); });
-    m_play = add<BevelButton>(Glyph::Play, [] { App::get().playPause(); });
-    m_next = add<BevelButton>(Glyph::Next, [] { App::get().backend.call("next"); });
+    m_play = add<BevelButton>(Glyph::Play, [this] { m_stops ? App::get().backend.call("stop") : App::get().playPause(); });
+    m_next = add<BevelButton>(Glyph::Next, [this] { App::get().backend.call(m_skips ? "skip" : "next"); });
     m_volume = add<Slider>([this](int v) {
         App::get().backend.call("volume", Json{{"output", m_output}, {"value", v}, {"zone", jstr(App::get().zone(), "id")}});
     });
@@ -48,13 +85,11 @@ PlayerWindow::PlayerWindow(Point where) : Window(Kind::Fixed, "Player", box(wher
     });
     m_seek->help = "Drag this to move to another place in the track.";
     m_previous->help = "Goes back to the start of the track, or to the track before it.";
-    m_play->help = "Plays or pauses the music in this zone.";
-    m_next->help = "Goes to the next track in the queue.";
     m_volume->help = "Sets how loud this zone plays.";
     m_zone->help = "Choose the zone that you want to control.";
     Backend &b = App::get().backend;
     b.changed.connect(m_life, [this](const std::set<std::string> &names) {
-        if (names.contains("zones") || names.contains("currentZone") || names.contains("nowPlaying"))
+        if (names.contains("zones") || names.contains("currentZone") || names.contains("nowPlaying") || names.contains("signalPath") || names.contains("zoneSettings"))
             refresh();
     });
     b.state.positionChanged.connect(m_life, [this] { tick(); });
@@ -84,8 +119,19 @@ void PlayerWindow::refresh()
     m_artist->set(jstr(playing, "artist"));
     m_album->set(jstr(playing, "album"));
     const bool plays = jstr(zone, "state") == "playing" || jstr(zone, "state") == "loading";
-    m_play->setGlyph(plays ? Glyph::Pause : Glyph::Play);
-    m_play->enable(plays ? jbool(zone, "canPause") || !zone.contains("canPause") : jbool(zone, "canPlay"));
+    m_stops = plays && zone.contains("canPause") && !jbool(zone, "canPause");   // a stream: it only stops
+    m_play->setGlyph(m_stops ? Glyph::Stop : plays ? Glyph::Pause : Glyph::Play);
+    m_play->enable(plays || jbool(zone, "canPlay"));
+    m_play->help = m_stops ? "Stops the music in this zone." : "Plays or pauses the music in this zone.";
+    m_skips = !jbool(zone, "canNext") && jbool(zone, "canSkip");
+    m_next->help = m_skips ? "Skips what plays." : "Goes to the next track in the queue.";
+    const Json &path = App::get().backend.prop("signalPath");
+    m_path->set(jstr(path, "label").empty() || title.empty() ? "" : jstr(path, "label"));
+    m_modes->set(modes(zone, App::get().backend.prop("zoneSettings")));
+    if (const std::string tone = title.empty() ? "" : jstr(path, "tone"); std::exchange(m_tone, tone) != tone) {
+        const Rect around = inset(kLight, -1, -1);
+        InvalWindowRect(ref(), &around);
+    }
     m_previous->enable(jbool(zone, "canPrevious"));
     m_next->enable(jbool(zone, "canNext") || jbool(zone, "canSkip"));
     m_length = int(jdouble(playing, "length"));
@@ -97,6 +143,7 @@ void PlayerWindow::refresh()
             if (jbool(o, "hasVolume") && m_output.empty()) {
                 m_output = jstr(o, "id");
                 m_volume->range(int(jdouble(o, "min")), int(jdouble(o, "max")));
+                m_volume->stopAt(o.contains("softLimit") ? int(jdouble(o, "softLimit")) : INT_MAX);
                 m_volume->setValue(int(std::lround(jdouble(o, "volume"))));
             }
     m_volume->enable(!m_output.empty());
@@ -129,11 +176,13 @@ void PlayerWindow::layout()
     m_now->place(box(left, 66, 40, 14));
     m_seek->place(rect(left + 46, 64, right - 46, 80));
     m_left->place(rect(right - 40, 66, right, 80));
-    m_previous->place(box(12, 102, 26, 24));
-    m_play->place(box(40, 102, 26, 24));
-    m_next->place(box(68, 102, 26, 24));
-    m_volume->place(box(left + 24, 106, 110, 16));
-    m_zone->place(rect(left + 146, 104, right, 124));
+    m_path->place(rect(left + 14, 84, left + 88, 98));
+    m_modes->place(rect(left + 90, 84, right, 98));
+    m_previous->place(box(12, 110, 26, 24));
+    m_play->place(box(40, 110, 26, 24));
+    m_next->place(box(68, 110, 26, 24));
+    m_volume->place(box(left + 24, 114, 110, 16));
+    m_zone->place(rect(left + 146, 112, right, 132));
 }
 
 void PlayerWindow::background()
@@ -148,19 +197,38 @@ void PlayerWindow::background()
         PaintRect(&kArtBox);
         ForeColor(blackColor);
     }
+    if (!m_tone.empty()) {
+        const RGBColor colour = lightColour(m_tone);
+        RGBForeColor(&colour);
+        PaintOval(&kLight);
+        ForeColor(blackColor);
+        FrameOval(&kLight);
+    }
     // A loudspeaker.
     ForeColor(blackColor);
-    const Rect body = box(108, 111, 4, 6);
+    const Rect body = box(108, 119, 4, 6);
     PaintRect(&body);
     for (int i = 0; i < 4; ++i) {
-        MoveTo(short(112 + i), short(110 - i));
-        LineTo(short(112 + i), short(117 + i));
+        MoveTo(short(112 + i), short(118 - i));
+        LineTo(short(112 + i), short(125 + i));
     }
     for (const int x : {118, 121}) {
-        MoveTo(short(x), short(x == 118 ? 112 : 110));
-        LineTo(short(x), short(x == 118 ? 115 : 117));
+        MoveTo(short(x), short(x == 118 ? 120 : 118));
+        LineTo(short(x), short(x == 118 ? 123 : 125));
     }
 }
 
+// The cover and the title open Now Playing, the light the signal path.
+bool PlayerWindow::click(Point p)
+{
+    const Rect lines = rect(104, 10, size().right - 12, 57), path = rect(104, 84, 192, 98);
+    if ((PtInRect(p, &kArtBox) || PtInRect(p, &lines)) && !App::get().zone().empty())
+        App::get().showNowPlaying();
+    else if (PtInRect(p, &path) && !m_tone.empty() && m_tone != "off")
+        App::get().showInfo("signalPath");
+    else
+        return false;
+    return true;
+}
 
 } // namespace loom::macos9

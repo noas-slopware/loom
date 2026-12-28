@@ -102,6 +102,8 @@ App::App() : prefs(base::paths::stateDir() + "/Mac OS.conf"), backend(base::path
     m_radio = std::make_unique<RadioNotice>();
     backend.state.message.connect(m_life, [this](const std::string &text) { message(text); });
     backend.changed.connect(m_life, [this](const std::set<std::string> &names) {
+        if (m_sayVolume && names.contains("zones"))
+            sayVolume();
         if (names.contains("playFeedback"))
             message(jstr(backend.prop("playFeedback"), "text"));
         if (const Json &f = backend.prop("folderInfo"); names.contains("folderInfo") && m_toFolder && !jstr(f, "location").empty()) {
@@ -546,10 +548,26 @@ void App::message(const std::string &text)
 
 void App::playPause() { backend.call("playpause"); }
 
+// After a key: how loud it is now, in the status line.
+void App::sayVolume()
+{
+    m_sayVolume = false;
+    std::vector<std::string> levels;
+    if (const Json z = zone(), outputs = jget(z, "outputs"); outputs.is_array())
+        for (const Json &o : outputs)
+            if (jbool(o, "hasVolume"))
+                levels.push_back(jbool(o, "muted") ? "Muted" : base::formatDouble(base::jdouble(o, "volume")) + (jstr(o, "volumeType") == "db" ? " dB" : ""));
+    if (!levels.empty())
+        message("Volume: " + base::join(levels, ", "));
+}
+
 void App::volumeStep(bool up)
 {
+    m_sayVolume = true;
     if (const Json z = zone(), outputs = jget(z, "outputs"); outputs.is_array())
         for (const Json &o : outputs) {
+            if (!jbool(o, "hasVolume") && jstr(o, "controlType") != "Incremental")
+                continue;
             const bool soft = up && base::jdouble(o, "volume") < base::jdouble(o, "softLimit") && base::jdouble(o, "softLimit") < base::jdouble(o, "max");
             backend.call("volumeStep", Json{{"output", jstr(o, "id")}, {"dir", up ? "up" : "down"}, {"limit", soft ? "softlimit" : "hardlimit"}});
         }
@@ -557,6 +575,7 @@ void App::volumeStep(bool up)
 
 void App::mute()
 {
+    m_sayVolume = true;
     bool all = true;
     if (const Json z = zone(), outputs = jget(z, "outputs"); outputs.is_array())
         for (const Json &o : outputs)
@@ -709,6 +728,7 @@ Entries App::controlsMenu()
     const auto repeat = [&](const char *text, const char *mode) {
         return Entry{.text = text, .run = [this, mode] { backend.call("loop", Json{{"mode", mode}}); }, .checked = loop == mode};
     };
+    const bool skips = !jbool(z, "canNext") && jbool(z, "canSkip");   // a stream that has no next track
     Entries all;
     if (auto *b = dynamic_cast<Browser *>(Window::front()); b && !b->library().empty())
         for (const auto &[how, text] : {std::pair{"now", "Play Now"}, {"shuffle", "Shuffle"}, {"next", "Add Next"}, {"queue", "Queue"}, {"radio", "Start Radio"}})
@@ -717,7 +737,7 @@ Entries App::controlsMenu()
     const bool shuffle = jbool(z, "shuffle"), radio = jbool(backend.prop("radioInfo"), "auto");
     return {{.text = plays ? "Pause" : "Play", .run = [this] { playPause(); }, .enabled = some},
             {.text = "Stop", .run = to("stop"), .enabled = some, .key = '.'},
-            {.text = "Next", .run = to("next"), .enabled = jbool(z, "canNext"), .key = char(kRightArrowCharCode), .glyph = kMenuRightArrowGlyph},
+            {.text = skips ? "Skip" : "Next", .run = to(skips ? "skip" : "next"), .enabled = jbool(z, "canNext") || skips, .key = char(kRightArrowCharCode), .glyph = kMenuRightArrowGlyph},
             {.text = "Previous", .run = to("previous"), .enabled = jbool(z, "canPrevious"), .key = char(kLeftArrowCharCode), .glyph = kMenuLeftArrowGlyph},
             line(),
             {.text = "Volume Up", .run = [this] { volumeStep(true); }, .enabled = some, .key = char(kUpArrowCharCode), .glyph = kMenuUpArrowGlyph},
@@ -748,6 +768,13 @@ Entries App::zoneMenu()
     out.push_back({.text = "Zone Settings…", .run = [] { zoneSettings(); }, .enabled = some});
     out.push_back({.text = "Device Setup…", .run = [] { deviceSetup(); }, .enabled = some});
     out.push_back({.text = "Sleep Timer…", .run = [] { sleepTimer(); }, .enabled = some});
+    std::vector<Json> sleepers;
+    if (const Json z = zone(), outputs = jget(z, "outputs"); outputs.is_array())
+        for (const Json &o : outputs)
+            if (jbool(o, "supportsStandby"))
+                sleepers.push_back(o);
+    for (const Json &o : sleepers)
+        out.push_back({.text = sleepers.size() == 1 ? "Standby" : "Standby: " + jstr(o, "name"), .run = [this, id = jstr(o, "id")] { backend.call("standby", Json{{"output", id}}); }, .checked = jbool(o, "isStandby")});
     out.push_back({.text = "Displays…", .run = [] { displays(); }});
     out.push_back(line());
     out.push_back({.text = "Pause All Zones", .run = [this] { backend.call("pauseAllZones"); }});

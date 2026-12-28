@@ -19,8 +19,10 @@ const int kFoot = 66;
 
 std::string level(const Json &o)
 {
-    if (!jbool(o, "hasVolume"))
-        return {};
+    if (o.contains("available") && !jbool(o, "available"))
+        return "Not available";
+    if (const std::string type = jstr(o, "controlType"); !jbool(o, "hasVolume"))
+        return type == "Fixed" ? "Fixed" : type == "TemporarilyUnavailable" ? "Unavailable" : "";
     return jbool(o, "muted") ? "Muted" : base::formatDouble(jdouble(o, "volume")) + (jstr(o, "volumeType") == "db" ? " dB" : "");
 }
 
@@ -34,13 +36,17 @@ ZonesWindow::ZonesWindow(Rect where) : Window(Kind::Document, "Zones", where)
         {"", 32, [](const Json &r) { return std::string(jbool(r, "current") ? "✓" : ""); }, {}, teCenter},
         {"Zone", 170, [](const Json &r) { return jstr(r, "name"); }},
         {"Playing", 180, [](const Json &r) { return jstr(r, "playing"); }},
-        {"Volume", 60, [](const Json &r) { return jstr(r, "level"); }, {}, teFlushRight}});
+        {"Volume", 70, [](const Json &r) { return jstr(r, "level"); }, {}, teFlushRight}});
     m_table->bold = [](const Json &r) { return !r.contains("output"); };
     m_table->open = [this](int i, bool) { App::get().backend.selectZone(jstr(m_table->rows.row(i), "zone")); };
     m_table->selectionChanged = [this] { showControls(); };
     m_play = add<BevelButton>(Glyph::Play, [this] { App::get().backend.call("playpause", Json{{"zone", jstr(m_row, "zone")}}); });
     m_name = add<Label>(kThemeSystemFont);
     m_volume = add<Slider>([this](int v) { App::get().backend.call("volume", Json{{"output", jstr(m_row, "output")}, {"value", v}, {"zone", jstr(m_row, "zone")}}); });
+    m_less = add<BevelButton>("−", [this] { step("down"); });
+    m_more = add<BevelButton>("+", [this] { step("up"); });
+    m_less->help = "Turns the volume down by one step.";
+    m_more->help = "Turns the volume up by one step.";
     m_level = add<Label>(kThemeSmallSystemFont);
     m_mute = add<CheckBox>("Mute", [this](bool) { App::get().backend.call("mute", Json{{"output", jstr(m_row, "output")}, {"zone", jstr(m_row, "zone")}}); });
     m_pauseAll = add<Button>("Pause All", [] { App::get().backend.call("pauseAllZones"); });
@@ -98,12 +104,23 @@ void ZonesWindow::showControls()
     m_name->set(some ? std::string(jstr(m_row, "name")).substr(jstr(m_row, "name").find_first_not_of(' ')) : "Select a zone to control it");
     m_play->setGlyph(jstr(m_row, "state") == "playing" ? Glyph::Pause : Glyph::Play);
     m_play->enable(some && jbool(m_row, "can"));
+    const bool steps = has || jstr(volume, "controlType") == "Incremental";
+    m_less->enable(steps);
+    m_more->enable(steps);
+    m_volume->stopAt(has && volume.contains("softLimit") ? int(jdouble(volume, "softLimit")) : INT_MAX);
     m_volume->range(has ? int(jdouble(volume, "min")) : 0, has ? int(jdouble(volume, "max")) : 100);
     m_volume->setValue(has ? int(std::lround(jdouble(volume, "volume"))) : 0);
     m_volume->enable(has);
     m_level->set(jstr(m_row, "level"));
     m_mute->set(jbool(volume, "muted"));
     m_mute->enable(has);
+}
+
+void ZonesWindow::step(const char *dir)
+{
+    const Json &v = jget(m_row, "volume");
+    const bool soft = v.contains("softLimit") && jdouble(v, "volume") < jdouble(v, "softLimit") && jdouble(v, "softLimit") < jdouble(v, "max");
+    App::get().backend.call("volumeStep", Json{{"output", jstr(m_row, "output")}, {"dir", dir}, {"limit", soft ? "softlimit" : "hardlimit"}});
 }
 
 void ZonesWindow::layout()
@@ -114,9 +131,11 @@ void ZonesWindow::layout()
     m_play->place(box(12, top + 8, 26, 24));
     m_name->place(rect(46, top + 12, r.right - 110, top + 28));
     m_pauseAll->place(rect(r.right - 100, top + 10, r.right - 12, top + 30));
-    m_volume->place(box(46, top + 40, 150, 16));
-    m_level->place(box(202, top + 41, 50, 14));
-    m_mute->place(box(258, top + 39, m_mute->width(), 18));
+    m_less->place(box(12, top + 38, 20, 20));
+    m_volume->place(box(38, top + 40, 140, 16));
+    m_more->place(box(184, top + 38, 20, 20));
+    m_level->place(box(212, top + 41, 66, 14));
+    m_mute->place(box(284, top + 39, m_mute->width(), 18));
 }
 
 

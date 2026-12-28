@@ -121,7 +121,7 @@ void beTheDj()
     wantSuggestions(true);
     showForm("Be the DJ", 420, 190, {"radioRecommendation", "radioInfo"}, [](FormDialog &) {
         const Backend &b = App::get().backend;
-        std::vector<FormRow> rows = {head("Music Similar to " + jstr(b.prop("radioInfo"), "seed"))};
+        std::vector<FormRow> rows = {head(jstr(b.prop("radioInfo"), "seed").empty() ? "Roon Radio" : jstr(b.prop("radioInfo"), "seed"))};
         Json ids = Json::array();
         for (const Json &i : daemon2::asArray(jget(b.prop("radioRecommendation"), "items"))) {
             if (ids.size() == 2)
@@ -204,15 +204,16 @@ void QueueWindow::refresh()
     const Backend &b = App::get().backend;
     const Json &q = b.prop("queueInfo"), &r = b.prop("radioInfo");
     const int left = jint(q, "trackCountRemaining");
-    m_head->set(!left ? "Nothing queued" : std::format("{} {} remaining ({})", left, left == 1 ? "track" : "tracks", clock(int(jdouble(q, "lengthSecondsRemaining")))));
+    const std::string mode = jstr(App::get().zone(), "mode");
+    m_head->set(mode == "Channel" ? "Live radio playing" : mode.starts_with("AudioInput") ? "Paused while " + jstr(jget(App::get().zone(), "audioInput"), "displayName") + " plays" : !left ? "Nothing queued" : std::format("{} {} remaining ({})", left, left == 1 ? "track" : "tracks", clock(int(jdouble(q, "lengthSecondsRemaining")))));
     const std::string clear = jstr(q, "clearLabel");
     m_clear->enable(!clear.empty());
     if (!clear.empty())
-        m_clear->setTitle(clear);
+        m_clear->setTitle(capitals(clear));
     m_radio->set(jbool(r, "auto") || jbool(r, "running"));
     m_radio->enable(!jbool(r, "paused") && !App::get().zone().empty());
     const std::string seed = jstr(r, "seed");
-    m_radioText->set(jbool(r, "paused") ? "Paused when loop is on" : jbool(r, "running") && !seed.empty() ? "Music similar to " + seed : "Automatically pick music based on your queue");
+    m_radioText->set(jbool(r, "paused") ? "Paused when loop is on" : jbool(r, "running") && !seed.empty() ? seed : "Automatically pick music based on your queue");
     // The row that plays stays in sight when the music moves on.
     if (const int now = q.contains("currentIndex") ? jint(q, "currentIndex") : -1; now != m_current && now < m_table->rows.count()) {
         m_current = now;
@@ -281,6 +282,16 @@ Entries QueueWindow::menu()
     for (const auto &[key, text] : kReasons)
         feedback.push_back({.text = text, .run = [id = jstr(one, "id"), key = std::string(key)] { call("radioFeedback", Json{{"id", id}, {"key", key}}); }});
     const bool any = m_table->rows.count() > 0;
+    const auto whole = [this](bool coming) {
+        std::vector<std::string> ids;
+        for (int i = 0; i < m_table->rows.count(); ++i)
+            if (const Json r = m_table->rows.row(i); jstr(r, "kind") != "now" && (jstr(r, "kind") == "upcoming") == coming && !jstr(r, "id").empty())
+                ids.push_back(jstr(r, "id"));
+        const bool some = !ids.empty();
+        return Entries{{.text = "Add to Playlist…", .run = [ids] { pickPlaylist("queue", ids); }, .enabled = some},
+                       {.text = "Add to Tag…", .run = [ids] { pickTags("queue", ids); }, .enabled = some},
+                       {.text = "Export…", .run = [coming] { exportItems("queue", "Queue", "queueExport", Json{{"scope", coming ? "upcoming" : "previous"}}); }, .enabled = some}};
+    };
     return {{.text = "Play This Now", .run = item("playNow"), .enabled = at.size() == 1 && jstr(one, "kind") != "now"},
             {.text = "Play From Here", .run = item("playFromHere"), .enabled = at.size() == 1},
             {.text = "Move to Next", .run = [coming] { call("queueMoveTo", Json{{"ids", coming}, {"to", "next"}}); }, .enabled = !coming.empty()},
@@ -298,7 +309,8 @@ Entries QueueWindow::menu()
                  if (m_current >= 0)
                      m_table->reveal(m_current, 2);
              }, .enabled = m_current >= 0},
-            {.text = "Export…", .run = [] { exportItems("queue", "Queue", "queueExport", Json{{"scope", "upcoming"}}); }, .enabled = any},
+            {.text = "What Comes", .run = {}, .enabled = any, .sub = whole(true)},
+            {.text = "What Was Played", .run = {}, .enabled = any, .sub = whole(false)},
             {.text = "-"},
             {.text = "Roon Radio", .run = {}, .sub = std::move(radioMenu)}};
 }
@@ -314,6 +326,14 @@ Chosen QueueWindow::chosen() const
         c.hint = Json{{"context", "queue"}, {"queueItem", true}};
     }
     return c;
+}
+
+bool QueueWindow::otherKey(char c)
+{
+    if ((c != kBackspaceCharCode && c != kDeleteCharCode) || !can(Command::Clear))
+        return false;
+    run(Command::Clear);
+    return true;
 }
 
 void QueueWindow::run(Command)

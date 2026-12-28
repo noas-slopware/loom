@@ -246,8 +246,9 @@ bool Window::handle(const EventRecord &e)
                 v->contextual(e, p);
             else if (!v->click(e, p))
                 continue;
-            break;
+            return true;
         }
+        click(p);
         break;
     }
     case keyDown:
