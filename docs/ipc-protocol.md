@@ -219,7 +219,7 @@ notifications enabled" (`hideDisablePopup: true`); no bar while `hideRadioPopup`
 
 Lyrics credit: prop `lyricsCredit {trackOid, author, publisher}` follows the playing track's Roon lyrics (" - <author>
 (<publisher>)" under the text, then "Lyrics Licensed & Provided by LyricFind"); the "View lyrics..." sheet
-(`trackSheet` kind `lyrics`) carries `author` and `publisher` too.
+(`trackSheet` kind `lyrics`) carries `author` and `publisher` too, and `albumKey` / `albumTitle` of the track's album.
 
 ## Zones and outputs
 
@@ -1528,6 +1528,8 @@ are given and the caller gave no `path` (src/core and loomd), so nugs shelves no
   Performances | Playlists, Profile}) when the Core has SupportsPlaylistInsertionParameters.
 - `itemAction {action: "newPlaylist", folder}`: create in that folder (CreatePlaylistFromParameters with PlaylistFolderId),
   then add the items.
+- `createPlaylist {name, folder?}`: `folder` is a playlist folder's id (hex, as in prop `playlistFolders`); without it the
+  playlist is made at the top.
 - `callResult` for `createPlaylistFolder` / `renamePlaylistFolder` ("Enter a valid name", "This folder cannot be renamed",
   "This folder does not support sub-folders", "Folder hierarchy is too deep.", "There was an Unexpected error: <status>"),
   `createSmartPlaylist` ("Enter a valid name" / "There was an Unexpected error: <status>") and `versionsGroup` (ok with

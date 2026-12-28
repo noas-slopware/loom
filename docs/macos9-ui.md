@@ -63,6 +63,8 @@ Cancel is `StandardAlert`: a caution alert before something is lost, a note aler
 
 - **Header** (`DrawThemeWindowHeader`): back and forward bevel buttons, the page's title, the search field at the right.
   Below it, on pages that have them, a second row: view pop-up, sort pop-up, Focus button, filter field, the play button.
+  A playlist or a mix has a strip there with its cover, whose it is, its length and its description. An album, artist,
+  composition or genre page gets a filter field with Filter This Page: only the rows and covers that match stay.
 - **Source list**: Home, Genres, the streaming services, Live Radio, Listen Later, Tags, History; My Library with its seven
   entries; Playlists with folders. Small icons, disclosure triangles, one click opens. Drop tracks on a playlist to add
   them. View > Hide Source List hides it.
@@ -89,7 +91,8 @@ Cancel is `StandardAlert`: a caution alert before something is lost, a note aler
 - **Table** (Data Browser list view, custom cells): track lists, folders, history, queue, skipped files. Sort by clicking
   a title, resize and move columns, View > Columns… to choose them; a table remembers its columns. View > Filter by Column…
   asks for a text for each column of Tracks and Compositions. A folder opens as a page of its own.
-- **Grid**: covers of 100 pixels with two lines of text, as the Finder's icon view. Arrow keys, Shift and Command click,
+  A narrow column shows a track's marks: favorite or banned, lyrics, Listen Later, Pick.
+- **Grid**: covers of 100 pixels (or smaller ones, Preferences > General) with two lines of text, as the Finder's icon view. Arrow keys, Shift and Command click,
   a selection rectangle. Albums, artists, playlists, genres, tags, stations.
 - **Page**: a scrolling column of blocks (heading, text with links, row of covers, short table, facts, chart), each with a
   disclosure triangle where Roon has "show more". Home, album, artist, composition, genre, streaming, search and radio pages
@@ -186,13 +189,14 @@ and Stop.
 ## Dialogs that differ
 
 - **Focus**: the criteria on the left, their values on the right with the counts, disclosure triangles for the genres under a
-  genre, "Show Only" or "Leave Out" as a pop-up. What is chosen applies at once. Make Smart Playlist… says which Focus it keeps.
+  genre, by number of albums or by name, "Show Only" or "Leave Out" as a pop-up. An album page has one for its tracks. What is chosen applies at once. Make Smart Playlist… says which Focus it keeps.
 - **Add to Tag**: a pop-up for whose tags (mine, shared, another profile's), a field to find one, a tick applies at once.
 - **Delete**: a list of what goes, with where it is, then a second question with a box for each kind of copy. What is only on a
   streaming service is removed from the library without the second question.
 - **Library clean-up**: one dialog with a line for each kind of leftover.
 - **Editors**: one form instead of tabs. The button right of a field holds where its value comes from. Pictures come from a file or
-  from an address.
+  from an address. A description opens in a window of its own, with many lines. For several albums or tracks, Sources… says
+  for each field whether Roon's metadata or the files' is preferred.
 - **Choose a Roon Server**: name, state, version, system and address of each, Look Again, Enter Address…, Help.
 - **Zones**: the volume limits' advice is a line in the window, with Set Limits….
 
@@ -219,6 +223,7 @@ and Stop.
 **Sharing.** A link or a text can be copied, a picture card copied or saved. Mastodon and Bluesky are not in this port.
 
 **Lyrics** are Roon's. The current line is highlighted and the text scrolls by lines.
+The Lyrics window has a larger text size, which it remembers.
 
 ## Code (`src/frontends/macos9/`)
 
