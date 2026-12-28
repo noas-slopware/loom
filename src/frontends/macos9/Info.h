@@ -58,6 +58,7 @@ private:
     std::string m_shown = "Nowplaying", m_track;
     std::vector<client2::LyricLine> m_lines;
     int m_line = -1;
+    Rows m_queue;   // for the row that plays
     base::Lifetime m_life;
 };
 

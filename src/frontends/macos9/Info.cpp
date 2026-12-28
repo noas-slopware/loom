@@ -4,6 +4,7 @@
 #include "Dialog.h"
 #include "Pages.h"
 #include "Preferences.h"
+#include "Queue.h"
 #include "Sheets.h"
 
 #include "base/Strings.h"
@@ -371,6 +372,12 @@ NowPlayingWindow::NowPlayingWindow(const Rect &where) : Window(Kind::Document, "
                 break;
             }
     });
+    m_queue.setModel("queue");
+    m_queue.reset.connect(m_life, [this] { refresh(); });
+    m_queue.changed.connect(m_life, [this](int from, int to) {
+        if (const int now = jint(Backend::get().prop("queueInfo"), "currentIndex"); from <= now && now <= to)
+            refresh();
+    });
     readLyrics();
     refresh();
 }
@@ -500,10 +507,15 @@ std::vector<Block> NowPlayingWindow::blocks() const
     if (m_shown == "Bio" || m_shown == "Clean") {
         const Json &artist = b.prop("nowPlayingArtist"), &bio = b.prop("nowPlayingBio");
         Block head{.kind = Block::Kind::Head, .id = "artist", .image = jstr(artist, "image"), .name = jstr(artist, "name"), .icon = Icon::Artist};
-        if (!jstr(artist, "born").empty())
-            head.lines.push_back(plain("Born " + jstr(artist, "born") + jstr(artist, "agedText")));
+        const bool group = jbool(artist, "isGroup"), dead = !jstr(artist, "died").empty();
+        if (const std::string born = jstr(artist, "born"); !born.empty())
+            head.lines.push_back(plain((group ? "Formed " : "Born ") + born + (dead || jstr(artist, "agedText").empty() ? "" : " " + jstr(artist, "agedText"))));
         if (!jstr(artist, "from").empty())
             head.lines.push_back(plain("From " + jstr(artist, "from")));
+        if (dead)
+            head.lines.push_back(plain((group ? "Disbanded " : "Died ") + jstr(artist, "died") + (jstr(artist, "agedText").empty() ? "" : " " + jstr(artist, "agedText")) + (jstr(artist, "diedPlace").empty() ? "" : ", " + jstr(artist, "diedPlace"))));
+        if (!jstr(artist, "aka").empty())
+            head.lines.push_back(plain("Also known as " + jstr(artist, "aka")));
         head.actions.push_back({"Open Artist", [artist] { openItem(artist, "artist", false); }, !jstr(artist, "key").empty() || !jstr(artist, "oid").empty()});
         if (const Json performers = asArray(jget(bio, "performers")); performers.size() > 1) {
             Entries names;
@@ -537,17 +549,32 @@ std::vector<Block> NowPlayingWindow::blocks() const
     }
     if (m_shown == "Review") {
         Block head{.kind = Block::Kind::Head, .id = "album", .image = jstr(playing, "image"), .name = jstr(playing, "album")};
-        for (const auto &[label, name] : {std::pair{"Released ", "releaseDate"}, {"Added ", "added"}})
-            if (!jstr(album, name).empty())
-                head.lines.push_back(plain(label + jstr(album, name)));
         out.push_back(std::move(head));
         addTexts(out, jget(album, "reviews"), "About this album");
         if (out.size() == 1)
             nothing("No review for this album.");
+        Block about{.kind = Block::Kind::Facts, .id = "about", .title = "Information"};
+        for (auto &f : albumFacts(album, jstr(file, "source")))
+            if (!f.second.empty() && !f.second[0].text.empty())
+                about.facts.push_back(std::move(f));
+        if (!about.facts.empty())
+            out.push_back(std::move(about));
         return out;
     }
     // Now Playing itself
     Block head{.kind = Block::Kind::Head, .id = "track", .image = jstr(playing, "image"), .name = jstr(playing, "title")};
+    if (const std::string key = jstr(info, "albumKey"); !key.empty())
+        head.press = [key] { App::get().open("album", Json{{"key", key}}); };
+    const Json row = m_queue.row(jget(b.prop("queueInfo"), "currentIndex").is_number() ? jint(b.prop("queueInfo"), "currentIndex") : -1);
+    if (jget(row, "available") == Json(false))
+        head.lines.push_back(plain("Unavailable"));
+    else if (jbool(row, "corrupt"))
+        head.lines.push_back(plain("Corrupt"));
+    const Json &work = jget(info, "composition");
+    if (const std::string title = jstr(work, "title"), key = jstr(work, "key"); !title.empty() && !key.empty() && title != jstr(playing, "title"))
+        head.lines.push_back({{title, [key](bool apart) { App::get().open("work", Json{{"key", key}}, apart); }}});
+    if (const int parts = jint(row, "partCount"); parts > 1)
+        head.lines.push_back({{std::format("Part {} of {}", jint(row, "currentPart"), parts), [id = jstr(row, "id")](bool) { showParts(id); }}});
     Rich who = people(jget(info, "mainPerformers"));
     head.lines.push_back(who.empty() ? plain(jstr(playing, "artist")) : std::move(who));
     if (const std::string key = jstr(info, "albumKey"); !jstr(playing, "album").empty())
@@ -556,6 +583,18 @@ std::vector<Block> NowPlayingWindow::blocks() const
         head.lines.push_back(plain(jstr(file, "showDate") + (jstr(file, "showLocation").empty() ? "" : ", " + jstr(file, "showLocation"))));
     if (jget(file, "albumInLibrary").is_boolean() && !jbool(file, "albumInLibrary") && !jstr(album, "oid").empty())
         head.actions.push_back({"Add Album to Library", [oid = jstr(album, "oid")] { call("itemAction", Json{{"kind", "album"}, {"oid", oid}, {"action", "addLibrary"}, {"args", Json::object()}}); }});
+    if (jbool(row, "fromRadio")) {
+        Rich picked{{"Picked by Roon Radio"}};
+        if (jbool(b.prop("radioInfo"), "supportsFeedback")) {
+            const std::string id = jstr(row, "id");
+            const bool liked = jbool(row, "thumbsUp");
+            picked[0].text += liked ? ". You like it. " : ": ";
+            picked.push_back({liked ? "Take Back" : "I Like It", [id, liked](bool) { call("radioThumb", Json{{"id", id}, {"up", !liked}}); }});
+            picked.push_back({", "});
+            picked.push_back({"Skip It", [id, title = jstr(row, "title")](bool) { thumbDown(id, title); }});
+        }
+        head.lines.push_back(std::move(picked));
+    }
     out.push_back(std::move(head));
     Block facts{.kind = Block::Kind::Facts, .id = "facts"};
     if (Rich all = people(jget(info, "performedBy")); asArray(jget(info, "performedBy")).size() > asArray(jget(info, "mainPerformers")).size())
@@ -576,11 +615,22 @@ std::vector<Block> NowPlayingWindow::blocks() const
     if (jstr(zone, "mode") == "Channel") {
         const Json &c = jget(zone, "channel");
         for (const auto &[label, name] : {std::pair{"Station", "name"}, {"Now", "title"}, {"", "subtitle"}, {"Location", "location"}})
-            if (!jstr(c, name).empty())
-                facts.facts.emplace_back(label, plain(jstr(c, name)));
+            if (const std::string text = jstr(c, name), key = jstr(c, "key"); !text.empty()) {
+                Rich what = plain(text);
+                if (std::string_view(name) == "name" && !key.empty())
+                    what[0].run = [key](bool apart) { App::get().open("station", Json{{"key", key}}, apart); };
+                facts.facts.emplace_back(label, std::move(what));
+            }
+        if (const std::string id = firstOf(c, {"oid", "key"}); !id.empty()) {
+            const bool mine = jbool(c, "inLibrary");
+            facts.facts.emplace_back("", Rich{{mine ? "Remove from My Live Radio" : "Add to My Live Radio", [id, mine](bool) { call("stationLibrary", Json{{"oid", id}, {"add", !mine}}); }}});
+        }
     } else if (jstr(zone, "mode").starts_with("AudioInput")) {
         const Json &a = jget(zone, "audioInput");
-        facts.facts.emplace_back("Source", plain(jstr(a, "displayName")));
+        facts.facts.emplace_back("Source", Rich{{jstr(a, "displayName") + "  "}, {"Stop", [](bool) { call("stop"); }}});
+        for (const char *line : {"threeLine2", "threeLine3"})
+            if (!jstr(a, line).empty())
+                facts.facts.emplace_back("", plain(jstr(a, line)));
     }
     facts.facts.emplace_back("Signal path", Rich{{jstr(b.prop("signalPath"), "label").empty() ? "None" : jstr(b.prop("signalPath"), "label"), [](bool) { App::get().showInfo("signalPath"); }}});
     out.push_back(std::move(facts));

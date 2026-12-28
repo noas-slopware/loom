@@ -428,7 +428,7 @@ void columnsDialog(const std::string &page, Table *table)
     const auto fill = [=] {
         std::vector<CheckList::Line> lines;
         for (const Column &c : table->columns())
-            lines.push_back({c.title, "", c.shown ? 1 : 0, &c != &table->columns().front()});
+            lines.push_back({c.title.empty() ? "Playing" : c.title, "", c.shown ? 1 : 0, &c != &table->columns().front()});
         list->set(std::move(lines));
     };
     list->toggle = [=](int i) {

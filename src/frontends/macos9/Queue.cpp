@@ -1,6 +1,8 @@
 #include "Queue.h"
 
 #include "App.h"
+#include "Dates.h"
+#include "Focus.h"
 #include "FormRows.h"
 #include "Sheets.h"
 #include "Transfer.h"
@@ -36,6 +38,8 @@ std::string trackTitle(const Json &r)
 }
 
 void call(const std::string &method, const Json &args = Json::object()) { App::get().backend.call(method, args); }
+
+} // namespace
 
 // The parts of a performance that is one row in the queue.
 void showParts(const std::string &id)
@@ -75,6 +79,8 @@ void showParts(const std::string &id)
     fill();
 }
 
+namespace {
+
 const std::pair<const char *, const char *> kReasons[] = {{"dislike", "I Don’t Like This Track"}, {"not_right_now", "I Don’t Want to Hear This Right Now"}, {"bad_for_seed", "Not Related"}, {"bad_for_radio", "Bad for Radio"}, {"holiday", "Holiday Music"}};
 
 } // namespace
@@ -107,13 +113,13 @@ void askWhy(const std::string &id, const std::string &title)
     });
 }
 
-namespace {
-
 void thumbDown(const std::string &id, const std::string &title)
 {
     call("radioThumbDown", Json{{"id", id}});
     askWhy(id, title);
 }
+
+namespace {
 
 // Roon Radio's next two, to choose from.
 void beTheDj()
@@ -155,7 +161,18 @@ QueueWindow::QueueWindow(Rect where) : Window(Kind::Document, "Queue", where)
         {"", 32, [](const Json &r) { return std::string(jstr(r, "kind") == "now" ? "▶" : ""); }, {}, teCenter},
         {"Track", 190, trackTitle},
         {"Time", 58, [](const Json &r) { return jint(r, "length") > 0 ? clock(jint(r, "length")) : std::string(); }, {}, teFlushRight},
-        {"Artist", 140, [](const Json &r) { return jstr(r, "artist"); }}});
+        {"Artist", 140, [](const Json &r) { return jstr(r, "artist"); }},
+        {"Album", 140, [](const Json &r) { return jstr(r, "album"); }, {}, teFlushLeft, false},
+        {"Favorite", 58, [](const Json &r) { return std::string(jbool(r, "favorite") ? "♥" : jbool(r, "banned") ? "Banned" : ""); }, {}, teCenter, false},
+        {"Lyrics", 48, [](const Json &r) { return std::string(jbool(r, "hasLyrics") ? "Yes" : ""); }, {}, teCenter, false},
+        {"Added By", 90, [](const Json &r) { return jbool(r, "fromRadio") ? "Roon Radio" : jstr(r, "addedBy"); }, {}, teFlushLeft, false},
+        {"Played", 130, [](const Json &r) {
+             const std::string when = jstr(r, "lastPlayed");
+             return when.empty() || jint(r, "playedPercent") == 0 ? std::string() : std::to_string(jint(r, "playedPercent")) + "%" + (jstr(r, "playedBy").empty() ? "" : " by " + jstr(r, "playedBy")) + ", " + agoText(when);
+         }, {}, teFlushLeft, false}});
+    if (const std::string kept = App::get().prefs.stringValue("columns/queue"); kept.find('|') != std::string::npos)
+        m_table->setLayout(kept);
+    m_table->columnsMoved = [this] { keepColumns("queue", m_table); };
     m_table->bold = [](const Json &r) { return jstr(r, "kind") == "now"; };
     m_table->dimmed = [](const Json &r) { return jstr(r, "kind") == "played" || jstr(r, "kind") == "skipped"; };
     m_table->open = [this](int i, bool) { App::get().backend.call("queueFrom", Json{{"id", jstr(m_table->rows.row(i), "id")}}); };
@@ -305,6 +322,7 @@ Entries QueueWindow::menu()
                                                                   {.text = "From Here", .run = pick([from = at.empty() ? 0 : at[0]](const Json &, int i) { return i >= from; }), .enabled = !at.empty()},
                                                                   {.text = "Added by Me", .run = pick([me](const Json &r, int) { return jstr(r, "addedBy").empty() || jstr(r, "addedBy") == me; })},
                                                                   {.text = "Added by Others", .run = pick([me](const Json &r, int) { return !jstr(r, "addedBy").empty() && jstr(r, "addedBy") != me; })}}},
+            {.text = "Columns…", .run = [this] { run(Command::Columns); }},
             {.text = "Show What Plays", .run = [this] {
                  if (m_current >= 0)
                      m_table->reveal(m_current, 2);
@@ -336,8 +354,10 @@ bool QueueWindow::otherKey(char c)
     return true;
 }
 
-void QueueWindow::run(Command)
+void QueueWindow::run(Command c)
 {
+    if (c == Command::Columns)
+        return columnsDialog("queue", m_table);
     for (int i : m_table->selection())
         App::get().backend.call("itemAction", Json{{"kind", "queue"}, {"oid", jstr(m_table->rows.row(i), "id")}, {"action", "remove"}, {"args", Json::object()}});
 }

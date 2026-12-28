@@ -19,6 +19,7 @@ void openOfService(const std::string &service, const Json &row, const std::strin
 void openItem(const Json &row, const std::string &kind, bool newWindow);
 CellText cellOf(const Json &row);
 std::string albumNote(const Json &row, bool inLibrary = true);   // what Customize Album Display asks for; `inLibrary`: that as well
+std::vector<std::pair<std::string, Rich>> albumFacts(const Json &album, const std::string &source);
 std::string clock(int seconds);   // 3:07, empty for none
 std::string firstOf(const Json &row, std::initializer_list<const char *> keys);
 

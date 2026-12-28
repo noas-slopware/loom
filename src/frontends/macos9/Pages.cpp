@@ -718,6 +718,35 @@ std::string trackLine(const Json &t, const std::string &albumArtist)
     return out;
 }
 
+std::vector<std::pair<std::string, Rich>> albumFacts(const Json &a, const std::string &source)
+{
+    static const std::map<std::string, std::string> services = {{"tidal", "TIDAL"}, {"qobuz", "Qobuz"}, {"kkbox", "KKBOX"}, {"nugs", "nugs"}};
+    const auto sv = services.find(source);
+    const std::string from = jstr(a, "recordingStartDate"), to = jstr(a, "recordingEndDate"), first = jstr(a, "originalReleaseDate");
+    Rich labels;
+    for (const Json &l : asArray(jget(a, "labels"))) {
+        const std::string name = l.is_string() ? l.get<std::string>() : jstr(l, "name");
+        if (!labels.empty())
+            labels.push_back({", "});
+        labels.push_back({name, [name](bool apart) { openAlbumsFocused("labels", name, name, apart); }});
+    }
+    const double range = jget(a, "loudnessRange").is_number() ? jget(a, "loudnessRange").get<double>() : 0;
+    const int seconds = jint(a, "lengthSeconds");
+    return {{"Length", plain(seconds ? lengthText(seconds) : "")},
+            {"Type", plain(jstr(a, "typeLine"))},
+            {"Format", plain(joined({sv == services.end() ? "" : sv->second, firstOf(a, {"formatLong", "formatName", "formatString"}), qualityOf(firstOf(a, {"formatLong", "formatName", "format"})), jbool(a, "explicit") ? "Explicit" : ""}))},
+            {"Dynamic range", plain(range > 0 ? std::to_string(int(range + 0.5)) : "")},
+            {"Version", plain(jstr(a, "version"))},
+            {"Released", plain(jstr(a, "releaseDate"))},
+            {"Originally released", plain(first == jstr(a, "releaseDate") ? "" : first)},
+            {"Recorded", plain(to.empty() || to == from ? from : from.empty() ? to : from + " - " + to)},
+            {"Added", plain(jstr(a, "added"))},
+            {"Label", labels},
+            {"Country", plain(jstr(a, "country"))},
+            {"Product", plain(jstr(a, "productCode"))},
+            {"Catalog", plain(jstr(a, "catalogNumber"))}};
+}
+
 // Has `r` the words of a page's filter in it, or in the names of its people?
 bool matches(const Json &r, const std::string &words)
 {
@@ -754,8 +783,12 @@ Pages::Blocks Pages::album()
              m_chosen["artists"] = "1";
              m_soon.start();
          }) : plain(jstr(a, "artist")));
-    if (jget(a, "identified").is_boolean() && !jbool(a, "identified"))
-        line(oid.empty() ? plain("Unidentified") : Rich{{"Unidentified", [oid](bool) { identifyAlbum(oid); }}});
+    if (jget(a, "identified").is_boolean() && !jbool(a, "identified")) {
+        Rich un = plain("Unidentified");
+        if (!oid.empty())
+            un[0].run = [oid](bool) { identifyAlbum(oid); };
+        line(std::move(un));
+    }
     line(plain(joined({jstr(a, "date"), jstr(a, "typeName"), jbool(a, "hidden") ? "Hidden" : "",
                        jbool(a, "isDuplicate") ? "Duplicate" : "", banned ? "Banned" : favorite ? "Favorite" : "", pick ? "Album pick" : "", later ? "Listen Later" : ""})));
     line(genres(jget(a, "genres")));
@@ -894,32 +927,7 @@ Pages::Blocks Pages::album()
     cr.closed = true;
     add(out, std::move(cr));
 
-    static const std::map<std::string, std::string> services = {{"tidal", "TIDAL"}, {"qobuz", "Qobuz"}, {"kkbox", "KKBOX"}, {"nugs", "nugs"}};
-    const auto sv = services.find(source);
-    const std::string from = jstr(a, "recordingStartDate"), to = jstr(a, "recordingEndDate"), first = jstr(a, "originalReleaseDate");
-    Rich labels;
-    for (const Json &l : asArray(jget(a, "labels"))) {
-        const std::string name = l.is_string() ? l.get<std::string>() : jstr(l, "name");
-        if (!labels.empty())
-            labels.push_back({", "});
-        labels.push_back({name, [name](bool apart) { openAlbumsFocused("labels", name, name, apart); }});
-    }
-    const double range = jget(a, "loudnessRange").is_number() ? jget(a, "loudnessRange").get<double>() : 0;
-    const int seconds = jint(a, "lengthSeconds");
-    add(out, facts("facts", "Information",
-                   {{"Length", plain(seconds ? lengthText(seconds) : "")},
-                    {"Type", plain(jstr(a, "typeLine"))},
-                    {"Format", plain(joined({sv == services.end() ? "" : sv->second, firstOf(a, {"formatLong", "formatName", "formatString"}), qualityOf(firstOf(a, {"formatLong", "formatName", "format"})), jbool(a, "explicit") ? "Explicit" : ""}))},
-                    {"Dynamic range", plain(range > 0 ? std::to_string(int(range + 0.5)) : "")},
-                    {"Version", plain(jstr(a, "version"))},
-                    {"Released", plain(jstr(a, "releaseDate"))},
-                    {"Originally released", plain(first == jstr(a, "releaseDate") ? "" : first)},
-                    {"Recorded", plain(to.empty() || to == from ? from : from.empty() ? to : from + " - " + to)},
-                    {"Added", plain(jstr(a, "added"))},
-                    {"Label", labels},
-                    {"Country", plain(jstr(a, "country"))},
-                    {"Product", plain(jstr(a, "productCode"))},
-                    {"Catalog", plain(jstr(a, "catalogNumber"))}}));
+    add(out, facts("facts", "Information", albumFacts(a, source)));
 
     if (const Json &v = jget(a, "versions"); v.is_array() && v.size() > 1) {
         Block b{.kind = Block::Kind::Tracks, .id = "versions", .title = "Versions", .closed = true, .rows = v, .rowKind = "album"};
