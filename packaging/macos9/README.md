@@ -32,6 +32,13 @@ LIBS="-lQuickTimeLib -lTextension" CREATOR=Loom bash packaging/macos9/build.sh L
 ```
 
 `sources.txt` lists the parts of Loom that go in, `interface.txt` the windows and views. `build.sh` takes `VERSION`, `FLAGS` (compiler flags), `LIBS` (`-lQuickTimeLib`) and `JOBS`.
+
+The icon is Loom's own, drawn down to what the Finder takes. After a change to it (needs rsvg-convert and Pillow):
+
+```sh
+python3 tools/gen-macos9-icon.py assets/icons/codes.noa.Loom.svg packaging/macos9/icon.r
+```
+
 Flags for looking at problems:
 
 - `-DLOOM_STEP_TRACE=50` logs everything that keeps the Mac from doing anything else for longer than 50 ms.
