@@ -110,7 +110,9 @@ protected:
     void pressed(ControlPartCode part) override;
 
 private:
+    void face();
     MenuRef m_menu = nullptr;
+    ScriptCode m_script = smRoman;
     std::vector<std::string> m_items;
     int m_current = -1;
     std::function<void(int)> m_chosen;

@@ -269,13 +269,30 @@ void PopUp::set(const std::vector<std::string> &items, int current)
         m_items = items;
         DeleteMenuItems(m_menu, 1, CountMenuItems(m_menu));
         for (const std::string &s : items)
-            s == "-" ? AppendMenuItemTextWithCFString(m_menu, CFSTR("-"), kMenuItemAttrSeparator, 0, nullptr) : AppendMenuItemTextWithCFString(m_menu, Str(s), 0, 0, nullptr);
+            appendItem(m_menu, s, s == "-" ? kMenuItemAttrSeparator : 0);
         SetControl32BitMinimum(m_ref, items.empty() ? 0 : 1);
         SetControl32BitMaximum(m_ref, SInt32(items.size()));
     }
     m_current = current;
     SetControl32BitValue(m_ref, current + 1);
+    face();
     draw();
+}
+
+// The closed menu shows the chosen one in the control's font, not in the item's.
+void PopUp::face()
+{
+    const ScriptCode script = m_current >= 0 && m_current < int(m_items.size()) ? textScript(m_items[size_t(m_current)]) : ScriptCode(smRoman);
+    if (script == std::exchange(m_script, script))
+        return;
+    Str255 name;
+    ControlFontStyleRec style{};
+    style.flags = kControlUseFontMask | kControlUseSizeMask | kControlUseFaceMask;
+    Style bold;
+    GetThemeFont(kThemeSystemFont, script, name, &style.size, &bold);
+    style.style = bold;
+    GetFNum(name, &style.font);
+    SetControlFontStyle(m_ref, &style);
 }
 
 int PopUp::width() const
@@ -292,6 +309,8 @@ void PopUp::pressed(ControlPartCode)
     if (now == m_current || now < 0)
         return;
     m_current = now;
+    face();
+    draw();
     if (const auto chosen = m_chosen)
         chosen(now);
 }

@@ -18,6 +18,7 @@ public:
     ~TextField() override;
 
     std::string text() const;
+    bool takeByte(char c, ScriptCode script);   // of a character in that script's encoding
     bool leaves(char c) const;   // a key that is for the window, not for the text
     void set(const std::string &text);
     void selectAll();
@@ -38,10 +39,12 @@ public:
 
 private:
     void check();
+    void font(ScriptCode script, UInt32 from, UInt32 to);
     std::u16string held() const;   // by MLTE
     TXNObject m_text = nullptr;
     TXNFrameID m_frame = 0;
     bool m_lines, m_focused = false;
+    char m_lead = 0;   // the first byte of two
     std::string m_last;
     std::u16string m_given, m_kept;   // the text that was set, and what MLTE made of it
     base::Timer m_caret;

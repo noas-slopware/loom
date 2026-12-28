@@ -1,5 +1,6 @@
 #include "Menu.h"
 
+#include "Text.h"
 #include "Ui.h"
 
 #include <map>
@@ -25,7 +26,7 @@ void fill(MenuRef menu, const Entries &entries)
             continue;
         }
         MenuItemIndex i = 0;
-        AppendMenuItemTextWithCFString(menu, Str(e.text), e.enabled ? 0 : kMenuItemAttrDisabled, 0, &i);
+        appendItem(menu, e.text, e.enabled ? 0 : kMenuItemAttrDisabled);
         i = CountMenuItems(menu);
         if (e.key || e.glyph) {
             SetMenuItemModifiers(menu, i, e.modifiers);
@@ -95,6 +96,24 @@ void choose(long picked)
 }
 
 } // namespace
+
+void appendItem(MenuRef menu, const std::string &text, MenuItemAttributes attributes)
+{
+    AppendMenuItemTextWithCFString(menu, Str(text), attributes, 0, nullptr);
+    const std::vector<TextRun> runs = textRuns(text);
+    if (runs.size() != 1 || runs[0].emoji || runs[0].script == smRoman || runs[0].bytes.size() > 255)
+        return;
+    Str255 s, name;
+    CopyCStringToPascal(runs[0].bytes.c_str(), s);
+    const SInt16 i = SInt16(CountMenuItems(menu));
+    SetMenuItemText(menu, i, s);
+    SetMenuItemTextEncoding(menu, i, TextEncoding(runs[0].script));
+    SInt16 size, font;
+    Style face;
+    GetThemeFont(kThemeMenuItemFont, runs[0].script, name, &size, &face);
+    GetFNum(name, &font);
+    SetMenuItemFontID(menu, i, font);
+}
 
 void setMenuBar(std::vector<MenuTitle> titles)
 {

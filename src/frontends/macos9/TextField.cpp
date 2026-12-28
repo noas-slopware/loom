@@ -3,6 +3,7 @@
 #include "Text.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace loom::macos9 {
 
@@ -21,9 +22,16 @@ pascal OSErr typed(const AppleEvent *event, AppleEvent *reply, long)
     Window *w = Window::front();
     if (w && !AEGetParamPtr(event, keyAETSMEventRecord, typeLowLevelEventRecord, &type, &e, sizeof e, &size) && size == sizeof e && (e.what == keyDown || e.what == autoKey)) {
         const char c = char(e.message & charCodeMask);
-        if (const TextField *f = dynamic_cast<TextField *>(w->focus()); f && f->leaves(c)) {
-            w->handle(e);
-            return noErr;
+        if (TextField *f = dynamic_cast<TextField *>(w->focus())) {
+            if (f->leaves(c)) {
+                w->handle(e);
+                return noErr;
+            }
+            // A simple input method (direct Hangul) posts its text as bytes with key code 0, and a delete before it
+            // replaces an unfinished syllable. MLTE would go by the key: an "a" for each.
+            const long script = GetScriptManagerVariable(smKeyScript);
+            if (!(e.message & keyCodeMask) && (script == smKorean || script == smJapanese || script == smTradChinese || script == smSimpChinese) && f->takeByte(c, ScriptCode(script)))
+                return noErr;
         }
     }
     return InvokeAEEventHandlerUPP(event, reply, g_typedRef, g_typed);
@@ -49,7 +57,7 @@ TextField::TextField(Window &w, bool lines) : View(w), m_lines(lines)
     startTextension();
     Rect r = box(0, 0, 60, 16);
     const TXNFrameOptions options = lines ? kTXNWantVScrollBarMask | kTXNAlwaysWrapAtViewEdgeMask : kTXNSingleLineOnlyMask;
-    TXNNewObject(nullptr, w.ref(), &r, options | kTXNDontDrawCaretWhenInactiveMask, kTXNTextEditStyleFrameType, kTXNUnicodeTextFile, kTXNUnicodeEncoding, &m_text, &m_frame, nullptr);
+    TXNNewObject(nullptr, w.ref(), &r, options | kTXNDontDrawCaretWhenInactiveMask | kTXNNoKeyboardSyncMask, kTXNTextEditStyleFrameType, kTXNUnicodeTextFile, kTXNUnicodeEncoding, &m_text, &m_frame, nullptr);
     TXNBackground white;
     white.bgType = kTXNBackgroundTypeRGB;
     white.bg.color = {0xFFFF, 0xFFFF, 0xFFFF};
@@ -131,6 +139,15 @@ void TextField::set(const std::string &text)
     for (const TextRun &r : textRuns(text))
         if (!r.emoji && r.script != smRoman)
             script = r.script;
+    font(script, kTXNStartOffset, kTXNEndOffset);
+    m_given = std::move(chars);
+    m_kept = held();
+    m_last = this->text();
+    draw();
+}
+
+void TextField::font(ScriptCode script, UInt32 from, UInt32 to)
+{
     Str255 name;
     SInt16 size, font;
     Style face;
@@ -143,11 +160,45 @@ void TextField::set(const std::string &text)
     a[1].tag = kTXNQDFontSizeAttribute;
     a[1].size = kTXNQDFontSizeAttributeSize;
     a[1].data.dataValue = UInt32(size) << 16;
-    TXNSetTypeAttributes(m_text, 2, a, kTXNStartOffset, kTXNEndOffset);
-    m_given = std::move(chars);
-    m_kept = held();
-    m_last = this->text();
-    draw();
+    TXNSetTypeAttributes(m_text, 2, a, from, to);
+}
+
+bool TextField::takeByte(char c, ScriptCode script)
+{
+    if (c == kBackspaceCharCode) {
+        m_lead = 0;
+        TXNOffset from = 0, to = 0;
+        TXNGetSelection(m_text, &from, &to);
+        if (from == to && from > 0)
+            TXNSetSelection(m_text, from - 1, to);
+        const Port port(window.port());
+        TXNClear(m_text);
+        check();
+        return true;
+    }
+    if (!m_lead && static_cast<unsigned char>(c) < ' ')
+        return false;
+    if (!m_lead && static_cast<unsigned char>(c) >= 0x80) {
+        m_lead = c;
+        return true;
+    }
+    const UInt8 both[] = {UInt8(m_lead), UInt8(c)};
+    const bool two = std::exchange(m_lead, 0) != 0;
+    const CFStringRef s = CFStringCreateWithBytes(nullptr, two ? both : both + 1, two ? 2 : 1, CFStringEncoding(script), false);
+    if (!s)
+        return true;
+    UniChar chars[4];
+    const CFIndex n = std::min<CFIndex>(CFStringGetLength(s), 4);
+    CFStringGetCharacters(s, CFRangeMake(0, n), chars);
+    CFRelease(s);
+    const Port port(window.port());
+    TXNOffset from = 0, to = 0;
+    TXNGetSelection(m_text, &from, &to);
+    TXNSetData(m_text, kTXNUnicodeTextData, chars, ByteCount(n * 2), from, to);
+    font(script, from, from + UInt32(n));
+    TXNSetSelection(m_text, from + UInt32(n), from + UInt32(n));
+    check();
+    return true;
 }
 
 void TextField::selectAll() { TXNSelectAll(m_text); }
