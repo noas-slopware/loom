@@ -141,4 +141,5 @@ TEST_CASE(loomd2ReconnectPages)
     const Json &props = jget(jget(rec[last], "state"), "props");
     CHECK_EQ(jstr(jget(props, "album"), "status"), std::string("Loaded"));
     CHECK_EQ(jstr(jget(props, "playlistInfo"), "oid"), std::string("9901"));
+    CHECK_EQ(jstr(jget(props, "playlistInfo"), "was"), std::string("9900"));
 }

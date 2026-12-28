@@ -83,7 +83,10 @@ void LiveSource2::reopenPlaylist()
     for (const RoonObject *p : m_session->graph().byType("Playlist"))
         if (loom::base::toHex(p->field("PlaylistId").toByteArray()) == m_playlistId) {
             const bool onlyDuplicates = loom::base::jbool(m_roon.playlistInfo(), "onlyDuplicates");
-            return handleCommand("openPlaylist", Json{{"oid", std::to_string(p->oid)}, {"onlyDuplicates", onlyDuplicates}});
+            const std::string was = loom::base::jstr(m_roon.playlistInfo(), "oid");
+            handleCommand("openPlaylist", Json{{"oid", std::to_string(p->oid)}, {"onlyDuplicates", onlyDuplicates}});
+            m_roon.props().merge("playlistInfo", Json{{"was", was}});   // for a page that remembers the number it was opened by
+            return;
         }
 }
 

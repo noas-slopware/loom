@@ -1490,7 +1490,7 @@ are given and the caller gave no `path` (src/core and loomd), so nugs shelves no
 - `list:playlist` rows add the spreadsheet columns: `albumArtist`, `album`, `format`, `composer`, `composers`, `dateAdded`,
   `dateAddedMs`, `dynamicRange`, `dynamicRangeValue`, `plays`, `lastPlayed`, `lastPlayedMs`, `path`. `openPlaylist
   {oid, onlyDuplicates?}`: "Only show duplicates" = Playlist::GetItems(Sooid, PlaylistItemQueryCriteria{RequireDuplicates}).
-  `playlistInfo` adds `onlyDuplicates`, `status` (InProgress, Loaded, Error, Deleted) and `statusText` ("There was an error
+  `playlistInfo` adds `onlyDuplicates`, `was` (after a reconnect: the `oid` this playlist was opened by before it), `status` (InProgress, Loaded, Error, Deleted) and `statusText` ("There was an error
   loading your playlist (<status>).", "This playlist has been deleted. Please select another.").
 - `playlists` rows: `images` (up to four image keys), `coverImage` (the custom cover, only with
   Playlists.SupportsPlaylistCoverImages), `hasCustomCover`, `collage` (no custom cover and not exactly one image: the
