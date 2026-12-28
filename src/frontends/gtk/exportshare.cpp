@@ -318,7 +318,7 @@ void watchShareErrors()
 {
     S().watch(nullptr, "shareLinkOpen", [] {
         static std::string last;
-        const std::string err = jstr(S().propObj("shareLinkOpen"), "error");
+        const std::string err = jstr(jobj(S().propObj("shareLinkOpen"), "error"), "state");
         if (!err.empty() && err != last)
             showShareError(err);
         last = err;
