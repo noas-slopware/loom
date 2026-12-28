@@ -68,14 +68,18 @@ Cancel is `StandardAlert`: a caution alert before something is lost, a note aler
   them. View > Hide Source List hides it.
 - **Page**: one of the four views below.
 - **Status line** at the bottom, as in the Finder's header: "776 albums, 3 selected". What the other frontends show as a
-  toast ("Added to library") shows here for a few seconds, and Undo is in the Edit menu.
+  toast ("Added to library") shows here for a few seconds, and Undo is in the Edit menu. It also says how many are selected
+  (in a folder: how many tracks that is), what the Focus is and that only favorites are shown.
+- **Away strip**: when the Server hasn't been there for three seconds, a strip under the header says so, with a button to
+  choose another one. After half a minute it says that something isn't right. A library that can't be opened is explained
+  on the page itself.
 
 ### Opening things
 
 - Double-click, Return or File > Open opens in the same window. With the Command key, or File > Open in New Window, in a
-  new one.
+  new one. A double-click on a track plays it, on a station it opens its page.
 - Every browser window has its own Back and Forward. The windows, their pages and their places on the screen come back at
-  the next launch, for each Core.
+  the next launch, with the last twenty pages to go back to. Pages Roon only names for one connection (playlists) are left out.
 - The backend has one open album, artist, composition, playlist, tag, genre and search at a time. The frontmost browser
   window owns them. Another window keeps showing what it had, and when it comes to the front and something else of its kind
   was opened since, it asks for its page again. Nothing in it is clickable until that page is there.
@@ -83,15 +87,17 @@ Cancel is `StandardAlert`: a caution alert before something is lost, a note aler
 ### Views
 
 - **Table** (Data Browser list view, custom cells): track lists, folders, history, queue, skipped files. Sort by clicking
-  a title, resize and move columns, View > Columns… to choose them. Discs, works and folders are containers with a
-  disclosure triangle.
+  a title, resize and move columns, View > Columns… to choose them; a table remembers its columns. View > Filter by Column…
+  asks for a text for each column of Tracks and Compositions. A folder opens as a page of its own.
 - **Grid**: covers of 100 pixels with two lines of text, as the Finder's icon view. Arrow keys, Shift and Command click,
   a selection rectangle. Albums, artists, playlists, genres, tags, stations.
 - **Page**: a scrolling column of blocks (heading, text with links, row of covers, short table, facts, chart), each with a
   disclosure triangle where Roon has "show more". Home, album, artist, composition, genre, streaming, search and radio pages
-  are lists of such blocks. Only visible blocks are drawn and only their covers fetched.
+  are lists of such blocks. Only visible blocks are drawn and only their covers fetched. "Show all" and "View all" open the
+  whole shelf as a grid or a table on a page of its own.
 - **Form**: system controls laid out by the distances below. Preferences, zone settings, device setup, MUSE's filters, the
-  editors and all dialogs.
+  editors and all dialogs. A dialog with a Cancel button starts in its first text field, Tab and Shift-Tab go through the
+  fields, Return presses the default button.
 
 Typing selects by name in tables and grids. Space plays and pauses, unless a name is being typed (within the system's
 own delay) or a text field has the focus.
@@ -112,23 +118,23 @@ progress bar 12.
 
 ### File
 
-New Playlist ⌘N, New Smart Playlist…, New Playlist Folder, New Browser Window ⌥⌘N, Open ⌘O, Open in New Window ⇧⌘O, Close
-⌘W, Edit… ⌘I (the editor of the selection, "Get Info" in its place in the menu), File Info, Import…, Export…, Share…,
-Delete… ⌘⌫, Quit ⌘Q.
+New Playlist… ⌘N, New Smart Playlist ▸ (Of Tracks…, Of Albums…), New Browser Window ⌥⌘N, Open ⌘O, Open in New Window ⇧⌘O,
+Close ⌘W, Edit… ⌘I (the editor of the selection), Share…, Export…, Import Music… ⇧⌘I, Import Folder…, Open Share Link…,
+Profile ▸, Choose Roon Server…, Quit ⌘Q.
 
 ### Edit
 
 Undo ⌘Z (typing, the last play, the last queue change), Cut ⌘X, Copy ⌘C, Paste ⌘V, Clear, Select All ⌘A, Select None ⇧⌘A,
-Find… ⌘F (the search field), Filter This Page ⇧⌘F, Preferences….
+Find… ⌘F (the search field), Filter This Page ⇧⌘F, Preferences… ⌘;.
 
 ### View
 
-as Icons, as List, Sort By ▸, Columns…, Focus… ⌘J, Show Only Favorites, Hide Source List, Refresh ⌘R, and the page's own
-switches.
+as Icons, as List, Sort By ▸, Columns…, Show Only Favorites, Show Only Classical Composers, Show Only Classical Compositions,
+Focus… ⌘J, Filter by Column…, Hide Source List, Refresh ⌘R.
 
 ### Go
 
-Back ⌘[, Forward ⌘], Now Playing ⌘L, every entry of the source list, Bookmarks ▸, Add Bookmark… ⌘D, Edit Bookmarks….
+Back ⌘[, Forward ⌘], Now Playing ⌘L, Your Year On Record, Add Bookmark… ⌘D, Bookmarks ▸, then every entry of the source list.
 
 ### Item
 
@@ -139,23 +145,28 @@ arrives. When nothing is selected it is about the open page's object.
 
 ### Controls
 
-Play or Pause (Space), Stop ⌘., Next ⌘→, Previous ⌘←, Volume Up ⌘↑, Volume Down ⌘↓, Mute ⌥⌘↓, Shuffle, Repeat ▸, Roon
-Radio, Clear Queue, Sleep Timer…, and for what is playing: favorite, ban, thumbs down.
+Play or Pause (Space), Stop ⌘., Next ⌘→, Previous ⌘←, Volume Up ⌘↑, Volume Down ⌘↓, Mute ⌥⌘↓, Play Everything in View,
+Shuffle, Repeat ▸, Roon Radio, Clear Queue, and for what is playing: favorite, ban, thumbs down. The Queue window has its own
+Queue menu for the rows and for saving the queue as a playlist.
 
 ### Zone
 
-The zones with a check mark at the current one, Group Zones…, Transfer to Zone…, Pause All Zones, Zone Settings…, Device
-Setup…, MUSE, Displays….
+The zones with a check mark at the current one, Group Zones…, Transfer to Zone…, Zone Settings…, Device Setup…, MUSE, Sleep
+Timer…, Standby (devices that have it), Displays…, Pause All Zones.
 
 ### Window
 
-Player ⌘1, Browser ⌘2, Now Playing ⌘3, Queue ⌘4, Zones ⌘5, MUSE ⌘6, Activity ⌘7, Messages ⌘8, Signal Path, Your Year On
-Record, then the open windows.
+Player ⌘1, Browser ⌘2, Now Playing ⌘3, Queue ⌘4, Zones ⌘5, MUSE ⌘6, Activity ⌘7, Messages ⌘8, Signal Path, then the open
+browser windows when there are several.
 
 ### Help
 
 Keyboard Shortcuts, made from the menus. Balloon Help covers the controls whose title doesn't say it all; menu items have none,
 CarbonLib doesn't show them. About Loom Legacy… is in the Apple menu.
+
+### Capitals
+
+Menu items, buttons and window titles have capitals as in Mac OS 9 ("Add to Playlist…"), whatever case Roon's texts are in.
 
 ### Coming up
 
@@ -172,6 +183,19 @@ when the user is back.
 The Mac's own meanings stay: ⌘S, ⌘P, ⌘E, ⌘Y, ⌘M and ⌘T do nothing here, where Roon has Now Playing, History, Queue, Mute
 and Stop.
 
+## Dialogs that differ
+
+- **Focus**: the criteria on the left, their values on the right with the counts, disclosure triangles for the genres under a
+  genre, "Show Only" or "Leave Out" as a pop-up. What is chosen applies at once. Make Smart Playlist… says which Focus it keeps.
+- **Add to Tag**: a pop-up for whose tags (mine, shared, another profile's), a field to find one, a tick applies at once.
+- **Delete**: a list of what goes, with where it is, then a second question with a box for each kind of copy. What is only on a
+  streaming service is removed from the library without the second question.
+- **Library clean-up**: one dialog with a line for each kind of leftover.
+- **Editors**: one form instead of tabs. The button right of a field holds where its value comes from. Pictures come from a file or
+  from an address.
+- **Choose a Roon Server**: name, state, version, system and address of each, Look Again, Enter Address…, Help.
+- **Zones**: the volume limits' advice is a line in the window, with Set Limits….
+
 ## What Mac OS 9 does instead
 
 | Elsewhere | Here |
@@ -180,6 +204,13 @@ and Stop.
 | Media keys over MPRIS, tray icon | none on Mac OS 9 |
 | Notification of the desktop | Notification Manager: a blinking icon while Loom is in the background |
 | Full screen | the zoom box |
+| A click on the page's title | the Home key |
+| Pictures behind pages, pictures of devices, logos of formats and services | words |
+| Tips shown once | Balloon Help |
+| The picture cache on disk | memory only |
+| Covers in the queue | the Player and Now Playing windows show the cover |
+| Tiles for playlist folders | a pop-up button on the Playlists page |
+| The import heat map | a list of years |
 | Files dropped on the window | also on Loom's icon (`odoc`) |
 | A link | the browser set in the Internet control panel |
 | Loom's own RAAT output | a later stage |
