@@ -518,11 +518,23 @@ void focusDialog(const std::string &page)
     });
     if (page == "albums" || page == "tracks")
         raw->sideButton("Make Smart Playlist…", [page] {
-            askText("New Smart Playlist", "Name:", "", "Create", [page](const std::string &name) {
-                Json a{{"name", name}};
-                if (page == "tracks")
-                    a["page"] = "tracks";
-                call("createSmartPlaylist", a);
+            const auto name = std::make_shared<std::string>();
+            showForm("New Smart Playlist", 380, 140, {}, [page, name](FormDialog &) {
+                const std::string text = focusText(viewOf(page));
+                return std::vector<FormRow>{field("name", "Name", *name, [name](const std::string &t) { *name = base::trimmed(t); }), fact(page == "tracks" ? "Track focus" : "Album focus", text.empty() ? "Everything in your library" : text)};
+            }, [page, name](FormDialog &d) {
+                d.button("Create", [page, name] {
+                    if (name->empty()) {
+                        ask("Enter a valid name.", "", {{"OK"}});
+                        return false;
+                    }
+                    Json a{{"name", *name}};
+                    if (page == "tracks")
+                        a["page"] = "tracks";
+                    call("createSmartPlaylist", a);
+                    return true;
+                });
+                d.cancelButton();
             });
             return false;
         });

@@ -2,6 +2,7 @@
 
 #include "App.h"
 #include "Controls.h"
+#include "Images.h"
 #include "Queue.h"
 
 #include <cmath>
@@ -32,6 +33,7 @@ class RadioNoticeWindow : public Window {
 public:
     explicit RadioNoticeWindow(std::function<void()> dismiss) : Window(Kind::Utility, "Roon Radio", corner()), m_dismiss(std::move(dismiss))
     {
+        m_cover = add<PictureView>("", 48);
         m_when = add<Label>(kThemeSmallSystemFont);
         m_title = add<Label>(kThemeSmallEmphasizedSystemFont);
         m_artist = add<Label>(kThemeSmallSystemFont);
@@ -54,6 +56,7 @@ public:
     void set(const Json &item, int seconds)
     {
         m_item = item;
+        m_cover->set(jstr(item, "image"));
         m_when->set(std::format("Coming up in {} {}:", seconds, seconds == 1 ? "second" : "seconds"));
         m_title->set(titleOf(item));
         m_artist->set(jstr(item, "artist"));
@@ -67,9 +70,10 @@ public:
     void layout() override
     {
         const Rect r = size();
-        m_when->place(rect(12, 8, r.right - 12, 22));
-        m_title->place(rect(12, 24, r.right - 12, 38));
-        m_artist->place(rect(12, 40, r.right - 12, 54));
+        m_cover->place(box(12, 8, 48, 48));
+        m_when->place(rect(68, 8, r.right - 12, 22));
+        m_title->place(rect(68, 24, r.right - 12, 38));
+        m_artist->place(rect(68, 40, r.right - 12, 54));
         m_other->place(rect(r.right - 12 - m_other->width(), 60, r.right - 12, 80));
         m_add->place(rect(m_other->frame.left - 12 - m_add->width(), 60, m_other->frame.left - 12, 80));
         m_never->place(box(12, 88, m_never->width(), 18));
@@ -84,6 +88,7 @@ public:
 private:
     std::function<void()> m_dismiss;
     Json m_item;
+    PictureView *m_cover;
     Label *m_when, *m_title, *m_artist;
     Button *m_add, *m_other;
     CheckBox *m_never;

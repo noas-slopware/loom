@@ -39,6 +39,14 @@ std::string trackTitle(const Json &r)
 
 void call(const std::string &method, const Json &args = Json::object()) { App::get().backend.call(method, args); }
 
+std::string namesOf(const Json &of, const char *whom, const char *before)
+{
+    std::string out;
+    for (const Json &p : daemon2::asArray(jget(of, whom)))
+        out += (out.empty() ? before : ", ") + jstr(p, "name");
+    return out;
+}
+
 } // namespace
 
 // The parts of a performance that is one row in the queue.
@@ -57,7 +65,7 @@ void showParts(const std::string &id)
     const auto fill = [l, id] {
         const Json &q = App::get().backend.prop("queueParts");
         const bool here = jstr(q, "id") == id;
-        l.note->set(!here || jbool(q, "loading") ? "Loading…" : jbool(q, "gone") ? "It is no longer in the queue." : jstr(q, "title"));
+        l.note->set(!here || jbool(q, "loading") ? "Loading…" : jbool(q, "gone") ? "It is no longer in the queue." : jstr(q, "title") + namesOf(q, "composers", ", by ") + namesOf(q, "performers", ", performed by "));
         l.table->rows.setList(here ? daemon2::asArray(jget(q, "parts")) : Json::array());
     };
     const auto play = [l](const char *how) {

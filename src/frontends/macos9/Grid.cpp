@@ -1,5 +1,6 @@
 #include "Grid.h"
 
+#include "Page.h"
 #include "Drag.h"
 #include "Text.h"
 
@@ -134,7 +135,7 @@ void Grid::paintContent(const Rect &r, int top, int bottom)
 {
     if (!rows.count()) {
         const Rect all = inner();
-        drawText(rows.loading() ? "Loading…" : empty, box(all.left + 8, all.top + heightOf(all) / 3, widthOf(all) - 16, 16), kThemeViewsFont, teCenter);
+        drawMessage(rows.loading() ? "Loading…" : empty, box(all.left + 8, all.top + heightOf(all) / 3, widthOf(all) - 16, 16));
         return;
     }
     const int n = columns();

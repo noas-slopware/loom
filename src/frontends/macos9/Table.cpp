@@ -1,5 +1,6 @@
 #include "Table.h"
 
+#include "Page.h"
 #include "Text.h"
 
 #include <algorithm>
@@ -369,7 +370,7 @@ void Table::over()
     if (m_count || (empty.empty() && !rows.loading()))
         return;
     ForeColor(blackColor);
-    drawText(rows.loading() ? "Loading…" : empty, rect(frame.left + 8, frame.top + kHeader + 40, frame.right - 20, frame.top + kHeader + 56), kThemeViewsFont, teCenter);
+    drawMessage(rows.loading() ? "Loading…" : empty, rect(frame.left + 8, frame.top + kHeader + 40, frame.right - 20, frame.top + kHeader + 56));
 }
 
 std::vector<int> Table::selection() const

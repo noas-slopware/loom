@@ -29,6 +29,7 @@ struct Piece {
 const int kTextLine = 15;   // its height
 // How many lines `text` takes at `width`; no more than `most` (0: all), `cut` when there would be more.
 int wrapText(const Rich &text, int width, int most, std::vector<Piece> &out, int &script, bool &cut);
+void drawMessage(const std::string &text, const Rect &first);   // in the middle of `first`, going on below it in as many lines as it takes
 
 // Text of some lines on the window's background.
 class Paragraph : public View {

@@ -106,6 +106,22 @@ int wrapText(const Rich &text, int width, int most, std::vector<Piece> &out, int
     return line + (x || out.empty() ? 1 : 0);
 }
 
+void drawMessage(const std::string &text, const Rect &first)
+{
+    std::vector<Piece> pieces;
+    int script = 0;
+    bool cut = false;
+    const int room = std::min(widthOf(first), 420);   // easier to read than one long line
+    const int lines = wrapText({{text}}, room, 0, pieces, script, cut);
+    for (int i = 0; i < lines; ++i) {
+        std::string line;
+        for (const Piece &p : pieces)
+            if (p.line == i)
+                line += p.text;
+        drawText(line, box(first.left, first.top + i * kTextLine, widthOf(first), kTextLine), kThemeViewsFont, teCenter, ScriptCode(script));
+    }
+}
+
 int Paragraph::fit(int width)
 {
     const Port port(window.port());
@@ -310,7 +326,7 @@ void Page::paintContent(const Rect &r, int top, int bottom)
 {
     if (m_blocks.empty()) {
         const Rect all = inner();
-        drawText(empty, box(all.left + 8, all.top + heightOf(all) / 3, widthOf(all) - 16, 16), kThemeViewsFont, teCenter);
+        drawMessage(empty, box(all.left + 8, all.top + heightOf(all) / 3, widthOf(all) - 16, 16));
         return;
     }
     for (size_t i = 0; i < m_blocks.size(); ++i)

@@ -3,6 +3,7 @@
 
 #include "Covers.h"
 #include "Ui.h"
+#include "Window.h"
 
 #include "base/Signal.h"
 
@@ -50,6 +51,19 @@ private:
     size_t m_limit, m_bytes = 0;
     uint64_t m_clock = 0;
     CoverDecoder m_decoder;
+    base::Lifetime m_life;
+};
+
+// One of them on white, fetched when it is wanted.
+class PictureView : public View {
+public:
+    PictureView(Window &w, std::string key, int side);
+    ~PictureView() override { Images::get().forget(this); }
+    void set(const std::string &key);
+    void paint() override;
+
+private:
+    ImageKey m_key;
     base::Lifetime m_life;
 };
 

@@ -63,7 +63,7 @@ void addTexts(std::vector<Block> &out, const Json &texts, const std::string &tit
 {
     int n = 0;
     for (const Json &t : asArray(texts)) {
-        Block b{.kind = Block::Kind::Text, .id = title + std::to_string(n++), .title = title, .text = plain(jstr(t, "text"))};
+        Block b{.kind = Block::Kind::Text, .id = title + std::to_string(n++), .title = title + (jstr(t, "language").empty() || asArray(texts).size() < 2 ? "" : " (" + jstr(t, "language") + ")"), .text = plain(jstr(t, "text"))};
         if (!jstr(t, "author").empty() || !jstr(t, "source").empty())
             b.text.push_back({"\n\n" + (jstr(t, "author").empty() ? jstr(t, "source") : jstr(t, "author") + (jstr(t, "source").empty() ? "" : ", " + jstr(t, "source")))});
         bool first = true;
@@ -258,8 +258,7 @@ std::vector<Block> activityBlocks()
                                     plain(jstr(r, "location") + (progress.empty() ? "" : "\n" + progress) + (failed.empty() ? "" : "\n" + failed)));
         }
     if (list.facts.empty()) {
-        if (exports.is_object())
-            out.push_back({.kind = Block::Kind::Text, .id = "exports", .title = "Exports", .text = plain("No current exports.")});
+        out.push_back({.kind = Block::Kind::Text, .id = "exports", .title = "Exports", .text = plain("No current exports.")});
     } else {
         out.push_back(std::move(list));
         out.push_back({.kind = Block::Kind::Buttons, .id = "exportButtons", .actions = {

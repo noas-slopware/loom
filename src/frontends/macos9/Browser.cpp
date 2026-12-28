@@ -147,7 +147,7 @@ const std::vector<Browser::Spec> &Browser::specs()
           {"Artist", 120, [](const Json &r) { return jstr(r, "kind") == "skipped" ? jstr(r, "reasonText") : jstr(r, "artist"); }, "4"},
           {"Album", 120, [](const Json &r) { return firstOf(r, {"albumTitle", "album"}); }, "6"},
           {"Time", 46, [](const Json &r) { return jint(r, "length") > 0 ? clock(jint(r, "length")) : std::string(); }, "2", teFlushRight},
-          {"Size", 78, [](const Json &r) { return jstr(r, "kind") == "folder" ? jstr(r, "subtitle") : jstr(r, "size"); }, "11", teFlushRight},
+          {"Size", 96, [](const Json &r) { return jstr(r, "kind") == "folder" ? jstr(r, "subtitle") : jstr(r, "size"); }, "11", teFlushRight},
           {"Format", 90, field("format"), "7", teFlushLeft, false},
           {"Release Date", 80, field("date"), "8", teFlushLeft, false},
           {"Number", 50, field("number"), "0", teFlushRight, false},
@@ -427,7 +427,7 @@ void Browser::showPlace(const Place &p)
                         Backend::get().call("movePlaylistItem", Json{{"item", key}, {"on", on}});
             };
             t->jump = [this](const std::string &typed) { jump(typed); };
-            t->dimmed = [](const Json &r) { return jget(r, "available").is_boolean() && !jbool(r, "available"); };
+            t->dimmed = [later = m_spec->page == "listenlater"](const Json &r) { return (later && jbool(r, "played")) || (jget(r, "available").is_boolean() && !jbool(r, "available")); };
             t->rows.reset.connect(m_life, [this] { status(); });
             t->rows.changed.connect(m_life, [this](int, int) { status(); });
         }
@@ -1085,7 +1085,7 @@ bool Browser::can(Command c) const
     case Command::Refresh: return true;
     case Command::FilterColumns: return library() == "tracks" || library() == "works";
     case Command::Focus: return !library().empty() && library() != "genres" && library() != "tags" && library() != "playlists" && library() != "history";
-    case Command::Favorites: return (!m_spec && m_place.page == "album") || !library().empty() && library() != "genres" && library() != "history" && library() != "tags";
+    case Command::Favorites: return (!m_spec && m_place.page == "album") || (!library().empty() && library() != "genres" && library() != "history" && library() != "tags");
     case Command::Columns: return m_table != nullptr;
     case Command::AsIcons:
     case Command::AsList: return m_spec && m_spec->covers;

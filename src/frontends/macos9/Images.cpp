@@ -227,4 +227,31 @@ bool Images::draw(const ImageKey &key, const Rect &r)
     return true;
 }
 
+PictureView::PictureView(Window &w, std::string key, int side) : View(w), m_key(std::move(key), side)
+{
+    if (!m_key.first.empty())
+        Images::get().want(this, {m_key});
+    Images::get().arrived.connect(m_life, [this](const ImageKey &k) {
+        if (k == m_key)
+            redraw();
+    });
+}
+
+void PictureView::set(const std::string &key)
+{
+    if (key == m_key.first)
+        return;
+    m_key.first = key;
+    Images::get().want(this, key.empty() ? std::vector<ImageKey>() : std::vector<ImageKey>{m_key});
+    redraw();
+}
+
+void PictureView::paint()
+{
+    const Rect r = frame;
+    BackColor(whiteColor);
+    EraseRect(&r);
+    Images::get().draw(m_key, r);
+}
+
 } // namespace loom::macos9

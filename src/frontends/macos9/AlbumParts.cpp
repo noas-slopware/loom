@@ -33,7 +33,7 @@ std::string many(int n, const char *what) { return std::to_string(n) + " " + wha
 // A picture as large as the window, one of several or on its own.
 class PictureWindow : public Window {
 public:
-    PictureWindow(std::vector<Picture> all, size_t at, bool keep) : Window(Kind::Document, "Picture", box(80, 60, 420, 420)), m_all(std::move(all)), m_at(at), m_view(add<Shown>(m_all[at].key))
+    PictureWindow(std::vector<Picture> all, size_t at, bool keep) : Window(Kind::Document, "Picture", box(80, 60, 420, 420)), m_all(std::move(all)), m_at(at), m_view(add<PictureView>(m_all[at].key, kSide))
     {
         minWidth = minHeight = 160;
         const std::string key = m_all[at].key;
@@ -117,38 +117,9 @@ private:
         });
     }
 
-    class Shown : public View {
-    public:
-        Shown(Window &w, std::string key) : View(w), m_key(std::move(key), kSide)
-        {
-            Images::get().want(this, {m_key});
-            Images::get().arrived.connect(m_life, [this](const ImageKey &k) {
-                if (k == m_key)
-                    redraw();
-            });
-        }
-        ~Shown() override { Images::get().forget(this); }
-        void set(const std::string &key)
-        {
-            m_key.first = key;
-            Images::get().want(this, {m_key});
-            redraw();
-        }
-        void paint() override
-        {
-            const Rect r = frame;
-            BackColor(whiteColor);
-            EraseRect(&r);
-            Images::get().draw(m_key, r);
-        }
-
-    private:
-        ImageKey m_key;
-        base::Lifetime m_life;
-    };
     std::vector<Picture> m_all;
     size_t m_at;
-    Shown *m_view;
+    PictureView *m_view;
     Button *m_save = nullptr, *m_copy = nullptr, *m_back = nullptr, *m_on = nullptr;
     Label *m_about = nullptr;
     base::Lifetime m_life;
