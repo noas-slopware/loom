@@ -324,9 +324,9 @@ void editMapping(const Json &row)
     const auto fill = [l] {
         if (const Json &p = prop("editPicker"); jstr(p, "kind") == "genres")
             l.table->rows.setList(asArray(jget(p, "items")));
-        l.dialog->enableDefault(!l.table->selection().empty());
+        l.dialog->enableDefault(l.table->selected() > 0);
     };
-    l.table->selectionChanged = [l] { l.dialog->enableDefault(!l.table->selection().empty()); };
+    l.table->selectionChanged = [l] { l.dialog->enableDefault(l.table->selected() > 0); };
     l.filter->changed = [l] { call("editPicker", Json{{"kind", "genres"}, {"filter", base::trimmed(l.filter->text())}}); };
     l.dialog->button("Save", [l, file] {
         const std::string genre = jstr(chosenRow(l.table), "name");

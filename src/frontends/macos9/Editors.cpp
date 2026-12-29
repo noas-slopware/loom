@@ -83,7 +83,7 @@ void show(Picker p)
         l.table->rows.setList(rows);
         l.dialog->enableDefault(false);
     };
-    l.table->selectionChanged = [l] { l.dialog->enableDefault(!l.table->selection().empty()); };
+    l.table->selectionChanged = [l] { l.dialog->enableDefault(l.table->selected() > 0); };
     l.table->open = [l](int, bool) { l.dialog->press(0); };
     l.filter->changed = [l, p] { p.load(base::trimmed(l.filter->text())); };
     l.dialog->button("Choose", [l, p] {
@@ -930,9 +930,9 @@ void findMissing()
         const Json &f = jget(prop("albumizer"), "findMissing");
         l.note->set(jbool(f, "loading") ? "Searching…" : jbool(f, "failed") ? "Search could not be completed." : jstr(f, "countText").empty() ? "Search by file name, artist, album or title." : jstr(f, "countText"));
         l.table->rows.setList(asArray(jget(f, "results")));
-        l.dialog->enableDefault(!l.table->selection().empty());
+        l.dialog->enableDefault(l.table->selected() > 0);
     };
-    l.table->selectionChanged = [l] { l.dialog->enableDefault(!l.table->selection().empty()); };
+    l.table->selectionChanged = [l] { l.dialog->enableDefault(l.table->selected() > 0); };
     const auto search = [l] {
         if (const std::string t = base::trimmed(l.filter->text()); !t.empty())
             call("albumizerFindMissing", Json{{"text", t}});
@@ -1657,27 +1657,29 @@ void editItems(const std::string &kind, const std::vector<std::string> &oids, co
         metadataEditor(kind == "queue" ? "track" : kind, oids);
 }
 
-void editPlays(const std::vector<std::string> &plays)
+void editPlays(const Json &which, int n)
 {
     auto to = std::make_shared<Json>();
-    showForm("Edit History", 420, 150, {"profiles"}, [plays, to](FormDialog &d) {
+    showForm("Edit History", 420, 150, {"profiles"}, [n, to](FormDialog &d) {
         std::vector<Option> profiles = owners();
         profiles.erase(profiles.begin());
         d.enableDefault(!to->is_null());
-        return Rows_{note("Editing " + counted(int(plays.size()), "play") + "."), choice("to", "Move to profile", profiles, *to, [to, &d](const Json &v) {
+        return Rows_{note("Editing " + counted(n, "play") + "."), choice("to", "Move to profile", profiles, *to, [to, &d](const Json &v) {
                          *to = v;
                          d.redo();
                      })};
-    }, [plays, to](FormDialog &d) {
-        d.button("Move", [plays, to] {
-            call("historyMove", Json{{"plays", plays}, {"profile", *to}});
-            App::get().message("Moved " + counted(int(plays.size()), "play"));
+    }, [which, n, to](FormDialog &d) {
+        d.button("Move", [which, n, to] {
+            Json a = which;
+            a["profile"] = *to;
+            call("historyMove", a);
+            App::get().message("Moved " + counted(n, "play"));
             return true;
         });
         d.cancelButton();
-        d.sideButton("Delete Plays…", [plays, &d] {
-            ask("Remove " + counted(int(plays.size()), "play") + " from your history?", "You can't undo this.", {{"Cancel"}, {"Remove", [plays, &d] {
-                                                                                                                                 call("historyDelete", Json{{"plays", plays}});
+        d.sideButton("Delete Plays…", [which, n, &d] {
+            ask("Remove " + counted(n, "play") + " from your history?", "You can't undo this.", {{"Cancel"}, {"Remove", [which, n, &d] {
+                                                                                                                                 call("historyDelete", which);
                                                                                                                                  App::get().close(&d);
                                                                                                                              }}});
             return false;

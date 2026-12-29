@@ -47,6 +47,7 @@ public:
     std::function<void()> columnsMoved;        // someone changed their order or widths
 
     std::vector<int> selection() const;
+    int selected() const;   // how many
     void select(int i);
     void about(const std::string &what);   // the page it is for: another one starts at the top
     void selectAll(const std::vector<int> &rows);   // these and no others

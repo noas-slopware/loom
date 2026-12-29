@@ -8,7 +8,7 @@ namespace loom::macos9 {
 
 bool canEdit(const std::string &kind);
 void editItems(const std::string &kind, const std::vector<std::string> &oids, const Json &hint = Json::object());
-void editPlays(const std::vector<std::string> &plays);
+void editPlays(const Json &which, int n);   // {plays} or {page: history, all: true}
 void copyToFolder(const std::string &oid, const std::string &title);   // a playlist
 void copyPlaylists(const std::vector<std::string> &oids);
 void fileTags(const Json &file);   // of an extended file info

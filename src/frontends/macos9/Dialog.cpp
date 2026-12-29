@@ -78,7 +78,7 @@ void Dialog::needs(Table *list)
     const auto look = [this, list] {
         for (const Choice &c : m_choices)
             if (c.needs == list)
-                c.button->enable(!list->selection().empty());
+                c.button->enable(list->selected() > 0);
     };
     look();
     if (first)

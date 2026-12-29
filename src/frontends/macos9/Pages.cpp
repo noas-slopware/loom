@@ -587,7 +587,7 @@ std::string Pages::waiting() const
     if (m_kind == "search" && m_fresh && jstr(prop(), "state") != "searching" && !jstr(m_args, "terms").empty())
         return jstr(prop(), "state") == "error" ? "There was a problem with your search." : "No results found for “" + jstr(m_args, "terms") + "”. Check the spelling, or try fewer words.";
     if (m_kind == "search" && m_fresh && jstr(prop(), "state") != "searching")
-        return jstr(m_args, "terms").empty() ? "Type what to look for in the field above" : "No results found";
+        return jstr(m_args, "terms").empty() ? "Type what to look for in the field above." : "No results found.";
     return m_kind == "search" ? "Searching…" : "Loading…";
 }
 

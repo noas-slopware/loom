@@ -81,7 +81,7 @@ Column marks()
             }, {}, teFlushLeft, false};
 }
 
-Column length() { return {"Time", 46, [](const Json &r) { return clock(jint(r, "length")); }, "length", teFlushRight}; }
+Column length() { return {"Time", 58, [](const Json &r) { return clock(jint(r, "length")); }, "length", teFlushRight}; }
 
 } // namespace
 
@@ -153,7 +153,7 @@ const std::vector<Browser::Spec> &Browser::specs()
         {"playlist", "Playlist", "list:playlist", "track", "tracks", "track", "", "",
          {{.title = "#", .width = 44, .text = field("number"), .just = teFlushRight, .place = true},
           {"Track", 180, marked},
-          {"Time", 46, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight},
+          {"Time", 58, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight},
           heart(),
           marks(),
           {"Release Date", 80, field("date"), {}, teFlushLeft, false},
@@ -170,7 +170,7 @@ const std::vector<Browser::Spec> &Browser::specs()
          "This playlist is empty"},
         {"mix", "Daily Mix", "list:mixItems", "track", "tracks", "track", "", "",
          {{"Track", 200, marked},
-          {"Time", 46, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight},
+          {"Time", 58, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight},
           heart(),
           marks(),
           {"Artist", 140, [](const Json &r) { return firstOf(r, {"artist", "subtitle"}); }},
@@ -183,7 +183,7 @@ const std::vector<Browser::Spec> &Browser::specs()
           marks(),
           {"Artist", 120, [](const Json &r) { return jstr(r, "kind") == "skipped" ? jstr(r, "reasonText") : jstr(r, "artist"); }, "4"},
           {"Album", 120, [](const Json &r) { return firstOf(r, {"albumTitle", "album"}); }, "6"},
-          {"Time", 46, field("length"), "2", teFlushRight},
+          {"Time", 58, field("length"), "2", teFlushRight},
           {"Size", 124, [](const Json &r) { return jstr(r, "kind") == "folder" ? jstr(r, "subtitle") : jstr(r, "size"); }, "11", teFlushRight},
           {"Format", 90, field("format"), "7", teFlushLeft, false},
           {"Release Date", 80, field("date"), "8", teFlushLeft, false},
@@ -199,7 +199,7 @@ const std::vector<Browser::Spec> &Browser::specs()
         {"all", "", "", "item", "items", "", "", "", {{"Name", 220, [](const Json &r) { return cellOf(r).title; }}, {"Details", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "No items", true},
         {"alltracks", "", "", "track", "tracks", "track", "", "",
          {{"Track", 200, field("title")},
-          {"Time", 46, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight},
+          {"Time", 58, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight},
           {"Artist", 140, [](const Json &r) { return firstOf(r, {"artist", "subtitle"}); }},
           {"Album", 140, [](const Json &r) { return firstOf(r, {"albumTitle", "detail", "album"}); }}},
          "No tracks"},
@@ -364,6 +364,8 @@ void Browser::go(const std::string &page, const Json &args)
         if (m_place.page == page && m_place.args == args)
             return;
         keepPlace();
+        if (page == "search" && m_place.page == "search" && jstr(m_place.args, "terms").empty())
+            --m_at;   // what was found takes the place of the empty page: Back leads to where the search began
     }
     m_history.resize(size_t(m_at + 1));
     m_history.push_back({page, args});
@@ -835,7 +837,7 @@ void Browser::status()
     bar();
     std::string text = m_said;
     if (const Rows *r = rows(); r && text.empty() && m_spec) {
-        const int n = r->total(), chosen = int(selection().size());
+        const int n = r->total(), chosen = m_table ? m_table->selected() : int(m_grid->selection().size());
         // The next part of a shelf, once the last one is there.
         if (m_place.page == "all" && r->filter().empty() && r->count() < std::min(n, 1000) && r->count() > m_moreFrom) {
             m_moreFrom = r->count();
@@ -1072,10 +1074,10 @@ Chosen Browser::chosen() const
         rows = m_page->selection();
     else if (const Rows *r = this->rows())
     {
-        const std::vector<int> at = selection();
         static const std::set<std::string> whole = {"albums", "tracks", "artists", "composers", "works"};
-        if (at.size() > 1 && int(at.size()) == r->total() && whole.contains(library()))
+        if (const int n = m_table ? m_table->selected() : int(m_grid->selection().size()); n > 1 && n == r->total() && whole.contains(library()))
             return {.kind = m_spec->kind, .hint = Json{{"context", library() == "tracks" ? "tracks" : "grid"}}, .all = library()};
+        const std::vector<int> at = selection();
         for (const int i : at) {
             Json row = r->row(i);
             if (row.empty()) {   // not until it has come
@@ -1141,11 +1143,26 @@ Chosen Browser::chosen() const
 std::vector<Json> Browser::chosenRows() const
 {
     std::vector<Json> out;
-    if (const Rows *r = rows())
-        for (const int i : selection())
+    if (const Rows *r = rows()) {
+        const std::vector<int> at = selection();
+        for (const int i : at)
             if (Json row = r->row(i); !row.empty())
                 out.push_back(std::move(row));
+        if (out.size() < at.size()) {
+            for (const int i : at)
+                if (r->row(i).empty())
+                    m_table ? m_table->rows.want(i, 1) : m_grid->rows.want(i, 1);
+            return {};
+        }
+    }
     return out;
+}
+
+bool Browser::choseAll() const
+{
+    const Rows *r = rows();
+    const int n = !r ? 0 : m_table ? m_table->selected() : int(m_grid->selection().size());
+    return n && n == r->total();
 }
 
 bool Browser::hasFilter() const

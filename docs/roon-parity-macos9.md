@@ -26,11 +26,11 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-14 | Scroll keys on lists, grids and page grids | Tables, grids and pages: arrows, Page Up, Page Down, Home, End | done Scroller.cpp:163 (Home/End/Page Up/Page Down; arrows in Table.cpp:413) |
 | SH-15 | TAB / ANDROIDMENU: show or hide the sidebar | Menu bar keys, type to select | in the code Browser.cpp (View > Hide/Show Source List (menu only; Tab moves focus)) |
 | SH-16 | Ctrl+B: add bookmark | Menu bar keys, type to select | done App.cpp:762 (Add Bookmark, Cmd-D) |
-| SH-17 | Ctrl+F / BROWSERSEARCH / ANDROIDSEARCH: open search | Menu bar keys, type to select | in the code App.cpp (Edit > Find, Cmd-F, goes to the search field) |
+| SH-17 | Ctrl+F / BROWSERSEARCH / ANDROIDSEARCH: open search | Menu bar keys, type to select | done App.cpp:729 (Edit > Find, Cmd-F, goes to the search field) |
 | SH-18 | Ctrl+E: queue page toggle | Menu bar keys, type to select | done App.cpp:868 (Window > Queue, Cmd-4 (shows the window, no toggle)) |
 | SH-19 | Ctrl+S: now playing page toggle | Menu bar keys, type to select | done App.cpp:867 (Cmd-L and Cmd-3) |
 | SH-20 | Ctrl+/: DSP page toggle and DSP settings of the first endpoint | Menu bar keys, type to select | done App.cpp:870 (MUSE Cmd-6; device settings via Zone > Device Setup… (:749, menu only)) |
-| SH-21 | Ctrl+Y: History | Menu bar keys, type to select | in the code App.cpp (History in the Go menu (menu only)) |
+| SH-21 | Ctrl+Y: History | Menu bar keys, type to select | done App.cpp:756 (History in the Go menu (menu only)) |
 | SH-22 | Ctrl+, : Settings | Menu bar keys, type to select | done App.cpp:736 (Preferences, Cmd-;) |
 | SH-23 | Ctrl+I: edit the thing on the page | Menu bar keys, type to select | done App.cpp:702 (Item menu navigation and actions are there.) |
 | SH-24 | Transport keys: SPACE / MEDIAPLAYPAUSE play-pause, MEDIAPLAY, MEDIAPAUSE, ^J / MEDIAPREVIOUSTRACK / MEDIAREVERSE previous, ^K / MEDIANEXTTRACK / ME... | Menu bar keys, type to select | in the code App.cpp (Space, Cmd-arrows, Cmd-. for stop; media keys n/a) |
@@ -40,24 +40,24 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-28 | Back/forward keys (see SH-06) and mouse / gesture buttons | Menu bar keys, type to select | n/a (edge-swipe / hover arrows; OS 9 has Back and Forward buttons in the header (Browser.cpp:145)) |
 | SH-29 | Sidebar keys 1 to 9, 0, - and ? | Menu bar keys, type to select | different App.cpp (Command-digit is for windows; sources are in the Go menu and source list.) |
 | SH-30 | Keyboard shortcuts help | Menu bar keys, type to select | in the code App.cpp (Keyboard Shortcuts dialog) |
-| SH-31 | Page filter key / and Focus key (listed in tooltips) | Menu bar keys, type to select | in the code App.cpp (Filter This Page Shift-Cmd-F, Focus Cmd-J (:678)) |
+| SH-31 | Page filter key / and Focus key (listed in tooltips) | Menu bar keys, type to select | done App.cpp:730 (Filter This Page Shift-Cmd-F, Focus Cmd-J (:678)) |
 | SH-103 | Tooltips with key hints | Menu bar keys, type to select | in the code Player.cpp (Balloon Help replaces tooltips (Window.cpp:14); key equivalents show in the menus) |
 | SH-32 | Top bar title: click scrolls the page to the top | Browser header | different Scroller.cpp (Home key replaces header click to top.) |
 | SH-33 | Search icon and search popup with autocomplete | Browser header | different Browser.cpp (Suggestions only on the Search page.) |
 | SH-34 | Back button | Browser header | done Browser.cpp:222 (Back button, enabled by history (:276)) |
 | SH-35 | Forward button | Browser header | done Browser.cpp:223 (Forward button (:277)) |
-| SH-36 | Refresh button | Browser header | in the code Browser.cpp (View > Refresh, Cmd-R) |
-| SH-37 | Menu (hamburger) button | Browser header | in the code Browser.cpp (View > Hide/Show Source List; the small-screen red dot does not apply) |
+| SH-36 | Refresh button | Browser header | done App.cpp:753 (View > Refresh, Cmd-R) |
+| SH-37 | Menu (hamburger) button | Browser header | done App.cpp:752 (View > Hide/Show Source List; the small-screen red dot does not apply) |
 | SH-38 | Share button on album and artist pages | Browser header | in the code App.cpp (File > Share… shares the current item.) |
 | SH-39 | Background work state icon (spinner, paused, alert, completed) | Browser header | different App.cpp (Menus instead of state badges: Window menu shows "Activity (n)"; the Activity window lists progress.) |
 | SH-40 | Notifications bell (Core messages) | Browser header | different App.cpp (Window menu item "Messages (New)" instead of a badge.) |
-| SH-41 | Bookmarks button and menu | Browser header | in the code App.cpp (Go > Add Bookmark… and Bookmarks submenu (Bookmarks.cpp:148) with Edit Bookmarks…) |
+| SH-41 | Bookmarks button and menu | Browser header | done App.cpp:763 (Go > Add Bookmark… and Bookmarks submenu (Bookmarks.cpp:148) with Edit Bookmarks…) |
 | SH-42 | Add bookmark dialog | Browser header | done Bookmarks.cpp:148 (name prompt; an empty name disables the button instead of an inline error) |
 | SH-43 | Manage bookmarks dialog | Browser header | in the code Bookmarks.cpp (list with multi-selection (instead of check boxes), drag reorder, Rename…, Delete, empty text) |
 | SH-44 | Rename bookmark dialog | Browser header | in the code Bookmarks.cpp (Rename Bookmark prompt) |
 | SH-45 | Bookmark storage: shared with the Core | Browser header | in the code Bookmarks.cpp (bookmarkAddPage on the Core; rename/delete/move too) |
-| SH-46 | Profile button and profile popup | Browser header | in the code App.cpp (Profile switching is in the File menu's Profile submenu.) |
-| SH-47 | "Manage profiles" link in the profile popup | Browser header | in the code App.cpp (File > Profile > Manage Profiles….) |
+| SH-46 | Profile button and profile popup | Browser header | done App.cpp:706 (Profile switching is in the File menu's Profile submenu.) |
+| SH-47 | "Manage profiles" link in the profile popup | Browser header | done App.cpp:683 (File > Profile > Manage Profiles….) |
 | SH-48 | Account nag in the top bar | none | excluded |
 | SH-49 | Sidebar header (logo) and "Back to app" | Source list | n/a (Roon logo header and "Back to app" (branding / launched-from-app); not on OS 9) |
 | SH-50 | Browse section: Home, Genres, streaming services, Live Radio, Listen Later, Tags, History | Source list | done Browser.cpp:628 (Home, Genres, services, Live Radio, Listen Later, Tags, History) |
@@ -65,7 +65,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-52 | Playlists in the sidebar: header link, list, sort menu, "New playlist..." | Source list | in the code Preferences.cpp |
 | SH-53 | Sidebar bottom bar: background work, bookmarks, notifications, settings, profile, "..." menu | Source list | different App.cpp (Menus and windows instead of the sidebar bottom bar.) |
 | SH-54 | Sidebar "More" menu | Source list | in the code Window.cpp (full screen is the zoom box, as macos9-ui.md says) |
-| SH-55 | "New playlist" menu | Source list | in the code App.cpp (Import is in the File menu.) |
+| SH-55 | "New playlist" menu | Source list | done App.cpp:685 (Import is in the File menu.) |
 | SH-56 | Support dialog | none | excluded (Roon identity: marketing / legal) |
 | SH-57 | Sidebar dev rows | none | n/a (dev/test) |
 | SH-58 | Sidebar auto-hide and Escape | Source list | n/a (overlay sidebar of small screens; the source list is part of the window) |
@@ -206,8 +206,8 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-02 | Favorites heart | Browser header, second row | in the code App.cpp (View > Show Only Favorites) |
 | LB-03 | Applied Focus chips | Browser header, second row | different Focus.cpp (Status line and Focus window instead of chips.) |
 | LB-04 | Create Smart Playlist | Browser header, second row | in the code Focus.cpp ("Make Smart Playlist…" in the Focus dialog on Albums and Tracks (also offered when nothing is narrowed)) |
-| LB-05 | Sort dropdown and direction | Browser header, second row | in the code Browser.cpp (View > Sort By: picking the current sort again flips it (menu only; the pop-up ignores a re-pick)) |
-| LB-06 | Text filter | Browser header, second row | in the code Browser.cpp (filter field, applied while typing) |
+| LB-05 | Sort dropdown and direction | Browser header, second row | done App.cpp:744 (View > Sort By: picking the current sort again flips it (menu only; the pop-up ignores a re-pick)) |
+| LB-06 | Text filter | Browser header, second row | done Browser.cpp:1258 (filter field, applied while typing) |
 | LB-07 | Empty results while narrowed | Browser header, second row | in the code Browser.cpp (Filtering and counts are there.) |
 | LB-08 | Select all and none | Browser header, second row | in the code Table.cpp (Select All / Select None; Shift/Cmd click) |
 | LB-09 | Type to jump (alpha navigation) | Browser header, second row | in the code Browser.cpp |
@@ -235,7 +235,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-31 | Details-page mini focus | Focus dialog | in the code Pages.cpp (Focus… on discography, works (:857) and composition pages (:1122)) |
 | LB-32 | Title and counts | Albums grid and table | done Browser.cpp:833 (Status line says "N of M albums" when narrowed.) |
 | LB-33 | Album grid (the only view mode) | Albums grid and table | done Browser.cpp:102 (cover grid (plus a list view)) |
-| LB-34 | Sort options | Albums grid and table | in the code Browser.cpp (sort options from the backend) |
+| LB-34 | Sort options | Albums grid and table | done App.cpp:744 (sort options from the backend) |
 | LB-35 | Random sort and "Randomize again" | Albums grid and table | in the code Browser.cpp (View > Sort By: picking Random again asks for a new shuffle (menu only; the pop-up ignores a re-pick)) |
 | LB-36 | Random-sort launch tip | Albums grid and table | different (One-time tip left out.) |
 | LB-37 | Settings that reorder the list | none | n/a (the backend asks the Core again) |
@@ -255,7 +255,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-51 | Composer ordering preference | none | n/a (the backend asks the Core again) |
 | LB-52 | Title and counts | Tracks table | done Browser.cpp:833 (Counts and empty texts are there.) |
 | LB-53 | Table and default columns | Tracks table | done Browser.cpp:109 |
-| LB-54 | Column chooser (gear) | Tracks table | in the code Focus.cpp (Columns dialog with Restore Defaults; widths remembered.) |
+| LB-54 | Column chooser (gear) | Tracks table | done Focus.cpp:612 (Columns dialog with Restore Defaults; widths remembered.) |
 | LB-55 | Sort by header click | Tracks table | in the code Table.cpp (header click sorts and flips) |
 | LB-56 | Per-column text filters | Tracks table | in the code Focus.cpp (Filter by Column exists for tracks and works.) |
 | LB-57 | Resize columns | Tracks table | in the code Table.cpp (Column widths are remembered.) |
@@ -308,7 +308,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-104 | Empty and error states | Playlists grid and table | in the code Browser.cpp |
 | LB-105 | Service-folder sign-in errors | Playlists grid and table | in the code  |
 | LB-106 | Old playlist browser | none | n/a (the folder browser is used; no owner dropdown) |
-| LB-107 | Pick the kind | New Smart Playlist dialog | in the code App.cpp (File > New Smart Playlist.) |
+| LB-107 | Pick the kind | New Smart Playlist dialog | done App.cpp:685 (File > New Smart Playlist.) |
 | LB-108 | Name and create | New Smart Playlist dialog | in the code Focus.cpp (Name dialog with focus summary and error.) |
 | LB-109 | Edit an existing smart playlist's focus | New Smart Playlist dialog | in the code PageBar.cpp (Edit Focus… opens the browser with Save Focus / Cancel (:276); focus summary in the status note) |
 | LB-110 | Details-page columns menu | New Smart Playlist dialog | in the code Browser.cpp |

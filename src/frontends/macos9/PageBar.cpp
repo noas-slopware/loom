@@ -353,12 +353,16 @@ PageBar listenLaterBar()
 
 PageBar historyBar(const Browser &b)
 {
+    const bool all = b.choseAll();   // the server has them all, this Mac only the ones that were shown
     std::vector<std::string> plays;
-    for (const Json &r : b.chosenRows())
-        if (!jstr(r, "playOid").empty())
-            plays.push_back(jstr(r, "playOid"));
+    if (!all)
+        for (const Json &r : b.chosenRows())
+            if (!jstr(r, "playOid").empty())
+                plays.push_back(jstr(r, "playOid"));
+    const Json which = all ? Json{{"page", "history"}, {"all", true}} : Json{{"plays", plays}};
+    const int n = all ? b.count() : int(plays.size());
     PageBar bar;
-    bar.actions = {{"Edit…", [plays] { editPlays(plays); }, !plays.empty()}};
+    bar.actions = {{"Edit…", [which, n] { editPlays(which, n); }, n > 0}};
     return bar;
 }
 

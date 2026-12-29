@@ -19,7 +19,7 @@ public:
 
     void layout() override;
     void background() override;
-    bool can(Command c) const override { return c == Command::Columns || (c == Command::Clear && !m_table->selection().empty()); }
+    bool can(Command c) const override { return c == Command::Columns || (c == Command::Clear && m_table->selected() > 0); }
     void run(Command c) override;
     bool otherKey(char c) override;
     Entries menu();   // of the button in its header

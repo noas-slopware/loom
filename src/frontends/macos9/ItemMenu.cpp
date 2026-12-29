@@ -494,7 +494,7 @@ void pickPlaylist(const std::string &kind, const std::vector<std::string> &oids)
             });
             return false;
         });
-    list->selectionChanged = [=] { raw->enableDefault(!list->selection().empty()); };
+    list->selectionChanged = [=] { raw->enableDefault(list->selected() > 0); };
     list->open = [raw](int, bool) { raw->press(0); };
     raw->arrange = [=](Rect r) {
         order->place(box(r.left, r.top + 1, 90, 20));

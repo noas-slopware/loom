@@ -53,7 +53,9 @@ public:
     void run(Command c) override;
     bool otherKey(char c) override;
     Chosen chosen() const override;
-    std::vector<Json> chosenRows() const;   // the ones that have come
+    std::vector<Json> chosenRows() const;   // {} until every one of them has come: nobody acts on a part
+    bool choseAll() const;
+    int count() const { return rows() ? rows()->total() : 0; }
     void showRow(const std::function<bool(const Json &)> &is);   // the first such row to the top
 
 private:
