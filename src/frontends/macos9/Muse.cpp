@@ -679,7 +679,7 @@ void MuseWindow::headphones(std::vector<FormRow> &rows, const Json &item)
                                                             });
                                                         }, preset.is_object()}}});
     rows.push_back(head("Find your headphones", std::to_string(jint(item, "vendorCount")) + " manufacturers in the open headphone database."));
-    rows.push_back({.kind = RowKind::Text, .id = "search", .label = "Search", .entered = [this, sub](const std::string &q) {
+    rows.push_back({.kind = RowKind::Text, .id = "search", .label = "Search", .text = jstr(Backend::get().prop("dspHeadphoneDb"), "query"), .entered = [this, sub](const std::string &q) {
                         m_product = -1;
                         call("dspHeadphoneBrowse", Json{{"oid", sub}, {"query", base::trimmed(q)}});
                     }});

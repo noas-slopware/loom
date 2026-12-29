@@ -43,14 +43,16 @@ std::string agoText(const std::string &iso)
     const int64_t at = iso.ends_with('Z') ? (d.toJulianDay() - epochDay) * 86400 + t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec : int64_t(std::mktime(&t));
     const int64_t minutes = (base::currentMSecsSinceEpoch() / 1000 - at) / 60, hours = minutes / 60, days = hours / 24;
     const auto ago = [](int64_t n, const char *unit) { return std::format("{} {}{} ago", n, unit, n == 1 ? "" : "s"); };
-    if (minutes < 1)
-        return "Just now";
-    if (minutes < 60)
-        return ago(minutes, "minute");
-    if (hours < 24)
-        return ago(hours, "hour");
-    if (days < 7)
-        return ago(days, "day");
+    if (minutes > -60) {   // else this Mac's clock is wrong, as with an empty battery, and the date says more
+        if (minutes < 1)
+            return "Just now";
+        if (minutes < 60)
+            return ago(minutes, "minute");
+        if (hours < 24)
+            return ago(hours, "hour");
+        if (days < 7)
+            return ago(days, "day");
+    }
     return base::localeDateFormat(d, d.year == base::Date::currentDate().year ? "MMM d" : "MMM d, yyyy");
 }
 

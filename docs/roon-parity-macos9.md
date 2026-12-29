@@ -1052,7 +1052,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ID | Feature | Where | Status |
 |---|---|---|---|
 | ED-001 | Header and heart | Item menu, contextual menu | different ItemMenu.cpp (Menus instead of pop-overs: no cover or title header; Favorite is a menu item.) |
-| ED-002 | Menu for several items (selection) | Item menu, contextual menu | in the code ItemMenu.cpp |
+| ED-002 | Menu for several items (selection) | Item menu, contextual menu | done ItemMenu.cpp:216 |
 | ED-003 | Quick tile: Add to library / Remove from library | Item menu, contextual menu | in the code ItemMenu.cpp |
 | ED-004 | Quick tile: Add to playlist | Item menu, contextual menu | in the code ItemMenu.cpp |
 | ED-005 | Quick tile: Add to / Remove from Listen Later (or Add to tag) | Item menu, contextual menu | in the code ItemMenu.cpp |
@@ -1094,7 +1094,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-041 | Count drop-down "Select all" / "Select none" | Item menu, status line | done Grid.cpp:76 (also Grid.cpp:326 and Browser.cpp:774 (whole query)) |
 | ED-042 | Play split button and its menu | Item menu, status line | in the code ItemMenu.cpp |
 | ED-043 | Bar ⋯ button | Item menu, status line | in the code ItemMenu.cpp |
-| ED-044 | Surface: My Albums | Item menu, status line | in the code Browser.cpp |
+| ED-044 | Surface: My Albums | Item menu, status line | done ItemMenu.cpp:302 |
 | ED-045 | Surface: My Tracks | Item menu, status line | in the code Browser.cpp |
 | ED-046 | Surface: album track list | Item menu, status line | in the code Browser.cpp (Selection menu offers the track actions; Select All works on the album.) |
 | ED-047 | Surfaces: Artists / Composers / Compositions / Playlists / Tags browsers | Item menu, status line | in the code Browser.cpp |
