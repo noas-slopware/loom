@@ -596,7 +596,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-23 | Settings "Play actions" overrides and the empty menu | Item menu, play button | in the code Pages.cpp |
 | NP-24 | Play errors | Item menu, play button | in the code App.cpp (the backend's play errors go to the status line) |
 | NP-25 | Page list, filtering and page switching | Now Playing window | done Info.cpp:88 (Left and Right keys change pages.) |
-| NP-26 | Page icon bar and Customize button | Now Playing window | in the code Info.cpp (page popup and Customize… button instead of the icon bar) |
+| NP-26 | Page icon bar and Customize button | Now Playing window | done Info.cpp:370 (page popup and Customize… button instead of the icon bar) |
 | NP-27 | Now playing page: cover art | Now Playing window | done Info.cpp:592 (Lyrics page is there.) |
 | NP-28 | Title, performers, "More..." | Now Playing window | in the code Info.cpp (Credits page is there.) |
 | NP-29 | Album line, show date and location | Now Playing window | done Info.cpp:592 (album link and show date/location) |
@@ -685,7 +685,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ZN-04 | Private audio output badge | Zone menu, Zones window | in the code Zones.cpp (Kind column appends "(Private)".) |
 | ZN-05 | Zone not available marker | Zone menu, Zones window | in the code Zones.cpp (Volume column and Group dialog say "Not available".) |
 | ZN-06 | Rename an endpoint inline | Zone menu, Zones window | in the code Devices.cpp (Zone Settings names the zone and each output of a group.) |
-| ZN-07 | Select a zone | Zone menu, Zones window | in the code App.cpp (Zone menu; also Player pop-up and double-click in Zones window) |
+| ZN-07 | Select a zone | Zone menu, Zones window | done App.cpp:822 (Zone menu; also Player pop-up and double-click in Zones window) |
 | ZN-08 | Per-zone play / pause button | Zone menu, Zones window | in the code Zones.cpp (one button acting on the selected row, not one per row) |
 | ZN-09 | Now playing text on a zone row | Zone menu, Zones window | done Zones.cpp:39 (Playing column shows title and artist, "Paused:" or "Nothing playing".) |
 | ZN-10 | Pause all | Zone menu, Zones window | in the code Zones.cpp (also Zone menu; button always shown) |
@@ -693,20 +693,20 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ZN-12 | No zones message | Zone menu, Zones window | in the code Zones.cpp (Empty Zones window says so and points to Audio in Preferences.) |
 | ZN-13 | Footer empty state | Zone menu, Zones window | different Player.cpp (Player says "No zone selected"; the Zones window points to Audio preferences instead of a footer link.) |
 | ZN-14 | Minimal zone list | none | n/a (nothing in Roon 2.75 opens it) |
-| ZN-15 | "Transfer zone" menu item | Zone menu | in the code App.cpp (Transfer item is enabled only with more than one zone.) |
-| ZN-16 | "Zone settings" menu item | Zone menu | in the code App.cpp |
-| ZN-17 | "Device setup" menu item | Zone menu | in the code Devices.cpp (Device Setup with several outputs goes to Zone Settings to pick one.) |
-| ZN-18 | "MUSE" menu item | Window menu, Zone menu | in the code App.cpp (MUSE is in the Zone menu.) |
+| ZN-15 | "Transfer zone" menu item | Zone menu | done App.cpp:834 (Transfer item is enabled only with more than one zone.) |
+| ZN-16 | "Zone settings" menu item | Zone menu | done App.cpp:835 |
+| ZN-17 | "Device setup" menu item | Zone menu | done App.cpp:836 (Device Setup with several outputs goes to Zone Settings to pick one.) |
+| ZN-18 | "MUSE" menu item | Window menu, Zone menu | done App.cpp:837 (MUSE is in the Zone menu.) |
 | ZN-19 | Choose the endpoint to set up | Device Setup dialog | different Devices.cpp (Per-output Device Setup buttons in Zone Settings replace the endpoint picker dialog.) |
-| ZN-20 | Dialog frame | Group Zones dialog | in the code Devices.cpp (Dialog says the zone is not available and disables Save.) |
+| ZN-20 | Dialog frame | Group Zones dialog | done Devices.cpp:454 (Dialog says the zone is not available and disables Save.) |
 | ZN-21 | Ungroup link | Group Zones dialog | in the code Devices.cpp (side button) |
-| ZN-22 | "Currently in zone" list | Group Zones dialog | in the code Devices.cpp (Currently in zone rows with type, private and unavailable text.) |
-| ZN-23 | "Add to zone" list | Group Zones dialog | in the code Devices.cpp (Candidates show what they play; play and pause are in the Zones window.) |
-| ZN-24 | Zones that cannot join, with "Why?" | Group Zones dialog | in the code Devices.cpp (Count of zones that can't be grouped, with a Why? button.) |
-| ZN-25 | "Why?" popup | Group Zones dialog | in the code Devices.cpp (Why? lists the zones and the reason.) |
+| ZN-22 | "Currently in zone" list | Group Zones dialog | done Devices.cpp:478 (Currently in zone rows with type, private and unavailable text.) |
+| ZN-23 | "Add to zone" list | Group Zones dialog | done Devices.cpp:485 (Candidates show what they play; play and pause are in the Zones window.) |
+| ZN-24 | Zones that cannot join, with "Why?" | Group Zones dialog | done Devices.cpp:507 (Count of zones that can't be grouped, with a Why? button.) |
+| ZN-25 | "Why?" popup | Group Zones dialog | done Devices.cpp:507 (Why? lists the zones and the reason.) |
 | ZN-26 | Zone info popup | Group Zones dialog | in the code Devices.cpp (Zone Settings carries grouped name and per-output facts.) |
 | ZN-27 | Save the grouping | Group Zones dialog | in the code Devices.cpp (Linking… is shown and failures are said in the dialog.) |
-| ZN-28 | Cancel grouping | Group Zones dialog | in the code Devices.cpp |
+| ZN-28 | Cancel grouping | Group Zones dialog | done Devices.cpp:454 |
 | ZN-29 | Transfer dialog layout | Transfer dialog | different Devices.cpp (Pop-up of target zones instead of a list with headers and play buttons.) |
 | ZN-30 | Transfer action and errors | Transfer dialog | in the code Devices.cpp (Transferring… and the error are shown.) |
 | ZN-31 | Open Zone settings | Zone Settings dialog | done Devices.cpp:581 |
@@ -715,23 +715,23 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ZN-34 | Zone icon picker | Zone Settings dialog | different Devices.cpp (Pop-up menu of names instead of an icon art grid.) |
 | ZN-35 | "Zone options" header | Zone Settings dialog | done Devices.cpp:581 ("Zone options" head.) |
 | ZN-36 | Crossfade time | Zone Settings dialog | done Devices.cpp:581 (backend turns analysis on) |
-| ZN-37 | Volume leveling | Zone Settings dialog | in the code Devices.cpp |
+| ZN-37 | Volume leveling | Zone Settings dialog | done Devices.cpp:605 |
 | ZN-38 | Target volume level | Zone Settings dialog | in the code Devices.cpp |
 | ZN-39 | Volume adjustment when loudness is unknown | Zone Settings dialog | in the code Devices.cpp |
 | ZN-40 | Audio devices of the zone | Zone Settings dialog | different Devices.cpp (One group per endpoint with facts; no product line art.) |
 | ZN-41 | DEVICE INFO link | Zone Settings dialog | different Devices.cpp (Device Info is in the Audio preferences device menu rather than on the zone card.) |
 | ZN-42 | Auto Standby button | Zone Settings dialog | in the code Devices.cpp |
-| ZN-43 | Volume Limits button | Zone Settings dialog | in the code Devices.cpp (Volume Limits disabled for Fixed or None.) |
-| ZN-44 | Device Setup button | Zone Settings dialog | in the code Devices.cpp |
+| ZN-43 | Volume Limits button | Zone Settings dialog | done Devices.cpp:163 (Volume Limits disabled for Fixed or None.) |
+| ZN-44 | Device Setup button | Zone Settings dialog | done Devices.cpp:163 |
 | ZN-45 | Volume limits tip | Zone Settings dialog | in the code Zones.cpp (Set Limits button in the Zones window suggests and opens the limits.) |
 | ZN-46 | Auto standby popup | Device Setup dialog | different Devices.cpp (Pop-up menu instead of slider; no device art.) |
 | ZN-47 | Standby delay choices | Device Setup dialog | in the code Devices.cpp |
 | ZN-48 | Volume limits popup frame | Device Setup dialog | different Devices.cpp (Typed number fields instead of a slider; no device art.) |
-| ZN-49 | Comfort limit | Device Setup dialog | in the code Devices.cpp |
-| ZN-50 | Safety limits | Device Setup dialog | in the code Devices.cpp |
-| ZN-51 | Device limits (read-only) | Device Setup dialog | in the code Devices.cpp (Device limits of the endpoint being set up.) |
+| ZN-49 | Comfort limit | Device Setup dialog | done Devices.cpp:113 |
+| ZN-50 | Safety limits | Device Setup dialog | done Devices.cpp:115 |
+| ZN-51 | Device limits (read-only) | Device Setup dialog | done Devices.cpp:120 (Device limits of the endpoint being set up.) |
 | ZN-52 | Reset, Save, Cancel | Device Setup dialog | in the code Devices.cpp (Save enabled only with unsaved changes; Reset gated.) |
-| ZN-53 | Dialog frame | Device Setup dialog | in the code Devices.cpp (Restore Defaults; Save gated on changes.) |
+| ZN-53 | Dialog frame | Device Setup dialog | done Devices.cpp:163 (Restore Defaults; Save gated on changes.) |
 | ZN-54 | Product header and "Identify this device" | Device Setup dialog | in the code Devices.cpp (Identify This Device or Not Your Device; art is product art.) |
 | ZN-55 | Bridged product | Device Setup dialog | in the code Devices.cpp (Bridged product can be identified.) |
 | ZN-56 | Private zone | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
@@ -741,7 +741,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ZN-60 | Volume control | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
 | ZN-61 | Resync Delay | Device Setup dialog | in the code Devices.cpp (choice field) |
 | ZN-62 | External source controls | Device Setup dialog | in the code Devices.cpp |
-| ZN-63 | Show advanced | Device Setup dialog | in the code Devices.cpp |
+| ZN-63 | Show advanced | Device Setup dialog | done Devices.cpp:150 |
 | ZN-64 | AirPlay compatibility mode | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
 | ZN-65 | Squeezebox: Now playing display | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
 | ZN-66 | Squeezebox: Now playing display (Second Screen) | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |

@@ -67,7 +67,7 @@ struct Block {
     int side = 160;                // of the picture
     std::vector<Rich> lines = {};
     std::function<void()> press = {};   // a click on the picture
-    // Head and Buttons
+    // Head and Buttons. For the others: a row of them between the heading and the content.
     std::vector<Action> actions = {};
     // Text
     Rich text = {};

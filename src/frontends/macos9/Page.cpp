@@ -302,6 +302,12 @@ void Page::lay(const Block &b, Laid &l, int width) const
         break;
     }
     }
+    if (b.kind != Block::Kind::Head && b.kind != Block::Kind::Buttons && !b.actions.empty()) {
+        const int row = addButtons(0, 1, width) + 7;
+        l.body += row;
+        for (Rect &r : l.buttons)   // everything is placed from the body
+            OffsetRect(&r, 0, short(-row));
+    }
 }
 
 Rect Page::itemBox(Item i) const
@@ -546,7 +552,7 @@ bool Page::clickContent(const EventRecord &e, Point p)
         if (!l.height || p.v < l.top || p.v >= l.top + l.height)
             continue;
         const int y = p.v - l.top, right = m_width - kMargin;
-        if (y < l.body) {
+        if (y < (b.title.empty() ? 0 : kHeading)) {
             if (p.h > right - 110 && isOpen(b) && (l.cut || b.link.run)) {
                 if (l.cut && b.kind == Block::Kind::Covers && !b.wholePage)
                     toggle(b.id + "+");
@@ -597,6 +603,8 @@ bool Page::clickContent(const EventRecord &e, Point p)
                 a.run();
             return true;
         }
+        if (y < l.body)
+            return true;
         if (!EmptyRect(&l.more) && PtInRect(in, &l.more)) {
             toggle(b.id + "+");
             return true;

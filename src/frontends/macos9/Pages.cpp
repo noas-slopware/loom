@@ -1446,11 +1446,11 @@ Pages::Blocks Pages::artist()
     if ((popular.is_array() && !popular.empty()) || (own.is_array() && !own.empty())) {
         const bool none = !popular.is_array() || popular.empty(), both = !none && own.is_array() && !own.empty();
         const std::string which = chosen("tracks", none ? "library" : "popular");
-        if (both)
-            out.push_back({.kind = Block::Kind::Buttons, .id = "whichtracks", .actions = {choice("tracks", "popular", {{"popular", "Popular tracks"}, {"library", "Tracks in my library"}})}});
         const Json &rows = which == "library" ? own : popular;
         const bool all = chosen("alltracks", "").size() || !filterText().empty();
         Block b = tracks("tracks", "Tracks", all ? rows : head(rows, 6));
+        if (both)
+            b.actions = {choice("tracks", "popular", {{"popular", "Popular tracks"}, {"library", "Tracks in my library"}})};
         if (rows.size() > 6)
             b.link = {all ? "Show less" : "View all", [this, all](bool) {
                           m_chosen["alltracks"] = all ? "" : "1";
@@ -1479,16 +1479,17 @@ Pages::Blocks Pages::artist()
         for (const Json &r : asArray(jget(g, "albums")))
             to.push_back(r);
     }
-    if (!mine.empty() || !others.empty()) {
+    const size_t before = out.size();
+    const auto libraryView = [] {
         const Json &order = Backend::get().prop("artistLibrarySort");
         const std::string sort = jstr(order, "sort").empty() ? "Popularity" : jstr(order, "sort");
         const bool up = jbool(order, "ascending");
         const auto by = [](const std::string &s, bool ascending) { return [=] { call("artistLibrarySort", Json{{"sort", s}, {"ascending", ascending}}); }; };
         const auto entry = [&](const char *id, const char *text) { return Entry{.text = text, .run = by(id, std::string_view(id) != "Popularity"), .checked = sort == id}; };
-        out.push_back({.kind = Block::Kind::Buttons, .id = "librarysort", .actions = {{.title = "View", .run = {}, .menu = [=] {
+        return Action{.title = "View", .run = {}, .menu = [=] {
             return Entries{entry("Popularity", "Popularity"), entry("ReleaseDate", "Release date"), entry("Title", "Title"), {.text = "-"}, {.text = "Ascending", .run = by(sort, !up), .checked = up}};
-        }}}});
-    }
+        }};
+    };
     add(out, covers("library", "Albums in my library", mine, "album", Icon::Album, 2));
     int n = 0;
     for (const char *t : {"Singles & EPs", "Appearances", "Compilations"})
@@ -1496,6 +1497,8 @@ Pages::Blocks Pages::artist()
             add(out, covers("library" + std::to_string(n++), std::string(t) + " from my library", o.mapped(), "album"));
     for (const auto &[t, rows] : others)
         add(out, covers("library" + std::to_string(n++), t + " from my library", rows, "album"));
+    if (out.size() > before)
+        out[before].actions = {libraryView()};
     add(out, covers("libraryworks", "Compositions in your library", jget(a, "libraryWorks"), "work", Icon::Work));
     n = 0;
     discography(out);
@@ -1522,9 +1525,10 @@ Pages::Blocks Pages::artist()
         const Json &latest = jget(r, "latest"), &popular = jget(r, "popular");
         const auto some = [](const Json &l) { return l.is_array() && !l.empty(); };
         const std::string which = chosen("shows", some(latest) ? "latest" : "popular");
+        Block b = covers("nugsrecent", jstr(r, "title"), which == "latest" ? latest : popular, "album");
         if (some(latest) && some(popular))
-            out.push_back({.kind = Block::Kind::Buttons, .id = "whichshows", .actions = {choice("shows", "latest", {{"latest", "Latest"}, {"popular", "Popular"}})}});
-        add(out, covers("nugsrecent", jstr(r, "title"), which == "latest" ? latest : popular, "album"));
+            b.actions = {choice("shows", "latest", {{"latest", "Latest"}, {"popular", "Popular"}})};
+        add(out, std::move(b));
     }
     if (const Json &s = jget(a, "shows"); s.is_object()) {
         if (asArray(jget(s, "rows")).empty())
@@ -2069,8 +2073,8 @@ Pages::Blocks Pages::home()
     if (Block r = covers("recents", "Recent activity", jget(recents, tab.c_str()), ""); !asArray(jget(recents, "played")).empty() || !asArray(jget(recents, "added")).empty()) {
         if (r.rows.empty())
             r = {.kind = Block::Kind::Text, .id = "recents", .title = r.title, .text = plain(tab == "played" ? "Nothing has been played yet." : "Nothing has been added yet.")};
+        r.actions = {choice("recents", "played", {{"played", "Played"}, {"added", "Added"}})};
         out.push_back(std::move(r));
-        out.push_back({.kind = Block::Kind::Buttons, .id = "recentsby", .actions = {choice("recents", "played", {{"played", "Played"}, {"added", "Added"}})}});
     }
     if (b.prop("listenLaterOnHome") == Json(true)) {
         if (m_asked.insert("listenlater").second)
@@ -2111,6 +2115,7 @@ Pages::Blocks Pages::home()
         Block r = covers("new", "New releases for you", rows, "album");
         if (rows.empty())
             r = {.kind = Block::Kind::Text, .id = "new", .title = r.title, .text = plain(kind == "newAlbums" ? "No newly released albums for you. Try switching to Singles." : "No newly released singles for you. Try switching to Albums.")};
+        r.actions = {choice("releases", "newAlbums", {{"newAlbums", "Albums"}, {"newSingles", "Singles"}}), choice("releasesby", "relevance", {{"relevance", "Sort by Relevance"}, {"newest", "Sort by Newest"}})};
         out.push_back(std::move(r));
         Rich said;
         for (const Json &row : rows)
@@ -2121,7 +2126,6 @@ Pages::Blocks Pages::home()
             }
         if (!said.empty())
             out.push_back({.kind = Block::Kind::Text, .id = "newreviews", .title = "Reviews of new releases", .closed = true, .text = std::move(said), .show = 8});
-        out.push_back({.kind = Block::Kind::Buttons, .id = "newby", .actions = {choice("releases", "newAlbums", {{"newAlbums", "Albums"}, {"newSingles", "Singles"}}), choice("releasesby", "relevance", {{"relevance", "Sort by Relevance"}, {"newest", "Sort by Newest"}})}});
     }
     add(out, covers("mixes", "Your Daily Mixes", jget(h, "mixes"), "mix", Icon::Playlist));
     add(out, covers("roon", "Playlists by Roon", jget(h, "roonPlaylists"), "playlist", Icon::Playlist));
@@ -2201,9 +2205,10 @@ Pages::Blocks Pages::home()
     if (const Json &r = jget(h, "radio"); r.is_object()) {
         const bool some = !asArray(jget(r, "recent")).empty(), local = !asArray(jget(r, "local")).empty(), recent = some && chosen("stations", "recent") == "recent";
         const std::string heading = jstr(r, recent ? "recentHeading" : "localHeading");
+        Block b = covers("radio", heading.empty() ? recent ? "Recently played stations" : "Popular local stations" : heading, jget(r, recent ? "recent" : "local"), "station", Icon::Radio);
         if (some && local)
-            out.push_back({.kind = Block::Kind::Buttons, .id = "stationsby", .actions = {choice("stations", "recent", {{"recent", "Recent Stations"}, {"local", "Popular Local Stations"}})}});
-        add(out, covers("radio", heading.empty() ? recent ? "Recently played stations" : "Popular local stations" : heading, jget(r, recent ? "recent" : "local"), "station", Icon::Radio));
+            b.actions = {choice("stations", "recent", {{"recent", "Recent Stations"}, {"local", "Popular Local Stations"}})};
+        add(out, std::move(b));
     }
     add(out, covers("artists", "Your recent artists", jget(h, "recentArtists"), "artist", Icon::Artist));
     add(out, covers("genres", "Genres for you", jget(h, "genresForYou"), "genre", Icon::Genre));
@@ -2212,15 +2217,11 @@ Pages::Blocks Pages::home()
     for (const Json &f : asArray(jget(h, "featured"))) {
         const std::string label = jstr(f, "label");
         Block x = covers("featured" + std::to_string(n++), joined({label.empty() ? "Featured" : label, jstr(f, "title")}, ": "), jget(f, "people"), "artist", Icon::Artist);
-        const std::string id = x.id;
-        add(out, std::move(x));
-        Block with{.kind = Block::Kind::Buttons, .id = id + "play"};
         if (const Json &oids = jget(f, "tracks"); oids.is_array() && !oids.empty())
-            with.actions.push_back({.title = "Play Tracks", .run = [oids] { call("playSelection", Json{{"kind", "track"}, {"oids", oids}, {"how", "now"}}); }});
+            x.actions.push_back({.title = "Play Tracks", .run = [oids] { call("playSelection", Json{{"kind", "track"}, {"oids", oids}, {"how", "now"}}); }});
         if (const Json &rows = jget(f, "trackRows"); rows.is_array() && !rows.empty())
-            with.actions.push_back({.title = "View All Tracks…", .run = [rows, title = joined({label, jstr(f, "title")}, ": ")] { rowsDialog(title.empty() ? "Tracks" : title, rows, "track"); }});
-        if (!with.actions.empty())
-            out.push_back(std::move(with));
+            x.actions.push_back({.title = "View All Tracks…", .run = [rows, title = joined({label, jstr(f, "title")}, ": ")] { rowsDialog(title.empty() ? "Tracks" : title, rows, "track"); }});
+        add(out, std::move(x));
     }
     return out;
 }
@@ -2498,7 +2499,7 @@ Pages::Blocks Pages::radio()
     if (some || (words.empty() && known("list:localradio"))) {
         if (!some)
             out.push_back({.kind = Block::Kind::Text, .id = "local", .title = "Local stations", .text = plain("No stations here.")});
-        out.push_back({.kind = Block::Kind::Buttons, .id = "where", .actions = {choice("localsort", "frequency", {{"frequency", "By Frequency"}, {"name", "By Name"}, {"popularity", "Popular Everywhere"}}), way("localflip"), choice("radius", "100", distances())}});
+        out.back().actions = {choice("localsort", "frequency", {{"frequency", "By Frequency"}, {"name", "By Name"}, {"popularity", "Popular Everywhere"}}), way("localflip"), choice("radius", "100", distances())};
         out.back().actions[2].enabled = local != "popularity";
     }
     Json kinds = Json::array();
@@ -2510,8 +2511,8 @@ Pages::Blocks Pages::radio()
     add(out, std::move(b));
     Block known = covers("popular", "Popular stations", stationRows(rowsOf("list:liveradio", 100), popular, !chosen("popularflip", "").empty(), words), "station", Icon::Radio);
     if (!known.rows.empty()) {
+        known.actions = {choice("popularsort", "popularity", {{"popularity", "By Popularity"}, {"name", "By Name"}}), way("popularflip")};
         out.push_back(std::move(known));
-        out.push_back({.kind = Block::Kind::Buttons, .id = "popularby", .actions = {choice("popularsort", "popularity", {{"popularity", "By Popularity"}, {"name", "By Name"}}), way("popularflip")}});
     }
     if (std::none_of(out.begin() + long(before), out.end(), [](const Block &x) { return x.kind == Block::Kind::Covers; }) && (!words.empty() || !tongues.empty()))
         out.push_back({.kind = Block::Kind::Text, .id = "none", .text = plain(words.empty() ? "No stations match the current focus." : "No stations match “" + words + "”.")});
@@ -2563,8 +2564,8 @@ Pages::Blocks Pages::stations()
         Block b = covers(id, title, stationRows(rowsOf(std::string("list:") + model, 200), by, !chosen(flip, "").empty(), words), "station", Icon::Radio, lines);
         if (b.rows.empty())
             return;
+        b.actions = {choice(sort, otherwise, std::move(ways)), choice(flip, "", {{"", "Ascending"}, {"1", "Descending"}})};
         out.push_back(std::move(b));
-        out.push_back({.kind = Block::Kind::Buttons, .id = sort, .actions = {choice(sort, otherwise, std::move(ways)), choice(flip, "", {{"", "Ascending"}, {"1", "Descending"}})}});
     };
     stationsOf("radiocategorylocal", "local", "Local stations", "frequency", {{"frequency", "By Frequency"}, {"name", "By Name"}, {"popularity", "By Popularity"}}, 1);
     list("radiocategorychildren", Json{{"category", key}});
