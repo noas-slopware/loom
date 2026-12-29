@@ -1499,6 +1499,7 @@ TEST_CASE(gapSignaturesMatchTypeDirectory)
         {libraryEditSettings(rem, Json{{"UseLocalGenres", true}}), api + "Library::EditSettings(" + api + "LibrarySettingsEdit, " + res + ")"},
         {unifiedAutocomplete(rem, prof, "x", 8, false, "k", 8000), api + "Library::UnifiedAutocomplete(" + api + "AutocompleteParameters, " + res + "<" + api + "UnifiedAutocompleteSearchResults>)"},
         {getArtistDrops(1, prof), api + "Library::GetArtistDrops(long, System.Sooid, " + res + "<" + api + "ArtistDrops>)"},
+        {getDropsTrack("x", "y"), api + "Library::GetDropsTrack(string, string, " + res + "<" + api + "TrackLite>)"},
         {getDropsTrack("x"), api + "Library::GetDropsTrack(string, " + res + "<" + api + "TrackLite>)"},
         {setListenLaterOne(prof, "TrackBase", 1, 1), api + "Library::SetListenLaterState(System.Sooid, " + api + "TrackBase, " + api + "ListenLaterState, " + res + ")"},
         {setListenLaterOne(prof, "AlbumBase", 1, 0), api + "Library::SetListenLaterState(System.Sooid, " + api + "AlbumBase, " + api + "ListenLaterState, " + res + ")"},
@@ -2830,6 +2831,9 @@ TEST_CASE(detailBrowseCalls)
     CHECK_EQ(mediaSourceText(1), std::string());
     CHECK_EQ(discographyGroupText("OtherAlbums"), std::string("Singles and EPs"));
     CHECK_EQ(discographyGroupText("DeemphasizedMainAlbums"), std::string("More from"));
+    CHECK_EQ(discographyGroupTitle("DeemphasizedMainAlbums", "", "The Beatles"), std::string("More from The Beatles"));
+    CHECK_EQ(discographyGroupTitle("WithCollaboratorAlbums", "Cream", "Eric Clapton"), std::string("With Cream"));
+    CHECK_EQ(discographyGroupTitle("MainAlbums", "", "The Beatles"), std::string("Main albums"));
     CHECK_EQ(discographyViewAllText("OtherAlbums"), std::string("All singles and EPs"));
     CHECK_EQ(discographyViewAllText("AppearanceAlbums", "Miles Davis"), std::string("All with Miles Davis"));
     CHECK_EQ(discographyViewAllText("AppearanceAlbums"), std::string("All appearances"));

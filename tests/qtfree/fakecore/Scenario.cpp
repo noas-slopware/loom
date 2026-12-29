@@ -166,7 +166,8 @@ SceneFields extensionFields(const ExtSpec &e, bool needsAuth, bool needsPairing)
 SceneMembers extraMembers(const std::string &t)
 {
     if (t == "Library")
-        return {{"PreferEditedVersions", PT::NullableBool}, {"MqaPreference", PT::String}, {"IsStreamingContentPreferencesSupportedV2", PT::Bool}};
+        return {{"PreferEditedVersions", PT::NullableBool}, {"MqaPreference", PT::String}, {"IsStreamingContentPreferencesSupportedV2", PT::Bool},
+                {"SupportsEssentials", PT::Bool}};   // declared, never set in the scenario (loomd2Essentials does)
     if (t == "Transport")
         return {{"ZoneDisplays", PT::Object},
                 {"RaatServers", PT::Object},

@@ -503,7 +503,10 @@ void LiveSource2::showDiscography()
             return discographyAlbum(g, *al, m_session->profileId(), groups->list[groups->of[at]].type);
         return item && item->field("LoadState").toInt() == 3 ? std::optional<Json>(Json()) : std::nullopt;   // Failed: the Core has some without an album
     };
-    fill.show = [merge, groups](std::vector<Json> rows, bool complete) {
+    fill.show = [this, wanted, merge, groups](std::vector<Json> rows, bool complete) {
+        if (!wanted())
+            return;
+        const std::string artist = jstr(m_roon.artist(), "name");
         Json out = Json::array();
         int total = 0;
         size_t at = 0;
@@ -518,10 +521,7 @@ void LiveSource2::showDiscography()
             const bool more = group.total > group.rows;
             if (more)
                 total += int(group.total - group.rows);
-            std::string title = discographyGroupText(group.type);
-            if (!group.with.empty())
-                title += " with " + group.with;
-            out.push_back(Json{{"type", group.type}, {"title", title}, {"viewAllTitle", discographyViewAllText(group.type, group.with)},
+            out.push_back(Json{{"type", group.type}, {"title", discographyGroupTitle(group.type, group.with, artist)}, {"viewAllTitle", discographyViewAllText(group.type, group.with)},
                                {"collaborator", group.with}, {"total", int(group.total - group.rows + albums.size())}, {"more", more}, {"albums", std::move(albums)}});
         }
         Json add{{"discographyCount", total}, {"discographyLoading", !complete}, {"discographyStatus", "Loaded"},

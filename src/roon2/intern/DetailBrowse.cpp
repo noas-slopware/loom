@@ -423,6 +423,15 @@ std::string discographyGroupText(const std::string &type)
     return it == t.end() ? type : it->second;
 }
 
+std::string discographyGroupTitle(const std::string &type, const std::string &with, const std::string &artist)
+{
+    if (type == "WithCollaboratorAlbums" && !with.empty())
+        return "With " + with;
+    if (type == "DeemphasizedMainAlbums" && !artist.empty())
+        return "More from " + artist;
+    return discographyGroupText(type);
+}
+
 std::string discographyViewAllText(const std::string &type, const std::string &withArtists)
 {
     if (type == "MainAlbums")

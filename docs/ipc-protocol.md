@@ -1394,7 +1394,7 @@ sets the flip that way in Roon); `text` is trimmed; `library` = RequireInLibrary
 streaming service the spec also has IncludeHidden = Show hidden and DisableEquivalenceBasedDuplicateHandling (Roon's
 `!has_streaming_service`). Roon's "Library" toggle shows with a streaming service; its count is `discographyFocusCounts.inLibrary`.
 The artist prop carries `discography: [{type, title, viewAllTitle, collaborator, total, more, albums}]` (`title`
-Roon's group header, plus " with <collaborator>"; `viewAllTitle` "All Main albums", "All singles and EPs", "All production",
+Roon's group header, "With <collaborator>" and "More from <artist>" included; `viewAllTitle` "All Main albums", "All singles and EPs", "All production",
 "All with <names>" or "All appearances"), albums as album rows plus `year`, `releaseDate`, `originalReleaseDate`, `version`,
 `mediaCount` ("Multi-disc set"), `isLive`, `isBootleg`, `isCompilation`, `favorite`, `banned`, `inLibrary`, `service`, `type`,
 `source`, `date` and `showType` (the "More from" group shows each album's type); `discographyCount`, `discographyLoading`,

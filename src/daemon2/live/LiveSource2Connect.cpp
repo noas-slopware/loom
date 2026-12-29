@@ -528,7 +528,7 @@ void LiveSource2::performerAlbums(uint64_t lite, const std::string &key, const s
                         title += group.type[i];
                     }
                 if (!grp->str("CollaboratorName").empty())
-                    title += " with " + grp->str("CollaboratorName");
+                    title = "With " + grp->str("CollaboratorName");
                 for (const RoonObject *item : g.resolveItems(il)) {
                     ids.push_back(item->oid);
                     ++group.rows;

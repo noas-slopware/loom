@@ -902,13 +902,14 @@ class UI:
             mine = [cid for cid, c in self.compositions.items() if any(x.get("artistId") == aid for x in c.get("composers") or [])]
             items = [{"compositionId": c, "sortKey": f"{900 - i * 7:04}", "isInLibrary": True} for i, c in enumerate(mine)]
             return {"filterInfo": {"catalogNumberingSystems": []}, "groups": [{"type": None, "items": items}]}
-        if kind == "albums":   # a real Core (Mina): mainAlbums, otherAlbums, appearanceAlbums, compilations
+        if kind == "albums":   # a real Core (Mina): mainAlbums, otherAlbums, appearanceAlbums, compilations; other artists have albums with a collaborator, too
             ids = list(dict.fromkeys(a["albumId"] for a in self.some_albums(aid + "d", 14)))
             if req and req.get("ordering") == "title":
                 ids.sort(key=lambda x: self.albums[x].get("title") or "", reverse=not req.get("ascending"))
             item = lambda i, x: {"albumId": x, "sortKey": f"{900 - i * 7:04}", "sources": ["Local"], "librarySources": ["Local"], "isInLibrary": True}
-            cuts = [("mainAlbums", ids[:6]), ("otherAlbums", ids[6:10]), ("appearanceAlbums", ids[10:12]), ("compilations", ids[12:])]
-            return {"groups": [{"type": t, "collaboratorName": None, "items": [item(i, x) for i, x in enumerate(g)]} for t, g in cuts if g]}
+            cuts = [("mainAlbums", ids[:6]), ("otherAlbums", ids[6:10]), ("appearanceAlbums", ids[10:12]), ("compilations", ids[12:13]),
+                    ("withCollaboratorAlbums", ids[13:])]
+            return {"groups": [{"type": t, "collaboratorName": "Cream" if t == "withCollaboratorAlbums" else None, "items": [item(i, x) for i, x in enumerate(g)]} for t, g in cuts if g]}
         ids = [t["trackId"] for t in self.some_tracks(aid, 6)]
         return {"filterInfo": {"isCompleteCount": len(ids), "isNotCompleteCount": 0},
                 "groups": [{"type": None, "items": [{"trackId": t, "sortKey": f"{900 - i * 7:04}", "sources": ["Local"],

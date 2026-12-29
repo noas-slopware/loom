@@ -577,7 +577,8 @@ def test_artist():
         assert a["name"] and [g["title"] for g in a["libraryGroups"]] == ["Main albums", "Singles & EPs", "Appearances"], a["libraryGroups"]
         assert [(g["type"], g["title"], g["viewAllTitle"], len(g["albums"])) for g in a["discography"]] == [
             ("MainAlbums", "Main albums", "All Main albums", 6), ("OtherAlbums", "Singles and EPs", "All singles and EPs", 4),
-            ("AppearanceAlbums", "Appearances", "All appearances", 2), ("Compilations", "Compilations", "All appearances", 2)], a["discography"]
+            ("AppearanceAlbums", "Appearances", "All appearances", 2), ("Compilations", "Compilations", "All appearances", 1),
+            ("WithCollaboratorAlbums", "With Cream", "All with Cream", 1)], a["discography"]
         assert a["discographyCount"] == 14 and a["discographyViews"] == ["albums", "recordings"]
         assert a["popularTracks"] and a["recommended"] and a["latest"] and a["newReleases"] and a["similar"][0]["subtitle"].startswith("If you like ")
         assert a["links"][-1] == "https://example.com/mock" and [r["heading"] for r in a["relatives"]] == ["Member of"] and a["isGroup"]

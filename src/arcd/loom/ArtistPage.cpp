@@ -41,6 +41,16 @@ std::string groupTitle(const std::string &type, bool overview)
     return at == t.end() ? type : at->second;
 }
 
+// AlbumsGroupTitle: "With Cream" and "More from The Beatles" (withCollaborator, moreFromArtist).
+std::string pageTitle(const std::string &type, const std::string &with, const std::string &artist)
+{
+    if (type == "WithCollaboratorAlbums" && !with.empty())
+        return "With " + with;
+    if (type == "DeemphasizedMainAlbums" && !artist.empty())
+        return "More from " + artist;
+    return groupTitle(type, false);
+}
+
 std::string viewAllTitle(const std::string &type, const std::string &with)
 {
     if (type == "MainAlbums")
@@ -413,7 +423,7 @@ void ArtistPage::addDiscography(Json &a) const
         if (albums.empty())
             continue;
         total += int(albums.size());
-        groups.push_back({{"type", type}, {"title", groupTitle(type, false) + (with.empty() ? "" : " with " + with)}, {"viewAllTitle", viewAllTitle(type, with)},
+        groups.push_back({{"type", type}, {"title", pageTitle(type, with, jstr(a, "name"))}, {"viewAllTitle", viewAllTitle(type, with)},
                           {"collaborator", with}, {"albums", albums}});
     }
     const bool failed = !tab.error().empty();

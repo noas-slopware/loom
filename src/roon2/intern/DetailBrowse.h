@@ -76,6 +76,8 @@ std::string qualityText(const std::string &quality);
 std::string mediaSourceName(int source);   // "Local" | "Tidal" | "Qobuz" | "KKBox" | "Nugs" | ...
 std::string mediaSourceText(int source);
 std::string discographyGroupText(const std::string &type);
+// discographyheader: the group's header on the page, "With Cream" and "More from The Beatles" (its artist).
+std::string discographyGroupTitle(const std::string &type, const std::string &with, const std::string &artist);
 // label__artist_all_albums (artistdetails.broo:2-12): "All Main albums", "All singles and EPs", "All production",
 // otherwise "All appearances" ("All with " + names for an AppearsOn section with collaborators).
 std::string discographyViewAllText(const std::string &type, const std::string &withArtists = {});

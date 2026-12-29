@@ -1800,7 +1800,7 @@ def test_artist_r4():
         assert all(objs[a["artistId"]]["name"] for a in f["page.artist.member_of"]["artists"])
         assert {r["type"] for r in f["page.artist.around_the_web"]["refs"]} >= {"Twitter", "OfficialWebsite"}
         r = c.call("browse", {"list": "artist/albums", "artistId": aid, "ordering": "popularity"}, timeout=60)
-        assert [g["type"] for g in r["groups"]] == ["mainAlbums", "otherAlbums", "appearanceAlbums", "compilations"], r["groups"]
+        assert [g["type"] for g in r["groups"]] == ["mainAlbums", "otherAlbums", "appearanceAlbums", "compilations", "withCollaboratorAlbums"], r["groups"]
         assert all(r["objects"][i["albumId"]]["albumId"] == i["albumId"] for g in r["groups"] for i in g["items"])
         # The album page: Similar artists and Credited on, their artists read the same way.
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mock"))

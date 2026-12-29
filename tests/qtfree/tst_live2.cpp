@@ -1761,6 +1761,39 @@ TEST_CASE(loomd2ArtistAge)
     CHECK_EQ(jstr(band, "agedText"), std::string());
 }
 
+// Roon 1732 renamed the flag for the Essentials strip. A Core with the new one has them, one with neither isn't asked.
+TEST_CASE(loomd2Essentials)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    for (const bool has : {false, true}) {
+        int asked = 0;
+        const Step open{"open artist", Json{{"cmd", "call"}, {"method", "openArtist"}, {"args", Json{{"key", "11"}}}}};
+        const std::vector<Step> steps = {
+            {"connected", nullptr},
+            Step{"the flag", nullptr, [has](FakeCore &core, const View &) {
+                 if (has)
+                     core.send(core.updateObject(10, "Sooloos.Broker.Api.Library", {{"AlbumCount", 3}, {"SupportsEssentials", true}}) + FakeCore::flush());
+             }},
+            open,
+            Step{"look", nullptr, [&asked](FakeCore &core, const View &) {
+                 for (const FakeCore::Call &c : core.calls())
+                     asked += loom::base::contains(c.signature, "Library::GetArtistDrops(");
+             }}};
+        std::string log;
+        const Json rec = record(LOOMD2_PATH, &log, steps, [](FakeCore &) {});
+        if (!rec.is_array())
+            std::fprintf(stderr, "%s\n", log.c_str());
+        REQUIRE(rec.is_array());
+        REQUIRE(rec.size() >= steps.size());
+        CHECK_EQ(asked, has ? 1 : 0);
+        CHECK_EQ(jbool(jget(jget(jget(jget(rec[2], "state"), "props"), "artistExtras"), "essentials"), "supported"), has);
+    }
+}
+
 // Audeze's Mix is 0..100 on the Core and Radiance's 0..1; clients see and set 0..1 for both.
 TEST_CASE(loomd2MuseMix)
 {

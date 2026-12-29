@@ -365,7 +365,8 @@ void LiveSource2::loadArtistExtras(const std::string &key)
         m_roon.setArtistExtras(m_extras);
     };
     const RoonObject *lib = g.object(m_session->serviceOid("Library"));
-    if (lib && lib->field("SupportsArtistDrops").toBool()) {
+    // Roon 1732 and later say SupportsEssentials, and no longer the first name.
+    if (lib && (lib->field("SupportsEssentials").toBool() || lib->field("SupportsArtistDrops").toBool())) {
         const Call c = calls::getArtistDrops(id, m_session->profileId());
         m_session->call(lib->oid, c.service, c.method, c.types, c.args, [this, alive, merge](const CallResult &r) {
             if (!alive)
