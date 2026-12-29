@@ -114,7 +114,7 @@ void runEntry(const Json &tm, const Json &e, const std::vector<std::string> &oid
     } else if (id == "export") {
         exportItems(ck, title, jstr(c, "method").empty() ? "itemExport" : jstr(c, "method"), jget(c, "args").is_object() ? jget(c, "args") : target(ck, oids));
     } else if (id == "goFolder") {
-        app.goToFolder(jstr(c, "method"), jget(c, "args"));
+        call(jstr(c, "method"), jget(c, "args"));   // folderResolved opens it
     } else if (c.is_object()) {
         call(jstr(c, "method"), jget(c, "args"));
     } else if (open.is_object()) {

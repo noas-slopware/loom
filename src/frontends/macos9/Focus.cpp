@@ -175,7 +175,7 @@ struct FocusPanel {
         const Json applied = focus();
         for (const Json &c : asArray(columnsOf(page))) {
             const auto n = std::count_if(applied.begin(), applied.end(), [&](const Json &x) { return jstr(x, "column") == jstr(c, "id"); });
-            rows.push_back(Json{{"id", jstr(c, "id")}, {"title", jstr(c, "title")}, {"n", n ? std::to_string(n) : std::string()}});
+            rows.push_back(Json{{"id", jstr(c, "id")}, {"title", jstr(c, "id") == "inspector2" ? "Covers and counts" : jstr(c, "title")}, {"n", n ? std::to_string(n) : std::string()}});
         }
         const auto was = columns->selection();
         columns->rows.setList(rows);
@@ -338,7 +338,10 @@ struct FocusPanel {
                 changeView(page, "focus", rest);
                 return;
             }
-            askRange(jstr(v, "text"), jint(v, "rangeMin"), jint(v, "rangeMax"), [page = page, of, rest, text = jstr(v, "text"), kind](int a, int b) mutable {
+            std::string text = jstr(v, "text");
+            if (text.ends_with("…"))
+                text.resize(text.size() - std::string_view("…").size());
+            askRange(text, jint(v, "rangeMin"), jint(v, "rangeMax"), [page = page, of, rest, text, kind](int a, int b) mutable {
                 const std::string range = a == b ? std::to_string(a) : std::to_string(a) + " to " + std::to_string(b);
                 rest.push_back(Json{{"column", of}, {"id", std::to_string(a) + "-" + std::to_string(b)}, {"text", kind == "bitrate" ? "Lossy " + range + " kbps" : kind == "years" ? range : text + " " + range},
                                     {"exclude", false}, {"min", a}, {"max", b}});

@@ -121,15 +121,17 @@ App::App() : prefs(base::paths::stateDir() + "/Mac OS.conf"), backend(base::path
         else
             message(text);
     });
+    backend.state.folderResolved.connect(m_life, [this](const std::string &location, const std::string &path) { open("folder", Json{{"location", location}, {"path", path}}); });
+    backend.state.playlistDeleted.connect(m_life, [this](const std::string &oid) {
+        for (const auto &b : m_browsers)
+            if (b->page() == "playlist" && jstr(b->args(), "oid") == oid)
+                b->go("playlists");
+    });
     backend.changed.connect(m_life, [this](const std::set<std::string> &names) {
         if (m_sayVolume && names.contains("zones"))
             sayVolume();
         if (names.contains("playFeedback"))
             message(jstr(backend.prop("playFeedback"), "text"));
-        if (const Json &f = backend.prop("folderInfo"); names.contains("folderInfo") && m_toFolder && !jstr(f, "location").empty()) {
-            m_toFolder = false;
-            open("folder", Json{{"location", jstr(f, "location")}, {"path", jstr(f, "path")}});
-        }
         sheetsChanged(names);
         bookmarksChanged(names);
         transferChanged(names);
@@ -538,12 +540,6 @@ void App::show(std::unique_ptr<Window> w)
 {
     m_others.push_back(std::move(w));
     m_others.back()->bring();
-}
-
-void App::goToFolder(const std::string &method, const Json &args)
-{
-    m_toFolder = true;
-    backend.call(method, args);
 }
 
 void App::close(Window *w)

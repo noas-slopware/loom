@@ -49,7 +49,6 @@ public:
     void show(std::unique_ptr<Dialog> d);
     void show(std::unique_ptr<Window> w);   // any other one, until it is closed
     void close(Window *w);
-    void goToFolder(const std::string &method, const Json &args);
     base::Guard life() const { return m_life.guard(); }
     void message(const std::string &text);   // in the status line of the browser in front
 
@@ -85,7 +84,6 @@ private:
     std::string m_missed;
     std::string m_hero;   // the message that was shown
     std::string m_link;            // the share link that was opened last
-    bool m_toFolder = false;
     std::unique_ptr<RadioNotice> m_radio;
     std::unique_ptr<PlayerWindow> m_player;
     std::unique_ptr<QueueWindow> m_queue;
