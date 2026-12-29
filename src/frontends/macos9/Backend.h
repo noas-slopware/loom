@@ -90,4 +90,9 @@ private:
     base::Lifetime m_life, m_watch;   // m_watch: for the model shown now
 };
 
+// People as Roon sends them. Parts without a page that aren't just a name are its own text between names (" / ", " feat. "):
+// then the line brings its separators along.
+bool joiner(const Json &person);
+const char *between(const Json &people);
+
 } // namespace loom::macos9

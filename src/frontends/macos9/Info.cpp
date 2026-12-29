@@ -51,9 +51,9 @@ Rich people(const Json &rows)
 {
     Rich out;
     for (const Json &p : asArray(rows)) {
-        if (!out.empty())
-            out.push_back({", "});
-        out.push_back(link(p, "artist"));
+        if (const std::string and_ = between(rows); !out.empty() && !and_.empty())
+            out.push_back({and_});
+        out.push_back(joiner(p) ? Span{jstr(p, "name")} : link(p, "artist"));
     }
     return out;
 }

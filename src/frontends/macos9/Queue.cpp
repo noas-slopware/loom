@@ -43,7 +43,7 @@ std::string namesOf(const Json &of, const char *whom, const char *before)
 {
     std::string out;
     for (const Json &p : daemon2::asArray(jget(of, whom)))
-        out += (out.empty() ? before : ", ") + jstr(p, "name");
+        out += (out.empty() ? before : between(jget(of, whom))) + jstr(p, "name");
     return out;
 }
 

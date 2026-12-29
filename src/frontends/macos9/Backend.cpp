@@ -147,4 +147,7 @@ void Rows::want(int from, int n)
         m_model->ensureRange(from, n);
 }
 
+bool joiner(const Json &p) { return p.is_object() && base::jstr(p, "key").empty() && base::jstr(p, "oid").empty() && !base::jbool(p, "nameOnly"); }
+const char *between(const Json &people) { return people.is_array() && std::any_of(people.begin(), people.end(), joiner) ? "" : ", "; }
+
 } // namespace loom::macos9

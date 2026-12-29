@@ -98,13 +98,19 @@ Rich people(const Json &list, size_t most = 1000, std::function<void(bool)> rest
 {
     Rich out;
     size_t n = 0;
+    const size_t all = list.is_array() ? size_t(std::count_if(list.begin(), list.end(), [](const Json &p) { return !joiner(p); })) : 0;
+    const std::string and_ = between(list);
     for (const Json &p : asArray(list)) {
-        if (n == most) {
-            out.push_back({" + " + std::to_string(list.size() - most) + " more", rest});
+        if (n == most && all > most) {
+            out.push_back({" + " + std::to_string(all - most) + " more", rest});
             break;
         }
-        if (n++)
-            out.push_back({", "});
+        if (joiner(p)) {
+            out.push_back({jstr(p, "name")});
+            continue;
+        }
+        if (n++ && !and_.empty())
+            out.push_back({and_});
         out.push_back(p.is_string() ? Span{p.get<std::string>()} : artistLink(jstr(p, "name"), jstr(p, "key"), jstr(p, "oid")));
     }
     return out;

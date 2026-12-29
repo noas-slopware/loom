@@ -41,7 +41,7 @@ std::string names(const Json &row, const char *list)
 {
     std::string out;
     for (const Json &p : daemon2::asArray(jget(row, list)))
-        out += (out.empty() ? "" : ", ") + (p.is_string() ? p.get<std::string>() : jstr(p, "name"));
+        out += (out.empty() ? "" : between(jget(row, list))) + (p.is_string() ? p.get<std::string>() : jstr(p, "name"));
     return out;
 }
 
