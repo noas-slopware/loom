@@ -543,7 +543,7 @@ Json peopleIn(const ObjectGraph &g, uint64_t list, bool *complete)
 // One recording of a work (WorkTracksGroup: its TrackBrowserItems, each with a Track once
 // WorkTracksGroup::Load has run). Roon's Recordings view row: cover, "Released 1984", title,
 // PERFORMED BY, APPEARS ON, PERFORMED (date + venue), length.
-Json recordingRow(const ObjectGraph &g, const RoonObject &group, const std::string &workTitle, bool *complete)
+Json recordingRow(const ObjectGraph &g, const RoonObject &browser, const RoonObject &group, const std::string &workTitle, bool *complete)
 {
     std::vector<const RoonObject *> tracks;
     for (const RoonObject *item : g.resolveItems(g.object(group.ref("Items")))) {
@@ -601,6 +601,10 @@ Json recordingRow(const ObjectGraph &g, const RoonObject &group, const std::stri
         length += t->field("LengthSeconds").toInt();
         oids.push_back(std::to_string(t->oid));
     }
+    // The Core says which recordings are complete only where it knows of any; its own filter lets all of them through
+    // otherwise (TrackBrowserLibraryFilter). A pop song's recordings aren't partial.
+    const RoonObject *info = g.object(browser.ref("FilterInfo"));
+    const bool known = info && info->field("IsCompletePerformanceCount").toInt() > 0;
     return Json::object({
         {"oid", std::to_string(t0->oid)},
         // loomd2: the recording's Performance (item menus kind "performance", itemExport); "" when the track has none.
@@ -617,7 +621,7 @@ Json recordingRow(const ObjectGraph &g, const RoonObject &group, const std::stri
         {"image", album ? imageKeyOf(g, *album) : imageKeyOf(g, *t0)},
         {"performed", join(performed, ", ")},
         {"length", length},
-        {"complete", group.field("IsCompletePerformance").toBool()},
+        {"complete", !known || group.field("IsCompletePerformance").toBool()},
     });
 }
 

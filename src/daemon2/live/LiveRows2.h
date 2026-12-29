@@ -68,7 +68,7 @@ std::string compositionYears(const RoonObject &w);
 std::string monthYear(const Ymd &d);
 Json workCard(const ObjectGraph &g, const RoonObject &w);
 Json peopleIn(const ObjectGraph &g, uint64_t list, bool *complete);
-Json recordingRow(const ObjectGraph &g, const RoonObject &group, const std::string &workTitle, bool *complete);
+Json recordingRow(const ObjectGraph &g, const RoonObject &browser, const RoonObject &group, const std::string &workTitle, bool *complete);
 Json workRow(const ObjectGraph &g, const RoonObject &w);
 Json creditsOf(const ObjectGraph &g, const RoonObject &t, bool *complete);
 Json historyRow(const ObjectGraph &g, const RoonObject &play);

@@ -1410,6 +1410,8 @@ runs loomd's code itself and calls `LiveSource2::setDiscographyWindow(n)`: it ge
 modes}}` stores `artist.recordingsView` and asks `Library::BrowsePerformerTracks(Profile, PerformerLite, TrackBrowserSpec)` (Grouping
 Performance; `sort` "Popularity" (default), "ReleaseDate" (Ordering OriginalReleaseDate), "Date" (recording date) or "Title";
 `complete` = RequireIsCompletePerformance, "Only complete performances", default the `onlyCompletePerformances` pref).
+A row's `complete` is false only where the Core knows of complete recordings (`IsCompletePerformanceCount`); it is true for a
+work or artist without any, on the work page too.
 `artistRecordingsMore` loads the next 24 groups (`PerformerTracksGroup::Load`). Prop: `recordings: [{index, oid, oids, trackKey,
 performanceOid, title (the work's), tracks, length, complete, image, album, albumKey, performedBy (the album's line),
 performedByPeople, composedBy, conductedBy, featuring, ensembles, mainPerformers ([{key, oid, name}]), performedLabel ("Performed

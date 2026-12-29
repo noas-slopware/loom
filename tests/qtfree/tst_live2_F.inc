@@ -62,7 +62,9 @@ void extendForAgentF(FakeCore &core, const std::shared_ptr<AgentFTypes> &t)
     core.initial(objectFrame(loom::intern2::SrvPushObj, 10, t->library, {{"SupportsOneBoxMoreFromGenre", true}}));
 
     // The recordings view: one complete performance of a work, with a Focus panel (formats, sources, performers, works).
-    core.on("Library::BrowsePerformerTracks(", [&core, t, api](const FakeCore::Call &) {
+    // Asked again: none is known to be complete; then some are, and this one isn't.
+    core.on("Library::BrowsePerformerTracks(", [&core, t, api, asked = std::make_shared<int>(0)](const FakeCore::Call &) {
+        const int time = (*asked)++;
         Bytes o;
         o += core.pushObject(8609, api + "PerformerLite", {{"PerformerId", Value(uint64_t(61))}, {"Name", "Ines Varga"}});
         o += core.pushObject(8608, api + "PerformerLite", {{"PerformerId", Value(uint64_t(62))}, {"Name", "Orla Penn"}});
@@ -77,7 +79,7 @@ void extendForAgentF(FakeCore &core, const std::shared_ptr<AgentFTypes> &t)
                                                    {"PerformedBy", "John Coltrane"}, {"Source", 1}});
         o += core.pushObject(8604, api + "TrackBrowserItem", {{"Track", ObjRef{8605}}});
         o += core.pushList(8603, api + "DataList<" + api + "TrackBrowserItem>", {8604});
-        o += core.pushObject(8602, api + "PerformerTracksGroup", {{"IsCompletePerformance", true}, {"Items", ObjRef{8603}}});
+        o += core.pushObject(8602, api + "PerformerTracksGroup", {{"IsCompletePerformance", time == 0}, {"Items", ObjRef{8603}}});
         o += core.pushList(8601, api + "DataList<" + api + "PerformerTracksGroup>", {8602});
         // FilterInfo: Qualities, Sources, and the performer / work histogram browsers.
         o += inlineDataList(8621, t->histStringList, {inlineValue(t->histString, {{"Value", "high"}, {"Count", 5}}),
@@ -91,7 +93,7 @@ void extendForAgentF(FakeCore &core, const std::shared_ptr<AgentFTypes> &t)
         o += core.pushObject(8640, api + "WorkHistogramBrowser", {{"Items", ObjRef{8641}}});
         o += core.pushObject(8620, api + "TrackBrowserFilterInfo", {{"Qualities", ObjRef{8621}}, {"Sources", ObjRef{8622}},
                                                                     {"Performers", ObjRef{8630}}, {"Works", ObjRef{8640}},
-                                                                    {"IsCompletePerformanceCount", 4}, {"IsNotCompletePerformanceCount", 1}});
+                                                                    {"IsCompletePerformanceCount", time == 1 ? 0 : 4}, {"IsNotCompletePerformanceCount", 1}});
         o += core.pushObject(8600, api + "PerformerTracksBrowser", {{"Groups", ObjRef{8601}}, {"FilterInfo", ObjRef{8620}}});
         FakeCore::Reply r;
         r.before = o;
@@ -184,6 +186,8 @@ TEST_CASE(loomd2AgentF)
                                                         {"focus", Json::array({Json{{"column", "works"}, {"id", "8643"}}})}}}})},  // 3
         {"open album", callArgs("openAlbum", Json{{"key", "7301"}})},   // 4: Giant Steps, a discography row (GetAlbum answers Blue Train)
         {"disc versions", callArgs("discVersions", Json{{"disc", 2}, {"key", "7211"}})},                                     // 5
+        {"recordings, none complete", callArgs("artistRecordingsView", Json{{"view", Json{{"sort", "Title"}}}})},            // 6
+        {"recordings, others complete", callArgs("artistRecordingsView", Json{{"view", Json{{"sort", "Date"}}}})},           // 7
     };
     std::string log;
     const Json rec = record(LOOMD2_PATH, &log, steps, [types](FakeCore &core) { extendForAgentF(core, types); });
@@ -254,6 +258,13 @@ TEST_CASE(loomd2AgentF)
     CHECK_EQ(jstr(cols["works"], "title"), std::string("Compositions"));
     CHECK(jbool(jat(jget(cols["works"], "values"), 0), "selected"));
     CHECK_EQ(jint(jget(artist3, "recordingsFocusCounts"), "complete"), 4);
+    // Partial is said only where the Core knows of complete ones.
+    CHECK(jbool(recs[0], "complete"));
+    for (const auto &[at, complete] : {std::pair{6, true}, {7, false}}) {
+        const Json &rows = jget(jget(props(size_t(at)), "artist"), "recordings");
+        REQUIRE(rows.is_array() && rows.size() == 1);
+        CHECK_EQ(jbool(rows[0], "complete"), complete);
+    }
 
     // The album page: the nugs boxes (a show's performer) and more_from_genre's call on a Core that has it.
     const Json &album4 = jget(props(4), "album");

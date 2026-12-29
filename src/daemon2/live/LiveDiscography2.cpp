@@ -649,11 +649,11 @@ void LiveSource2::moreRecordings()
             ids.push_back(groups[size_t(i)]->oid);
         return b != nullptr;
     };
-    fill.row = [this, sort](size_t at, uint64_t id) -> std::optional<Json> {
+    fill.row = [this, sort, browser](size_t at, uint64_t id) -> std::optional<Json> {
         const ObjectGraph &g = m_session->graph();
-        const RoonObject *group = g.object(id);
-        bool complete = group != nullptr;
-        Json row = group ? artistRecordingRow(g, *group, sort, &complete) : Json();
+        const RoonObject *b = g.object(browser), *group = g.object(id);
+        bool complete = b && group;
+        Json row = complete ? artistRecordingRow(g, *b, *group, sort, &complete) : Json();
         if (!complete)
             return std::nullopt;
         row["index"] = int(at);
@@ -675,7 +675,7 @@ void LiveSource2::moreRecordings()
 // "Conducted by", "Featuring", "Performed at" / "Performed" (location and recording date; which of the two labels goes with
 // what is inferred: the outline only shows `.date`), "Appears on" + the album, the date the sort uses (release date for
 // "ReleaseDate", else the recording date) and the length. performertracksgroup selection: the group's tracks (`oids`).
-Json LiveSource2::artistRecordingRow(const ObjectGraph &g, const RoonObject &group, const std::string &sort, bool *complete) const
+Json LiveSource2::artistRecordingRow(const ObjectGraph &g, const RoonObject &browser, const RoonObject &group, const std::string &sort, bool *complete) const
 {
     const RoonObject *t0 = nullptr;
     for (const RoonObject *item : g.resolveItems(g.object(group.ref("Items")))) {
@@ -703,7 +703,7 @@ Json LiveSource2::artistRecordingRow(const ObjectGraph &g, const RoonObject &gro
                                              {"name", performerName(*c)}});
         }
     }
-    Json row = recordingRow(g, group, workTitle.empty() ? t0->str("Title") : workTitle, complete);
+    Json row = recordingRow(g, browser, group, workTitle.empty() ? t0->str("Title") : workTitle, complete);
     if (!*complete)
         return row;
     if (!workTitle.empty())

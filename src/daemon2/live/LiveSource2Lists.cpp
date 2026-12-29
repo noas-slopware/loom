@@ -489,12 +489,12 @@ void LiveSource2::moreWork()
                 row["year"] = rr.y > 0 ? std::to_string(rr.y) : std::string();
                 rows.push_back(row);
             } else {
-                Json row = recordingRow(g, *items[i], workTitle, &complete);
+                Json row = recordingRow(g, *b, *items[i], workTitle, &complete);
                 if (!complete)
                     break;
                 // work_detail.open_performance.performance draws the same lines as the artist's recording row: "Conducted
                 // by", "Featuring", "Performed at" / "Performed", "Composed by" (artistRecordingRow, LiveDiscography2.cpp).
-                const Json more = artistRecordingRow(g, *items[i], jstr(jget(workNow, "view"), "ordering"), &complete);
+                const Json more = artistRecordingRow(g, *b, *items[i], jstr(jget(workNow, "view"), "ordering"), &complete);
                 if (!complete)
                     break;
                 for (const char *k : {"performedByPeople", "composedBy", "conductedBy", "featuring", "ensembles", "mainPerformers",

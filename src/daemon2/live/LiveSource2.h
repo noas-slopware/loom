@@ -768,7 +768,7 @@ private:
     int m_discographyWindow = 0;
     void loadRecordings();
     void moreRecordings();
-    Json artistRecordingRow(const ObjectGraph &g, const RoonObject &group, const std::string &sort, bool *complete) const;
+    Json artistRecordingRow(const ObjectGraph &g, const RoonObject &browser, const RoonObject &group, const std::string &sort, bool *complete) const;
     void loadArtistShows(bool more);
     void loadAlbumSections(uint64_t album, std::function<void(const Json &)> apply);
     void loadDiscVersions(int disc, const std::string &memberKey);

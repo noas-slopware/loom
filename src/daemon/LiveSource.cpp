@@ -2607,6 +2607,10 @@ void LiveSource::moreWork()
                 rows << row;
             } else {
                 QVariantMap row = recordingRow(g, *items[i], workTitle, &complete);
+                // Only where the Core knows of complete ones; a pop song's recordings aren't partial.
+                const RoonObject *info = g.object(b->ref(QStringLiteral("FilterInfo")));
+                if (!info || info->field(QStringLiteral("IsCompletePerformanceCount")).toInt() <= 0)
+                    row.insert(QStringLiteral("complete"), true);
                 if (!complete)
                     break;
                 row.insert(QStringLiteral("index"), i);
