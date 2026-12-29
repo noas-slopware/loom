@@ -55,5 +55,6 @@ add_test(NAME arc_reserved COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOUR
 add_test(NAME arc_mpris COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_desktop.py $<TARGET_FILE:arcd> mpris)
 set_tests_properties(arc_audio_pipewire arc_outputs arc_exclusive arc_alsa arc_dsd arc_reserved arc_mpris PROPERTIES TIMEOUT 120)
 set_tests_properties(arc_audio_pipewire PROPERTIES RUN_SERIAL TRUE)   # it measures idle CPU time
+set_tests_properties(arc_dsd PROPERTIES RUN_SERIAL TRUE)   # every byte in real time: on a busy machine PipeWire skips a turn
 
 set_target_properties(arc-unit arc-fake-system-bus arc-decode-test PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
