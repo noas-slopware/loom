@@ -2776,7 +2776,7 @@ TEST_CASE(detailBrowseCalls)
     std::set<std::string> catalog;
     for (const Json &v : loom::base::jget(doc, "signatures"))
         catalog.insert(loom::base::jstr(v));
-    CHECK_EQ(catalog.size(), size_t(12));
+    CHECK_EQ(catalog.size(), size_t(13));
     using namespace calls;
     const Bytes prof = fromHex("00112233445566778899aabbccddeeff");
     const std::vector<Call> all{browsePerformerTracks(7, 901, Bytes("x")), browsePerformerAlbums(7, 901, Bytes("x")),
@@ -2784,7 +2784,8 @@ TEST_CASE(detailBrowseCalls)
                                 browserLoad("PerformerTracksGroup", 0, 5), browserLoad("PerformerAlbumsGroup", 0, 5),
                                 nugsArtistAlbums("GetArtistReleases", 901, 0, 30), nugsArtistAlbums("GetArtistRecentReleases", 901, 0, 30),
                                 nugsArtistAlbums("GetPopularArtistReleases", 901, 0, 30), nugsSimilarReleases(901, 0, 100),
-                                oneBoxMoreFromGenre(901, prof), getAlbumById(7211)};
+                                oneBoxMoreFromGenre(901, prof), getAlbumById(7211),
+                                openableAlbums({7211, 1ull << 40}, {"One", "Two"})};
     for (const Call &c : all) {
         CHECK_MSG(catalog.contains(c.signature()), c.signature());
         CHECK_MSG(Session::isReadOnlyMethod(c.method), c.method);   // all of them only read
@@ -2795,6 +2796,8 @@ TEST_CASE(detailBrowseCalls)
     CHECK_EQ(browsePerformerTracks(7, 901, Bytes("x")).args, Args().ref(7).ref(901).raw("x").data());
     CHECK_EQ(oneBoxMoreFromGenre(901, prof).args, Args().ref(901).sooid(prof).data());
     CHECK_EQ(getAlbumById(7211).args, Args().int64(7211).data());
+    CHECK_EQ(openableAlbums({7211, 1ull << 40}, {"One", "Two"}).args,
+             Args().collection({Args().int64(7211).data(), Args().int64(1ull << 40).data()}).collection({Args().str("One").data(), Args().str("Two").data()}).data());
 
     // Focus values -> *BrowserFilter members: each column's Require / Exclude list, Match any as <stem>Mode Or (1); a column
     // the browser's filter lacks (Group on tracks, Works on albums) sends nothing; a Match-all column sends no mode.

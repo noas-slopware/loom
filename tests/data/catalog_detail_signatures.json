@@ -5,6 +5,7 @@
   "Sooloos.Broker.Api.Library::BrowsePerformerTracks(Sooloos.Broker.Api.Profile, Sooloos.Broker.Api.PerformerLite, Sooloos.Broker.Api.TrackBrowserSpec, Base.ResultCallback<Sooloos.Broker.Api.PerformerTracksBrowser>)",
   "Sooloos.Broker.Api.Library::GetAlbum(long, Base.ResultCallback<Sooloos.Broker.Api.Album>)",
   "Sooloos.Broker.Api.Library::GetOneBoxMoreFromGenre(Sooloos.Broker.Api.AlbumLite, System.Sooid, Base.ResultCallback<Sooloos.Broker.Api.DataList<Sooloos.Broker.Api.OneBox_MoreFromGenre>>)",
+  "Sooloos.Broker.Api.Library::GetOpenableAlbumsForMetadataAlbums(System.Collections.Generic.IList<long>, System.Collections.Generic.IList<string>, Base.ResultCallback<System.Collections.Generic.IList<Sooloos.Broker.Api.OpenableAlbum>>)",
   "Sooloos.Broker.Api.Nugs::GetArtistRecentReleases(Sooloos.Broker.Api.PerformerLite, int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
   "Sooloos.Broker.Api.Nugs::GetArtistReleases(Sooloos.Broker.Api.PerformerLite, int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
   "Sooloos.Broker.Api.Nugs::GetPopularArtistReleases(Sooloos.Broker.Api.PerformerLite, int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",

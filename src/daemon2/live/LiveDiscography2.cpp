@@ -173,6 +173,7 @@ struct LiveSource2::DiscographyState {
     std::vector<uint64_t> albumHeld;
     uint64_t discAlbum = 0;
     int discSeq = 0;
+    std::map<uint64_t, std::string> discAlbums;   // a disc's metadata album: the key of the album to open for it
     int folderSeq = 0;
 };
 
@@ -1083,7 +1084,55 @@ void LiveSource2::versionFacts(const ObjectGraph &g, const ValueMap &v, const Ro
     row["canAddToLibrary"] = !inLibrary(album) && (sources & (0x80 | 0x100 | 0x800)) != 0;
 }
 
-// dialog_disc_versions (albumdetails.broo:6226-6367): the disc's member album (resolve_openable_album(member_album_id) ->
+std::string LiveSource2::discAlbumKey(uint64_t metadataAlbum) const
+{
+    if (!m_discography || !metadataAlbum)
+        return {};
+    const auto it = m_discography->discAlbums.find(metadataAlbum);
+    return it == m_discography->discAlbums.end() ? std::string() : it->second;
+}
+
+// method_disc_openable_albums: Disc.MemberAlbumId is a metadata album. Library::GetAlbum doesn't know those, so the Core is
+// asked which album to open for each, and discs without one get no "Other versions".
+void LiveSource2::askDiscAlbums(const RoonObject &album, std::string &asked)
+{
+    const RoonObject *discs = m_session->graph().object(album.ref("Discs"));
+    std::vector<uint64_t> ids;
+    std::vector<std::string> titles;
+    std::string ask;
+    for (const Value &d : discs ? discs->items : ValueList{})
+        if (const uint64_t id = d.get("MemberAlbumId").toULongLong()) {
+            ids.push_back(id);
+            titles.push_back(d.get("Title").toString());
+            ask += std::to_string(id) + "=" + titles.back() + "\n";
+        }
+    if (ids.empty() || std::exchange(asked, ask) == ask)
+        return;
+    const Call c = calls::openableAlbums(ids, titles);
+    m_session->call(m_session->serviceOid("Library"), c.service, c.method, c.types, c.args,
+                    [this, life = m_life.guard(), oid = album.oid, ids](const CallResult &r) {
+        if (!life || !m_session || !r.success)
+            return;
+        const ObjectGraph &g = m_session->graph();
+        std::map<uint64_t, std::string> &open = discography().discAlbums;
+        for (uint64_t id : ids)
+            open.erase(id);
+        for (const Value &v : g.decodeListReturn(r.payload))
+            if (const RoonObject *a = g.object(v.get("Album").refOid()); a && a->field("AlbumId").toULongLong())
+                open[v.get("MetadataAlbumId").toULongLong()] = std::to_string(a->field("AlbumId").toULongLong());
+        const RoonObject *al = g.object(oid);
+        if (m_albumOid != oid || !al)
+            return;
+        Json headers = jget(m_roon.album(), "discHeaders");
+        const RoonObject *discs = g.object(al->ref("Discs"));
+        for (const Value &d : discs ? discs->items : ValueList{})
+            if (const std::string n = std::to_string(d.get("MediaNumber").toInt()); headers.is_object() && headers.contains(n))
+                headers[n]["memberAlbumKey"] = discAlbumKey(d.get("MemberAlbumId").toULongLong());
+        m_roon.props().merge("album", Json{{"discHeaders", headers}});
+    });
+}
+
+// dialog_disc_versions (albumdetails.broo:6226-6367): the disc's member album (askDiscAlbums() has found the one to open) ->
 // create_album_detail -> load), then its alternate_album_versions.by_quality: library albums first, non-duplicates first,
 // FLAC first, then by bit rate, MQA rate and explicit content (brooexposure_BROKERAlternateAlbumVersions). Rows: the version,
 // "N tracks", "Mixed track formats" or the format, the library / TIDAL / Qobuz / KKBOX marks; "notfound" when the album does
@@ -1259,6 +1308,7 @@ void LiveSource2::dropDiscography()
     ++d.albumSeq;
     d.discAlbum = 0;
     ++d.discSeq;
+    d.discAlbums.clear();
     ++d.folderSeq;
 }
 

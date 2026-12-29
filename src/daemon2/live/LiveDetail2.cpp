@@ -200,7 +200,7 @@ void LiveSource2::albumDetailExtras(const RoonObject &al, const std::vector<cons
             h["date"] = dateWords(dm.get("ReleaseDate"));
             h["year"] = dm.get("Year").isValid() ? Json(dm.get("Year").toInt()) : Json(nullptr);
             const Value member = dm.get("MemberAlbumId");
-            h["memberAlbumKey"] = member.isValid() && member.toULongLong() ? std::to_string(member.toULongLong()) : std::string();
+            h["memberAlbumKey"] = discAlbumKey(member.isValid() ? member.toULongLong() : 0);   // the id is Roon's metadata album
             h["memberAlbumTitle"] = dm.get("MemberAlbumTitle").toString();
             h["memberAlbumArtist"] = plainCredits(dm.get("MemberAlbumArtist").toString());
             headers[k] = h;

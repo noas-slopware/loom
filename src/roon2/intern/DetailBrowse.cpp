@@ -522,6 +522,16 @@ Call getAlbumById(uint64_t albumId)
     return mk("Library", "GetAlbum", {"long", "ResultCallback<Album>"}, Args().int64(albumId).data());
 }
 
+Call openableAlbums(const std::vector<uint64_t> &metadataAlbums, const std::vector<std::string> &titles)
+{
+    std::vector<Bytes> names;
+    names.reserve(titles.size());
+    for (const std::string &t : titles)
+        names.push_back(Args().str(t).data());
+    return mk("Library", "GetOpenableAlbumsForMetadataAlbums", {"IList<long>", "IList<string>", "ResultCallback<IList<OpenableAlbum>>"},
+              Args().refCollection(metadataAlbums).collection(names).data());   // a long is written as an oid is
+}
+
 } // namespace calls
 
 } // namespace loom::intern2

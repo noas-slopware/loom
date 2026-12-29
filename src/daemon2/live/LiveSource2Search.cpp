@@ -751,6 +751,7 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
             size_t at = 0;                          // the next row to look at; a FLUSH starts over
             bool made = false;                      // a row since the page was last shown
             bool shown = false;
+            std::string discAlbums;                 // askDiscAlbums()
         };
         const auto page = std::make_shared<Page>();
         auto fill = [this, life, base, page, session = m_session.get()] {
@@ -1063,6 +1064,7 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
             album["statusText"] = "";
             // Into the page: the sections that have come by now stay.
             m_roon.props().merge("album", std::move(album));
+            askDiscAlbums(*al, page->discAlbums);
             page->shown = true;
             page->made = false;
             if (complete)   // credits' people and other versions come in a batch later; refill then

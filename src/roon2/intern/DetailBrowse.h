@@ -108,8 +108,11 @@ Call nugsArtistAlbums(const std::string &method, uint64_t performer, int offset,
 Call nugsSimilarReleases(uint64_t album, int offset, int count);
 // Library::GetOneBoxMoreFromGenre(AlbumLite, Sooid, cb<DataList<OneBox_MoreFromGenre>>): more_from_genre.
 Call oneBoxMoreFromGenre(uint64_t album, const Bytes &profileId);
-// Library::GetAlbum(long albumid, cb<Album>): a disc's member album for dialog_disc_versions.
+// Library::GetAlbum(long albumid, cb<Album>): a disc's own album for dialog_disc_versions.
 Call getAlbumById(uint64_t albumId);
+// Library::GetOpenableAlbumsForMetadataAlbums(IList<long>, IList<string>, cb<IList<OpenableAlbum>>): the albums that can be
+// opened (from the library, or else streaming) for the metadata albums the discs of a box set are; the titles are the discs'.
+Call openableAlbums(const std::vector<uint64_t> &metadataAlbums, const std::vector<std::string> &titles);
 } // namespace calls
 
 } // namespace loom::intern2

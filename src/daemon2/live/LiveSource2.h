@@ -773,6 +773,9 @@ private:
     void loadArtistShows(bool more);
     void loadAlbumSections(uint64_t album, std::function<void(const Json &)> apply);
     void loadDiscVersions(int disc, const std::string &memberKey);
+    // Which of the box set's discs are albums that can be opened, asked once for each `asked` (what was asked last).
+    void askDiscAlbums(const RoonObject &album, std::string &asked);
+    std::string discAlbumKey(uint64_t metadataAlbum) const;   // "" when it can't be opened, or isn't known yet
     void watchFolderCounts();
     void dropDiscography();   // the session closed: forget its oids (LiveDiscography2.cpp)
     static void versionFacts(const ObjectGraph &g, const ValueMap &v, const RoonObject &album, Json &row);
