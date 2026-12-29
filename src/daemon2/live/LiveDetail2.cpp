@@ -1055,7 +1055,9 @@ bool LiveSource2::handleDetailCommand(const std::string &command, const Json &ar
                         complete = false;
                         continue;
                     }
-                    rows.push_back(personRow(m_session->graph(), *p));
+                    Json row = personRow(m_session->graph(), *p);
+                    row["name"] = row["title"];   // the editors take a performer {id, name, image}
+                    rows.push_back(std::move(row));
                 }
                 pset(m_roon, "artistPicker", Json::object({{"filter", filter}, {"loading", !complete}, {"rows", rows}}));
                 return complete;
