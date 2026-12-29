@@ -459,6 +459,59 @@ Entries presetMenu(const Json &presets, std::function<void(const std::string &oi
     return out;
 }
 
+// Hundreds of them: a list to look through, not a menu.
+void chooseManufacturer(std::function<void(const std::string &oid)> chosen)
+{
+    struct Maker {
+        std::string name, low, oid;
+        int count;
+    };
+    const auto all = std::make_shared<std::vector<Maker>>();
+    for (const Json &x : asArray(jget(Backend::get().prop("dspHeadphoneDb"), "vendors")))
+        all->push_back({jstr(x, "name"), base::toLowerAscii(jstr(x, "name")), jstr(x, "oid"), jint(x, "count")});
+    std::sort(all->begin(), all->end(), [](const Maker &a, const Maker &b) { return a.low < b.low; });
+    const auto shown = std::make_shared<std::vector<std::string>>();
+    auto d = std::make_unique<Dialog>("Choose Manufacturer", 300, 300);
+    Dialog *raw = d.get();
+    auto *label = raw->add<Label>(kThemeSystemFont, teFlushRight);
+    label->set("Find:");
+    auto *find = raw->add<TextField>();
+    auto *list = raw->add<CheckList>();
+    list->empty = "No manufacturer is called that";
+    raw->button("Choose", [=] {
+        const int i = list->current();
+        if (i < 0 || size_t(i) >= shown->size())
+            return false;
+        chosen((*shown)[size_t(i)]);
+        return true;
+    });
+    raw->cancelButton();
+    raw->framed = {list};
+    raw->arrange = [=](Rect r) {
+        label->place(rect(r.left, r.top + 2, r.left + 40, r.top + 18));
+        find->place(rect(r.left + 46, r.top, r.right, r.top + 22));
+        list->place(rect(r.left, r.top + 32, r.right, r.bottom));
+    };
+    const auto fill = [=] {
+        const std::string q = base::toLowerAscii(base::trimmed(find->text()));
+        std::vector<CheckList::Line> lines;
+        shown->clear();
+        for (const Maker &m : *all)
+            if (q.empty() || m.low.find(q) != std::string::npos) {
+                lines.push_back({m.name, counted(m.count, "model"), -1});
+                shown->push_back(m.oid);
+            }
+        list->set(std::move(lines));
+        list->setCurrent(0);
+        list->scrollTo(0);
+        raw->enableDefault(!shown->empty());
+    };
+    find->changed = fill;
+    fill();
+    App::get().show(std::move(d));
+    raw->focus(find);
+}
+
 } // namespace
 
 MuseWindow::MuseWindow(const Rect &where) : Window(Kind::Document, "MUSE", where)
@@ -602,7 +655,7 @@ void MuseWindow::headphones(std::vector<FormRow> &rows, const Json &item)
         rows.push_back({.kind = RowKind::Buttons, .actions = {{"Update", [sub, oid = jstr(update, "oid")] { call("dspHeadphoneSetPreset", Json{{"oid", sub}, {"preset", oid}}); }}}});
     }
     rows.push_back({.kind = RowKind::Buttons, .actions = {{"Clear", [sub] { call("dspHeadphoneSetPreset", Json{{"oid", sub}, {"preset", nullptr}}); }, preset.is_object()},
-                                                       {"Export to Parametric EQ…", [sub, now] {
+                                                       {"Export to Parametric EQ…", [sub, now = author + (author.empty() ? "" : " - ") + jstr(preset, "product")] {
                                                             askText("Export to Parametric EQ", "Name:", now, "Export", [sub](const std::string &n) {
                                                                 const std::string name = base::trimmed(n), low = base::toLowerAscii(name);
                                                                 const auto send = [sub, name] { call("dspHeadphoneExport", Json{{"oid", sub}, {"name", name}}); };
@@ -620,17 +673,12 @@ void MuseWindow::headphones(std::vector<FormRow> &rows, const Json &item)
     const Json &db = Backend::get().prop("dspHeadphoneDb");
     const Json vendors = asArray(jget(db, "vendors")), products = asArray(jget(db, "products"));
     if (!vendors.empty()) {
-        FormRow v{.kind = RowKind::Choice, .id = "vendor", .label = "Manufacturer"};
-        Json oids = Json::array();
-        for (const Json &x : vendors) {
-            v.options.push_back(std::format("{} ({})", jstr(x, "name"), jint(x, "count")));
-            oids.push_back(jstr(x, "oid"));
-        }
-        v.chosen = [this, sub, oids](int i) {
-            m_product = -1;
-            call("dspHeadphoneBrowse", Json{{"oid", sub}, {"vendor", oids[size_t(i)]}});
-        };
-        rows.push_back(std::move(v));
+        rows.push_back({.kind = RowKind::Buttons, .actions = {{"Choose Manufacturer…", [this, sub] {
+                                                               chooseManufacturer([this, sub](const std::string &oid) {
+                                                                   m_product = -1;
+                                                                   call("dspHeadphoneBrowse", Json{{"oid", sub}, {"vendor", oid}});
+                                                               });
+                                                           }}}});
     }
     if (const std::string q = jstr(db, "query"); !q.empty() && products.empty() && vendors.empty() && !jbool(db, "loading"))
         rows.push_back(note("No matches for “" + q + "”."));
@@ -647,7 +695,8 @@ void MuseWindow::headphones(std::vector<FormRow> &rows, const Json &item)
         if (asArray(jget(products[size_t(m_product)], "presets")).empty())
             rows.push_back(note("No presets found for this headphone model."));
         for (const Json &x : asArray(jget(products[size_t(m_product)], "presets"))) {
-            rows.push_back(note(jstr(x, "author") + (jstr(x, "type").empty() ? "" : ", " + jstr(x, "type")) + (jstr(x, "details").empty() ? "" : "\n" + jstr(x, "details"))));
+            const std::string type = jstr(x, "type") == "parametric_eq" ? "Parametric EQ" : jstr(x, "type");
+            rows.push_back(note(jstr(x, "author") + (type.empty() ? "" : ", " + type) + (jstr(x, "details").empty() ? "" : "\n" + jstr(x, "details"))));
             rows.push_back({.kind = RowKind::Buttons, .actions = {{"Use This Preset", [sub, oid = jstr(x, "oid")] { call("dspHeadphoneSetPreset", Json{{"oid", sub}, {"preset", oid}}); }}}});
         }
         rows.push_back({.kind = RowKind::Buttons, .actions = {{"All Manufacturers", [this, sub] {
