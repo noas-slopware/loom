@@ -690,6 +690,8 @@ void MuseWindow::headphones(std::vector<FormRow> &rows, const Json &item)
                                                                std::vector<Pick> from;
                                                                for (const Json &x : asArray(jget(Backend::get().prop("dspHeadphoneDb"), "vendors")))
                                                                    from.push_back({jstr(x, "name"), counted(jint(x, "count"), "model"), jstr(x, "oid")});
+                                                               if (from.empty())   // the click ended a search, and that found models
+                                                                   return;
                                                                pickOne("Choose Manufacturer", "No manufacturer is called that", std::move(from), [this, sub](const std::string &oid) {
                                                                    m_product = -1;
                                                                    call("dspHeadphoneBrowse", Json{{"oid", sub}, {"vendor", oid}});
@@ -707,6 +709,8 @@ void MuseWindow::headphones(std::vector<FormRow> &rows, const Json &item)
                                                                    std::vector<Pick> from;
                                                                    for (const Json &x : asArray(jget(Backend::get().prop("dspHeadphoneDb"), "products")))
                                                                        from.push_back({jstr(x, "vendor") + " " + jstr(x, "name"), counted(jint(x, "count"), "preset"), jstr(x, "oid")});
+                                                                   if (from.empty())   // or manufacturers
+                                                                       return;
                                                                    pickOne("Choose Model", "No model is called that", std::move(from), [this](const std::string &oid) {
                                                                        const Json have = asArray(jget(Backend::get().prop("dspHeadphoneDb"), "products"));
                                                                        for (size_t i = 0; i < have.size(); ++i)

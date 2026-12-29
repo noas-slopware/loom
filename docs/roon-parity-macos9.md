@@ -53,9 +53,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-40 | Notifications bell (Core messages) | Browser header | different App.cpp (Window menu item "Messages (New)" instead of a badge.) |
 | SH-41 | Bookmarks button and menu | Browser header | done App.cpp:763 (Go > Add Bookmark… and Bookmarks submenu (Bookmarks.cpp:148) with Edit Bookmarks…) |
 | SH-42 | Add bookmark dialog | Browser header | done Bookmarks.cpp:148 (name prompt; an empty name disables the button instead of an inline error) |
-| SH-43 | Manage bookmarks dialog | Browser header | in the code Bookmarks.cpp (list with multi-selection (instead of check boxes), drag reorder, Rename…, Delete, empty text) |
-| SH-44 | Rename bookmark dialog | Browser header | in the code Bookmarks.cpp (Rename Bookmark prompt) |
-| SH-45 | Bookmark storage: shared with the Core | Browser header | in the code Bookmarks.cpp (bookmarkAddPage on the Core; rename/delete/move too) |
+| SH-43 | Manage bookmarks dialog | Browser header | not exercised Bookmarks.cpp:154 (list with multi-selection (instead of check boxes), drag reorder, Rename…, Delete, empty text) |
+| SH-44 | Rename bookmark dialog | Browser header | not exercised Bookmarks.cpp:127 (Rename Bookmark prompt) |
+| SH-45 | Bookmark storage: shared with the Core | Browser header | not exercised Bookmarks.cpp:37 (bookmarkAddPage on the Core; rename/delete/move too) |
 | SH-46 | Profile button and profile popup | Browser header | done App.cpp:706 (Profile switching is in the File menu's Profile submenu.) |
 | SH-47 | "Manage profiles" link in the profile popup | Browser header | done App.cpp:683 (File > Profile > Manage Profiles….) |
 | SH-48 | Account nag in the top bar | none | excluded |
@@ -831,8 +831,8 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | MU-12 | Delete a preset | MUSE window | not exercised Muse.cpp:434 (Delete submenu) |
 | MU-13 | Save preset as dialog_save_dsp_preset | MUSE window | not exercised Muse.cpp:434 (Save asks before replacing; empty name disables the button.) |
 | MU-14 | Manage presets dialog_manage_dsp_presets | MUSE window | not exercised Muse.cpp:434 (Rename/Delete submenus cover it) |
-| MU-15 | Apply changes | MUSE window | in the code Muse.cpp |
-| MU-16 | Settings menu menu_dsp_settings | MUSE window | in the code Muse.cpp (in the general pane, no gear menu) |
+| MU-15 | Apply changes | MUSE window | done Muse.cpp:632 |
+| MU-16 | Settings menu menu_dsp_settings | MUSE window | done Muse.cpp:630 (in the general pane, no gear menu) |
 | MU-17 | Automatically apply settings | MUSE window | done Muse.cpp:541 |
 | MU-18 | Reset to default | MUSE window | done Muse.cpp:650 |
 | MU-19 | Bypass all filters / restore | MUSE window | done Muse.cpp:629 |
@@ -848,18 +848,18 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | MU-31 | Headroom adjustment (dB) | MUSE window: headroom | done Muse.cpp:302 |
 | MU-32 | Show clipping indicator | MUSE window: headroom | done Muse.cpp:302 |
 | MU-33 | Mode dropdown | MUSE window: sample rate | done Muse.cpp:302 |
-| MU-34 | DSD sample rate | MUSE window: sample rate | in the code Muse.cpp |
+| MU-34 | DSD sample rate | MUSE window: sample rate | not exercised Muse.cpp:302 |
 | MU-35 | Per-input-rate output table | MUSE window: sample rate | done Muse.cpp:758 |
 | MU-36 | Conversion filter | MUSE window: sample rate | done Muse.cpp:302 |
-| MU-37 | Sigma-Delta modulator and SDM gain | MUSE window: sample rate | in the code Muse.cpp |
-| MU-38 | Parallelize modulator, native DSD processing | MUSE window: sample rate | in the code Muse.cpp |
+| MU-37 | Sigma-Delta modulator and SDM gain | MUSE window: sample rate | not exercised Muse.cpp:302 |
+| MU-38 | Parallelize modulator, native DSD processing | MUSE window: sample rate | not exercised Muse.cpp:302 |
 | MU-39 | DSD to PCM filter and gain | MUSE window: sample rate | done Muse.cpp:302 |
 | MU-40 | Explanation and link | MUSE window: crossfeed | done Muse.cpp:665 |
 | MU-41 | Preset | MUSE window: crossfeed | done Muse.cpp:302 |
 | MU-42 | Cut frequency and feed level | MUSE window: crossfeed | done Muse.cpp:302 |
 | MU-43 | Description | MUSE window: speakers | done Muse.cpp:776 |
-| MU-44 | Per-speaker rows | MUSE window: speakers | in the code Muse.cpp (Invert phase only when supported.) |
-| MU-45 | Invert phase for all channels | MUSE window: speakers | in the code Muse.cpp |
+| MU-44 | Per-speaker rows | MUSE window: speakers | done Muse.cpp:786 (Invert phase only when supported.) |
+| MU-45 | Invert phase for all channels | MUSE window: speakers | done Muse.cpp:302 |
 | MU-46 | Description and current filter | MUSE window: convolution | done Muse.cpp:790 |
 | MU-47 | Browse and upload a filter | MUSE window: convolution | not exercised Muse.cpp:800 |
 | MU-48 | Clear the filter | MUSE window: convolution | done Muse.cpp:802 |
@@ -870,7 +870,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | MU-53 | Zoom the graph | MUSE window: parametric EQ | done Muse.cpp:249 (Zoom In and Zoom Out buttons.) |
 | MU-54 | Pre-gain slider | MUSE window: parametric EQ | different Muse.cpp (Number field instead of a vertical slider.) |
 | MU-55 | Band selector menu menu_dsp_band_selector and Add band | MUSE window: parametric EQ | done Muse.cpp:287 (Add Band has a type menu; every band is listed; empty hint shown.) |
-| MU-56 | Band options menu menu_band_options and remove confirm | MUSE window: parametric EQ | in the code Muse.cpp (Remove Band asks first.) |
+| MU-56 | Band options menu menu_band_options and remove confirm | MUSE window: parametric EQ | done Muse.cpp:278 (Remove Band asks first.) |
 | MU-57 | Band type picker popup_filter_type_picker | MUSE window: parametric EQ | different Muse.cpp (Pop-up menu with the chosen type's description; no pictures.) |
 | MU-58 | Band parameters | MUSE window: parametric EQ | different Muse.cpp (Number fields instead of sliders.) |
 | MU-59 | "Save/load EQ" menu menu_parametric_equalizer | MUSE window: parametric EQ | not exercised Muse.cpp:807 (Save/load menu; saving an existing name asks.) |
@@ -883,8 +883,8 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | MU-66 | Generic IIR filter (sos) | MUSE window: procedural EQ | done Muse.cpp:382 |
 | MU-67 | Mix (remix) rules | MUSE window: procedural EQ | done Muse.cpp:380 |
 | MU-68 | Add mixing rule dialog_dsp_peq_add_mixing_rule | MUSE window: procedural EQ | done Muse.cpp:360 (Add Mixing Rule dialog.) |
-| MU-69 | Delay operation | MUSE window: procedural EQ | in the code Muse.cpp (Hidden delay channels follow Show all channels.) |
-| MU-70 | Volume operation | MUSE window: procedural EQ | in the code Muse.cpp |
+| MU-69 | Delay operation | MUSE window: procedural EQ | done Muse.cpp:383 (Hidden delay channels follow Show all channels.) |
+| MU-70 | Volume operation | MUSE window: procedural EQ | done Muse.cpp:394 |
 | MU-71 | Invert phase and Mute channels operations, "Apply to channels:" | MUSE window: procedural EQ | done Muse.cpp:425 |
 | MU-72 | Show all channels | MUSE window: procedural EQ | done Muse.cpp:380 (Show all channels applies to delay rows and channel boxes.) |
 | MU-73 | Load the database when the editor opens | MUSE window: headphone EQ | different Muse.cpp (The logo is brand art; own line names the open headphone database.) |
@@ -892,15 +892,15 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | MU-75 | Search | MUSE window: headphone EQ | done Muse.cpp:668 (Search field with "No matches" text; clearing the field resets.) |
 | MU-76 | Select a preset, selected card, update | MUSE window: headphone EQ | done Muse.cpp:675 (Selected preset with author, and Update.) |
 | MU-77 | Clear selected preset | MUSE window: headphone EQ | done Muse.cpp:650 (Clear is enabled with a selected preset.) |
-| MU-78 | Export to Parametric EQ dialog_ohd_export_to_parametric | MUSE window: headphone EQ | in the code Muse.cpp |
-| MU-79 | Custom repo dialog_ohd_custom_url and Clear Custom Repo | MUSE window: headphone EQ | in the code Muse.cpp (Custom repository address field and Clear Custom Repository.) |
+| MU-78 | Export to Parametric EQ dialog_ohd_export_to_parametric | MUSE window: headphone EQ | not exercised Muse.cpp:671 |
+| MU-79 | Custom repo dialog_ohd_custom_url and Clear Custom Repo | MUSE window: headphone EQ | not exercised Muse.cpp:735 (Custom repository address field and Clear Custom Repository.) |
 | MU-80 | Load status and errors | MUSE window: headphone EQ | in the code Muse.cpp |
 | MU-81 | Attribution | MUSE window: headphone EQ | done Muse.cpp:716 ("Preset created by" and "Distributed by OPRA from Roon".) |
 | MU-82 | Audeze presets list | none | excluded (Roon's Audeze product pictures, client artwork) |
-| MU-83 | Audeze "Customize": mix and filter type | MUSE window: Audeze, Radiance, Sonarworks | in the code Muse.cpp (generic controls; option descriptions not shown) |
-| MU-84 | Audeze room emulation | MUSE window: Audeze, Radiance, Sonarworks | in the code Muse.cpp |
-| MU-85 | Sonarworks | MUSE window: Audeze, Radiance, Sonarworks | in the code Muse.cpp |
-| MU-86 | Radiance (room correction) | MUSE window: Audeze, Radiance, Sonarworks | in the code Muse.cpp |
+| MU-83 | Audeze "Customize": mix and filter type | MUSE window: Audeze, Radiance, Sonarworks | done Muse.cpp:302 (generic controls; option descriptions not shown) |
+| MU-84 | Audeze room emulation | MUSE window: Audeze, Radiance, Sonarworks | not exercised Muse.cpp:302 |
+| MU-85 | Sonarworks | MUSE window: Audeze, Radiance, Sonarworks | not exercised Muse.cpp:741 |
+| MU-86 | Radiance (room correction) | MUSE window: Audeze, Radiance, Sonarworks | not exercised Muse.cpp:754 |
 
 ## Settings
 
