@@ -123,24 +123,24 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-03 | Discover tile | Home page | done Pages.cpp:2052 (Discover button on Home opens the Discover page.) |
 | HM-04 | Recent activity card and Played / Added tabs | Home page | done Pages.cpp:2061 (Played/Added buttons, remembered; block shown while either list has items) |
 | HM-05 | Recent activity item kinds and actions | Home page | in the code Pages.cpp (Recent items open by kind; a track cover opens its album with the track selected.) |
-| HM-06 | Recent activity MORE (view all) | Home page | in the code Page.cpp ("Show all N" expands the block in place) |
+| HM-06 | Recent activity MORE (view all) | Home page | done Page.cpp:391 ("Show all N" expands the block in place) |
 | HM-07 | Listen Later card on Home | Home page | in the code Pages.cpp (pending items, empty text and "You're all caught up" (own wording)) |
 | HM-08 | Listen Later card: view all | Home page | in the code Page.cpp (Show all shows the whole shelf.) |
 | HM-09 | Daily Picks hero | Home page | in the code Pages.cpp (the box is a titled cover row with its date) |
 | HM-10 | Daily Picks box templates and reason lines | Home page | in the code Pages.cpp (reason or release line in the title; performers or albums covers) |
 | HM-11 | Daily Picks paging | Home page | in the code Pages.cpp (all boxes are stacked on the page instead of paged) |
-| HM-12 | Daily Picks view all | Home page | in the code Page.cpp |
+| HM-12 | Daily Picks view all | Home page | done Page.cpp:391 |
 | HM-13 | Daily Picks day rollover | Home page | in the code LiveHomeMore2.cpp (Handled by the in-process backend.) |
 | HM-14 | Daily Picks debug lines | none | n/a (dev/test) |
 | HM-15 | New releases for you card | Home page | done Pages.cpp:2111 |
 | HM-16 | New releases sort dropdown | Home page | done Pages.cpp:2111 (Sort by Relevance / Sort by Newest, remembered) |
 | HM-17 | New releases empty text | Home page | in the code Pages.cpp (Both empty texts are there.) |
 | HM-18 | New releases MORE | Home page | in the code Page.cpp ("Show all N") |
-| HM-19 | Your Daily Mixes | Home page | in the code Pages.cpp (Your Daily Mixes) |
+| HM-19 | Your Daily Mixes | Home page | done Pages.cpp:2137 (Your Daily Mixes) |
 | HM-20 | Daily mix tile: play and menu | Home page | in the code Pages.cpp (opens the mix page; play actions and Save daily mix come from the contextual item menu) |
 | HM-21 | Playlists by Roon | Home page | done Pages.cpp:2127 (Playlists by Roon, with Show all) |
 | HM-22 | Recent listening card | Home page | done Pages.cpp:2156 |
-| HM-23 | Calendar day / week click: listening details | Home page | in the code Pages.cpp |
+| HM-23 | Calendar day / week click: listening details | Home page | done Pages.cpp:2150 |
 | HM-24 | What you've been listening to: period dropdown | Home page | in the code Pages.cpp (period popup, stored on the Core) |
 | HM-25 | Genres donut and legend | Home page | different Pages.cpp (Genre list with hours instead of a donut graph.) |
 | HM-26 | Genre legend entries are links | Home page | in the code Pages.cpp (Genres have Open links.) |
@@ -168,7 +168,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-48 | Top releases dialog | Listening details dialog | in the code Extras.cpp |
 | HM-49 | Discover page and data | Discover page | done Pages.cpp:555 (Discover boxes from the Core, loading/failed texts) |
 | HM-50 | Box kinds and their captions | Discover page | done Pages.cpp:562 (All box kinds and captions are shown.) |
-| HM-51 | Discover box actions | Discover page | in the code Pages.cpp |
+| HM-51 | Discover box actions | Discover page | done Pages.cpp:463 |
 | HM-52 | "Unavailable" boxes | none | n/a (Roon 2.75 never shows it) |
 | HM-53 | Discover empty state and Add Music | Discover page | in the code Pages.cpp (Empty Discover offers Add Music….) |
 | HM-54 | Discover reload (^R) | Discover page | in the code Pages.cpp (Reload button and View > Refresh (Cmd-R)) |
@@ -452,13 +452,13 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-119 | Playlist filter | Playlist page | in the code Browser.cpp (Matches title, artist, album, composer and path; status shows the match count.) |
 | DT-120 | Edit playlist dialog | Playlist page | in the code Editors.cpp (Edit window applies at once; delete is in the Item menu; read-only note and local copy.) |
 | DT-121 | Duplicate warning | Playlist page | in the code ItemMenu.cpp |
-| DT-122 | Editorial playlist layout | Playlist page | in the code PageBar.cpp |
+| DT-122 | Editorial playlist layout | Playlist page | done PageBar.cpp:47 |
 | DT-123 | Phone layout | none | n/a (no phone layout) |
-| DT-124 | Open a mix, loading and error | Mix page | in the code PageBar.cpp (Mix and items load errors shown.) |
-| DT-125 | Header: cover, name, description, counts | Mix page | in the code PageBar.cpp |
+| DT-124 | Open a mix, loading and error | Mix page | done PageBar.cpp:170 (Mix and items load errors shown.) |
+| DT-125 | Header: cover, name, description, counts | Mix page | done PageBar.cpp:170 |
 | DT-126 | Play buttons | Mix page | in the code PageBar.cpp |
 | DT-127 | Save as playlist | Mix page | in the code PageBar.cpp |
-| DT-128 | Track list | Mix page | in the code Browser.cpp |
+| DT-128 | Track list | Mix page | done Browser.cpp:171 |
 | DT-129 | Label page = album browser filtered by label | none | in the code Pages.cpp |
 | DT-130 | Pinned title bar that scrolls to the top | Page view | different Scroller.cpp (Header click to top is the Home key.) |
 | DT-131 | Focus value pickers used on detail pages | Page view | in the code Focus.cpp (Focus pickers on artist and composition pages; the album page's missing Focus is DT-20.) |
@@ -468,7 +468,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ID | Feature | Where | Status |
 |---|---|---|---|
 | SV-01 | Tab bar | TIDAL page | done Pages.cpp:2332 (tab popup) |
-| SV-02 | WHAT'S NEW shelves | TIDAL page | in the code Pages.cpp (View all opens a titled page with filter and select all.) |
+| SV-02 | WHAT'S NEW shelves | TIDAL page | done Pages.cpp:1462 (View all opens a titled page with filter and select all.) |
 | SV-03 | EXPLORE: genre buttons | TIDAL page | done Pages.cpp:401 (Services.inc Genres shelf) |
 | SV-04 | EXPLORE: mood buttons | TIDAL page | in the code Pages.cpp (Services.inc Moods shelf) |
 | SV-05 | EXPLORE shelves | TIDAL page | done Pages.cpp:2093 |
@@ -520,13 +520,13 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SV-51 | "Local stations" section | Live Radio page | done Pages.cpp:2487 (Sort menu with direction on local stations.) |
 | SV-52 | "Categories" section | Live Radio page | done Pages.cpp:2500 |
 | SV-53 | "Popular stations" section | Live Radio page | done Pages.cpp:2518 (Sort menu on popular stations.) |
-| SV-54 | "More" view-all page for stations | Live Radio page | in the code Pages.cpp (Show all expands in place with the section's sort.) |
+| SV-54 | "More" view-all page for stations | Live Radio page | done Pages.cpp:361 (Show all expands in place with the section's sort.) |
 | SV-55 | Sort dropdowns | Live Radio page | done Pages.cpp:2520 (Popularity, Name, Frequency and direction.) |
 | SV-56 | Language / region picker | Live Radio page | done Pages.cpp:2469 (Multi-language menu with All Languages.) |
 | SV-57 | Local stations radius | Live Radio page | done Pages.cpp:2404 (units follow the Mac's metric setting, not the Core country) |
 | SV-58 | Filter box | Live Radio page | in the code Pages.cpp (Filter This Page with no-match text.) |
 | SV-59 | Network error and focus-empty states | Live Radio page | in the code Pages.cpp (Network error and focus-empty texts.) |
-| SV-60 | Station tile | Live Radio page | in the code Pages.cpp (Opening a station shows its window with Play; Item menu acts on it.) |
+| SV-60 | Station tile | Live Radio page | done Pages.cpp:361 (Opening a station shows its window with Play; Item menu acts on it.) |
 | SV-61 | Library list | My Live Radio grid | n/a (the Core sends no columns to focus radio on) |
 | SV-62 | "Add station" link | My Live Radio grid | done Editors.cpp:1337 (Add Station… and Browse Live Radio buttons.) |
 | SV-63 | Filter box | My Live Radio grid | in the code Browser.cpp (No stations match text.) |

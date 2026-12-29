@@ -2138,12 +2138,10 @@ Pages::Blocks Pages::home()
     add(out, covers("roon", "Playlists by Roon", jget(h, "roonPlaylists"), "playlist", Icon::Playlist));
     if (const Json &l = jget(h, "listening"); l.is_object() && jint(l, "total")) {
         std::vector<std::pair<std::string, Rich>> f = {{"Last 4 weeks", plain(hours(jint(l, "total")))}};
-        int week = 0;
-        for (const Json &w : asArray(jget(l, "weeks"))) {
-            ++week;
-            const std::string label = jstr(w, "label");
-            f.emplace_back(label.empty() ? "Week " + std::to_string(week) : label, plain(hours(jint(w, "minutes"))));
-        }
+        const Json weeks = asArray(jget(l, "weeks"));   // oldest first
+        static const char *const names[] = {"This week", "Last week", "Two weeks ago", "Older"};
+        for (size_t i = 0; i < weeks.size(); ++i)
+            f.emplace_back(names[std::min<size_t>(weeks.size() - 1 - i, 3)], plain(hours(jint(weeks[i], "minutes"))));
         int day = 0;
         for (size_t w = 0; w < asArray(jget(l, "weeks")).size(); ++w) {
             const Json days = asArray(jget(jget(l, "weeks")[w], "days"));

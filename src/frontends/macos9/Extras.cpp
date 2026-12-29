@@ -288,7 +288,7 @@ void listeningDialog(int first, int last)
     const auto fill = [l, shown] {
         const Json &d = prop("listeningDetails");
         const Json &rows = asArray(jget(d, *shown));
-        l.note->set(jbool(d, "loading") || d.empty() ? "Loading…" : jstr(d, "header"));
+        l.note->set(jbool(d, "loading") || d.empty() ? "Loading…" : rows.empty() ? jstr(d, "header") + "  Nothing was played." : jstr(d, "header"));
         l.table->rows.setList(numbered(rows));
     };
     PopUp *p = popUpOver(l, [shown, fill](int i) {
