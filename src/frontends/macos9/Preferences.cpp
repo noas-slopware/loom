@@ -506,7 +506,8 @@ Rows_ playActions(State &, FormDialog &)
 // Artists or compositions merged into others, to part them again.
 void showMerged(const std::string &title, const std::string &list, const std::string &kind)
 {
-    const auto name = [](const Json &r, const char *side) { return jstr(jget(r, side), "name"); };
+    call("libraryMappingsLoad", Json{{"what", list}});
+    const auto name = [](const Json &r, const char *side) { return base::jstrOr(jget(r, side), "name", jstr(jget(r, side), "title")); };
     const ListDialog l = listDialog(title, 460, 290, {{"Merged", 200, [name](const Json &r) { return name(r, "source"); }}, {"Into", 200, [name](const Json &r) { return name(r, "target"); }}}, true);
     const auto fill = [l, list, name] {
         const std::string q = base::toLowerAscii(base::trimmed(l.filter->text()));
@@ -514,7 +515,9 @@ void showMerged(const std::string &title, const std::string &list, const std::st
         for (const Json &m : asArray(jget(prop("libraryMappings"), list)))
             if (q.empty() || base::toLowerAscii(name(m, "source") + "\n" + name(m, "target")).find(q) != std::string::npos)
                 rows.push_back(m);
-        l.note->set(rows.empty() ? (q.empty() ? "Nothing is merged." : "Nothing found.") : "");
+        const Json &all = prop("libraryMappings");
+        l.note->set(jstr(all, "failed") == list ? "Roon couldn't load the list." : !jget(all, list.c_str()).is_array() || jstr(all, "loading") == list ? "Loading…"
+                    : rows.empty() ? (q.empty() ? "Nothing is merged." : "Nothing found.") : "");
         l.table->rows.setList(std::move(rows));
     };
     l.filter->changed = fill;
@@ -522,7 +525,7 @@ void showMerged(const std::string &title, const std::string &list, const std::st
     l.dialog->sideButton("Unmerge", [l, kind] {
         Json sources = Json::array();
         for (const int i : l.table->selection())
-            sources.push_back(jstr(jget(l.table->rows.row(i), "source"), "id"));
+            sources.push_back(jstr(jget(l.table->rows.row(i), "source"), "oid"));
         if (!sources.empty())
             call("unmerge", Json{{"kind", kind}, {"sources", sources}});
         return false;
@@ -632,6 +635,13 @@ Rows_ library(State &, FormDialog &)
                                                                                                           : "Map genres embedded in your music files to genres within Roon."));
     if (supported("skippedFiles"))
         rows.push_back(buttons({{"Skipped Files…", [] { skippedFiles(); }}}, "", "See a list of files that Roon skipped while importing."));
+    std::vector<Action> merged;
+    if (supported("performers"))
+        merged.push_back({"Merged Artists…", [] { showMerged("Merged Artists", "artists", "artist"); }});
+    if (supported("works"))
+        merged.push_back({"Merged Compositions…", [] { showMerged("Merged Compositions", "works", "work"); }});
+    if (!merged.empty())
+        rows.push_back(buttons(merged, "", "See what you merged, and take it apart again."));
     rows.push_back(buttons({{"Clean Up Library…", [] {
                                  cleanUp();
                              }}}));
@@ -669,10 +679,6 @@ Rows_ library(State &, FormDialog &)
         rows.push_back(head("Background work", "When the server updates metadata and does its maintenance."));
         rows.push_back(buttons({{"Schedule…", workSchedule}}, "", when));
     }
-    for (const auto &[what, list, kind, title] : {std::tuple{"performers", "artists", "artist", "Merged artists"}, {"works", "works", "work", "Merged compositions"}})
-        if (jbool(can, what) && !asArray(jget(maps, list)).empty()) {
-            rows.push_back(buttons({{"Show…", [list = std::string(list), kind = std::string(kind), title = std::string(title)] { showMerged(title, list, kind); }}}, title, std::to_string(asArray(jget(maps, list)).size()) + " merged"));
-        }
     return rows;
 }
 
@@ -824,20 +830,20 @@ struct Panel {
     const char *title;
     Rows_ (*rows)(State &, FormDialog &);
     std::set<std::string> props;
-    const char *load = nullptr;   // what it needs from the Core
+    std::vector<const char *> load = {};   // what it asks the Core for as it opens
 };
 
 const std::vector<Panel> &panels()
 {
     static const std::vector<Panel> all = {
-        {"General", general, {"serverSettings", "coreName", "prefs", "corePrefs", "composerCredits", "artistExtras", "showTrackNumbers", "showPlaylistLinks", "showTagLinks", "subgenreOrder", "playlistsSort", "railPlaylistsSort", "listenLaterOnHome", "listenLaterPrefs"}, "essentialsHiddenCount"},
+        {"General", general, {"serverSettings", "coreName", "prefs", "corePrefs", "composerCredits", "artistExtras", "showTrackNumbers", "showPlaylistLinks", "showTagLinks", "subgenreOrder", "playlistsSort", "railPlaylistsSort", "listenLaterOnHome", "listenLaterPrefs"}, {"essentialsHiddenCount"}},
         {"Storage", storage, {"storage"}},
         {"Services", services, {"serviceLogins"}},
         {"Setup", setup, {"serverSettings", "roonOs", "prefs"}},
         {"Roon ARC", arc, {"serverSettings"}},
         {"Profiles", profiles, {"profiles", "profileId"}},
         {"Play Actions", playActions, {"playActions"}},
-        {"Library", library, {"libraryMaintenance", "libraryMappings", "libraryStatus"}, "maintenanceLoad"},
+        {"Library", library, {"libraryMaintenance", "libraryMappings", "libraryStatus"}, {"maintenanceLoad", "importSettingsLoad", "libraryMappingsLoad"}},
         {"Audio", [](State &s, FormDialog &d) { return audioRows(s.devices, [&d] { d.redo(); }); }, {"audioDevices", "serverSettings"}},
         {"Displays", [](State &, FormDialog &) { return displayRows(); }, {"displays", "webDisplayUrl", "currentZone"}},
         {"Backups", backups, {"backups"}},
@@ -855,8 +861,8 @@ void preferences(const std::string &panel)
         if (panel == panels()[i].title)
             shown = i;
     call("coreLoad");
-    if (panels()[shown].load)
-        call(panels()[shown].load);
+    for (const char *what : panels()[shown].load)
+        call(what);
     auto state = std::make_shared<State>();
     showForm("Preferences", 600, 350, {}, [state](FormDialog &d) { return panels()[shown].rows(*state, d); }, [](FormDialog &d) {
         auto *list = d.add<CheckList>();
@@ -870,8 +876,8 @@ void preferences(const std::string &panel)
                 return;
             d.form->commit();
             shown = size_t(i);
-            if (panels()[shown].load)
-                call(panels()[shown].load);
+            for (const char *what : panels()[shown].load)
+                call(what);
             d.form->restart();
             d.redo();
         };

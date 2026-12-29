@@ -272,7 +272,7 @@ void mostPlayedDialog(const std::string &kind, const std::string &title)
         openItem(r, kind == "albums" ? "album" : kind == "genres" ? "genre" : "artist", apart);
     };
     l.dialog->button("Done", [] {
-        call("clearHomeStatsMore");
+        call("homeStatsMoreClear");
         return true;
     });
     l.dialog->watch(std::set<std::string>{"homeStatsMore"}, fill);

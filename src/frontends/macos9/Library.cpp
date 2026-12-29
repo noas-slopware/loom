@@ -315,6 +315,9 @@ void importSettings()
 
 namespace {
 
+// The genre a row's file genre became: an object, or null when it is hidden.
+std::string mappedGenre(const Json &row) { return jstr(jget(row, "genre"), "name"); }
+
 void editMapping(const Json &row)
 {
     const std::string file = jstr(row, "fileGenre");
@@ -343,7 +346,7 @@ void editMapping(const Json &row)
         return true;
     });
     if (jbool(row, "edited"))
-        l.dialog->sideButton("Default", [file, genre = jstr(row, "genre")] {
+        l.dialog->sideButton("Default", [file, genre = mappedGenre(row)] {
             call("genreMappingReset", Json{{"fileGenre", file}, {"genre", genre}});
             call("editPickerClear");
             return true;
@@ -359,7 +362,7 @@ void genreMappings()
 {
     call("libraryMappingsLoad", Json{{"what", "genres"}});
     const ListDialog l = listDialog("Genre Mappings", 480, 330, {{"Genre in Your Files", 190, [](const Json &r) { return jstr(r, "fileGenre"); }},
-                                                                 {"Genre in Roon", 170, [](const Json &r) { return jbool(r, "hidden") ? std::string("Hidden") : jstr(r, "genre"); }},
+                                                                 {"Genre in Roon", 170, [](const Json &r) { return jbool(r, "hidden") ? std::string("Hidden") : mappedGenre(r); }},
                                                                  {"", 50, [](const Json &r) { return std::string(jbool(r, "edited") ? "edited" : ""); }}}, true);
     const auto fill = [l] {
         const Json &all = prop("libraryMappings");
@@ -367,9 +370,10 @@ void genreMappings()
         Json rows = Json::array();
         if (const Json &list = jget(all, "genres"); list.is_array())
             for (const Json &g : list)
-                if (q.empty() || has(jstr(g, "fileGenre") + " " + jstr(g, "genre"), q))
+                if (q.empty() || has(jstr(g, "fileGenre") + " " + mappedGenre(g), q))
                     rows.push_back(g);
-        l.note->set(jget(all, "genres").is_array() ? std::format("{} genres", rows.size()) : jbool(all, "failed") ? "Roon couldn't load the genre mappings." : "Loading…");
+        l.note->set(jstr(all, "failed") == "genres" ? "Roon couldn't load the genre mappings." : !jget(all, "genres").is_array() ? "Loading…"
+                    : asArray(jget(all, "genres")).empty() ? "Your files have no genres." : rows.size() == 1 ? "1 genre" : std::format("{} genres", rows.size()));
         l.table->rows.setList(std::move(rows));
     };
     l.table->open = [l](int i, bool) { editMapping(l.table->rows.row(i)); };

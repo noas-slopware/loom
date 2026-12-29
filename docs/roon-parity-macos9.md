@@ -552,13 +552,13 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SV-83 | Classical layout | Search page | in the code Pages.cpp |
 | SV-84 | Live Radio first | Search page | done Browser.cpp:230 (Live Radio first only when searched from a radio page.) |
 | SV-85 | Section "More" view-all pages | Search page | in the code Pages.cpp (Show all expands in place and the page filter applies.) |
-| SV-86 | Filter on the results | Search page | in the code Pages.cpp (Filter This Page filters results.) |
-| SV-87 | Library-only toggle | Search page | in the code Pages.cpp (Everything or Only My Library, with Try Again after a timeout.) |
+| SV-86 | Filter on the results | Search page | done Pages.cpp:1290 (Filter This Page filters results.) |
+| SV-87 | Library-only toggle | Search page | done Pages.cpp:1290 (Everything or Only My Library, with Try Again after a timeout.) |
 | SV-88 | Remote timeout and error banners | Search page | in the code Pages.cpp (Banner and Try Again.) |
 | SV-89 | Empty results | Search page | in the code Pages.cpp (Terms and spelling hint.) |
 | SV-90 | nugs shows: Venues / Songs carousel | Search page | in the code Pages.cpp |
 | SV-91 | Result selection and keys | Search page | in the code Page.cpp (Select All, Select None and filter.) |
-| SV-92 | Source badges on results | Search page | in the code Pages.cpp |
+| SV-92 | Source badges on results | Search page | done Pages.cpp:224 |
 | SV-93 | Phone layout states | none | n/a (no phone layout) |
 | SV-94 | Recent searches | Search field, list under it | done Pages.cpp:1868 (Remove menu deletes a single recent search.) |
 | SV-96 | Autocomplete as you type | Search field, list under it | different Browser.cpp (Suggestions only on the Search page.) |
@@ -737,9 +737,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ZN-56 | Private zone | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
 | ZN-57 | Exclusive mode | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
 | ZN-58 | DSD playback strategy | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-59 | MQA capabilities | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-60 | Volume control | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-61 | Resync Delay | Device Setup dialog | in the code Devices.cpp (choice field) |
+| ZN-59 | MQA capabilities | Device Setup dialog | done Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-60 | Volume control | Device Setup dialog | done Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-61 | Resync Delay | Device Setup dialog | done Devices.cpp:150 (choice field) |
 | ZN-62 | External source controls | Device Setup dialog | in the code Devices.cpp |
 | ZN-63 | Show advanced | Device Setup dialog | done Devices.cpp:150 |
 | ZN-64 | AirPlay compatibility mode | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
@@ -749,7 +749,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ZN-68 | Squeezebox: Display brightness | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
 | ZN-69 | Squeezebox: Time zone | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
 | ZN-70 | Squeezebox: 24 hour clock | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-71 | Squeezebox: FLAC compression | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-71 | Squeezebox: FLAC compression | Device Setup dialog | done Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
 | ZN-72 | Max sample rate (PCM) | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
 | ZN-73 | Max bits per sample (PCM) | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
 | ZN-74 | Max sample rate (DSD) | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
@@ -768,7 +768,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ZN-87 | Channel layout | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
 | ZN-88 | Send stereo/mono content as the layout | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
 | ZN-89 | Swap rear and surround channels | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-90 | Multichannel mixing | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-90 | Multichannel mixing | Device Setup dialog | done Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
 | ZN-91 | Add external source control menu | Device Setup dialog | in the code Devices.cpp |
 | ZN-92 | Find your device | Device Setup dialog | different Devices.cpp (Find Your Device with pop-ups, no product art.) |
 | ZN-93 | Endpoint setting help texts | none | n/a (no text of its own) |
@@ -967,7 +967,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-73 | Scrobble tracks from Live Radio | Preferences: Services | in the code Preferences.cpp |
 | ST-80 | Accept connections from remotes | Preferences: Setup | in the code Preferences.cpp |
 | ST-81 | Find Roon OS | Preferences: Setup | in the code Preferences.cpp (Name or model, version, serial, Open button, Searching state.) |
-| ST-82 | Server name | Preferences: Setup | in the code Preferences.cpp |
+| ST-82 | Server name | Preferences: Setup | done Preferences.cpp:324 |
 | ST-83 | Keep screen awake | none | n/a (phones and tablets only) |
 | ST-84 | Theme | none | n/a (the Appearance control panel) |
 | ST-85 | Text size | none | n/a (the Appearance control panel's Fonts) |
@@ -1006,20 +1006,20 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-136 | Skipped files page | Preferences: Library | done Library.cpp:409 (Explanation of skipped and unlisted files.) |
 | ST-137 | Skipped path location popup | Preferences: Library | in the code Library.cpp (alert with storage, path and reason) |
 | ST-138 | Library maintenance | Preferences: Library | in the code Preferences.cpp (Three checked kinds with counts.) |
-| ST-139 | Background audio analysis speed | Preferences: Library | in the code Preferences.cpp |
+| ST-139 | Background audio analysis speed | Preferences: Library | done Preferences.cpp:654 |
 | ST-140 | Background Audio Analysis mode dialog | Preferences: Library | in the code Preferences.cpp (one pop-up with Scheduled among the speeds) |
-| ST-141 | On-demand audio analysis speed | Preferences: Library | in the code Preferences.cpp |
+| ST-141 | On-demand audio analysis speed | Preferences: Library | done Preferences.cpp:669 |
 | ST-142 | Background Work row and schedule dialog | Preferences: Library | in the code Preferences.cpp (Disable switch, four hour check, Defaults and stale warning.) |
 | ST-150 | Audio tab | Preferences: Audio | done Preferences.cpp:840 |
 | ST-160 | Display cards | Preferences: Displays | done Devices.cpp:423 |
 | ST-161 | Display menu | Preferences: Displays | in the code Devices.cpp |
 | ST-162 | Web display | Preferences: Displays | done Devices.cpp:423 (Explanation and "address is on the Clipboard" message.) |
 | ST-170 | Backups pane and warning | Preferences: Backups | done Preferences.cpp:709 |
-| ST-171 | Scheduled backups dialog | Preferences: Backups | in the code Preferences.cpp (Schedules show status and explanation.) |
+| ST-171 | Scheduled backups dialog | Preferences: Backups | done Preferences.cpp:580 (Schedules show status and explanation.) |
 | ST-172 | Schedule menu | Preferences: Backups | in the code Preferences.cpp (Restore or Clean for a schedule.) |
 | ST-173 | Backup status | Preferences: Backups | done Preferences.cpp:700 (Friendly state, failure and last success lines.) |
 | ST-174 | Backup now (manual) | Preferences: Backups | in the code Preferences.cpp (Warns that playback stops.) |
-| ST-175 | Add or edit a schedule | Preferences: Backups | in the code Library.cpp (Remove is on the list instead of a Delete button) |
+| ST-175 | Add or edit a schedule | Preferences: Backups | done Library.cpp:487 (Remove is on the list instead of a Delete button) |
 | ST-176 | Remove schedule | Preferences: Backups | in the code Preferences.cpp |
 | ST-177 | Find backups: list, restore, delete | Preferences: Backups | in the code Library.cpp (Server, date and description columns.) |
 | ST-178 | Delete backup progress | Preferences: Backups | in the code Library.cpp |
