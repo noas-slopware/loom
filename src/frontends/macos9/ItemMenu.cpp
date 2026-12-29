@@ -289,11 +289,10 @@ Entries ItemMenu::build(const std::shared_ptr<const Answer> &answer)
         out.push_back({.text = (names && jstr(e, "label") != "Go to composition" ? jstr(e, "label") : capitals(jstr(e, "label"))) + (id == "addTag" ? "…" : ""), .run = [answer, e = &e] { runEntry(answer->menu, *e, answer->oids); }});
     }
     if (ck == "playlist" && oids.size() > 1) {
-        bool own = true;
+        size_t own = 0;   // a service's, as on Home, are not among them
         for (const Json &p : asArray(Backend::get().prop("playlistRows")))
-            if (std::find(oids.begin(), oids.end(), jstr(p, "oid")) != oids.end())
-                own = own && (jbool(p, "editable") || jbool(p, "smart"));
-        if (own)
+            own += (jbool(p, "editable") || jbool(p, "smart")) && std::find(oids.begin(), oids.end(), jstr(p, "oid")) != oids.end();
+        if (own == oids.size())
             out.push_back({.text = "Move…", .run = [oids] { movePlaylists(oids); }});
         out.push_back({.text = "Copy…", .run = [oids] { copyPlaylists(oids); }});
     }

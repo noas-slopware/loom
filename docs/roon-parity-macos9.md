@@ -158,7 +158,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-38 | Dismiss from this list | Home page | in the code Pages.cpp |
 | HM-39 | Home empty states | Home page | in the code Browser.cpp (Dismiss hint and action exist on Home releases.) |
 | HM-40 | "Needs an update" banner | none | n/a (Roon 2.75 never shows it) |
-| HM-41 | Select Home cells | Home page | in the code Page.cpp (Shift/Cmd-click selects cells; contextual menu acts on the selection) |
+| HM-41 | Select Home cells | Home page | done Page.cpp:191 (Shift/Cmd-click selects cells; contextual menu acts on the selection) |
 | HM-42 | Home reload triggers and scroll restore | Home page | in the code Browser.cpp (scroll offset kept in history; Home follows the Core's republished data) |
 | HM-43 | Home MORE page | Home page | done Page.cpp:378 (the whole shelf expands in place with the same menus) |
 | HM-44 | Service sign-up promos on an empty Home | none | excluded |
@@ -470,7 +470,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SV-01 | Tab bar | TIDAL page | done Pages.cpp:2332 (tab popup) |
 | SV-02 | WHAT'S NEW shelves | TIDAL page | done Pages.cpp:1462 (View all opens a titled page with filter and select all.) |
 | SV-03 | EXPLORE: genre buttons | TIDAL page | done Pages.cpp:401 (Services.inc Genres shelf) |
-| SV-04 | EXPLORE: mood buttons | TIDAL page | in the code Pages.cpp (Services.inc Moods shelf) |
+| SV-04 | EXPLORE: mood buttons | TIDAL page | done Pages.cpp:2546 (Services.inc Moods shelf) |
 | SV-05 | EXPLORE shelves | TIDAL page | done Pages.cpp:2093 |
 | SV-06 | PLAYLISTS tab | TIDAL page | done Pages.cpp:2093 |
 | SV-07 | MY TIDAL COLLECTION (favourites) | TIDAL page | done Pages.cpp:2093 (Favorite shelves, empty texts and View all.) |
@@ -479,14 +479,14 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SV-10 | Shelf load error | TIDAL page | in the code Pages.cpp |
 | SV-11 | Hide empty shelves / loading line | TIDAL page | in the code Pages.cpp (Shelves hide when empty, except those with Roon's empty text; Loading line.) |
 | SV-12 | Page-reload alert bar on load failure | TIDAL page | in the code Pages.cpp (Try Again after a failed list.) |
-| SV-13 | Page state: tab, scroll position, reload | TIDAL page | in the code Pages.cpp (Chosen tab is kept with the history entry.) |
+| SV-13 | Page state: tab, scroll position, reload | TIDAL page | done Browser.cpp:587 (Chosen tab is kept with the history entry.) |
 | SV-14 | Settings button (account) | TIDAL page | done Pages.cpp:2332 (Settings… button opens Services preferences.) |
 | SV-15 | "Upgrade your TIDAL account." / "You aren't currently signed into TIDAL." | TIDAL page | in the code Pages.cpp (Signed-out and upgrade texts on the service page.) |
 | SV-16 | View-all page for albums / artists / playlists / mixes | TIDAL page, more | done Pages.cpp:1461 (Titled view-all page.) |
 | SV-17 | View-all page for tracks | TIDAL page, more | done Pages.cpp:1461 (View-all page for tracks.) |
 | SV-18 | Keyboard select all / none on view pages | TIDAL page, more | in the code Table.cpp (Select All and Select None from the Edit menu.) |
 | SV-19 | Genre page shelves | TIDAL genre page | done Pages.cpp:429 (Genre shelves have View all.) |
-| SV-20 | Mood page shelf | TIDAL genre page | in the code Pages.cpp (Mood shelf has View all.) |
+| SV-20 | Mood page shelf | TIDAL genre page | done Pages.cpp:2546 (Mood shelf has View all.) |
 | SV-21 | Genre / mood "More" pages | TIDAL genre page | done Pages.cpp:429 (View all opens the genre or mood list.) |
 | SV-22 | Tab bar | Qobuz page | not exercised Pages.cpp |
 | SV-23 | New releases shelves | Qobuz page | not exercised Pages.cpp (View all on new release shelves.) |
