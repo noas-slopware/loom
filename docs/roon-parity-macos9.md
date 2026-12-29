@@ -228,7 +228,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-24 | Other column | Focus dialog | in the code Focus.cpp (Other column, "Nothing to show") |
 | LB-25 | Format, Sample rate, Bit depth, Channel layout columns | Focus dialog | in the code Focus.cpp (format columns listing all values; lossy bit rate range) |
 | LB-26 | List dialogs for people, places and genres | Focus dialog | in the code Focus.cpp |
-| LB-27 | Inspector columns (Albums) | Focus dialog | done Focus.cpp:178 (Inspector flags and number ranges from the backend column, Show Only / Leave Out) |
+| LB-27 | Inspector columns (Albums) | Focus dialog | different Focus.cpp (three Inspector columns become "Inspector" and "Covers, counts" in one list) |
 | LB-28 | Number range popup | Focus dialog | done Focus.cpp:344 (From/To prompt clamped to the stat range) |
 | LB-29 | Tags picker | Focus dialog | in the code Focus.cpp (Tag owner popup is there.) |
 | LB-30 | Focus state is remembered | Focus dialog | in the code DaemonState.cpp (View state is kept by the backend.) |
@@ -351,7 +351,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-18 | Tabs | Album page | in the code Pages.cpp (sections of one long page instead of tabs) |
 | DT-19 | Track filter | Album page | in the code Pages.cpp (Filter This Page filters the tracks, with a no-match line.) |
 | DT-20 | Focus panel (^G) | Album page | in the code Pages.cpp |
-| DT-21 | Disc header and disc actions | Album page | done Pages.cpp:1144 (Disc heads with Play disc; Disc Covers and Other Versions of Disc are in the Album menu.) |
+| DT-21 | Disc header and disc actions | Album page | in the code Pages.cpp (Disc heads with Play disc; Disc Covers and Other Versions of Disc are in the Album menu.) |
 | DT-22 | Track row: number, title, state marks | Album page | done Pages.cpp:1176 |
 | DT-23 | Track credit info lines and playlists/tags | Album page | done Pages.cpp:1176 (Credit, playlist and tag lines under tracks.) |
 | DT-24 | Track row right side | Album page | in the code Pages.cpp (Heart, ban, plays, length and recording counts shown; favoriting is in the Item menu.) |
@@ -441,10 +441,10 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-108 | Cover (mosaic or custom image) | Playlist page | in the code PageBar.cpp |
 | DT-109 | Header: name, counts, length, service icon | Playlist page | done PageBar.cpp:96 |
 | DT-110 | Folder link | Playlist page | in the code PageBar.cpp (Folder name in the bar and Show Its Folder.) |
-| DT-111 | Header buttons: play, More | Playlist page | done PageBar.cpp:96 |
+| DT-111 | Header buttons: play, More | Playlist page | in the code PageBar.cpp |
 | DT-112 | Smart playlist summary and "Edit Focus" | Playlist page | in the code PageBar.cpp (Smart type, focus words, sort text and Edit Focus.) |
 | DT-113 | Playlist improver (button and dialog menu_playlist_improver) | Playlist page | different PageBar.cpp (Menus instead of badges: Improve Playlist… lists each improvement with its kind.) |
-| DT-114 | Improver overlay and save | Playlist page | in the code PageBar.cpp (Select all, per-row choice and Save.) |
+| DT-114 | Improver overlay and save | Playlist page | not exercised PageBar.cpp:453 (Select all, per-row choice and Save.) |
 | DT-115 | Track list columns and column menu | Playlist page | in the code Browser.cpp |
 | DT-116 | Track row | Playlist page | done Browser.cpp:153 |
 | DT-117 | Play from here, row menu, remove from playlist | Playlist page | in the code Browser.cpp |
@@ -528,7 +528,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SV-59 | Network error and focus-empty states | Live Radio page | in the code Pages.cpp (Network error and focus-empty texts.) |
 | SV-60 | Station tile | Live Radio page | in the code Pages.cpp (Opening a station shows its window with Play; Item menu acts on it.) |
 | SV-61 | Library list | My Live Radio grid | n/a (the Core sends no columns to focus radio on) |
-| SV-62 | "Add station" link | My Live Radio grid | done Editors.cpp:1336 (Add Station… and Browse Live Radio buttons.) |
+| SV-62 | "Add station" link | My Live Radio grid | done Editors.cpp:1337 (Add Station… and Browse Live Radio buttons.) |
 | SV-63 | Filter box | My Live Radio grid | in the code Browser.cpp (No stations match text.) |
 | SV-64 | Empty library | My Live Radio grid | done Browser.cpp:108 (Empty text and Browse Live Radio button.) |
 | SV-65 | Category page | Live Radio category page | in the code Pages.cpp (Category page with sorts and direction.) |
@@ -537,7 +537,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SV-68 | Categories, Website, Keywords, Description | Station page | in the code Pages.cpp |
 | SV-69 | Streams list | Station page | in the code Pages.cpp |
 | SV-70 | Load error state | Station page | in the code Pages.cpp |
-| SV-71 | Add dialog: URL | Station dialog | done Editors.cpp:1336 (Roon's explanation; paste with Command-V.) |
+| SV-71 | Add dialog: URL | Station dialog | not exercised Editors.cpp:1337 (Roon's explanation; paste with Command-V.) |
 | SV-72 | Add dialog: knowledge-base link | none | excluded (Roon identity: marketing / legal) |
 | SV-73 | Add dialog: errors | Station dialog | in the code Editors.cpp (backend texts (LiveCatalog2.cpp:104)) |
 | SV-74 | Editor: fields | Station dialog | in the code Editors.cpp (Stream URL is a text field; Edit menu Copy works.) |
@@ -581,7 +581,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-08 | Skip and Back placeholders | Player window | in the code App.cpp (Skip replaces Next for skip-only streams.) |
 | NP-09 | Transport enable/disable from zone flags | Player window | in the code Player.cpp (buttons follow the zone's can* flags) |
 | NP-10 | Signal-path dot in the footer | Player window | in the code App.cpp (Transport commands in Controls.) |
-| NP-11 | Seek bar with waveform | Player window | done Info.cpp:386 (waveform seek bar in Now Playing (as macos9-ui.md places it), plain seek slider in the Player) |
+| NP-11 | Seek bar with waveform | Player window | done Info.cpp:300 (waveform seek bar in Now Playing (as macos9-ui.md places it), plain seek slider in the Player) |
 | NP-12 | Seek gesture (begin/end transport seek) | Player window | done Player.cpp:64 (drag shows the time and seeks on release) |
 | NP-13 | Time display | Player window | done Player.cpp:162 (Elapsed and remaining time shown.) |
 | NP-14 | Loop and shuffle status icons beside the time | Player window | done Player.cpp:34 (Position is shown and updated.) |
@@ -644,7 +644,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-71 | Queue parts window | Queue window | different Queue.cpp (Parts dialog without cover; credits as text.) |
 | NP-72 | Performers list | Queue window | in the code Info.cpp ("Performed by" lists every performer with links) |
 | NP-73 | Undo play | Queue window | in the code App.cpp (status line text and Edit > Undo) |
-| NP-74 | Radio panel, idle: the Yes/No switch | Queue window, Roon Radio | done Queue.cpp:107 (Roon Radio checkbox, "Paused when loop is on") |
+| NP-74 | Radio panel, idle: the Yes/No switch | Queue window, Roon Radio | not exercised Queue.cpp:248 (Roon Radio checkbox, "Paused when loop is on") |
 | NP-75 | Radio panel, running: seed and status | Queue window, Roon Radio | in the code Queue.cpp |
 | NP-76 | Limit Roon Radio to library | Queue window, Roon Radio | in the code Queue.cpp (Limit to Library (checked item)) |
 | NP-77 | End radio | Queue window, Roon Radio | in the code Queue.cpp (End) |
@@ -1032,7 +1032,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-192 | Auto-approve Loom and DMS (Loom only) | none | n/a (that desktop's plugin) |
 | ST-193 | Authorizations dialog | Preferences: Extensions | in the code Library.cpp |
 | ST-194 | Extension settings dialog | Preferences: Extensions | different Library.cpp (Groups are shown open under headings instead of collapsing.) |
-| ST-200 | Version and change-log line | Preferences: About | done Preferences.cpp:149 |
+| ST-200 | Version and change-log line | Preferences: About | done Preferences.cpp:774 |
 | ST-201 | Update status, check, install, relaunch | Preferences: About | in the code Preferences.cpp |
 | ST-202 | Update mode popup | Preferences: About | in the code Preferences.cpp (The three update modes with correct values.) |
 | ST-203 | Device info popup | Preferences: About | different Library.cpp (OS version is in the System column of Choose a Roon Server, not in About.) |
@@ -1068,9 +1068,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-015 | Entry goPerformer "Go to performer" (#10) | Item menu, contextual menu | in the code ItemMenu.cpp |
 | ED-016 | Entry goWork "Go to composition" (#11) | Item menu, contextual menu | in the code ItemMenu.cpp |
 | ED-017 | Entry fileInfo "View file info..." / TIDAL / Qobuz / KKBOX (#12) | Item menu, contextual menu | done Sheets.cpp:93 (sheet at Sheets.cpp:61) |
-| ED-018 | Entry share "Share..." (#13) | Item menu, contextual menu | done ItemMenu.cpp:110 |
+| ED-018 | Entry share "Share..." (#13) | Item menu, contextual menu | not exercised ItemMenu.cpp:110 |
 | ED-019 | Entry contributeEssentials "Contribute Essentials" (#14) | none | excluded (Roon identity: Drops contribution) |
-| ED-020 | Entry export "Export..." (#15) | Item menu, contextual menu | done ItemMenu.cpp:114 |
+| ED-020 | Entry export "Export..." (#15) | Item menu, contextual menu | not exercised Transfer.cpp:76 |
 | ED-021 | Entry goFolder "Go to folder..." (#16) | Item menu, contextual menu | done ItemMenu.cpp:116 |
 | ED-022 | Entry viewTracks "View tracks in library" (#17) | Item menu, contextual menu | in the code ItemMenu.cpp |
 | ED-023 | Entry viewAlbums "View albums in library" (#18) | Item menu, contextual menu | in the code ItemMenu.cpp |
@@ -1113,29 +1113,29 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-060 | Delete entry points | Delete alert | in the code Editors.cpp |
 | ED-061 | Confirm: delete playlists | Delete alert | in the code ItemMenu.cpp (Cannot be undone text.) |
 | ED-062 | Confirm: delete tags | Delete alert | in the code ItemMenu.cpp |
-| ED-063 | Album editor shell: tabs, Save, Cancel, leave guard | Album editor | in the code Editors.cpp (Unsaved changes ask before closing.) |
-| ED-064 | Options: identify album | Album editor | done Editors.cpp:465 |
-| ED-065 | Options: "Missing or extra tracks" | Album editor | done Editors.cpp:467 |
+| ED-063 | Album editor shell: tabs, Save, Cancel, leave guard | Album editor | done Editors.cpp:795 (Unsaved changes ask before closing.) |
+| ED-064 | Options: identify album | Album editor | not exercised Editors.cpp:467 |
+| ED-065 | Options: "Missing or extra tracks" | Album editor | not exercised Editors.cpp:468 |
 | ED-066 | Options: "Merge albums" | Album editor | in the code Editors.cpp |
 | ED-067 | Options: "Group alternate versions" | Album editor | in the code App.cpp (Versions open after grouping.) |
-| ED-068 | Options: "Hide albums" / "Unhide albums" | Album editor | done Editors.cpp:457 |
-| ED-069 | Options: Rescan albums | Album editor | done Editors.cpp:463 |
-| ED-070 | Options: Re-identify albums | Album editor | done Editors.cpp:463 |
-| ED-071 | Options: Re-analyze albums | Album editor | done Editors.cpp:463 |
+| ED-068 | Options: "Hide albums" / "Unhide albums" | Album editor | not exercised Editors.cpp:458 |
+| ED-069 | Options: Rescan albums | Album editor | not exercised Editors.cpp:464 |
+| ED-070 | Options: Re-identify albums | Album editor | not exercised Editors.cpp:464 |
+| ED-071 | Options: Re-analyze albums | Album editor | not exercised Editors.cpp:464 |
 | ED-072 | Options: Delete albums | Album editor | in the code Editors.cpp |
 | ED-073 | Preferences tab (albums) | Album editor | in the code Editors.cpp |
 | ED-074 | Layered field component (every Edit field) | Album editor | in the code Editors.cpp (Source menu checks the current source.) |
-| ED-075 | Album field: Title | Album editor | done Editors.cpp:526 |
-| ED-076 | Album field: Album artist | Album editor | done Editors.cpp:526 (generic field from the backend) |
-| ED-077 | Album field: Primary artist links | Album editor | in the code Editors.cpp (Multi editor removes primary artist links.) |
-| ED-078 | Album field: Version | Album editor | done Editors.cpp:526 |
-| ED-079 | Album field: Album type | Album editor | done Editors.cpp:716 |
+| ED-075 | Album field: Title | Album editor | done Editors.cpp:657 |
+| ED-076 | Album field: Album artist | Album editor | done Editors.cpp:657 (generic field from the backend) |
+| ED-077 | Album field: Primary artist links | Album editor | done Editors.cpp:328 (Multi editor removes primary artist links.) |
+| ED-078 | Album field: Version | Album editor | done Editors.cpp:657 |
+| ED-079 | Album field: Album type | Album editor | done Editors.cpp:657 |
 | ED-080 | Album field: Genres | Album editor | n/a (no effect with an English interface) |
 | ED-081 | Album field: Labels | Album editor | in the code Editors.cpp (Label picker with filter.) |
 | ED-082 | Album fields: Release country, Product code, Catalog number | Album editor | in the code Editors.cpp (Choose Country… picker.) |
 | ED-083 | Album fields: Release date, Original release date | Album editor | in the code Editors.cpp (one text field with a format hint) |
 | ED-084 | Album fields: Recording start date, Recording end date | Album editor | in the code Editors.cpp |
-| ED-085 | Album field: Credits | Album editor | in the code Editors.cpp |
+| ED-085 | Album field: Credits | Album editor | done Editors.cpp:328 |
 | ED-086 | Album flags: Live, Pick, Contains explicit lyrics, Bootleg, Compilation | Album editor | in the code Editors.cpp |
 | ED-087 | Album field: Multi-part composition grouping | Album editor | in the code Editors.cpp |
 | ED-088 | Album field: Album artwork | Album editor | in the code Editors.cpp (Artwork preview and No image.) |
@@ -1143,14 +1143,14 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-090 | Revert edits button and confirm | Album editor | in the code Editors.cpp |
 | ED-091 | Help popup "Edit tracks" | Album editor | different Editors.cpp (One-time tips are left out.) |
 | ED-092 | Revert albums dialog | Album editor | in the code Editors.cpp (Confirms before reverting.) |
-| ED-093 | Track editor shell and tabs | Track editor | done Editors.cpp:776 (Unsaved changes guard.) |
+| ED-093 | Track editor shell and tabs | Track editor | done Editors.cpp:777 (Unsaved changes guard.) |
 | ED-094 | Options: "Group tracks" (track grouping editor) | Track editor | in the code Editors.cpp |
 | ED-095 | Options: Hide tracks / Unhide tracks | Track editor | in the code Editors.cpp |
 | ED-096 | Options: Rescan / Re-identify / Re-analyze tracks | Track editor | in the code Editors.cpp |
 | ED-097 | Options: Delete tracks | Track editor | in the code Editors.cpp |
 | ED-098 | Preferences tab (tracks) | Track editor | in the code Editors.cpp |
-| ED-099 | Track fields: Title, Track number, Media number | Track editor | done Editors.cpp:524 |
-| ED-100 | Track fields: Recording location, start date, end date | Track editor | done Editors.cpp:524 |
+| ED-099 | Track fields: Title, Track number, Media number | Track editor | done Editors.cpp:525 |
+| ED-100 | Track fields: Recording location, start date, end date | Track editor | done Editors.cpp:525 |
 | ED-101 | Track flags: Live, Pick, Contains explicit lyrics | Track editor | in the code Editors.cpp |
 | ED-102 | Track field: Import date | Track editor | in the code Editors.cpp (Import date from creation or modification date.) |
 | ED-103 | Track field: Credits | Track editor | in the code Editors.cpp |
@@ -1197,11 +1197,11 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-144 | Share album card | none | excluded (Imgur upload under Roon's Imgur client id) |
 | ED-145 | Share track card | none | excluded (Imgur upload under Roon's Imgur client id) |
 | ED-146 | Share artist card | none | excluded (Imgur upload under Roon's Imgur client id) |
-| ED-147 | Lyrics line picker | Share dialog | done Extras.cpp:400 |
+| ED-147 | Lyrics line picker | Share dialog | not exercised Extras.cpp:400 |
 | ED-148 | Share rating popup | Share dialog | in the code Extras.cpp |
 | ED-149 | Artist share pickers | Share dialog | in the code Extras.cpp |
 | ED-150 | Metadata wizard (identify album) | Identify dialog | in the code Editors.cpp |
-| ED-151 | Track grouping editor | Identify dialog | done Editors.cpp:1108 |
+| ED-151 | Track grouping editor | Identify dialog | not exercised Editors.cpp:1109 |
 | ED-152 | Albumizer: add tracks | Identify dialog | in the code Editors.cpp |
 | ED-153 | Albumizer: find missing tracks | Identify dialog | in the code Editors.cpp |
 | ED-154 | Albumizer: merge discs | Identify dialog | in the code Editors.cpp |
