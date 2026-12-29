@@ -1642,6 +1642,65 @@ TEST_CASE(loomd2PageCalls)
     CHECK(jget(again, "reviews").is_array() && !jget(again, "reviews").empty());
 }
 
+// The Core keeps a list's query up to date (an artist comes with an import, a play is added): the pages that are held come
+// again and Count changes, in either order. Clients see the new length and the new rows without asking for the list again.
+TEST_CASE(loomd2ListGrowsAndShrinks)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    const std::string api = "Sooloos.Broker.Api.", type = api + "VirtualPerformerLiteQuery";
+    // The query says it has these artists now.
+    auto now = [api, type](FakeCore &core, const std::vector<std::string> &names, bool countFirst) {
+        uint64_t q = 0;
+        for (const FakeCore::Call &c : core.calls())
+            if (loom::base::contains(c.signature, "VirtualPerformerLiteQuery::RetainPage("))
+                q = c.oid;
+        CHECK(q != 0);
+        static uint64_t next = 700000;
+        Bytes frames;
+        BinaryWriter body;
+        body.flexInt(int64_t(names.size()));
+        for (const std::string &n : names) {
+            const uint64_t obj = next++, el = next++;
+            frames += core.pushObject(obj, api + "PerformerLite", {{"PerformerId", Value(obj)}, {"Name", n}});
+            frames += core.pushObject(el, api + "VirtualQueryElement", {{"Data", ObjRef{obj}}});
+            body.flexLong(el);
+        }
+        const Bytes count = core.updateObject(q, type, names.empty() ? std::vector<std::pair<std::string, Value>>{} : std::vector<std::pair<std::string, Value>>{{"Count", int(names.size())}});
+        const Bytes page = core.event(q, type + "::Page", BinaryWriter().integer(0).flexInt(int64_t(body.size())).raw(body.data()).data());
+        core.send(frames + (countFirst ? count + page : page + count) + FakeCore::flush());
+    };
+    auto to = [now](std::vector<std::string> names, bool countFirst) {
+        Step st;
+        st.label = "now " + std::to_string(names.size());
+        st.fake = [now, names, countFirst](FakeCore &core, const View &) { now(core, names, countFirst); };
+        return st;
+    };
+    const std::vector<std::vector<std::string>> lists = {{"Bill Evans", "John Coltrane", "Miles Davis"}, {"Art Blakey", "Bill Evans", "John Coltrane", "Miles Davis"}, {"Miles Davis"}, {}, {"Chet Baker"}};
+    std::vector<Step> steps = {{"connected", nullptr}, {"fetch artists", Json{{"cmd", "fetchRows"}, {"id", "artists"}, {"start", 0}, {"count", 50}}}};
+    for (size_t i = 0; i < lists.size(); ++i)
+        steps.push_back(to(lists[i], i % 2));
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps);
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    CHECK(g_cleanExit);
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    for (size_t i = 0; i < lists.size(); ++i) {
+        const Json &model = jget(jget(jget(rec[2 + i], "state"), "models"), "artists");
+        CHECK_EQ(jint(jget(model, "meta"), "count"), int(lists[i].size()));
+        CHECK_EQ(jint(jget(model, "meta"), "total"), int(lists[i].size()));
+        const std::string rows = jget(model, "rows").dump();
+        if (i == 0 || !lists[i - 1].empty())   // after an empty list nobody holds a page: the rows come when they are asked for
+            for (const std::string &n : lists[i])
+                CHECK_MSG(loom::base::contains(rows, n), rows);
+    }
+}
+
 // An album so long that its rows need many turns, and somebody credited on every track whose name never comes: the page has to
 // be there all the same (it began again with the first row in every turn, for good).
 TEST_CASE(loomd2LongAlbum)

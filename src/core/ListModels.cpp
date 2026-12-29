@@ -190,7 +190,26 @@ void RemotePagedModel::applyMeta(int total, bool loading, bool reset)
 {
     const bool loadChanged = (m_loading != loading);
     m_loading = loading;
-    if (reset || total != int(m_rows.size())) {
+    if (!reset && total != int(m_rows.size()) && total > 0 && !m_rows.isEmpty()) {
+        // The list got longer or shorter while it was open (something was played or imported): what is here stays, and with it
+        // the place the view is at. loomd sends the rows that are others now.
+        const int was = int(m_rows.size());
+        if (total > was) {
+            beginInsertRows({}, was, total - 1);
+            m_rows.resize(total);
+            m_total = total;
+            endInsertRows();
+            m_requested.remove(was / kPageSize);   // its rows past the old end were never sent
+        } else {
+            beginRemoveRows({}, total, was - 1);
+            m_rows.resize(total);
+            m_total = total;
+            endRemoveRows();
+            m_requested.removeIf([total](int page) { return page * kPageSize >= total; });
+        }
+        emit countChanged();
+        emit totalChanged();
+    } else if (reset || total != int(m_rows.size())) {
         m_requested.clear();
         m_pending.clear();
         beginResetModel();

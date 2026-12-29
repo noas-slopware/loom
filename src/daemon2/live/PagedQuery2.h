@@ -87,6 +87,10 @@ public:
 private:
     void requestPage(int page);
     void flushRequests();
+    // The Core keeps the query up to date: something was played, imported or deleted, or an edit moved it in or out. It sends
+    // the pages we hold again and the new Count; rows that aren't affected stay as they are.
+    void followCount();
+    void placeRows(int page, int from);   // the elements of a page into its rows, from this row on
     void onEvent(uint64_t oid, const std::string &name, const loom::base::Bytes &args);
     void releasePage(int page);
     void setLoading(bool on);

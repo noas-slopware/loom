@@ -251,6 +251,7 @@ void PagedQuery2::start(Session *session, const Fields &criteria)
             onEvent(oid, name, a);
         });
         m_flushConn = session->graph().flushed.scoped([this] {
+            followCount();
             // At the end of the batch, so objects an update points at (a new Image, AlbumFormat) are in.
             for (int row : std::exchange(m_changedRows, {}))
                 refreshRow(row);
@@ -420,12 +421,17 @@ void PagedQuery2::onEvent(uint64_t oid, const std::string &name, const Bytes &ar
     if (const auto it = m_pageElements.find(page); it != m_pageElements.end())
         for (uint64_t e : it->second)
             m_session->release(e);
-    m_pageElements[page] = elements;
+    m_pageElements[page] = std::move(elements);
+    forgetRows(page * kPageSize, page * kPageSize + kPageSize - 1);
+    placeRows(page, page * kPageSize);   // rows past the old Count follow with the new one
+}
 
+void PagedQuery2::placeRows(int page, int from)
+{
+    const std::vector<uint64_t> &elements = m_pageElements[page];
     const int first = page * kPageSize, end = std::min(first + int(elements.size()), int(m_rows.size()));
-    forgetRows(first, first + kPageSize - 1);
     const ObjectGraph &g = m_session->graph();
-    for (int row = first; row < end; ++row) {
+    for (int row = from; row < end; ++row) {
         const uint64_t element = elements[size_t(row - first)];
         m_rowOf[element] = row;
         const RoonObject *el = m_directElements ? nullptr : g.object(element);
@@ -433,8 +439,30 @@ void PagedQuery2::onEvent(uint64_t oid, const std::string &name, const Bytes &ar
             m_rowOf[data] = row;
         m_rows[size_t(row)] = nullptr;
     }
-    if (end > first)
-        dataChanged.emit(first, end - 1);
+    if (end > from)
+        dataChanged.emit(from, end - 1);
+}
+
+void PagedQuery2::followCount()
+{
+    const RoonObject *q = sessionAlive() && m_queryOid ? m_session->graph().object(m_queryOid) : nullptr;
+    const int was = m_total, now = q && q->loaded ? std::max(0, q->field("Count").toInt()) : was;
+    if (now == was)
+        return;
+    if (now < was) {
+        const std::set<int> held = m_retained;
+        for (int page : held)
+            if (page * kPageSize >= now)
+                releasePage(page);
+        forgetRows(now, was - 1);
+        m_changedRows.erase(m_changedRows.lower_bound(now), m_changedRows.end());
+    }
+    m_total = now;
+    m_rows.resize(size_t(now), Json(false));
+    countChanged.emit();
+    totalChanged.emit();
+    for (auto it = m_pageElements.lower_bound(was / kPageSize); it != m_pageElements.end() && now > was; ++it)
+        placeRows(it->first, std::max(was, it->first * kPageSize));
 }
 
 } // namespace loom::daemon2
