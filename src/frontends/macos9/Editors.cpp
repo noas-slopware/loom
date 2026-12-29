@@ -455,20 +455,33 @@ void moreOptions(const std::string &kind, const std::vector<std::string> &oids)
         const std::string what = album ? "Album" : "Track", names = what + (one ? "" : "s"), low = base::toLowerAscii(names);
         const Json many{{"kind", kind}, {"oids", oids}};
         const auto simple = [many](const char *method) { return [many, method] { call(method, many); }; };
-        Rows_ rows = {head("Visibility in Roon", hidden ? "Unhides " + low + " you've previously hidden in Roon." : "Hidden " + low + (one ? " is" : " are") + " not shown in Roon by default, although this can be changed in Preferences."),
+        const std::string these = one ? "this " + low : "these " + low, them = album ? "albums" : "tracks";
+        const auto explained = [](const char *title, std::function<void()> run, std::string help) {
+            FormRow r = buttons({{title, std::move(run)}});
+            r.help = std::move(help);
+            return r;
+        };
+        Rows_ rows = {head("Visibility in Roon", hidden ? "Unhides " + them + " you've previously hidden in Roon. To see all hidden " + them + ", visit Preferences." : "Sets " + these + " as hidden. By default, hidden " + them + " are not shown in Roon, although this can be changed in Preferences."),
                       buttons({{(hidden ? "Unhide " : "Hide ") + names, [many, hidden] {
                                     Json a = many;
                                     a["hide"] = !hidden;
                                     call("libHide", a);
-                                }}}),
-                      head(one ? "Your file" : "Your files"), buttons({{"Rescan", simple("libReScan")}, {"Re-identify", simple("libReIdentify")}, {"Re-analyze", simple("libReAnalyze")}})};
+                                }}})};
+        // An album or a track that only streams has no file.
+        if (const Json &title = jget(prop("editInfo"), "title"); !one || !title.is_object() || jbool(title, "hasFile")) {
+            rows.push_back(head(one ? "Your file" : "Your files"));
+            rows.push_back(explained("Rescan", simple("libReScan"), album ? "Rescans " + these + " for changes to file tags and embedded artwork. This will also scan for cover art saved in the same folder as the album."
+                                                                         : "Checks for updated information in your file tags. This will also scan for updated cover art embedded in your files or saved in the same folder."));
+            rows.push_back(explained("Re-identify", simple("libReIdentify"), "Tries to match " + these + " to Roon's database, just like a new import. This will not affect any edits you've made previously."));
+            rows.push_back(explained("Re-analyze", simple("libReAnalyze"), "Re-analyzes " + std::string(album ? "the tracks" : one ? "this file" : "these files") + " for corruption and queues " + (one && !album ? "it" : "them") + " for another round of audio analysis."));
+        }
         if (album && one) {
             rows.push_back(head("Identify album", "Search Roon's database to find a better match for this album."));
             rows.push_back(buttons({{"Identify Album…", [oids] { identifyAlbum(oids[0]); }}}));
             rows.push_back(head("Missing or extra tracks", "It's possible that some tracks were separated from this album during identification. Don't worry, you can easily find those tracks and group them all together."));
             rows.push_back(buttons({{"Group Tracks…", [oids] { groupTracks(Json{{"albums", oids}}); }}}));
         } else if (album) {
-            rows.push_back(head("Alternate versions", "Shows the selected albums as versions of one album."));
+            rows.push_back(head("Alternate versions", "Groups multiple versions of the same album so they appear as a single cover in Roon. You can still access every version of the album from its page."));
             rows.push_back(buttons({{"Group Alternate Versions", [oids] { call("versionsGroup", Json{{"oids", oids}}); }}}));
             rows.push_back(head("Merge albums", "Merges the selected albums into one new album."));
             rows.push_back(buttons({{"Merge Albums…", [oids] {
@@ -481,7 +494,7 @@ void moreOptions(const std::string &kind, const std::vector<std::string> &oids)
             rows.push_back(head(one ? "Group track" : "Group tracks", "Opens the track grouping editor, where you can confirm the track list and create a new album."));
             rows.push_back(buttons({{one ? "Group Track…" : "Group Tracks…", [oids] { groupTracks(Json{{"tracks", oids}}); }}}));
         }
-        rows.push_back(head("Delete"));
+        rows.push_back(head("Delete", "Permanently deletes files from your hard drive. Tracks from streaming services will be removed from your favorites on the streaming service, and will no longer appear in your Roon library."));
         rows.push_back(buttons({{"Delete " + names + "…", [kind, oids] { call("previewDelete", oidArgs(kind, oids)); }}}));
         return rows;
     });

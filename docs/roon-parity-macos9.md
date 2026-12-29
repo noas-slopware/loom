@@ -1116,14 +1116,14 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-063 | Album editor shell: tabs, Save, Cancel, leave guard | Album editor | done Editors.cpp:795 (Unsaved changes ask before closing.) |
 | ED-064 | Options: identify album | Album editor | not exercised Editors.cpp:467 |
 | ED-065 | Options: "Missing or extra tracks" | Album editor | not exercised Editors.cpp:468 |
-| ED-066 | Options: "Merge albums" | Album editor | in the code Editors.cpp |
-| ED-067 | Options: "Group alternate versions" | Album editor | in the code App.cpp (Versions open after grouping.) |
+| ED-066 | Options: "Merge albums" | Album editor | done Editors.cpp:486 |
+| ED-067 | Options: "Group alternate versions" | Album editor | done Editors.cpp:484 (Versions open after grouping.) |
 | ED-068 | Options: "Hide albums" / "Unhide albums" | Album editor | not exercised Editors.cpp:458 |
 | ED-069 | Options: Rescan albums | Album editor | not exercised Editors.cpp:464 |
 | ED-070 | Options: Re-identify albums | Album editor | not exercised Editors.cpp:464 |
 | ED-071 | Options: Re-analyze albums | Album editor | not exercised Editors.cpp:464 |
-| ED-072 | Options: Delete albums | Album editor | in the code Editors.cpp |
-| ED-073 | Preferences tab (albums) | Album editor | in the code Editors.cpp |
+| ED-072 | Options: Delete albums | Album editor | done Editors.cpp:497 |
+| ED-073 | Preferences tab (albums) | Album editor | done Editors.cpp:649 |
 | ED-074 | Layered field component (every Edit field) | Album editor | in the code Editors.cpp (Source menu checks the current source.) |
 | ED-075 | Album field: Title | Album editor | done Editors.cpp:657 |
 | ED-076 | Album field: Album artist | Album editor | done Editors.cpp:657 (generic field from the backend) |
@@ -1131,10 +1131,10 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-078 | Album field: Version | Album editor | done Editors.cpp:657 |
 | ED-079 | Album field: Album type | Album editor | done Editors.cpp:657 |
 | ED-080 | Album field: Genres | Album editor | n/a (no effect with an English interface) |
-| ED-081 | Album field: Labels | Album editor | in the code Editors.cpp (Label picker with filter.) |
-| ED-082 | Album fields: Release country, Product code, Catalog number | Album editor | in the code Editors.cpp (Choose Country… picker.) |
-| ED-083 | Album fields: Release date, Original release date | Album editor | in the code Editors.cpp (one text field with a format hint) |
-| ED-084 | Album fields: Recording start date, Recording end date | Album editor | in the code Editors.cpp |
+| ED-081 | Album field: Labels | Album editor | done Editors.cpp:589 (Label picker with filter.) |
+| ED-082 | Album fields: Release country, Product code, Catalog number | Album editor | done Editors.cpp:275 (Choose Country… picker.) |
+| ED-083 | Album fields: Release date, Original release date | Album editor | done Editors.cpp:275 (one text field with a format hint) |
+| ED-084 | Album fields: Recording start date, Recording end date | Album editor | done Editors.cpp:275 |
 | ED-085 | Album field: Credits | Album editor | done Editors.cpp:328 |
 | ED-086 | Album flags: Live, Pick, Contains explicit lyrics, Bootleg, Compilation | Album editor | in the code Editors.cpp |
 | ED-087 | Album field: Multi-part composition grouping | Album editor | in the code Editors.cpp |
@@ -1142,26 +1142,26 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-089 | Album field: Disc metadata | Album editor | in the code Editors.cpp |
 | ED-090 | Revert edits button and confirm | Album editor | in the code Editors.cpp |
 | ED-091 | Help popup "Edit tracks" | Album editor | different Editors.cpp (One-time tips are left out.) |
-| ED-092 | Revert albums dialog | Album editor | in the code Editors.cpp (Confirms before reverting.) |
+| ED-092 | Revert albums dialog | Album editor | done Editors.cpp:508 (Confirms before reverting.) |
 | ED-093 | Track editor shell and tabs | Track editor | done Editors.cpp:777 (Unsaved changes guard.) |
-| ED-094 | Options: "Group tracks" (track grouping editor) | Track editor | in the code Editors.cpp |
+| ED-094 | Options: "Group tracks" (track grouping editor) | Track editor | done Editors.cpp:494 |
 | ED-095 | Options: Hide tracks / Unhide tracks | Track editor | in the code Editors.cpp |
-| ED-096 | Options: Rescan / Re-identify / Re-analyze tracks | Track editor | in the code Editors.cpp |
-| ED-097 | Options: Delete tracks | Track editor | in the code Editors.cpp |
+| ED-096 | Options: Rescan / Re-identify / Re-analyze tracks | Track editor | done Editors.cpp:474 |
+| ED-097 | Options: Delete tracks | Track editor | done Editors.cpp:497 |
 | ED-098 | Preferences tab (tracks) | Track editor | in the code Editors.cpp |
 | ED-099 | Track fields: Title, Track number, Media number | Track editor | done Editors.cpp:525 |
 | ED-100 | Track fields: Recording location, start date, end date | Track editor | done Editors.cpp:525 |
 | ED-101 | Track flags: Live, Pick, Contains explicit lyrics | Track editor | in the code Editors.cpp |
 | ED-102 | Track field: Import date | Track editor | in the code Editors.cpp (Import date from creation or modification date.) |
-| ED-103 | Track field: Credits | Track editor | in the code Editors.cpp |
+| ED-103 | Track field: Credits | Track editor | done Editors.cpp:589 |
 | ED-104 | Revert tracks dialog | Track editor | in the code Editors.cpp (Confirms before reverting.) |
 | ED-105 | Multi track editor | Editors | in the code Editors.cpp (Credits add and remove, file dates, differing values marked.) |
-| ED-106 | Multi album editor | Editors | in the code Editors.cpp (Adds and removes of genres, labels, credits and links.) |
+| ED-106 | Multi album editor | Editors | done Editors.cpp:589 (Adds and removes of genres, labels, credits and links.) |
 | ED-107 | "Many" mode (1000 or more) | Editors | in the code Editors.cpp |
-| ED-108 | Performer / artist editor | Editors | in the code Editors.cpp |
+| ED-108 | Performer / artist editor | Editors | done Editors.cpp:275 |
 | ED-109 | Performer photo | Editors | in the code Editors.cpp (Photo preview.) |
 | ED-110 | Revert artist edits | Editors | in the code Editors.cpp (Confirms before reverting.) |
-| ED-111 | Composition editor | Editors | in the code Editors.cpp (Multi composition editor adds and removes composers.) |
+| ED-111 | Composition editor | Editors | done Editors.cpp:275 (Multi composition editor adds and removes composers.) |
 | ED-112 | Revert composition edits | Editors | in the code Editors.cpp (Confirms before reverting.) |
 | ED-113 | Genre editor | Editors | in the code Editors.cpp |
 | ED-114 | Parent genre picker | Editors | in the code Editors.cpp |
@@ -1200,7 +1200,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-147 | Lyrics line picker | Share dialog | not exercised Extras.cpp:400 |
 | ED-148 | Share rating popup | Share dialog | in the code Extras.cpp |
 | ED-149 | Artist share pickers | Share dialog | in the code Extras.cpp |
-| ED-150 | Metadata wizard (identify album) | Identify dialog | in the code Editors.cpp |
+| ED-150 | Metadata wizard (identify album) | Identify dialog | done Editors.cpp:1024 |
 | ED-151 | Track grouping editor | Identify dialog | not exercised Editors.cpp:1109 |
 | ED-152 | Albumizer: add tracks | Identify dialog | in the code Editors.cpp |
 | ED-153 | Albumizer: find missing tracks | Identify dialog | in the code Editors.cpp |
