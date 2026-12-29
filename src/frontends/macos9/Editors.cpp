@@ -107,7 +107,7 @@ void show(Picker p)
 
 void pickArtist(std::function<void(const Json &performer)> then)
 {
-    show({.title = "Choose Artist", .prop = "artistPicker", .columns = {{"Name", 200, [](const Json &r) { return jstr(r, "name"); }}, {"", 110, [](const Json &r) { return jstr(r, "subtitle"); }}},
+    show({.title = "Choose Artist", .prop = "artistPicker", .columns = {{"Name", 310, [](const Json &r) { return jstr(r, "name"); }}},
           .load = [](const std::string &f) { call("artistPicker", Json{{"filter", f}}); }, .rows = [](const Json &p) { return asArray(jget(p, "rows")); }, .clear = [] { call("artistPickerClear"); },
           .then = [then](const Json &r) {
               then(jstr(r, "key").empty() ? Json{{"name", jstr(r, "name")}} : Json{{"id", jstr(r, "key")}, {"name", jstr(r, "name")}});

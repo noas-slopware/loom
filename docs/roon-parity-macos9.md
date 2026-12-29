@@ -35,7 +35,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-23 | Ctrl+I: edit the thing on the page | Menu bar keys, type to select | done App.cpp:702 (Item menu navigation and actions are there.) |
 | SH-24 | Transport keys: SPACE / MEDIAPLAYPAUSE play-pause, MEDIAPLAY, MEDIAPAUSE, ^J / MEDIAPREVIOUSTRACK / MEDIAREVERSE previous, ^K / MEDIANEXTTRACK / ME... | Menu bar keys, type to select | in the code App.cpp (Space, Cmd-arrows, Cmd-. for stop; media keys n/a) |
 | SH-25 | Hardware media keys and system volume keys | none | n/a (Mac OS 9 has no media keys an application can take) |
-| SH-26 | Ctrl+Up / Ctrl+Down volume, Ctrl+M mute (+ volume feedback panel) | Menu bar keys, type to select | in the code App.cpp (Volume steps respect soft and hard limits.) |
+| SH-26 | Ctrl+Up / Ctrl+Down volume, Ctrl+M mute (+ volume feedback panel) | Menu bar keys, type to select | done App.cpp:131 (Volume steps respect soft and hard limits.) |
 | SH-27 | Escape | Menu bar keys, type to select | done Dialog.cpp:132 (Escape cancels dialogs (also Cmd-.)) |
 | SH-28 | Back/forward keys (see SH-06) and mouse / gesture buttons | Menu bar keys, type to select | n/a (edge-swipe / hover arrows; OS 9 has Back and Forward buttons in the header (Browser.cpp:145)) |
 | SH-29 | Sidebar keys 1 to 9, 0, - and ? | Menu bar keys, type to select | different App.cpp (Command-digit is for windows; sources are in the Go menu and source list.) |
@@ -71,7 +71,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-58 | Sidebar auto-hide and Escape | Source list | n/a (overlay sidebar of small screens; the source list is part of the window) |
 | SH-59 | Playback and device alerts | Activity window, status line, alerts | in the code App.cpp (alert toasts go to the status line (and are repeated when the user comes back)) |
 | SH-60 | Notification bar | none | n/a (Roon 2.75 never shows it) |
-| SH-61 | "Undo play" toast | Activity window, status line, alerts | in the code App.cpp (play feedback on the status line, Edit > Undo) |
+| SH-61 | "Undo play" toast | Activity window, status line, alerts | done App.cpp:714 (play feedback on the status line, Edit > Undo) |
 | SH-62 | Added-to toasts: library, listen later, tag, playlist(s), folder, no tracks, improver, parametric EQ | Activity window, status line, alerts | different App.cpp (Added-to confirmations show in the status line, as the spec says.) |
 | SH-63 | Streaming playlist sync and service limit toasts | Activity window, status line, alerts | in the code App.cpp |
 | SH-64 | Alert bar | Activity window, status line, alerts | in the code Info.cpp (Activity window shows it.) |
@@ -574,7 +574,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-01 | Now-playing block: cover, title, artists | Player window | done Player.cpp:102 (Player shows now playing.) |
 | NP-02 | Footer variants for internet-radio channel and audio input | Player window | in the code Player.cpp (Player shows radio and audio input lines filled by the backend.) |
 | NP-03 | "No audio devices found" panel | Player window | in the code Player.cpp (Empty texts in Player and Zones.) |
-| NP-04 | Previous | Player window | in the code Player.cpp (Previous button, Cmd-Left) |
+| NP-04 | Previous | Player window | done Player.cpp:214 (Previous button, Cmd-Left) |
 | NP-05 | Play / Pause | Player window | done Player.cpp:232 (Play/Pause button, Space; Stop is Cmd-.) |
 | NP-06 | Stop button | Player window | in the code Player.cpp (Stop is the Player button for streams, and in Controls.) |
 | NP-07 | Next | Player window | done Player.cpp:102 (Next button, Cmd-Right) |
@@ -602,7 +602,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-29 | Album line, show date and location | Now Playing window | done Info.cpp:592 (album link and show date/location) |
 | NP-30 | Favorite heart | Now Playing window | in the code App.cpp |
 | NP-31 | "Add album to library" link | Now Playing window | in the code Info.cpp (Add Album to Library when it isn't in it) |
-| NP-32 | Radio: picked by Roon Radio, thumbs | Now Playing window | in the code Info.cpp (Picked by Roon Radio with I Like It and Skip It.) |
+| NP-32 | Radio: picked by Roon Radio, thumbs | Now Playing window | not exercised Info.cpp:677 (Picked by Roon Radio with I Like It and Skip It.) |
 | NP-33 | Work parts: "Part X of Y", chips, "N more..." | Now Playing window | in the code Queue.cpp (Play Now and Play From Here.) |
 | NP-34 | Format and quality line | Now Playing window | done Info.cpp:735 (Format fact, following the "Show the track's format" setting) |
 | NP-35 | Dynamic range and the loudness menu | Now Playing window | done Info.cpp:736 (Dynamic range with Learn more) |
@@ -625,7 +625,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-52 | Track ⋮ menu on Now Playing | Now Playing window | in the code Info.cpp (the track's item and contextual menu) |
 | NP-53 | Close button | Now Playing window | in the code Info.cpp (window close box; "Nothing is playing." when empty) |
 | NP-54 | Phone Now Playing page | none | n/a (no phone layout) |
-| NP-55 | Lyrics window | Now Playing window, lyrics | in the code Sheets.cpp |
+| NP-55 | Lyrics window | Now Playing window, lyrics | done Sheets.cpp:32 |
 | NP-56 | "View lyrics" button on queue rows | Now Playing window, lyrics | in the code Queue.cpp (View lyrics in item menu and queue Lyrics column.) |
 | NP-57 | Queue header: title and remaining time | Queue window | done Queue.cpp:232 (Queue header text.) |
 | NP-58 | Clear link | Queue window | done Queue.cpp:232 (Clear button with the Core's label) |
@@ -643,21 +643,21 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-70 | Drag to reorder | Queue window | done Queue.cpp:160 (drag to reorder, multiple rows) |
 | NP-71 | Queue parts window | Queue window | different Queue.cpp (Parts dialog without cover; credits as text.) |
 | NP-72 | Performers list | Queue window | in the code Info.cpp ("Performed by" lists every performer with links) |
-| NP-73 | Undo play | Queue window | in the code App.cpp (status line text and Edit > Undo) |
+| NP-73 | Undo play | Queue window | done App.cpp:714 (status line text and Edit > Undo) |
 | NP-74 | Radio panel, idle: the Yes/No switch | Queue window, Roon Radio | not exercised Queue.cpp:248 (Roon Radio checkbox, "Paused when loop is on") |
-| NP-75 | Radio panel, running: seed and status | Queue window, Roon Radio | in the code Queue.cpp |
-| NP-76 | Limit Roon Radio to library | Queue window, Roon Radio | in the code Queue.cpp (Limit to Library (checked item)) |
-| NP-77 | End radio | Queue window, Roon Radio | in the code Queue.cpp (End) |
+| NP-75 | Radio panel, running: seed and status | Queue window, Roon Radio | not exercised Queue.cpp:92 |
+| NP-76 | Limit Roon Radio to library | Queue window, Roon Radio | not exercised Queue.cpp:304 (Limit to Library (checked item)) |
+| NP-77 | End radio | Queue window, Roon Radio | not exercised Queue.cpp:310 (End) |
 | NP-78 | Radio ⋮ menu | Queue window, Roon Radio | done Queue.cpp:304 (Explicit filter, Limit to Library, Copy Debug ID) |
 | NP-79 | Radio recommendation card and thumbs | Queue window, Roon Radio | different Queue.cpp (Be the DJ window instead of a card: Add to Queue and Other Suggestions.) |
 | NP-80 | Thumbs-down feedback popup | Queue window, Roon Radio | different Queue.cpp (Flat reason list in a dialog, no timeout.) |
-| NP-81 | "Added to queue" popup | Queue window, Roon Radio | in the code RadioNotice.cpp ("Added to the queue: <title>" on the status line) |
-| NP-82 | "Coming up in N seconds" radio bar | Queue window, Roon Radio | in the code RadioNotice.cpp (Notice with cover, Add to Queue and Pick Another.) |
-| NP-83 | Disable Roon Radio notifications prompt | Queue window, Roon Radio | in the code RadioNotice.cpp ("Don't show this again" in the window, re-enabled in Preferences (:296)) |
-| NP-84 | "Be the DJ" | Queue window, Roon Radio | in the code Queue.cpp (Feedback is asked after thumbs down.) |
+| NP-81 | "Added to queue" popup | Queue window, Roon Radio | not exercised RadioNotice.cpp:42 ("Added to the queue: <title>" on the status line) |
+| NP-82 | "Coming up in N seconds" radio bar | Queue window, Roon Radio | not exercised RadioNotice.cpp:44 (Notice with cover, Add to Queue and Pick Another.) |
+| NP-83 | Disable Roon Radio notifications prompt | Queue window, Roon Radio | not exercised RadioNotice.cpp:50 ("Don't show this again" in the window, re-enabled in Preferences (:296)) |
+| NP-84 | "Be the DJ" | Queue window, Roon Radio | not exercised Queue.cpp:92 (Feedback is asked after thumbs down.) |
 | NP-85 | Endpoint list and rename | Player and Zones windows, volume | done Zones.cpp:38 (outputs listed under a grouped zone; renaming in Zone Settings (Devices.cpp:529)) |
 | NP-86 | Level slider | Player and Zones windows, volume | done Player.cpp:64 |
-| NP-87 | + and - buttons | Player and Zones windows, volume | in the code App.cpp (Limits respected.) |
+| NP-87 | + and - buttons | Player and Zones windows, volume | done App.cpp:131 (Limits respected.) |
 | NP-88 | Incremental volume (no level) | Player and Zones windows, volume | in the code App.cpp (Volume feedback in the status line.) |
 | NP-89 | Mute per endpoint | Player and Zones windows, volume | in the code Zones.cpp (Mute checkbox per output) |
 | NP-90 | Mute all / UnMute all | Player and Zones windows, volume | done App.cpp:590 (Controls > Mute mutes/unmutes every output of the zone) |
@@ -672,7 +672,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-99 | Device and vendor DSP stages | Signal Path window | in the code Info.cpp (vendor stage titles and texts from the backend) |
 | NP-100 | Stage explanation popup | Signal Path window | done Info.cpp:187 (explanation alert) |
 | NP-101 | Sleep timer dialog: duration and Set / Cancel | Sleep Timer dialog | done Devices.cpp:647 (Sleep Timer form with a popup of durations and Cancel) |
-| NP-102 | Sleep timer status line and badge | Sleep Timer dialog | in the code Player.cpp (Sleep and stop-after-track state shown.) |
+| NP-102 | Sleep timer status line and badge | Sleep Timer dialog | done Player.cpp:35 (Sleep and stop-after-track state shown.) |
 | NP-103 | Phone queue page | none | n/a (no phone layout) |
 
 ## Zones, grouping, transfer, zone settings, audio devices, displays
