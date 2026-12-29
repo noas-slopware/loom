@@ -333,7 +333,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 |---|---|---|---|
 | DT-01 | Load, loading, error and deleted states | Album page | in the code Pages.cpp (load/error/deleted texts come from backend statusText, shown while the page has nothing) |
 | DT-02 | Cover image, opens the image gallery | Album page | done Pages.cpp:1004 (Cover press opens the pictures.) |
-| DT-03 | Title, copy to clipboard | Album page | in the code Pages.cpp |
+| DT-03 | Title, copy to clipboard | Album page | done Pages.cpp:1029 |
 | DT-04 | Artist links and release date line | Album page | done Pages.cpp:971 |
 | DT-05 | Header play buttons | Album page | done Pages.cpp:971 |
 | DT-06 | "Add to Library" button | Album page | in the code Pages.cpp |

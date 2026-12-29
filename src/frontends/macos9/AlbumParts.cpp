@@ -220,11 +220,20 @@ static std::string wherefrom(const Json &r)
 
 void albumVersions()
 {
-    const ListDialog l = listDialog("Versions", 590, 280, {{"", 32, [](const Json &r) { return std::string(jbool(r, "current") ? "✓" : ""); }, {}, teCenter},
-                                                           {"Album", 220, [](const Json &r) { return jstr(r, "title"); }},
-                                                           {"Version", 80, [](const Json &r) { return jstr(r, "version"); }},
-                                                           {"Format", 124, [](const Json &r) { return jstr(r, "formatText").empty() ? jstr(r, "format") : jstr(r, "formatText"); }},
-                                                           {"Group", 78, [](const Json &r) { return std::string(jbool(r, "grouped") ? "Grouped" : jbool(r, "library") ? "" : sourceName(jstr(r, "source"))); }}}, false);
+    const ListDialog l = listDialog("Versions", 628, 280, {{"", 28, [](const Json &r) { return std::string(jbool(r, "current") ? "✓" : ""); }, {}, teCenter},
+                                                           {"Album", 166, [](const Json &r) { return jstr(r, "title"); }},
+                                                           {"Version", 62, [](const Json &r) { return jstr(r, "version"); }},
+                                                           {"Format", 116, [](const Json &r) { return jstr(r, "formatText").empty() ? jstr(r, "format") : jstr(r, "formatText"); }},
+                                                           {"Range", 44, [](const Json &r) { return jstr(r, "dynamicRange"); }, {}, teCenter},
+                                                           {"Where", 94, [](const Json &r) {
+                                                                if (!jbool(r, "library"))
+                                                                    return sourceName(jstr(r, "service"));
+                                                                std::string at;
+                                                                for (const Json &s : asArray(jget(r, "storageLocations")))
+                                                                    at += (at.empty() ? "" : ", ") + (s.is_string() ? s.get<std::string>() : "");
+                                                                return at.empty() ? std::string("Library") : at;
+                                                            }},
+                                                           {"Group", 60, [](const Json &r) { return std::string(jbool(r, "primary") ? "Primary" : jbool(r, "grouped") ? "Grouped" : ""); }}}, false);
     const auto fill = [l] {
         l.note->set("Versions of the same album that are grouped appear as a single cover.");
         l.table->rows.setList(asArray(jget(prop("album"), "versions")));
