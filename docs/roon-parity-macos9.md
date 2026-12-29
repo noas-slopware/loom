@@ -143,7 +143,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-23 | Calendar day / week click: listening details | Home page | done Pages.cpp:2150 |
 | HM-24 | What you've been listening to: period dropdown | Home page | in the code Pages.cpp (period popup, stored on the Core) |
 | HM-25 | Genres donut and legend | Home page | different Pages.cpp (Genre list with hours instead of a donut graph.) |
-| HM-26 | Genre legend entries are links | Home page | in the code Pages.cpp (Genres have Open links.) |
+| HM-26 | Genre legend entries are links | Home page | done Pages.cpp:2187 (Genres have Open links.) |
 | HM-27 | Your top artists card | Home page | different Pages.cpp (Time as text instead of a bar.) |
 | HM-28 | Your top releases card | Home page | done Pages.cpp:2188 |
 | HM-29 | MORE on the three stats cards | Home page | done Pages.cpp:2191 (View-all links are there.) |
@@ -299,7 +299,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-95 | Sort options | Playlists grid and table | in the code Browser.cpp (View > Sort By: picking the current sort again flips it (menu only; the pop-up ignores a re-pick)) |
 | LB-96 | Filter | Playlists grid and table | in the code Browser.cpp (Filter narrows playlists; no-match text.) |
 | LB-97 | New menu | Playlists grid and table | in the code PageBar.cpp |
-| LB-98 | Folder menu | Playlists grid and table | in the code PageBar.cpp (Rename / Move / Delete Folder) |
+| LB-98 | Folder menu | Playlists grid and table | done PageBar.cpp:295 (Rename / Move / Delete Folder) |
 | LB-99 | New or rename folder dialog | Playlists grid and table | in the code App.cpp (Folder name errors are shown.) |
 | LB-100 | Delete folder dialog | Playlists grid and table | not exercised PageBar.cpp (Delete warning with counts.) |
 | LB-101 | Move folder dialog | Playlists grid and table | different PageBar.cpp (Popup target choice; New Folder is in the Folders menu.) |
@@ -317,7 +317,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-113 | Counts line | Folders table | done PageBar.cpp:198 (counts in the status line, sizes in the Size column) |
 | LB-114 | Filter | Folders table | done Browser.cpp:282 (folder filter) |
 | LB-115 | Sort options (list header / phone dropdown) | Folders table | in the code Browser.cpp (Folder columns are there and sortable.) |
-| LB-116 | Column chooser | Folders table | in the code Browser.cpp (Columns are there.) |
+| LB-116 | Column chooser | Folders table | done Focus.cpp:618 (Columns are there.) |
 | LB-117 | Row kinds | Folders table | done Browser.cpp:150 |
 | LB-118 | Skipped-file reasons | Folders table | in the code Browser.cpp (skipped-file reason in the Artist column) |
 | LB-119 | Open file and image viewer | Folders table | in the code Browser.cpp (Documents and pictures open.) |
@@ -427,7 +427,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-94 | Top performers, conductors, ensembles | Composition page | done Pages.cpp:1570 |
 | DT-95 | More of the same form | Composition page | in the code Pages.cpp (View All opens the composer filtered to the form.) |
 | DT-96 | Recordings / albums list header | Composition page | done Pages.cpp:1712 |
-| DT-97 | Recordings toolbar: view, sort, filters | Composition page | in the code Pages.cpp (Sorts with Ascending, filter and Focus.) |
+| DT-97 | Recordings toolbar: view, sort, filters | Composition page | done Pages.cpp:1704 (Sorts with Ascending, filter and Focus.) |
 | DT-98 | Recording row | Composition page | done Pages.cpp:1731 (Columns name performers, album, date and length; covers omitted in the list.) |
 | DT-99 | Albums list rows | Composition page | done Pages.cpp:1712 (Album cells carry the date.) |
 | DT-100 | Load and not-found state | Tag page | in the code Pages.cpp (Not-found and error texts.) |
@@ -549,13 +549,13 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SV-80 | Top result | Search page | done Pages.cpp:1925 |
 | SV-81 | Result sections | Search page | done Pages.cpp:1925 (Sections with Show all; album results carry service badges.) |
 | SV-82 | Labels section | Search page | in the code Pages.cpp |
-| SV-83 | Classical layout | Search page | in the code Pages.cpp |
+| SV-83 | Classical layout | Search page | done Pages.cpp:1936 |
 | SV-84 | Live Radio first | Search page | done Browser.cpp:230 (Live Radio first only when searched from a radio page.) |
 | SV-85 | Section "More" view-all pages | Search page | in the code Pages.cpp (Show all expands in place and the page filter applies.) |
 | SV-86 | Filter on the results | Search page | done Pages.cpp:1290 (Filter This Page filters results.) |
 | SV-87 | Library-only toggle | Search page | done Pages.cpp:1290 (Everything or Only My Library, with Try Again after a timeout.) |
 | SV-88 | Remote timeout and error banners | Search page | in the code Pages.cpp (Banner and Try Again.) |
-| SV-89 | Empty results | Search page | in the code Pages.cpp (Terms and spelling hint.) |
+| SV-89 | Empty results | Search page | done Pages.cpp:595 (Terms and spelling hint.) |
 | SV-90 | nugs shows: Venues / Songs carousel | Search page | not exercised Pages.cpp |
 | SV-91 | Result selection and keys | Search page | in the code Page.cpp (Select All, Select None and filter.) |
 | SV-92 | Source badges on results | Search page | done Pages.cpp:224 |

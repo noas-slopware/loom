@@ -213,7 +213,7 @@ Block tracks(std::string id, std::string title, const Json &rows)
     b.columns = {{"", 200, field("title")},
                  {"", 140, [](const Json &r) { return firstOf(r, {"artist", "subtitle"}); }},
                  {"", 140, [](const Json &r) { return firstOf(r, {"albumTitle", "detail", "album"}); }},
-                 {"", 46, [](const Json &r) { return timeOf(r); }, {}, teFlushRight}};
+                 {"", 56, [](const Json &r) { return timeOf(r); }, {}, teFlushRight}};
     b.open = [](const Json &row, bool apart) { openItem(row, "track", apart); };
     return b;
 }
@@ -1186,7 +1186,7 @@ Pages::Blocks Pages::album()
         t.columns.push_back({"", 48, [](const Json &r) { return std::string(jbool(r, "hasLyrics") || jbool(r, "hasLrc") ? "Lyrics" : ""); }});
     t.columns.push_back({"", 32, [](const Json &r) { return std::string(jbool(r, "favorite") ? "♥" : ""); }, {}, teCenter});
     t.columns.push_back({"", 58, [](const Json &r) { const int n = jint(r, "plays"); return n > 0 ? count(n, "play", "plays") : std::string(); }, {}, teFlushRight});
-    t.columns.push_back({"", 46, [](const Json &r) { return timeOf(r); }, {}, teFlushRight});
+    t.columns.push_back({"", 56, [](const Json &r) { return timeOf(r); }, {}, teFlushRight});
     t.dimmed = [](const Json &r) { return jbool(r, "hidden") || (jget(r, "available").is_boolean() && !jbool(r, "available")); };
     t.bold = [](const Json &r) {
         const std::string k = jstr(r, "key");
@@ -1328,7 +1328,7 @@ void Pages::recordings(Blocks &out)
                   }},
                  {"", 130, [](const Json &r) { return jstr(r, "album"); }},
                  {"", 80, [](const Json &r) { return jstr(r, "dateText"); }},
-                 {"", 46, [](const Json &r) { return timeOf(r); }, {}, teFlushRight}};
+                 {"", 56, [](const Json &r) { return timeOf(r); }, {}, teFlushRight}};
     b.open = [](const Json &r, bool) { call("playSelection", Json{{"kind", "track"}, {"oids", asArray(jget(r, "oids")).empty() ? Json::array({jstr(r, "oid")}) : jget(r, "oids")}, {"how", "now"}}); };
     if (b.rows.empty())
         out.push_back({.kind = Block::Kind::Text, .id = "norecordings", .text = plain(jbool(a, "recordingsLoading") ? "Loading…" : jstr(a, "recordingsStatusText").empty() ? "No recordings match." : jstr(a, "recordingsStatusText"))});
@@ -1730,7 +1730,7 @@ Pages::Blocks Pages::work()
                  {"", 150, field("album")},
                  {"", 110, [](const Json &r) { return firstOf(r, {"performed", "released"}); }},
                  {"", 50, [](const Json &r) { return std::string(jget(r, "complete").is_boolean() && !jbool(r, "complete") ? "partial" : ""); }},
-                 {"", 46, [](const Json &r) { return timeOf(r); }, {}, teFlushRight}};
+                 {"", 56, [](const Json &r) { return timeOf(r); }, {}, teFlushRight}};
     b.open = [](const Json &r, bool) { call("playRecording", Json{{"index", jget(r, "index")}, {"how", "now"}}); };
     add(out, std::move(b));
     if (jbool(w, "more"))

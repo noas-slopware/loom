@@ -44,10 +44,13 @@ void Scroller::placed()
 void Scroller::updateBar()
 {
     const int page = heightOf(frame), most = std::max(0, contentHeight() - page);
-    if (m_offset > most) {
-        m_offset = most;
+    m_held = std::max(m_held, m_offset);
+    if (const int at = std::min(m_held, most); at != m_offset) {
+        m_offset = at;
         scrolled();
     }
+    if (m_offset == m_held)
+        m_held = 0;
     SetControlViewSize(m_bar, page);
     SetControl32BitMaximum(m_bar, most);
     SetControl32BitValue(m_bar, m_offset);
@@ -65,6 +68,7 @@ void Scroller::contentChanged()
 void Scroller::scrollTo(int offset)
 {
     offset = std::clamp(offset, 0, std::max(0, contentHeight() - heightOf(frame)));
+    m_held = 0;
     const int by = offset - m_offset;
     if (!by)
         return;

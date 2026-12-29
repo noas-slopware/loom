@@ -42,6 +42,7 @@ private:
 
     ControlRef m_bar = nullptr;
     int m_offset = 0;
+    int m_held = 0;   // where it was before the contents got too short for it: a list being asked for again
 };
 
 } // namespace loom::macos9
