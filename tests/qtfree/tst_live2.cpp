@@ -1694,6 +1694,62 @@ TEST_CASE(loomd2HeadphoneDatabase)
     CHECK_EQ(jint(vendors[0], "count"), 1);
 }
 
+// Audeze's Mix is 0..100 on the Core and Radiance's 0..1; clients see and set 0..1 for both.
+TEST_CASE(loomd2MuseMix)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    using PT = PropType;
+    const std::string api = "Sooloos.Broker.Api.";
+    auto extend = [api](FakeCore &core) {
+        core.simpleType(api + "LoadedDsp.DspConfig", {{"IsEnabled", PT::Bool}, {"Items", PT::Object}});
+        core.simpleType(api + "DspConfigItem", {{"AudezePresets", PT::Object}, {"Radiance", PT::Object}});
+        core.dataListType(api + "DspConfigItem");
+        core.simpleType(api + "AudezePresetsItem", {{"SupportsMix", PT::Bool}, {"SupportsFilterType", PT::Bool}, {"Mix", PT::Double}});
+        core.simpleType(api + "RadianceItem", {{"SupportsMix", PT::Bool}, {"Mix", PT::Double}});
+        core.onFirst("AudioDeviceCommonConfig::GetDspConfig(", [&core, api](const FakeCore::Call &) {
+            FakeCore::Reply r;
+            r.before = core.pushObject(600013, api + "AudezePresetsItem", {{"SupportsMix", true}, {"SupportsFilterType", true}, {"Mix", 100.0}})
+                + core.pushObject(600014, api + "RadianceItem", {{"SupportsMix", true}, {"Mix", 1.0}})
+                + core.pushObject(600002, api + "DspConfigItem", {{"AudezePresets", ObjRef{600013}}}) + core.pushObject(600005, api + "DspConfigItem", {{"Radiance", ObjRef{600014}}})
+                + core.pushList(600001, api + "DataList<" + api + "DspConfigItem>", {600002, 600005})
+                + core.pushObject(600000, api + "LoadedDsp.DspConfig", {{"IsEnabled", true}, {"Items", ObjRef{600001}}}) + FakeCore::flush();
+            r.payload = BinaryWriter().flexLong(600000).data();
+            return r;
+        });
+    };
+    auto set = [](const char *oid) { return Json{{"cmd", "call"}, {"method", "dspSet"}, {"args", Json{{"oid", oid}, {"prop", "Mix"}, {"value", 0.5}}}}; };
+    std::map<uint64_t, double> sent;
+    Step look{"look", nullptr};
+    look.fake = [&sent](FakeCore &core, const View &) {
+        for (const FakeCore::Call &c : core.calls())
+            if (loom::base::contains(c.signature, "::SetMix(double"))
+                sent[c.oid] = loom::intern2::BinaryReader(c.args).f64();
+    };
+    const std::vector<Step> steps = {{"connected", nullptr}, {"open MUSE", Json{{"cmd", "call"}, {"method", "loadZoneDsp"}, {"args", Json::object()}}},
+                                     {"Audeze to half", set("600013")}, {"Radiance to half", set("600014")}, look};
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps, extend);
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    CHECK(g_cleanExit);
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    int seen = 0;
+    for (const Json &item : jget(jget(jget(rec[1], "state"), "props"), "zoneDsp")["items"])
+        for (const Json &c : jget(item, "controls"))
+            if (jstr(c, "prop") == "Mix") {
+                ++seen;
+                CHECK_EQ(jget(c, "value").get<double>(), 1.0);
+            }
+    CHECK_EQ(seen, 2);
+    CHECK_EQ(sent[600013], 50.0);
+    CHECK_EQ(sent[600014], 0.5);
+}
+
 // The Core keeps a list's query up to date (an artist comes with an import, a play is added): the pages that are held come
 // again and Count changes, in either order. Clients see the new length and the new rows without asking for the list again.
 TEST_CASE(loomd2ListGrowsAndShrinks)

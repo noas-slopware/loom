@@ -614,10 +614,11 @@ void App::openPeqOperation(const std::string &peqSub, const Json &op0)
                 }));
             }
         } else if (kind == "gain") {
-            rows.push_back(pField("Volume", num(jdouble(op, "gainDb")) + " dB", [this, foid, op] {
-                openPrompt("Volume (dB)", num(jdouble(op, "gainDb")), [this, foid](const std::string &t) {
+            const std::string goid = jstr(op, "subOid").empty() ? foid : jstr(op, "subOid");
+            rows.push_back(pField("Volume", num(jdouble(op, "gainDb")) + " dB", [this, goid, op] {
+                openPrompt("Volume (dB)", num(jdouble(op, "gainDb")), [this, goid](const std::string &t) {
                     if (auto d = base::parseDouble(base::trimmed(t)))
-                        m_ipc.call("dspSet", Json{{"oid", foid}, {"prop", "GainDb"}, {"value", *d}});
+                        m_ipc.call("dspSet", Json{{"oid", goid}, {"prop", "GainDb"}, {"value", *d}});
                 });
             }));
         } else if (kind == "delay") {

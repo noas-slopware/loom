@@ -428,7 +428,7 @@ void describeItem(const ObjectGraph &g, const QString &kind, const RoonObject *o
             c << ctlChoice(o->oid, "Preset", QStringLiteral("Headphones"), o->ref(QStringLiteral("Preset")) ? oidStr(o->ref(QStringLiteral("Preset"))) : QString(), opts);
         }
         if (b(o, "SupportsMix"))
-            c << ctlNumber(o->oid, "Mix", QStringLiteral("Mix"), d(o, "Mix"), 0, 1, 0.05, QString(), QStringLiteral("Controls the amount of preset applied."));
+            c << ctlNumber(o->oid, "Mix", QStringLiteral("Mix"), d(o, "Mix"), 0, 100, 5, QStringLiteral("%"), QStringLiteral("Controls the amount of preset applied."));
         if (b(o, "SupportsFilterType"))
             c << ctlChoice(o->oid, "FilterType", QStringLiteral("Filter type"), s(o, "FilterType"),
                            stringOptions({QStringLiteral("lowlatency"), QStringLiteral("linear")}, QStringLiteral("AudezeFilterType")));
