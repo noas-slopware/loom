@@ -214,8 +214,9 @@ void popUpMenu(Point global, const Entries &entries, int checked)
     Window::updateAll();
     if (checked < 0) {   // under a button: all of it on the screen, or the Menu Manager lets it run off the bottom and scroll
         CalcMenuSize(m);
-        Rect screen;
-        GetAvailableWindowPositioningBounds(deviceAt(global), &screen);
+        const Rect here = {global.v, global.h, short(global.v + 1), short(global.h + 1)};
+        const GDHandle device = GetMaxDevice(&here);
+        const Rect screen = (**(device ? device : GetMainDevice())).gdRect;
         global.v = std::max(short(screen.top + 1), std::min(global.v, short(screen.bottom - GetMenuHeight(m) - 3)));
     }
     const long picked = PopUpMenuSelect(m, global.v, global.h, short(checked + 1));
