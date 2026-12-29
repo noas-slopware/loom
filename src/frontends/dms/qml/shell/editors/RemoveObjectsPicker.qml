@@ -1,9 +1,11 @@
 import QtQuick
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's popup_remove_objects_picker: the caller's title ("Remove credits", "Remove primary artist links"), "Filter", rows
 // with picture, title and subtitle; a tap marks one for removal; "Done" reports the marked ones.
-DDialog {
+LoomDialog {
     id: root
     property var items: []         // [{key, image, title, subtitle, value}]
     property var marked: []
@@ -13,7 +15,7 @@ DDialog {
     bodySpacing: 2
     function begin(title, list, already) { heading = title; items = list || []; marked = (already || []).slice(); filter = ""; open(); }
     readonly property var shown: items.filter(i => filter === "" || (i.title + " " + (i.subtitle || "")).toLowerCase().indexOf(filter.toLowerCase()) >= 0)
-    DTextField { width: parent.width; placeholder: "Filter"; onEdited: root.filter = text.trim() }
+    DSearchField { width: parent.width; placeholderText: "Filter"; onTextEdited: root.filter = text.trim() }
     Repeater {
         model: root.shown
         delegate: ListRow {
@@ -29,12 +31,12 @@ DDialog {
             onClicked: root.marked = on ? root.marked.filter(k => k !== modelData.key) : root.marked.concat([modelData.key])
             CoverArt { id: av; width: 36; height: 36; circle: true; imageKey: r.modelData.image || ""; placeholderIcon: "person"; requestSize: 72; anchors.verticalCenter: parent.verticalCenter }
             Column {
-                anchors.left: av.right; anchors.leftMargin: Ui.spacingM; anchors.right: mark.left; anchors.verticalCenter: parent.verticalCenter
-                StyledText { width: parent.width; text: r.modelData.title; font.strikeout: r.on }
-                StyledText { width: parent.width; visible: !!r.modelData.subtitle; text: r.modelData.subtitle || ""; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+                anchors.left: av.right; anchors.leftMargin: Style.spacingM; anchors.right: mark.left; anchors.verticalCenter: parent.verticalCenter
+                LineText { width: parent.width; text: r.modelData.title; font.strikeout: r.on }
+                LineText { width: parent.width; visible: !!r.modelData.subtitle; text: r.modelData.subtitle || ""; font.pixelSize: Style.fontSizeSmall; color: Style.onSurfaceVariant }
             }
-            DIcon { id: mark; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; name: r.on ? "remove_circle" : "remove_circle_outline"; color: r.on ? Theme.error : Theme.onSurfaceVariant }
+            DIcon { id: mark; size: Style.iconSize; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; name: r.on ? "remove_circle" : "remove_circle_outline"; color: r.on ? Style.error : Style.onSurfaceVariant }
         }
     }
-    buttons: [ DButton { variant: "filled"; text: "Done"; onClicked: { root.close(); root.done(root.items.filter(i => root.marked.indexOf(i.key) >= 0).map(i => i.value)); } } ]
+    buttons: [ LoomButton { variant: "filled"; text: "Done"; onClicked: { root.close(); root.done(root.items.filter(i => root.marked.indexOf(i.key) >= 0).map(i => i.value)); } } ]
 }

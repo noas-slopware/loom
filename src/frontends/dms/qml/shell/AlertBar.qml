@@ -1,6 +1,8 @@
 import QtQuick
 import QtCore
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's alert bar (component_alertbar, alertbar.broo:315-550): one strip at the bottom of the page with an icon, the
 // title and message, Roon's buttons and a dismiss X. Kinds: no internet, an update for the Core, no backups yet
@@ -55,30 +57,30 @@ Rectangle {
         dismissed = d;
     }
     visible: !!it
-    height: visible ? Math.max(56, flow.height + Ui.spacingM * 2) : 0
-    radius: Theme.radius("l")
-    color: it && it.error ? Theme.errorContainer : Theme.secondaryContainer
-    readonly property color ink: it && it.error ? Theme.onErrorContainer : Theme.onSecondaryContainer
-    DIcon { id: icon; x: Ui.spacingL; anchors.verticalCenter: parent.verticalCenter; name: root.it ? root.it.icon : ""; color: root.ink }
+    height: visible ? Math.max(56, flow.height + Style.spacingM * 2) : 0
+    radius: Style.cornerRadiusL
+    color: it && it.error ? Style.errorContainer : Style.secondaryContainer
+    readonly property color ink: it && it.error ? Style.onErrorContainer : Style.onSecondaryContainer
+    DIcon { id: icon; size: Style.iconSize; x: Style.spacingL; anchors.verticalCenter: parent.verticalCenter; name: root.it ? root.it.icon : ""; color: root.ink }
     Flow {
         id: flow
-        anchors.left: icon.right; anchors.leftMargin: Ui.spacingM
-        anchors.right: close.left; anchors.rightMargin: Ui.spacingS
+        anchors.left: icon.right; anchors.leftMargin: Style.spacingM
+        anchors.right: close.left; anchors.rightMargin: Style.spacingS
         anchors.verticalCenter: parent.verticalCenter
-        spacing: Ui.spacingM
+        spacing: Style.spacingM
         Column {
-            width: Math.min(flow.width, Math.max(240, flow.width - btns.width - Ui.spacingM))
-            StyledText { width: parent.width; text: root.it ? root.it.title : ""; font.weight: Ui.fontWeightMedium; color: root.ink }
-            StyledText { width: parent.width; visible: text !== ""; text: root.it ? root.it.text : ""; color: root.ink; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            width: Math.min(flow.width, Math.max(240, flow.width - btns.width - Style.spacingM))
+            LineText { width: parent.width; text: root.it ? root.it.title : ""; font.weight: Style.fontWeightMedium; color: root.ink }
+            LineText { width: parent.width; visible: text !== ""; text: root.it ? root.it.text : ""; color: root.ink; font.pixelSize: Style.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         }
         Row {
             id: btns
-            spacing: Ui.spacingS
+            spacing: Style.spacingS
             Repeater {
                 model: root.it ? (root.it.buttons || []) : []
-                delegate: DButton { required property var modelData; variant: "tonal"; buttonHeight: Ui.buttonHeightXS; text: modelData[0]; onClicked: root.act(modelData[1]) }
+                delegate: LoomButton { required property var modelData; variant: "tonal"; buttonHeight: Style.buttonHeightXS; text: modelData[0]; onClicked: root.act(modelData[1]) }
             }
         }
     }
-    DIconButton { id: close; anchors.right: parent.right; anchors.rightMargin: Ui.spacingXS; anchors.verticalCenter: parent.verticalCenter; icon: "close"; tooltip: "Dismiss"; onClicked: root.dismiss() }
+    LoomIconButton { id: close; anchors.right: parent.right; anchors.rightMargin: Style.spacingXS; anchors.verticalCenter: parent.verticalCenter; iconName: "close"; tooltipText: "Dismiss"; onClicked: root.dismiss() }
 }

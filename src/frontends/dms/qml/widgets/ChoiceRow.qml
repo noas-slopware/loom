@@ -1,5 +1,6 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
 
 // A pref with a few short choices: an M3 Expressive connected button group.
 SettingRow {
@@ -10,7 +11,7 @@ SettingRow {
     trailing: ConnectedButtonGroup {
         id: group
         anchors.verticalCenter: parent.verticalCenter
-        buttonHeight: Ui.buttonHeightXS
+        buttonHeight: Style.buttonHeightXS
         value: cr.value
         options: cr.options
         onSelected: v => cr.chosen(v)

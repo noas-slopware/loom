@@ -1,7 +1,9 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtCore
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's table browsers (My Tracks [N5c], Compositions [N5b]): no sort dropdown, the column
 // headers sort. The active header is in the accent colour with ▲/▼; clicking it again flips the
@@ -112,34 +114,43 @@ Item {
     signal activated(var row)
     signal moreRequested(var row, var anchorItem)
 
-    readonly property real margin: Ui.spacingXL
+    readonly property real margin: Style.spacingXL
     readonly property var sort: Roon.sorts[sortPage] || ({})
-    readonly property real moreWidth: (showMore ? 40 + Ui.spacingS : 0) + (selecting ? 44 : 0)
-    // The least width the active columns need: fixed ones as they are, every flex column at least 120 (260 with a cover). A wider table than
+    readonly property real moreWidth: (showMore ? 40 + Style.spacingS : 0) + (selecting ? 44 : 0)
+    // The least width of a column with a cover (the title): 260, and on a phone what is left before the pinned ⋯, so the
+    // heart at the column's end stays clear of it.
+    readonly property real artMin: {
+        if (!Ui.compact) return 260;
+        let before = 0;
+        for (const c of root.activeColumns) { if (c.art) break; before += (root.colW(c) || 120) + Style.spacingL; }
+        return Math.max(180, Math.min(260, root.width - root.margin * 2 - Style.spacingL * 2 - before - root.moreWidth));
+    }
+    // The least width the active columns need: fixed ones as they are, every flex column at least 120 (artMin with a cover). A wider table than
     // the page scrolls sideways (the header and the rows move together).
     readonly property real neededWidth: {
-        let w = root.moreWidth + Ui.spacingL * (root.activeColumns.length + 1);
-        for (const c of root.activeColumns) w += root.colW(c) ? root.colW(c) : (c.art ? 260 : 120);   // a title column keeps room for its cover and a readable line
+        let w = root.moreWidth + Style.spacingL * (root.activeColumns.length + 1);
+        for (const c of root.activeColumns) w += root.colW(c) ? root.colW(c) : (c.art ? root.artMin : 120);   // a title column keeps room for its cover and a readable line
         return w;
     }
     // Fixed columns keep their width, the rest share what's left by flex.
     function widths(total) {
-        const gaps = Ui.spacingL * (root.activeColumns.length - 1);
+        const gaps = Style.spacingL * (root.activeColumns.length - 1);
         let fixed = 0, flex = 0;
         for (const c of root.activeColumns) { if (root.colW(c)) fixed += root.colW(c); else flex += c.flex || 1; }
-        let room = Math.max(0, total - fixed - gaps - root.moreWidth - Ui.spacingL * 2);
-        // A column with a cover (the title) keeps at least 260; the others share what is left.
+        let room = Math.max(0, total - fixed - gaps - root.moreWidth - Style.spacingL * 2);
+        // A column with a cover (the title) keeps at least artMin; the others share what is left.
         let keep = 0, rest = flex;
-        for (const c of root.activeColumns) if (!root.colW(c) && c.art && room * (c.flex || 1) / flex < 260) { keep += 260; rest -= (c.flex || 1); }
+        for (const c of root.activeColumns) if (!root.colW(c) && c.art && room * (c.flex || 1) / flex < root.artMin) { keep += root.artMin; rest -= (c.flex || 1); }
         const share = Math.max(0, room - keep);
         return root.activeColumns.map(c => {
             if (root.colW(c)) return root.colW(c);
-            if (c.art && room * (c.flex || 1) / flex < 260) return 260;
+            if (c.art && room * (c.flex || 1) / flex < root.artMin) return root.artMin;
             return share * (c.flex || 1) / Math.max(1, rest);
         });
     }
 
-    ListView {
+    DListView {
+        footer: Item { width: 1; height: Ui.pageEndInset }
         id: list
         // No current row. Otherwise rows coming into an empty view (every filter or Focus change) make row 0 current, and
         // ListView gives the current row the view's focus: the search field in the header lost it after one letter.
@@ -151,9 +162,6 @@ Item {
         clip: true
         spacing: 2
         model: root.rows
-        boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
-        SmoothWheel {}
         // The header (toolbar, chips, Focus panel) changes height: keep the top in view unless the user scrolled away.
         // "At the top" is read when the header changes, from where the view sits against the old header (the view
         // holds the first row still, or has already moved to the new top), so a wheel, the scroll bar or the keys
@@ -171,24 +179,28 @@ Item {
         }
         readonly property real rowWidth: Math.max(width, root.neededWidth)
         contentWidth: rowWidth
+        sidewaysTarget: list
         flickableDirection: Flickable.AutoFlickDirection
         ScrollBar.horizontal: ScrollBar { policy: list.contentWidth > list.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
         readonly property var colWidths: root.widths(rowWidth)
         header: Column {
             width: list.rowWidth
-            bottomPadding: Ui.spacingS
-            spacing: Ui.spacingL
+            bottomPadding: Style.spacingS
+            spacing: Style.spacingL
             property alias browserBar: bar
             PageHeader {
+                id: head
+                width: list.width
                 title: root.title
                 subtitle: root.rows && root.rows.count > 0 ? (root.narrowed && root.totalCount > 0 ? root.rows.count.toLocaleString(Qt.locale(), "f", 0) + " of " + Ui.countOf(root.totalCount, root.noun) : Ui.countOf(root.rows.count, root.noun))
                         : root.rows && root.rows.loading ? "" : "Nothing here yet."
             }
-            LoadingState { visible: !!root.rows && !!root.rows.loading && root.rows.count === 0; width: parent.width }
+            LoadingState { visible: !!root.rows && !!root.rows.loading && root.rows.count === 0; width: list.width }
             Loader { active: root.titleExtra !== null; sourceComponent: root.titleExtra }
             LibraryEmpty { width: list.width; noun: root.noun; empty: (root.browserPage === "tracks" || root.browserPage === "works") && !!root.rows && root.rows.count === 0 && !root.rows.loading; narrowed: root.narrowed }
             BrowserBar {
                 id: bar
+                header: head
                 visible: root.browserPage !== ""
                 page: root.browserPage
                 hasFilter: false
@@ -198,27 +210,27 @@ Item {
                 empty: !!root.rows && root.rows.count === 0 && !root.rows.loading
                 tools: Component {
                     Row {
-                        spacing: Ui.spacingS
-                        DButton {
+                        spacing: Style.spacingS
+                        LoomButton {
                             visible: root.selectRole !== ""
                             variant: root.selecting ? "filled" : "tonal"
                             iconName: "checklist"
                             text: "Select"
-                            buttonHeight: Ui.buttonHeightXS
+                            buttonHeight: Style.buttonHeightXS
                             onClicked: tableSel.toggleMode()
                         }
                         // Roon's column chooser: the defaults can go, the extra columns come in; Restore defaults.
-                        DIconButton {
+                        LoomIconButton {
                             id: gear
-                            buttonSize: Ui.buttonHeightXS
-                            iconSize: Ui.iconSizeMedium
+                            buttonSize: Style.buttonHeightXS
+                            iconSize: Style.iconSizeMedium
                             variant: "tonal"
-                            icon: "settings"
-                            tooltip: "Choose columns"
+                            iconName: "settings"
+                            tooltipText: "Choose columns"
                             onClicked: colMenu.open()
-                            DMenu {
+                            ActionMenu {
                                 id: colMenu
-                                y: gear.height + Ui.spacingXS
+                                y: gear.height + Style.spacingXS
                                 x: gear.width - width
                                 items: [{ header: true, text: "COLUMNS" }]
                                     .concat(root.columns.map(c => ({ text: c.menuTitle || c.title, toggle: true, checked: (root.colPrefs.off || []).indexOf(c.role) < 0, action: "d:" + c.role, keepOpen: true })))
@@ -235,12 +247,12 @@ Item {
             }
             Row {
                 visible: root.selectRole !== "" && root.browserPage === ""
-                spacing: Ui.spacingS
-                DButton {
+                spacing: Style.spacingS
+                LoomButton {
                     variant: root.selecting ? "filled" : "tonal"
                     iconName: "checklist"
                     text: "Select"
-                    buttonHeight: Ui.buttonHeightS
+                    buttonHeight: Style.buttonHeightS
                     onClicked: tableSel.toggleMode()
                 }
             }
@@ -249,9 +261,9 @@ Item {
                 width: parent.width
                 height: 36
                 Row {
-                    x: Ui.spacingL
+                    x: Style.spacingL
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: Ui.spacingL
+                    spacing: Style.spacingL
                     Repeater {
                         model: root.activeColumns
                         delegate: Item {
@@ -263,84 +275,64 @@ Item {
                             height: 32
                             Rectangle {
                                 anchors.fill: headRow
-                                anchors.margins: -Ui.spacingXS
-                                radius: Theme.radius("s")
+                                anchors.margins: -Style.spacingXS
+                                radius: Style.cornerRadiusS
                                 visible: head.modelData.sort !== ""
-                                color: headMouse.pressed ? Theme.withAlpha(Theme.onSurface, Ui.pressOpacity)
-                                     : headMouse.containsMouse ? Theme.withAlpha(Theme.onSurface, Ui.hoverOpacity) : "transparent"
+                                color: headMouse.pressed ? Style.withAlpha(Style.onSurface, Style.stateLayerPressed)
+                                     : headMouse.containsMouse ? Style.withAlpha(Style.onSurface, Style.stateLayerHover) : "transparent"
                             }
                             readonly property string fkey: modelData.filterKey || ""
                             readonly property bool searching: fkey !== "" && (root.searchOpen === fkey || !!root.colFilters[fkey])
-                            Rectangle {
+                            FilterInput {
+                                id: fInput
                                 visible: head.searching
-                                anchors.fill: parent
-                                anchors.topMargin: 2
-                                anchors.bottomMargin: 2
-                                radius: height / 2
-                                color: Theme.surfaceContainerHighest
-                                DIcon { id: fIcon; x: Ui.spacingS; anchors.verticalCenter: parent.verticalCenter; name: "search"; size: Ui.iconSizeSmall; color: Theme.primary }
-                                TextInput {
-                                    id: fInput
-                                    anchors.left: fIcon.right
-                                    anchors.leftMargin: Ui.spacingXS
-                                    anchors.right: fClose.left
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Ui.fontSizeMedium
-                                    color: Theme.onSurface
-                                    clip: true
-                                    text: root.colFilters[head.fkey] || ""
-                                    onVisibleChanged: if (visible && root.searchOpen === head.fkey) forceActiveFocus()
-                                    onTextEdited: fDelay.restart()
-                                    Keys.onEscapePressed: { text = ""; root.searchOpen = ""; root.setColumnFilter(head.fkey, ""); }
-                                    Accessible.name: "Search " + head.modelData.title
-                                    Timer { id: fDelay; interval: 300; onTriggered: root.setColumnFilter(head.fkey, fInput.text) }
-                                }
-                                DIconButton {
-                                    id: fClose
-                                    anchors.right: parent.right
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    buttonSize: 24
-                                    iconSize: Ui.iconSizeSmall
-                                    icon: "close"
-                                    tooltip: "Clear"
-                                    onClicked: { fInput.text = ""; root.searchOpen = ""; root.setColumnFilter(head.fkey, ""); }
-                                }
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width
+                                fieldHeight: 28
+                                height: 28
+                                placeholderText: ""
+                                text: root.colFilters[head.fkey] || ""
+                                Accessible.name: "Search " + head.modelData.title
+                                onVisibleChanged: if (visible && root.searchOpen === head.fkey) forceActiveFocus()
+                                onEdited: fDelay.restart()
+                                onCleared: { fDelay.stop(); root.searchOpen = ""; root.setColumnFilter(head.fkey, ""); }
+                                Keys.onEscapePressed: { fDelay.stop(); text = ""; root.searchOpen = ""; root.setColumnFilter(head.fkey, ""); }
+                                Timer { id: fDelay; interval: 300; onTriggered: root.setColumnFilter(head.fkey, fInput.text) }
                             }
-                            DIconButton {
+                            LoomIconButton {
                                 visible: head.fkey !== "" && !head.searching
-                                x: headRow.x + headRow.width + Ui.spacingXS
+                                x: headRow.x + headRow.width + Style.spacingXS
                                 anchors.verticalCenter: parent.verticalCenter
                                 buttonSize: 28
-                                iconSize: Ui.iconSizeSmall
-                                icon: "search"
-                                tooltip: "Search " + head.modelData.title.toLowerCase()
+                                iconSize: Style.iconSizeSmall
+                                iconName: "search"
+                                tooltipText: "Search " + head.modelData.title.toLowerCase()
                                 onClicked: root.searchOpen = head.fkey
                             }
                             Row {
                                 id: headRow
                                 visible: !head.searching
                                 anchors.verticalCenter: parent.verticalCenter
-                                spacing: Ui.spacingXS
-                                StyledText {
+                                spacing: Style.spacingXS
+                                LineText {
                                     text: head.modelData.title
                                     anchors.verticalCenter: parent.verticalCenter
-                                    font.pixelSize: Ui.fontSizeSmall
-                                    font.weight: Ui.fontWeightBold
-                                    color: head.active ? Theme.primary : Theme.onSurfaceVariant
+                                    font.pixelSize: Style.fontSizeSmall
+                                    font.weight: Style.fontWeightBold
+                                    color: head.active ? Style.primary : Style.onSurfaceVariant
                                 }
                                 DIcon {
                                     visible: head.active
                                     name: root.sort.asc ? "arrow_drop_up" : "arrow_drop_down"
-                                    size: Ui.iconSizeMedium
-                                    color: Theme.primary
+                                    size: Style.iconSizeMedium
+                                    color: Style.primary
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
                             }
                             MouseArea {
                                 id: headMouse
                                 anchors.fill: headRow
-                                anchors.margins: -Ui.spacingXS
+                                anchors.margins: -Style.spacingXS
                                 enabled: head.modelData.sort !== ""
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
@@ -348,10 +340,10 @@ Item {
                             }
                             // The drag handle on the header's edge: a drag resizes the column, the width is remembered.
                             Rectangle {
-                                x: head.width + Ui.spacingL / 2 - width / 2
+                                x: head.width + Style.spacingL / 2 - width / 2
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 2; height: 18; radius: 1
-                                color: gripMouse.containsMouse || gripMouse.pressed ? Theme.primary : Theme.outlineVariant
+                                color: gripMouse.containsMouse || gripMouse.pressed ? Style.primary : Style.outlineVariant
                                 MouseArea {
                                     id: gripMouse
                                     property real startX: 0
@@ -396,7 +388,7 @@ Item {
             DCheck {
                 visible: root.selecting
                 width: 40
-                x: list.contentX + list.width - width - (root.showMore ? 44 : 0) - Ui.spacingL * 2
+                x: list.contentX + list.width - width - (root.showMore ? 44 : 0) - Style.spacingL * 2
                 anchors.verticalCenter: parent.verticalCenter
                 checked: row.ticked
                 onToggled: root.toggleSelected(root.rows.get(row.index))
@@ -404,7 +396,7 @@ Item {
             }
             Row {
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: Ui.spacingL
+                spacing: Style.spacingL
                 Repeater {
                     model: root.activeColumns
                     // Each cell makes only the one view its column shows (a cover and title, links, a link, a path or plain
@@ -432,26 +424,26 @@ Item {
                             active: !!cell.modelData.heart && (row.rowData.favorite !== undefined || row.rowData.banned !== undefined || row.rowData.kind === "work")
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
-                            sourceComponent: DIconButton {
+                            sourceComponent: LoomIconButton {
                                 readonly property var r: row.rowData
-                                buttonSize: 36; iconSize: Ui.iconSizeMedium
-                                icon: r.banned ? "block" : "favorite"
+                                buttonSize: 36; iconSize: Style.iconSizeMedium
+                                iconName: r.banned ? "block" : "favorite"
                                 iconFilled: !!r.favorite
-                                iconColor: r.favorite ? Theme.error : Theme.onSurfaceVariant
-                                tooltip: r.banned ? "Banned" : r.favorite ? "Remove from favorites" : "Add to favorites"
+                                iconColor: r.favorite ? Style.error : Style.onSurfaceVariant
+                                tooltipText: r.banned ? "Banned" : r.favorite ? "Remove from favorites" : "Add to favorites"
                                 onClicked: root.heartClicked(r)
                             }
                         }
                         Component {
                             id: artCell
                             Row {
-                                spacing: Ui.spacingM
+                                spacing: Style.spacingM
                                 Item {
                                     width: 44; height: 44
                                     CoverArt {
                                         anchors.fill: parent
                                         visible: !row.nowPlaying
-                                        radius: Theme.radius("s")
+                                        radius: Style.cornerRadiusS
                                         requestSize: 88
                                         imageKey: row.model.image || ""
                                         placeholderIcon: root.placeholderIcon
@@ -460,35 +452,36 @@ Item {
                                         anchors.fill: parent
                                         active: row.nowPlaying
                                         sourceComponent: Rectangle {
-                                            radius: Theme.radius("s")
-                                            color: Theme.withAlpha(Theme.secondaryContainer, 0.85)
-                                            NowPlayingBars { anchors.centerIn: parent; color: Theme.onSecondaryContainer }
+                                            radius: Style.cornerRadiusS
+                                            color: Style.withAlpha(Style.secondaryContainer, 0.85)
+                                            NowPlayingBars { anchors.centerIn: parent; color: Style.onSecondaryContainer }
                                         }
                                     }
                                 }
                                 Column {
-                                    width: cell.width - 44 - Ui.spacingM - (heartLoader.item ? heartLoader.item.width + Ui.spacingXS : 0)
+                                    width: cell.width - 44 - Style.spacingM - (heartLoader.item ? heartLoader.item.width + Style.spacingXS : 0)
                                     anchors.verticalCenter: parent.verticalCenter
-                                    StyledText {
+                                    LineText {
                                         width: parent.width
                                         text: root.cellText(row.model, cell.modelData)
-                                        font.pixelSize: Ui.fontSizeLarge
-                                        maximumLineCount: 2
+                                        font.pixelSize: Style.fontSizeLarge
+                                        maximumLineCount: marksLine.visible ? 1 : 2
                                         wrapMode: Text.Wrap
                                         elide: Text.ElideRight
                                     }
                                     // Roon's marks on a track row: red "Unavailable" / "Corrupt" / "Live", the lyrics marks, and the
                                     // source ("Local" or the streaming service).
-                                    StyledText {
+                                    LineText {
+                                        id: marksLine
                                         readonly property var r: row.rowData
                                         readonly property var marks: [].concat(r.available === false ? ["Unavailable"] : [], r.corrupt ? ["Corrupt"] : [], r.isLive ? ["Live"] : [])
                                         readonly property var info: [].concat(r.hasLrc ? ["LRC"] : r.hasLyrics ? ["Lyrics"] : [], r.service !== undefined ? [r.service || "Local"] : [])
                                         visible: marks.length + info.length > 0
                                         width: parent.width
                                         textFormat: Text.StyledText
-                                        text: marks.map(m => "<font color=\"" + Theme.error + "\">" + m + "</font>").concat(info).join("  ")
-                                        font.pixelSize: Ui.fontSizeSmall
-                                        color: Theme.onSurfaceVariant
+                                        text: marks.map(m => "<font color=\"" + Style.error + "\">" + m + "</font>").concat(info).join("  ")
+                                        font.pixelSize: Style.fontSizeSmall
+                                        color: Style.onSurfaceVariant
                                     }
                                 }
                             }
@@ -502,8 +495,8 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     links: cell.linkList
                                     separator: " / "
-                                    fontSize: Ui.fontSizeMedium
-                                    nameColor: Theme.onSurfaceVariant
+                                    fontSize: Style.fontSizeMedium
+                                    nameColor: Style.onSurfaceVariant
                                     elide: Text.ElideRight
                                     onActivated: key => root.linkActivated(cell.modelData.linkKind || "artist", key)
                                 }
@@ -516,7 +509,7 @@ Item {
                                     width: parent.width
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: root.cellText(row.model, cell.modelData)
-                                    color: containsHover ? Theme.primary : Theme.onSurfaceVariant
+                                    color: containsHover ? Style.primary : Style.onSurfaceVariant
                                     elide: Text.ElideRight
                                     readonly property bool containsHover: font.underline
                                     onActivated: root.linkActivated(cell.modelData.linkKind || "album", String(row.model[cell.modelData.linkKey]))
@@ -531,20 +524,20 @@ Item {
                                     width: parent.width
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: root.cellText(row.model, cell.modelData)
-                                    color: font.underline ? Theme.primary : Theme.onSurfaceVariant
+                                    color: font.underline ? Style.primary : Style.onSurfaceVariant
                                     elide: Text.ElideRight
-                                    onActivated: { pathPopup.path = String(row.model[cell.modelData.role] || ""); pathPopup.location = String(row.model.location || ""); pathPopup.open(); }
+                                    onActivated: { pathPopup.get().path = String(row.model[cell.modelData.role] || ""); pathPopup.get().location = String(row.model.location || ""); pathPopup.get().open(); }
                                 }
                             }
                         }
                         Component {
                             id: textCell
                             Item {
-                                StyledText {
+                                LineText {
                                     width: parent.width
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: root.cellText(row.model, cell.modelData)
-                                    color: Theme.onSurfaceVariant
+                                    color: Style.onSurfaceVariant
                                     elide: Text.ElideRight
                                     font.features: cell.modelData.tnum ? { "tnum": 1 } : ({})
                                 }
@@ -553,31 +546,47 @@ Item {
                     }
                 }
             }
-            DIconButton {
+            // What scrolls sideways goes under the pinned buttons, not through them.
+            Rectangle {
+                visible: list.contentWidth - list.contentX > list.width + 1 && (root.showMore || root.selecting)
+                x: list.contentX + list.width - width - Style.spacingL
+                y: Style.layerOutlineWidth
+                width: root.moreWidth + Style.spacingL
+                height: parent.height - y * 2
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: Style.withAlpha(row.background.color, 0) }
+                    GradientStop { position: 0.3; color: row.background.color }
+                }
+            }
+            LoomIconButton {
                 id: moreButton
                 visible: root.showMore
-                x: list.contentX + list.width - width - Ui.spacingL * 2   // inside the row's own 16 px side padding
+                x: list.contentX + list.width - width - Style.spacingL * 2   // inside the row's own 16 px side padding
                 anchors.verticalCenter: parent.verticalCenter
-                icon: "more_horiz"
-                tooltip: "More"
+                iconName: "more_horiz"
+                tooltipText: "More"
                 onClicked: root.moreRequested(root.rows.get(row.index), moreButton)
             }
         }
     }
     // popup_skipped_path_location: where the file is.
-    DDialog {
+    Lazy {
         id: pathPopup
-        property string path: ""
-        property string location: ""
-        heading: "File location"
-        dialogWidth: 520
-        StyledText { visible: pathPopup.location !== ""; width: parent.width; text: "Storage location: " + pathPopup.location; color: Theme.onSurfaceVariant; wrapMode: Text.WrapAnywhere; elide: Text.ElideNone }
-        StyledText { width: parent.width; text: pathPopup.path; wrapMode: Text.WrapAnywhere; elide: Text.ElideNone }
-        buttons: [
-            DButton { variant: "text"; text: "Copy path"; onClicked: { clip.copy(pathPopup.path); pathPopup.close(); } },
-            DButton { text: "Done"; onClicked: pathPopup.close() }
-        ]
-        ClipboardHelper { id: clip }
+        LoomDialog {
+            id: pathPopup
+            property string path: ""
+            property string location: ""
+            heading: "File location"
+            dialogWidth: 520
+            LineText { visible: pathPopup.location !== ""; width: parent.width; text: "Storage location: " + pathPopup.location; color: Style.onSurfaceVariant; wrapMode: Text.WrapAnywhere; elide: Text.ElideNone }
+            LineText { width: parent.width; text: pathPopup.path; wrapMode: Text.WrapAnywhere; elide: Text.ElideNone }
+            buttons: [
+                LoomButton { variant: "text"; text: "Copy path"; onClicked: { clip.copy(pathPopup.path); pathPopup.close(); } },
+                LoomButton { text: "Done"; onClicked: pathPopup.close() }
+            ]
+            ClipboardHelper { id: clip }
+        }
     }
     Shortcut { sequence: "Ctrl+A"; enabled: root.selecting && root.visible; onActivated: tableSel.selectAll() }
     Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: tableSel.selectNone() }

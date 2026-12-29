@@ -2,6 +2,8 @@ import QtQuick
 import QtQml.Models
 import QtQuick.Controls.Basic
 import Loom
+import qs.DCommon.Common
+import qs.DCommon.Widgets
 
 // Roon's view-all album pages that take their list from the page that opened them: "Your Daily Picks"
 // (component_view_all_daily_picks: title, the box's date, Filter, the box's albums) and Discover's genre
@@ -17,7 +19,7 @@ Item {
     property bool byYear: false
     signal openAlbum(string key)
     property string filter: ""
-    readonly property real margin: Ui.spacingXL
+    readonly property real margin: Style.spacingXL
     function focusFilter() { filterField.open = true; }
     // Roon's selection on these pages: a long-press / right-click / Ctrl+click selects a cell, Ctrl+A selects every album, Ctrl+D none
     // (viewall_daily_picks, viewall_explore_genre). The shared bar acts on the chosen albums (one-kind selection, oids).
@@ -39,14 +41,15 @@ Item {
 
     // The albums in rows of `columns` cells (a row that holds the first album of a year is taller by the year label, so
     // the other rows keep the plain cell rhythm instead of every row reserving room for a label).
-    ListView {
+    DListView {
+        footer: Item { width: 1; height: Ui.pageEndInset }
         id: grid
         currentIndex: -1   // no current row: new rows would take the focus from the header's search field (see TablePage)
         HeaderFocus { view: grid }
         anchors.fill: parent
         anchors.leftMargin: root.margin - gap / 2
         anchors.rightMargin: root.margin - gap / 2
-        readonly property real gap: Ui.spacingXL
+        readonly property real gap: Style.spacingXL
         readonly property int columns: Math.max(2, Math.floor(width / (Ui.coverCell + gap)))
         readonly property real yearRow: 48
         readonly property real cellWidth: width / columns
@@ -62,7 +65,7 @@ Item {
                 readonly property int first: index * grid.columns
                 readonly property bool hasYear: root.byYear && root.shown.slice(first, first + grid.columns).some(a => (a.yearLabel || "") !== "")
                 width: grid.width
-                height: grid.cellHeight + (hasYear ? grid.yearRow + Ui.spacingS : 0)
+                height: grid.cellHeight + (hasYear ? grid.yearRow + Style.spacingS : 0)
                 Repeater {
                     model: Math.max(0, Math.min(grid.columns, root.shown.length - line.first))
                     delegate: Item {
@@ -73,18 +76,18 @@ Item {
                         x: index * grid.cellWidth
                         width: grid.cellWidth
                         height: line.height
-                        StyledText {
+                        LineText {
                             visible: root.byYear && (cell.album.yearLabel || "") !== ""
                             x: grid.gap / 2
                             height: grid.yearRow
                             verticalAlignment: Text.AlignBottom
                             text: cell.album.yearLabel || ""
-                            font.family: Theme.displayFontFamily
-                            font.pixelSize: Ui.fontSizeXXLarge
+                            font.family: Style.displayFontFamily
+                            font.pixelSize: Style.fontSizeXXLarge
                             renderType: Text.QtRendering
                         }
                         AlbumCell {
-                            y: line.hasYear ? grid.yearRow + Ui.spacingS : 0
+                            y: line.hasYear ? grid.yearRow + Style.spacingS : 0
                             anchors.horizontalCenter: parent.horizontalCenter
                             width: parent.width - grid.gap
                             imageKey: cell.album.image || ""
@@ -109,26 +112,23 @@ Item {
                 }
             }
         }
-        boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
-        SmoothWheel {}
         header: Column {
             width: grid.width
             leftPadding: grid.gap / 2
-            bottomPadding: Ui.spacingXL
-            spacing: Ui.spacingM
-            StyledText { visible: root.header !== ""; text: root.header.toUpperCase(); font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; color: Theme.primary; font.letterSpacing: 1 }
+            bottomPadding: Style.spacingXL
+            spacing: Style.spacingM
+            LineText { visible: root.header !== ""; text: root.header.toUpperCase(); font.pixelSize: Style.fontSizeSmall; font.weight: Style.fontWeightMedium; color: Style.primary; font.letterSpacing: 1 }
             PageHeader { title: root.title; subtitle: root.subtitle }
             FilterField {
                 id: filterField
                 text: root.filter
                 onChanged: t => root.filter = t
             }
-            StyledText {
+            LineText {
                 visible: root.filter !== "" && root.shown.length === 0
                 text: "No albums match \"" + root.filter + "\""
-                color: Theme.onSurfaceVariant
-                font.pixelSize: Ui.fontSizeLarge
+                color: Style.onSurfaceVariant
+                font.pixelSize: Style.fontSizeLarge
             }
         }
     }

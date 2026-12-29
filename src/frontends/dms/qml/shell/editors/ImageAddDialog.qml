@@ -1,10 +1,11 @@
 import QtQuick
 import QtQuick.Dialogs
 import Loom
+import qs.DCommon.Common
 
 // Roon's dialog_edit_image "Add an image": "Drag in an image", "or", "Browse for image", "or", "Paste URL from clipboard".
 // chosen({path}) for a file (loomd reads it and checks Roon's limits), chosen({data}) for an image fetched from a URL.
-DDialog {
+LoomDialog {
     id: root
     property string error: ""
     signal chosen(var upload)
@@ -15,7 +16,7 @@ DDialog {
     function localPath(url) { let p = url.toString(); if (p.startsWith("file://")) p = decodeURIComponent(p.substring(7)); return p; }
     function take(path, failText) {
         if (path === "") { error = failText; return; }
-        if (exts.indexOf(String(path).split(".").pop().toLowerCase()) < 0) { bad.open(); return; }
+        if (exts.indexOf(String(path).split(".").pop().toLowerCase()) < 0) { bad.get().open(); return; }
         close();
         chosen({ path: path });
     }
@@ -49,34 +50,37 @@ DDialog {
     Rectangle {
         width: parent.width
         height: 120
-        radius: Theme.radius("l")
-        color: drop.containsDrag ? Theme.secondaryContainer : Theme.surfaceContainerLow
+        radius: Style.cornerRadiusL
+        color: drop.containsDrag ? Style.secondaryContainer : Style.hostChipSurface
         border.width: 1
-        border.color: Theme.outlineVariant
-        StyledText { anchors.centerIn: parent; text: "Drag in an image"; color: Theme.onSurfaceVariant }
+        border.color: Style.outlineVariant
+        LineText { anchors.centerIn: parent; text: "Drag in an image"; color: Style.onSurfaceVariant }
         DropArea {
             id: drop
             anchors.fill: parent
             onDropped: d => { if (d.hasUrls && d.urls.length) root.take(root.localPath(d.urls[0]), "Failed to load image from drag/drop"); else root.error = "Failed to load image from drag/drop"; }
         }
     }
-    StyledText { anchors.horizontalCenter: parent.horizontalCenter; text: "or"; color: Theme.onSurfaceVariant }
-    DButton { anchors.horizontalCenter: parent.horizontalCenter; variant: "tonal"; iconName: "folder_open"; text: "Browse for image"; onClicked: files.open() }
-    StyledText { anchors.horizontalCenter: parent.horizontalCenter; text: "or"; color: Theme.onSurfaceVariant }
-    DButton { anchors.horizontalCenter: parent.horizontalCenter; variant: "tonal"; iconName: "content_paste"; text: "Paste URL from clipboard"; onClicked: { paste.text = ""; paste.paste(); root.fromUrl(paste.text); } }
+    LineText { anchors.horizontalCenter: parent.horizontalCenter; text: "or"; color: Style.onSurfaceVariant }
+    LoomButton { anchors.horizontalCenter: parent.horizontalCenter; variant: "tonal"; iconName: "folder_open"; text: "Browse for image"; onClicked: files.open() }
+    LineText { anchors.horizontalCenter: parent.horizontalCenter; text: "or"; color: Style.onSurfaceVariant }
+    LoomButton { anchors.horizontalCenter: parent.horizontalCenter; variant: "tonal"; iconName: "content_paste"; text: "Paste URL from clipboard"; onClicked: { paste.text = ""; paste.paste(); root.fromUrl(paste.text); } }
     TextEdit { id: paste; visible: false }
-    StyledText { visible: root.error !== ""; width: parent.width; text: root.error; color: Theme.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-    buttons: [ DButton { variant: "text"; text: "Cancel"; onClicked: root.close() } ]
+    LineText { visible: root.error !== ""; width: parent.width; text: root.error; color: Style.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+    buttons: [ LoomButton { variant: "text"; text: "Cancel"; onClicked: root.close() } ]
     FileDialog {
         id: files
         title: "Add an image"
         nameFilters: ["Images (*.jpg *.jpeg *.png)"]
         onAccepted: root.take(root.localPath(selectedFile), "Failed to load image from file browser")
     }
-    DDialog {
+    Lazy {
         id: bad
-        heading: "Warning"
-        StyledText { width: parent.width; text: "The following files did not get added. Are they valid JPG or PNG files?"; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-        buttons: [ DButton { variant: "text"; text: "OK"; onClicked: bad.close() } ]
+        LoomDialog {
+            id: bad
+            heading: "Warning"
+            LineText { width: parent.width; text: "The following files did not get added. Are they valid JPG or PNG files?"; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            buttons: [ LoomButton { variant: "text"; text: "OK"; onClicked: bad.close() } ]
+        }
     }
 }

@@ -4,7 +4,7 @@ import Loom
 // Roon Radio's thumbs-down popup (docs: "Roon Radio feedback"): the reasons Roon offers, sent as
 // radioFeedback {id, key} for the queue row `itemId`. Only meant for radio items while
 // radioInfo.supportsFeedback; the daemon answers with the "Got it!" message.
-DMenu {
+ActionMenu {
     id: root
     property string itemId
     items: [

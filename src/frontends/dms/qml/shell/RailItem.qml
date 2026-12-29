@@ -1,95 +1,93 @@
 import QtQuick
+import qs.DCommon.Common
+import qs.DCommon.Widgets
 import Loom
 
-// Navigation rail item (M3E). Expanded: horizontal, 56 high, full-width pill
-// indicator, icon + label 8 apart. Collapsed: vertical, 56 x 32 pill indicator
-// with the label (label medium) 4 below.
-Item {
+// One destination of the rail, after dux-music's DExpandedRail: the icon stays on the narrow rail's centre line while the
+// rail widens (`expansion`, 0 to 1), its indicator grows into a pill over the whole row, and the label beside it is
+// uncovered by the rail's edge. `labelled`: the narrow rail has room for the label under the icon.
+StyledButton {
     id: root
-    property string icon
-    property string text
+    property string iconName
     property bool active: false
-    property bool expanded: true
     property bool smart: false
-    signal clicked
+    property real expansion: 1
+    property bool labelled: false
+    readonly property real plainHeight: Style.buttonHeightM - Style.spacingS
+    readonly property real labelledHeight: (plainHeight + Style.navigationIndicatorHeight) / 2 + Style.spacingXS + Math.ceil(underMetrics.height)
+    readonly property real iconStart: (Style.navigationRailWidth - Style.iconSize) / 2 - x
+    readonly property color tint: active ? Style.onSelectedContainer : Ui.windowText
+    function mix(a, b) { return a + (b - a) * expansion; }
 
-    width: parent ? parent.width : 220
-    height: expanded ? 56 : 64
+    x: mix(0, Style.spacingM)
+    width: (parent ? parent.width : Style.navigationRailWidth) - x * 2
+    height: mix(labelled ? labelledHeight : plainHeight, plainHeight)
+    color: "transparent"
     Accessible.role: Accessible.PageTab
     Accessible.name: text
     Accessible.selected: active
-    activeFocusOnTab: true
-    Keys.onPressed: ev => { if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) { root.clicked(); ev.accepted = true; } }
 
-    readonly property color fg: active ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
+    FontMetrics { id: underMetrics; font.family: Style.fontFamily; font.pixelSize: Style.fontSizeSmall; font.weight: Style.fontWeightMedium }
+    DPressFeedback { control: root; depth: 0 }
 
     Rectangle {
-        id: indicator
-        x: root.expanded ? 0 : (root.width - width) / 2
-        y: root.expanded ? 0 : 4
-        width: root.expanded ? root.width : 56
-        height: root.expanded ? 56 : 32
-        radius: height / 2
-        color: "transparent"
-        // M3 active indicator: the newly active item's pill grows from its centre;
-        // the previous one disappears at once (a cross-fade showed both selected).
-        Rectangle {
-            anchors.centerIn: parent
-            height: parent.height
-            radius: parent.radius
-            width: parent.width * pill
-            color: Theme.secondaryContainer
-            visible: root.active
-            property real pill: root.active ? 1 : 0.4
-            Behavior on pill {
-                enabled: root.active
-                NumberAnimation { duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastSpatial }
-            }
+        id: pill
+        x: root.mix((root.width - Style.navigationIndicatorWidth) / 2, 0)
+        y: (root.plainHeight - height) / 2
+        width: root.mix(Style.navigationIndicatorWidth, root.width)
+        height: root.mix(Style.navigationIndicatorHeight, root.plainHeight)
+        radius: Style.fullRadius(width, height)
+        color: root.active ? Ui.windowSelected : "transparent"
+        StateLayer {
+            control: root
+            stateColor: root.active ? Style.onSelectedContainer : Style.onSurface
+            tooltipText: Ui.tooltips && root.expansion === 0 && (!root.labelled || under.truncated) ? root.text : null
+            tooltipSide: "right"
         }
-        Rectangle {
-            anchors.fill: parent
-            radius: parent.radius
-            color: Theme.onSecondaryContainer
-            opacity: mouse.pressed ? Ui.pressOpacity : root.activeFocus ? Ui.focusOpacity : mouse.containsMouse ? Ui.hoverOpacity : 0
-            Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects } }
-        }
-        DIcon {
-            x: root.expanded ? 16 : (parent.width - width) / 2
-            anchors.verticalCenter: parent.verticalCenter
-            name: root.icon
-            size: Ui.iconSize
-            filled: root.active
-            color: root.fg
-        }
-    }
-    StyledText {
-        visible: root.expanded
-        x: 16 + Ui.iconSize + Ui.spacingS
-        width: root.width - x - Ui.spacingL - (root.smart ? 20 : 0)
-        anchors.verticalCenter: indicator.verticalCenter
-        text: root.text
-        font.pixelSize: Ui.fontSizeMedium
-        font.weight: Ui.fontWeightMedium
-        color: root.fg
+        FocusRing { visible: root.visualFocus; radius: Style.fullRadius(width, height) }
     }
     DIcon {
-        visible: root.expanded && root.smart
-        anchors.right: parent.right
-        anchors.rightMargin: Ui.spacingL
-        anchors.verticalCenter: indicator.verticalCenter
-        name: "auto_awesome"
-        size: Ui.iconSizeSmall
+        id: glyph
+        x: root.iconStart
+        y: (root.plainHeight - height) / 2
+        name: root.iconName
+        size: Style.iconSize
+        filled: root.active
+        color: root.tint
     }
-    StyledText {
-        visible: !root.expanded
-        anchors.top: indicator.bottom
-        anchors.topMargin: 4
-        width: root.width
+    LineText {
+        visible: root.expansion > 0
+        anchors.left: glyph.right
+        anchors.leftMargin: Style.spacingM
+        anchors.verticalCenter: pill.verticalCenter
+        // Laid out for the wide rail all along, so it neither moves nor elides differently on the way.
+        width: Ui.sidebarWidth - Style.spacingM * 2 - Style.spacingL - (Style.navigationRailWidth + Style.iconSize) / 2 - (root.smart ? mark.width : 0)
+        text: root.text
+        font.weight: Style.fontWeightMedium
+        color: root.tint
+    }
+    DIcon {
+        id: mark
+        visible: root.smart && root.expansion === 1
+        anchors.right: parent.right
+        anchors.rightMargin: Style.spacingM
+        anchors.verticalCenter: pill.verticalCenter
+        name: "auto_awesome"
+        size: Style.iconSizeSmall
+        color: Ui.windowText
+    }
+    LineText {
+        id: under
+        visible: opacity > 0
+        opacity: root.labelled && root.expansion === 0 ? 1 : 0
+        Behavior on opacity { enabled: !Style.reduceMotion; DAnim { duration: Style.expressiveDurations.expressiveEffects; easing.bezierCurve: Style.expressiveCurves.expressiveEffects } }
+        x: Style.spacingXS - root.x
+        y: (root.plainHeight + Style.navigationIndicatorHeight) / 2 + Style.spacingXS
+        width: Style.navigationRailWidth - Style.spacingXS * 2
         horizontalAlignment: Text.AlignHCenter
         text: root.text
-        font.pixelSize: Ui.fontSizeSmall
-        font.weight: root.active ? Ui.fontWeightBold : Ui.fontWeightMedium
-        color: root.active ? Theme.secondary : Theme.onSurfaceVariant
+        font.pixelSize: Style.fontSizeSmall
+        font.weight: Style.fontWeightMedium
+        color: Ui.windowText
     }
-    MouseArea { id: mouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.clicked() }
 }

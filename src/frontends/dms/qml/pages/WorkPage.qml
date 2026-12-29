@@ -1,13 +1,15 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Composition (work) page, Roon's [N2]: year, the title, "Composed by", the recording count and
 // the work's facts, Play now; the description from her editorial sources; Top performers;
 // "Popular <form>s by <composer>"; then All recordings with Roon's controls (library and heart
 // filters, VIEW Recordings | Albums, SORT BY, Only complete recordings, Filter), loaded in windows
 // as the page scrolls.
-Flickable {
+DFlickable {
     id: root
     signal openAlbum(string key)
     signal openArtist(string key)
@@ -17,8 +19,8 @@ Flickable {
     readonly property var work: Roon.work
     readonly property var view: work.view || ({})
     readonly property bool albumsView: view.view === "albums"
-    readonly property real margin: Ui.spacingXL
-    readonly property real gap: Ui.spacingXL
+    readonly property real margin: Style.spacingXL
+    readonly property real gap: Style.spacingXL
     readonly property int columns: Math.max(2, Math.floor((width - margin * 2 + gap) / (Ui.coverCell + gap)))
     readonly property real cell: (width - margin * 2 - gap * (columns - 1)) / columns
 
@@ -55,44 +57,38 @@ Flickable {
     onContentYChanged: maybeMore()
     onContentHeightChanged: maybeMore()
 
-    contentHeight: col.height + Ui.spacingXXL
+    contentHeight: col.height + (Style.spacingXL + Style.spacingS) + Ui.pageEndInset
     clip: true
-    boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar {}
-    SmoothWheel {}
 
     Column {
         id: col
         x: root.margin
         width: root.width - root.margin * 2
-        spacing: Ui.spacingXL
+        spacing: Style.spacingXL
 
         // Header (Roon: no banner).
         Rectangle {
             id: hero
             width: parent.width
-            height: heroCol.height + Ui.spacingXL * 2
-            radius: Theme.radius("xl")
-            color: Theme.surfaceContainerLow
+            height: heroCol.height
+            color: "transparent"
             Column {
                 id: heroCol
-                x: Ui.spacingXL
-                y: Ui.spacingXL
-                width: parent.width - Ui.spacingXL * 2
-                spacing: Ui.spacingS
-                StyledText {
+                width: parent.width
+                spacing: Style.spacingS
+                LineText {
                     visible: text !== ""
                     text: root.work.compositionDates || root.work.year || ""
-                    color: Theme.onSurfaceVariant
-                    font.pixelSize: Ui.fontSizeMedium
-                    font.weight: Ui.fontWeightMedium
+                    color: Style.primary
+                    font.pixelSize: Style.fontSizeSmall
+                    font.weight: Style.fontWeightMedium
                 }
-                StyledText {
+                LineText {
                     width: parent.width
                     text: root.work.title || (root.work.error || "")
                     font.family: Ui.displayFamily(text)
                     font.weight: Ui.displayWeight(text)
-                    font.pixelSize: text.length > 48 ? Ui.fontSizeDisplay : Ui.fontSizeDisplayLarge
+                    font.pixelSize: Ui.titleSize
                     renderType: Text.QtRendering
                     wrapMode: Text.WordWrap
                     maximumLineCount: 4
@@ -102,11 +98,11 @@ Flickable {
                     ClipboardHelper { id: workClip }
                 }
                 // Roon's load states (work.statusText): loading, not found, network error, deleted.
-                StyledText {
+                LineText {
                     visible: !!root.work.status && root.work.status !== "Loaded" && !!root.work.statusText
                     width: parent.width
                     text: root.work.statusText || ""
-                    color: root.work.status === "InProgress" ? Theme.onSurfaceVariant : Theme.error
+                    color: root.work.status === "InProgress" ? Style.onSurfaceVariant : Style.error
                     wrapMode: Text.WordWrap
                     elide: Text.ElideNone
                 }
@@ -114,41 +110,41 @@ Flickable {
                     width: parent.width
                     label: "Composed by"
                     people: root.work.composers || []
-                    fontSize: Ui.fontSizeLarge
+                    fontSize: Style.fontSizeLarge
                     onOpenArtist: key => root.openArtist(key)
                 }
                 // "N recordings" scrolls down to the recordings (work_detail.performances).
                 LinkText {
                     visible: (root.work.recordings || 0) > 0
                     text: root.work.recordings + (root.work.recordings === 1 ? " recording" : " recordings")
-                    font.pixelSize: Ui.fontSizeLarge
-                    color: Theme.primary
+                    font.pixelSize: Style.fontSizeLarge
+                    color: Style.primary
                     onActivated: root.contentY = Math.max(0, Math.min(root.contentHeight - root.height, recordingsAnchor.y))
                 }
                 // Tags on the composition (work_detail.tag_link): the tag page.
                 Flow {
                     visible: (root.work.tags || []).length > 0
                     width: parent.width
-                    spacing: Ui.spacingS
+                    spacing: Style.spacingS
                     Repeater {
                         model: root.work.tags || []
-                        delegate: DChip { required property var modelData; iconName: "sell"; text: modelData.name; onClicked: Window.window.openTag(modelData.oid || modelData.key) }
+                        delegate: LoomChip { required property var modelData; iconName: "sell"; text: modelData.name; onClicked: Window.window.openTag(modelData.oid || modelData.key) }
                     }
                 }
                 // Roon's grey facts line: period, instrumentation, form, length.
-                StyledText {
+                LineText {
                     width: parent.width
                     visible: text !== ""
                     text: [root.work.period || "", root.work.instrumentation || "", root.work.form || "",
                            root.work.minutes ? root.work.minutes + (root.work.minutes === 1 ? " minute" : " minutes") : ""].filter(s => s !== "").join(", ")
-                    color: Theme.onSurfaceVariant
+                    color: Style.onSurfaceVariant
                     wrapMode: Text.WordWrap
                 }
-                Item { width: 1; height: Ui.spacingS }
+                Item { width: 1; height: Style.spacingS }
                 Row {
                     visible: !!root.work.title
-                    spacing: Ui.spacingS
-                    DSplitButton {
+                    spacing: Style.spacingS
+                    LoomSplitButton {
                         // Settings > Play actions, "Compositions".
                         readonly property var spec: Ui.playButton("compositions")
                         anchors.verticalCenter: parent.verticalCenter
@@ -160,19 +156,19 @@ Flickable {
                         onClicked: Roon.playWork(spec.first)
                         onMenuTriggered: a => Roon.playWork(a)
                     }
-                    DIconButton {
+                    LoomIconButton {
                         anchors.verticalCenter: parent.verticalCenter
-                        icon: "favorite"
+                        iconName: "favorite"
                         variant: root.work.favorite ? "filled" : "tonal"
-                        tooltip: root.work.favorite ? "Remove from favourites" : "Add to favourites"
+                        tooltipText: root.work.favorite ? "Remove from favourites" : "Add to favourites"
                         onClicked: Roon.itemAction("work", "", root.work.favorite ? "unfavorite" : "favorite")
                     }
-                    DIconButton {
+                    LoomIconButton {
                         id: workMore
                         anchors.verticalCenter: parent.verticalCenter
-                        icon: "more_horiz"
+                        iconName: "more_horiz"
                         variant: "tonal"
-                        tooltip: "More"
+                        tooltipText: "More"
                         onClicked: root.itemMenu("work", "", workMore, { context: "workPage", play: false, title: root.work.title || "", subtitle: root.work.year || "", artists: root.work.composers || [] })
                     }
                 }
@@ -193,14 +189,14 @@ Flickable {
             readonly property var mentions: workDescription.shown ? (workDescription.shown.mentions || []) : []
             visible: mentions.length > 0
             width: parent.width
-            spacing: Ui.spacingS
-            StyledText { text: "Mentioned in this description"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+            spacing: Style.spacingS
+            LineText { text: "Mentioned in this description"; font.pixelSize: Style.fontSizeLarge; font.weight: Style.fontWeightMedium }
             Flow {
                 width: parent.width
-                spacing: Ui.spacingS
+                spacing: Style.spacingS
                 Repeater {
                     model: parent.parent.mentions
-                    delegate: DChip {
+                    delegate: LoomChip {
                         required property var modelData
                         iconName: modelData.kind === "album" ? "album" : "person"
                         text: modelData.name
@@ -217,26 +213,26 @@ Flickable {
             readonly property var parts: root.work.parts || []
             visible: parts.length > 0
             width: parent.width
-            spacing: Ui.spacingXS
-            StyledText { text: "Parts"; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium }
+            spacing: Style.spacingXS
+            LineText { text: "Parts"; font.pixelSize: Style.fontSizeXLarge; font.weight: Style.fontWeightMedium }
             Repeater {
                 model: partsCol.expanded ? partsCol.parts : partsCol.parts.slice(0, 8)
                 delegate: Column {
                     required property var modelData
                     required property int index
                     width: partsCol.width
-                    StyledText {
+                    LineText {
                         visible: !!modelData.section && (index === 0 || (partsCol.parts[index - 1] || {}).section !== modelData.section)
                         text: modelData.section || ""
-                        color: Theme.primary
-                        font.weight: Ui.fontWeightMedium
-                        topPadding: Ui.spacingS
+                        color: Style.primary
+                        font.weight: Style.fontWeightMedium
+                        topPadding: Style.spacingS
                     }
-                    StyledText { width: parent.width; text: modelData.title || ""; wrapMode: Text.WordWrap }
-                    StyledText { width: parent.width; visible: text !== ""; text: [modelData.role || "", modelData.firstLine ? "“" + modelData.firstLine + "”" : ""].filter(x => !!x).join(" · "); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap }
+                    LineText { width: parent.width; text: modelData.title || ""; wrapMode: Text.WordWrap }
+                    LineText { width: parent.width; visible: text !== ""; text: [modelData.role || "", modelData.firstLine ? "“" + modelData.firstLine + "”" : ""].filter(x => !!x).join(" · "); color: Style.onSurfaceVariant; font.pixelSize: Style.fontSizeSmall; wrapMode: Text.WordWrap }
                 }
             }
-            DButton { visible: partsCol.parts.length > 8; variant: "text"; text: partsCol.expanded ? "Show less" : "Show more"; onClicked: partsCol.expanded = !partsCol.expanded }
+            LoomButton { visible: partsCol.parts.length > 8; variant: "text"; text: partsCol.expanded ? "Show less" : "Show more"; onClicked: partsCol.expanded = !partsCol.expanded }
         }
         // Top conductors and top ensembles beside Top performers.
         Repeater {
@@ -280,7 +276,7 @@ Flickable {
             // "view all": the composer's Compositions tab with this form picked.
             showMore: !!more.form && (root.work.composers || []).length > 0
             onMoreClicked: Window.window.openArtistAt(root.work.composers[0].key, { tab: "compositions", worksFocus: [{ column: "form", id: more.form, text: more.form, exclude: false }] })
-            itemWidth: Math.min(360, (width - Ui.spacingL) / 2)
+            itemWidth: Math.min(360, (width - Style.spacingL) / 2)
             itemHeight: 104
             model: more.works || []
             delegate: WorkCard {
@@ -293,15 +289,15 @@ Flickable {
         }
 
         // All recordings.
-        StyledText {
+        LineText {
             id: recordingsAnchor
             width: parent.width
-            topPadding: Ui.spacingL
+            topPadding: Style.spacingL
             horizontalAlignment: Text.AlignHCenter
             text: "All recordings"
             font.family: Ui.displayFamily(text)
             font.weight: Ui.displayWeight(text)
-            font.pixelSize: Ui.fontSizeXXLarge
+            font.pixelSize: Style.fontSizeXXLarge
             renderType: Text.QtRendering
         }
         Item {
@@ -309,17 +305,17 @@ Flickable {
             // Narrow: the filter and sort take a line under the chips.
             readonly property bool narrow: width < 640
             width: parent.width
-            height: narrow ? 40 * 2 + Ui.spacingS : 40
+            height: narrow ? 40 * 2 + Style.spacingS : 40
             Row {
                 y: (40 - height) / 2
-                spacing: Ui.spacingS
-                DChip {
+                spacing: Style.spacingS
+                LoomChip {
                     iconName: "library_music"
                     text: "Library"
                     selected: !!root.view.library
                     onClicked: root.change({ library: !root.view.library })
                 }
-                DChip {
+                LoomChip {
                     iconName: "favorite"
                     selected: !!root.view.favorites
                     onClicked: root.change({ favorites: !root.view.favorites })
@@ -328,24 +324,24 @@ Flickable {
             Row {
                 id: workTools
                 x: workBar.narrow ? 0 : parent.width - width
-                y: workBar.narrow ? 40 + Ui.spacingS + (40 - height) / 2 : (40 - height) / 2
-                spacing: Ui.spacingXS
+                y: workBar.narrow ? 40 + Style.spacingS + (40 - height) / 2 : (40 - height) / 2
+                spacing: Style.spacingXS
                 FilterField {
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.view.text || ""
                     onChanged: t => root.change({ text: t })
                 }
-                DButton {
+                LoomButton {
                     id: sortButton
                     anchors.verticalCenter: parent.verticalCenter
                     variant: "tonal"
                     text: (root.albumsView ? "Albums" : "Recordings") + " by " + root.currentSort.text.toLowerCase()
                     iconName: "arrow_drop_down"
                     iconTrailing: true
-                    buttonHeight: Ui.buttonHeightXS
+                    buttonHeight: Style.buttonHeightXS
                     onClicked: {
-                        const p = sortButton.mapToItem(root, 0, sortButton.height + Ui.spacingXS);
-                        viewMenu.x = Math.min(p.x, root.width - viewMenu.width - Ui.spacingS);
+                        const p = sortButton.mapToItem(root, 0, sortButton.height + Style.spacingXS);
+                        viewMenu.x = Math.min(p.x, root.width - viewMenu.width - Style.spacingS);
                         viewMenu.y = p.y;
                         viewMenu.open();
                     }
@@ -403,7 +399,8 @@ Flickable {
                     width: recs.width
                     first: index === 0
                     last: index === count - 1
-                    height: Math.max(cover.height, titleCol.implicitHeight, perfCol.implicitHeight, albumCol.implicitHeight, whenCol.implicitHeight) + Ui.spacingM * 2
+                    height: (stacked ? Math.max(cover.y + cover.height, whenCol.visible ? whenCol.y + whenCol.implicitHeight : albumCol.y + albumCol.implicitHeight) - Style.spacingM
+                                    : Math.max(cover.height, titleCol.implicitHeight, perfCol.implicitHeight, albumCol.implicitHeight, whenCol.implicitHeight)) + Style.spacingM * 2
                     selected: !!modelData.trackKey && modelData.trackKey === Roon.nowPlayingInfo.trackKey
                     onClicked: Roon.playRecording(modelData.index, "now")
                     // Roon's recording menu (kind performance): the same at the pointer and on the ⋯. recIndex is the row's place, for its play actions.
@@ -411,40 +408,43 @@ Flickable {
                     menuKind: rr.modelData.oid ? "performance" : ""
                     menuOid: rr.modelData.oid || ""
                     menuHint: rr.menuHintFor()
-                    readonly property real colWidth: (width - Ui.spacingL * 2 - 56 - Ui.spacingM - recs.lead - tail.width - Ui.spacingL * 4) / 3
-                    CoverArt { id: cover; y: Ui.spacingM; width: 56; height: 56; imageKey: rr.modelData.image || ""; requestSize: 120; radius: Theme.radius("s") }
+                    readonly property real colWidth: (width - Style.spacingL * 2 - 56 - Style.spacingM - recs.lead - tail.width - Style.spacingL * 4) / 3
+                    // Too narrow for the columns (a phone): the facts go under the title instead.
+                    readonly property bool stacked: colWidth < 110
+                    readonly property real stackWidth: width - Style.spacingL * 2 - 56 - Style.spacingM * 2 - tail.width
+                    CoverArt { id: cover; y: Style.spacingM; width: 56; height: 56; imageKey: rr.modelData.image || ""; requestSize: 120; radius: Style.cornerRadiusS }
                     Column {
                         id: titleCol
-                        x: cover.width + Ui.spacingM
-                        y: Ui.spacingM
-                        width: recs.lead
+                        x: cover.width + Style.spacingM
+                        y: Style.spacingM
+                        width: rr.stacked ? rr.stackWidth : recs.lead
                         spacing: 2
-                        StyledText { width: parent.width; visible: text !== ""; text: rr.modelData.released || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-                        StyledText { width: parent.width; text: rr.modelData.title || ""; font.weight: Ui.fontWeightMedium; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
-                        StyledText {
+                        LineText { width: parent.width; visible: text !== ""; text: rr.modelData.released || ""; color: Style.onSurfaceVariant; font.pixelSize: Style.fontSizeSmall }
+                        LineText { width: parent.width; text: rr.modelData.title || ""; font.weight: Style.fontWeightMedium; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
+                        LineText {
                             visible: !rr.modelData.complete
                             text: "Partial recording"
-                            color: Theme.onSurfaceVariant
-                            font.pixelSize: Ui.fontSizeSmall
+                            color: Style.onSurfaceVariant
+                            font.pixelSize: Style.fontSizeSmall
                         }
                     }
-                    component Label: StyledText { font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; font.letterSpacing: 0.5; color: Theme.onSurfaceVariant }
+                    component Label: LineText { font.pixelSize: Style.fontSizeSmall; font.weight: Style.fontWeightMedium; font.letterSpacing: 0.5; color: Style.onSurfaceVariant }
                     Column {
                         id: perfCol
-                        x: titleCol.x + titleCol.width + Ui.spacingL
-                        y: Ui.spacingM
-                        width: rr.colWidth
+                        x: rr.stacked ? titleCol.x : titleCol.x + titleCol.width + Style.spacingL
+                        y: rr.stacked ? titleCol.y + titleCol.implicitHeight + Style.spacingS : Style.spacingM
+                        width: rr.stacked ? rr.stackWidth : rr.colWidth
                         spacing: 2
                         Label { text: "PERFORMED BY" }
                         CreditLine {
                             width: parent.width
                             visible: (rr.modelData.performerLinks || []).length > 0
                             people: rr.modelData.performerLinks || []
-                            fontSize: Ui.fontSizeMedium
+                            fontSize: Style.fontSizeMedium
                             maximumLineCount: 3
                             onOpenArtist: key => root.openArtist(key)
                         }
-                        StyledText {
+                        LineText {
                             width: parent.width
                             visible: (rr.modelData.performerLinks || []).length === 0
                             text: rr.modelData.performers || ""
@@ -455,9 +455,9 @@ Flickable {
                     }
                     Column {
                         id: albumCol
-                        x: perfCol.x + perfCol.width + Ui.spacingL
-                        y: Ui.spacingM
-                        width: rr.colWidth
+                        x: rr.stacked ? titleCol.x : perfCol.x + perfCol.width + Style.spacingL
+                        y: rr.stacked ? perfCol.y + perfCol.implicitHeight + Style.spacingS : Style.spacingM
+                        width: rr.stacked ? rr.stackWidth : rr.colWidth
                         spacing: 2
                         Label { text: "APPEARS ON" }
                         LinkText {
@@ -472,25 +472,25 @@ Flickable {
                     }
                     Column {
                         id: whenCol
-                        x: albumCol.x + albumCol.width + Ui.spacingL
-                        y: Ui.spacingM
-                        width: rr.colWidth
+                        x: rr.stacked ? titleCol.x : albumCol.x + albumCol.width + Style.spacingL
+                        y: rr.stacked ? albumCol.y + albumCol.implicitHeight + Style.spacingS : Style.spacingM
+                        width: rr.stacked ? rr.stackWidth : rr.colWidth
                         spacing: 2
                         visible: (rr.modelData.performed || "") !== ""
                         Label { text: "PERFORMED" }
-                        StyledText { width: parent.width; text: rr.modelData.performed || ""; wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight }
+                        LineText { width: parent.width; text: rr.modelData.performed || ""; wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight }
                     }
                     Row {
                         id: tail
                         anchors.right: parent.right
-                        y: Ui.spacingM + (56 - height) / 2
-                        spacing: Ui.spacingS
-                        StyledText { anchors.verticalCenter: parent.verticalCenter; text: Ui.formatTime(rr.modelData.length); color: Theme.onSurfaceVariant; font.features: { "tnum": 1 } }
-                        DIconButton {
+                        y: Style.spacingM + (56 - height) / 2
+                        spacing: Style.spacingS
+                        LineText { anchors.verticalCenter: parent.verticalCenter; text: Ui.formatTime(rr.modelData.length); color: Style.onSurfaceVariant; font.features: { "tnum": 1 } }
+                        LoomIconButton {
                             id: moreButton
                             anchors.verticalCenter: parent.verticalCenter
-                            icon: "more_horiz"
-                            tooltip: "More"
+                            iconName: "more_horiz"
+                            tooltipText: "More"
                             onClicked: root.itemMenu("performance", rr.modelData.oid || "", moreButton, rr.menuHintFor())
                         }
                     }

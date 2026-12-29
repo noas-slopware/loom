@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's MUSE (DSP), laid out for DMS. Roon's structure: the zone (or endpoint) picker, the
 // preset line (Save / Revert when modified, Save preset as, Manage presets, Apply changes, the
@@ -8,9 +10,8 @@ import Loom
 // (before / items / after) with a switch and a row menu on each, "Bypass all filters", "Add
 // filter", and the selected filter's editor on the right. Every control is a loomd call
 // (docs/ipc-protocol.md, "MUSE (zone DSP)") and shows what the Core says, never a local guess.
-Popup {
+DialogFrame {
     id: root
-    focus: true
     signal openSignalPath(Item anchor)
 
     readonly property var dsp: Roon.zoneDsp || ({})
@@ -74,21 +75,10 @@ Popup {
         return endpoints.length ? endpoints[0].name : "";
     }
 
-    modal: true
-    dim: true
-    parent: Overlay.overlay
-    anchors.centerIn: Overlay.overlay
-    width: Math.min(1120, parent ? parent.width - 32 : 1120)
+    dialogWidth: 1120
     height: Math.min(820, parent ? parent.height - 32 : 820)
     padding: 0
     closePolicy: expanded ? Popup.NoAutoClose : Popup.CloseOnEscape
-    background: Rectangle { color: Theme.surfaceContainerHigh; radius: Theme.radius("xl") }
-    Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
-    enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultEffects }
-        NumberAnimation { property: "scale"; from: 0.94; to: 1; duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveEmphasizedDecel }
-    }
-    exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Ui.fastEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastEffects } }
     onAboutToShow: { Roon.loadZoneDsp(); showEditor = false; expanded = false; }
     // Screenshot hooks (Ui.cHook, set by qml/ShotsC.qml before opening).
     onOpened: if (Ui.cHook !== "") hookTimer.start()
@@ -98,8 +88,8 @@ Popup {
         switch (h) {
         case "intro": showIntro(); break;
         case "presetmenu": presetMenu.open(); break;
-        case "rename": renamePreset.target = cfg.presets[0].oid; renamePreset.ask(cfg.presets[0].name); break;
-        case "overwrite": savePreset.ask(cfg.presets[1].name); savePreset.submit(); break;
+        case "rename": renamePreset.get().target = cfg.presets[0].oid; renamePreset.get().ask(cfg.presets[0].name); break;
+        case "overwrite": savePreset.get().ask(cfg.presets[1].name); savePreset.get().submit(); break;
         case "endpoint": endpointMenu.open(); break;
         case "expand": expanded = true; break;
         default: if (ed && ed.hook) ed.hook(h);
@@ -107,12 +97,10 @@ Popup {
     }
 
     contentItem: Item {
-        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
-        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         // --- header: MUSE, the endpoint picker, close ---------------------------------------
         Item {
             id: header
-            readonly property real hPad: root.narrow ? Ui.spacingL : Ui.spacingXL
+            readonly property real hPad: root.narrow ? Style.spacingL : Style.spacingXL
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
@@ -121,40 +109,40 @@ Popup {
                 anchors.left: parent.left
                 anchors.leftMargin: header.hPad
                 anchors.right: headerRight.left
-                anchors.rightMargin: Ui.spacingM
+                anchors.rightMargin: Style.spacingM
                 anchors.verticalCenter: parent.verticalCenter
                 // Roon's logo: tapping it brings back the intro.
-                StyledText {
+                LineText {
                     text: "MUSE"
-                    font.pixelSize: Ui.fontSizeXXLarge
-                    font.weight: Ui.fontWeightBold
-                    color: logoMouse.containsMouse ? Theme.primary : Theme.onSurface
+                    font.pixelSize: Style.fontSizeXXLarge
+                    font.weight: Style.fontWeightBold
+                    color: logoMouse.containsMouse ? Style.primary : Style.onSurface
                     MouseArea { id: logoMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.showIntro() }
                 }
-                StyledText { width: parent.width; text: "Precision audio control"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                LineText { width: parent.width; text: "Precision audio control"; color: Style.onSurfaceVariant; font.pixelSize: Style.fontSizeSmall }
             }
             Row {
                 id: headerRight
                 anchors.right: parent.right
-                anchors.rightMargin: header.hPad - (40 - Ui.iconSize) / 2
+                anchors.rightMargin: header.hPad - (40 - Style.iconSize) / 2
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: Ui.spacingS
+                spacing: Style.spacingS
                 // A grouped zone: Roon's "Grouped zone" block, the endpoint whose MUSE is shown, its name editable.
                 Column {
                     visible: root.endpoints.length > 1
                     anchors.verticalCenter: parent.verticalCenter
-                    StyledText { text: "Grouped zone"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+                    LineText { text: "Grouped zone"; font.pixelSize: Style.fontSizeSmall; color: Style.onSurfaceVariant }
                     Row {
                         spacing: 2
-                        DButton {
+                        LoomButton {
                             id: endpointBtn
                             variant: "tonal"
                             iconName: "speaker_group"
                             text: root.endpointName() || "Unnamed"
-                            buttonHeight: Ui.buttonHeightXS
+                            buttonHeight: Style.buttonHeightXS
                             maximumWidth: root.narrow ? 150 : 260
                             onClicked: endpointMenu.open()
-                            DMenu {
+                            ActionMenu {
                                 id: endpointMenu
                                 y: parent.height + 2
                                 x: parent.width - width
@@ -162,20 +150,20 @@ Popup {
                                 onTriggered: a => Roon.muse("dspSelectEndpoint", { oid: a })
                             }
                         }
-                        DIconButton { icon: "edit"; tooltip: "Rename"; buttonSize: 32; onClicked: renameEndpoint.ask(root.endpointName()) }
+                        LoomIconButton { iconName: "edit"; tooltipText: "Rename"; buttonSize: 32; onClicked: renameEndpoint.get().ask(root.endpointName()) }
                     }
                     // The endpoint's audio device line (settings_dsp.broo:4247-4289): the device name, model or address by type.
-                    StyledText {
+                    LineText {
                         readonly property var ep: root.endpoints.find(e => e.oid === root.dsp.endpoint) || ({})
                         visible: !!ep.device
                         text: ep.device || ""
                         width: Math.min(implicitWidth, root.narrow ? 150 : 260)
                         elide: Text.ElideRight
-                        font.pixelSize: Ui.fontSizeSmall
-                        color: Theme.onSurfaceVariant
+                        font.pixelSize: Style.fontSizeSmall
+                        color: Style.onSurfaceVariant
                     }
                 }
-                DIconButton { icon: "close"; tooltip: "Close"; anchors.verticalCenter: parent.verticalCenter; onClicked: root.close() }
+                LoomIconButton { iconName: "close"; tooltipText: "Close"; anchors.verticalCenter: parent.verticalCenter; onClicked: root.close() }
             }
         }
 
@@ -188,15 +176,15 @@ Popup {
             anchors.right: parent.right
             anchors.leftMargin: header.hPad
             anchors.rightMargin: header.hPad
-            spacing: Ui.spacingS
+            spacing: Style.spacingS
             height: visible ? implicitHeight : 0
-            StyledText { height: Ui.buttonHeightXS; verticalAlignment: Text.AlignVCenter; text: "Presets"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
-            DButton {
+            LineText { height: Style.buttonHeightXS; verticalAlignment: Text.AlignVCenter; text: "Presets"; font.pixelSize: Style.fontSizeSmall; color: Style.onSurfaceVariant }
+            LoomButton {
                 id: presetBtn
                 variant: "tonal"
                 iconName: "arrow_drop_down"
                 text: (root.cfg && root.cfg.activePreset ? root.cfg.activePreset.name : "No preset set") + (root.cfg && root.cfg.activePresetIsModified ? "*" : "")
-                buttonHeight: Ui.buttonHeightXS
+                buttonHeight: Style.buttonHeightXS
                 maximumWidth: 360
                 onClicked: presetMenu.open()
                 PresetMenu {
@@ -207,23 +195,23 @@ Popup {
                     topItems: root.cfg && root.cfg.activePreset && root.cfg.activePresetIsModified ? [{ text: "Save", action: "save" }, { text: "Revert", action: "revert" }] : []
                     onTopTriggered: a => Roon.muse(a === "save" ? "dspSaveActive" : "dspRevert")
                     // Roon asks only when the loaded config has unsaved changes.
-                    onLoad: oid => { if (root.cfg && root.cfg.activePresetIsModified) { loadConfirm.target = oid; loadConfirm.open(); } else Roon.muse("loadDspPreset", { oid: oid }); }
-                    onEdit: (oid, name) => { renamePreset.target = oid; renamePreset.ask(name); }
-                    onSaveAs: savePreset.ask("")
+                    onLoad: oid => { if (root.cfg && root.cfg.activePresetIsModified) { loadConfirm.get().target = oid; loadConfirm.get().open(); } else Roon.muse("loadDspPreset", { oid: oid }); }
+                    onEdit: (oid, name) => { renamePreset.get().target = oid; renamePreset.get().ask(name); }
+                    onSaveAs: savePreset.get().ask("")
                 }
             }
-            DButton { visible: !!(root.cfg && root.cfg.activePresetIsModified); variant: "text"; text: "Save"; buttonHeight: Ui.buttonHeightXS; onClicked: Roon.muse("dspSaveActive") }
-            DButton { visible: !!(root.cfg && root.cfg.activePresetIsModified); variant: "text"; text: "Revert"; buttonHeight: Ui.buttonHeightXS; onClicked: Roon.muse("dspRevert") }
-            DButton { variant: "text"; text: "Save preset as..."; buttonHeight: Ui.buttonHeightXS; onClicked: savePreset.ask("") }
-            DButton { variant: "text"; text: "Manage presets"; buttonHeight: Ui.buttonHeightXS; onClicked: managePresets.open() }
-            DButton { visible: !!(root.cfg && root.cfg.isApplyPending); variant: "filled"; text: "Apply changes"; buttonHeight: Ui.buttonHeightXS; onClicked: Roon.muse("dspApply") }
-            DIconButton {
+            LoomButton { visible: !!(root.cfg && root.cfg.activePresetIsModified); variant: "text"; text: "Save"; buttonHeight: Style.buttonHeightXS; onClicked: Roon.muse("dspSaveActive") }
+            LoomButton { visible: !!(root.cfg && root.cfg.activePresetIsModified); variant: "text"; text: "Revert"; buttonHeight: Style.buttonHeightXS; onClicked: Roon.muse("dspRevert") }
+            LoomButton { variant: "text"; text: "Save preset as..."; buttonHeight: Style.buttonHeightXS; onClicked: savePreset.get().ask("") }
+            LoomButton { variant: "text"; text: "Manage presets"; buttonHeight: Style.buttonHeightXS; onClicked: managePresets.get().open() }
+            LoomButton { visible: !!(root.cfg && root.cfg.isApplyPending); variant: "filled"; text: "Apply changes"; buttonHeight: Style.buttonHeightXS; onClicked: Roon.muse("dspApply") }
+            LoomIconButton {
                 id: overflow
-                icon: "more_vert"
-                tooltip: "More"
-                buttonSize: Ui.buttonHeightXS
+                iconName: "more_vert"
+                tooltipText: "More"
+                buttonSize: Style.buttonHeightXS
                 onClicked: overflowMenu.open()
-                DMenu {
+                ActionMenu {
                     id: overflowMenu
                     y: parent.height + 2
                     items: [
@@ -232,7 +220,7 @@ Popup {
                     ]
                     onTriggered: a => {
                         if (a === "auto") Roon.muse("dspSetAutoApply", { on: !(root.cfg && root.cfg.autoApply) });
-                        else if (a === "reset") resetConfirm.open();
+                        else if (a === "reset") resetConfirm.get().open();
                     }
                 }
             }
@@ -244,7 +232,7 @@ Popup {
             anchors.top: header.bottom
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.margins: Ui.spacingXL
+            anchors.margins: Style.spacingXL
             height: 200
             readonly property bool noZone: !Roon.currentZone || !Roon.currentZone.name
             LoadingState { anchors.fill: parent; visible: !parent.noZone && !!root.dsp.loading; text: "Loading MUSE settings…" }
@@ -266,42 +254,40 @@ Popup {
             anchors.rightMargin: header.hPad
             anchors.bottomMargin: header.hPad
             height: 64
-            radius: Theme.radius("l")
-            color: Theme.surfaceContainerLow
+            radius: Style.cornerRadiusL
+            color: Style.hostChipSurface
             readonly property var ep: {
                 const l = (root.sp.endpoints || []).filter(e => e.available !== false);
                 return l.length ? l[0] : null;
             }
-            StateLayer { visible: !!root.sp.clickable; hovered: pathMouse.containsMouse; pressed: pathMouse.pressed }
             SignalDot {
                 id: pathDot
                 anchors.left: parent.left
-                anchors.leftMargin: Ui.spacingM
+                anchors.leftMargin: Style.spacingM
                 anchors.verticalCenter: parent.verticalCenter
                 tone: root.sp.tone || "off"
             }
             Column {
                 anchors.left: pathDot.right
-                anchors.leftMargin: Ui.spacingM
+                anchors.leftMargin: Style.spacingM
                 anchors.right: pathGo.left
-                anchors.rightMargin: Ui.spacingS
+                anchors.rightMargin: Style.spacingS
                 anchors.verticalCenter: parent.verticalCenter
-                StyledText { width: parent.width; text: "Signal path" + (root.sp.label ? ": " + root.sp.label : ""); font.weight: Ui.fontWeightMedium }
-                StyledText {
+                LineText { width: parent.width; text: "Signal path" + (root.sp.label ? ": " + root.sp.label : ""); font.weight: Style.fontWeightMedium }
+                LineText {
                     width: parent.width
                     visible: !!pathCard.ep
                     text: pathCard.ep ? (pathCard.ep.stages || []).map(s => s.title).join("  ›  ") : ""
-                    color: Theme.onSurfaceVariant
-                    font.pixelSize: Ui.fontSizeSmall
+                    color: Style.onSurfaceVariant
+                    font.pixelSize: Style.fontSizeSmall
                 }
             }
-            DIcon { id: pathGo; visible: !!root.sp.clickable; anchors.right: parent.right; anchors.rightMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; name: "chevron_right" }
-            MouseArea {
+            DIcon { id: pathGo; size: Style.iconSize; color: Style.onSurfaceVariant; visible: !!root.sp.clickable; anchors.right: parent.right; anchors.rightMargin: Style.spacingM; anchors.verticalCenter: parent.verticalCenter; name: "chevron_right" }
+            StateLayer {
                 id: pathMouse
+                disabled: !(!!root.sp.clickable)
                 anchors.fill: parent
                 enabled: !!root.sp.clickable
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
                 onClicked: root.openSignalPath(pathCard)
             }
         }
@@ -311,9 +297,9 @@ Popup {
             id: body
             visible: root.ready
             anchors.top: presetLine.bottom
-            anchors.topMargin: Ui.spacingM
+            anchors.topMargin: Style.spacingM
             anchors.bottom: pathCard.top
-            anchors.bottomMargin: Ui.spacingM
+            anchors.bottomMargin: Style.spacingM
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.leftMargin: header.hPad
@@ -331,15 +317,15 @@ Popup {
                 // Headers line up with the cards under them: the left edge, and the right edge short of the scrollbar's room.
                 Item {
                     id: listHead
-                    width: parent.width - (listFlick.interactive ? Ui.spacingS : 0)
+                    width: parent.width - (listFlick.interactive ? Style.spacingS : 0)
                     height: 48
-                    StyledText { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Filters"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium; color: Theme.primary }
+                    LineText { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Filters"; font.pixelSize: Style.fontSizeLarge; font.weight: Style.fontWeightMedium; color: Style.primary }
                     Row {
                         visible: !!root.cfg && (root.cfg.canBypass || root.cfg.canRestore || root.cfg.isBypass)
-                        spacing: Ui.spacingS
+                        spacing: Style.spacingS
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        StyledText { text: "Bypass all filters"; font.pixelSize: Ui.fontSizeSmall; anchors.verticalCenter: parent.verticalCenter }
+                        LineText { text: "Bypass all filters"; font.pixelSize: Style.fontSizeSmall; anchors.verticalCenter: parent.verticalCenter }
                         DToggle {
                             anchors.verticalCenter: parent.verticalCenter
                             enabled: !!root.cfg && (root.cfg.isBypass ? root.cfg.canRestore : root.cfg.canBypass)
@@ -348,20 +334,17 @@ Popup {
                         }
                     }
                 }
-                Flickable {
+                DFlickable {
                     id: listFlick
                     anchors.top: listHead.bottom
                     anchors.bottom: addBtn.top
-                    anchors.bottomMargin: Ui.spacingS
+                    anchors.bottomMargin: Style.spacingS
                     width: parent.width
                     clip: true
                     contentHeight: listCol.implicitHeight
-                    boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-                    SmoothWheel {}
                     Column {
                         id: listCol
-                        width: listFlick.width - (listFlick.interactive ? Ui.spacingS : 0)
+                        width: listFlick.width - (listFlick.interactive ? Style.spacingS : 0)
                         spacing: 2
                         Repeater {
                             model: root.items
@@ -389,11 +372,11 @@ Popup {
                                     DIcon {
                                         id: grip
                                         visible: fr.movable
-                                        width: Ui.iconSizeMedium
+                                        width: Style.iconSizeMedium
                                         anchors.verticalCenter: parent.verticalCenter
                                         name: "drag_indicator"
-                                        size: Ui.iconSizeMedium
-                                        color: Theme.onSurfaceVariant
+                                        size: Style.iconSizeMedium
+                                        color: Style.onSurfaceVariant
                                         MouseArea {
                                             id: dragArea
                                             anchors.fill: parent
@@ -414,20 +397,20 @@ Popup {
                                             }
                                         }
                                     }
-                                    DIcon { id: ic; anchors.left: grip.right; anchors.leftMargin: Ui.spacingS; anchors.verticalCenter: parent.verticalCenter; name: root.kindIcon(fr.modelData.kind); color: lr.selected ? Theme.onSecondaryContainer : Theme.onSurfaceVariant }
-                                    StyledText {
+                                    DIcon { id: ic; size: Style.iconSize; anchors.left: grip.right; anchors.leftMargin: Style.spacingS; anchors.verticalCenter: parent.verticalCenter; name: root.kindIcon(fr.modelData.kind); color: lr.selected ? Style.onSecondaryContainer : Style.onSurfaceVariant }
+                                    LineText {
                                         anchors.left: ic.right
-                                        anchors.leftMargin: Ui.spacingM
+                                        anchors.leftMargin: Style.spacingM
                                         anchors.right: rowCtrls.left
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: fr.modelData.title || fr.modelData.kind || ""
                                         opacity: fr.modelData.enabled ? 1 : 0.6
-                                        color: lr.selected ? Theme.onSecondaryContainer : Theme.onSurface
+                                        color: lr.selected ? Style.onSecondaryContainer : Style.onSurface
                                     }
                                     Row {
                                         id: rowCtrls
                                         anchors.right: parent.right
-                                        anchors.rightMargin: -Ui.spacingS
+                                        anchors.rightMargin: -Style.spacingS
                                         anchors.verticalCenter: parent.verticalCenter
                                         DToggle {
                                             visible: !!fr.modelData.canToggle
@@ -436,18 +419,18 @@ Popup {
                                             checked: !!fr.modelData.enabled
                                             onToggled: on => Roon.muse("setDspItemEnabled", { oid: fr.modelData.oid, on: on })
                                         }
-                                        DIconButton {
+                                        LoomIconButton {
                                             id: rowMore
                                             // a row without the menu keeps its place (the switches stay in one column)
                                             readonly property bool has: fr.movable || !!fr.modelData.canRemove
                                             opacity: has ? 1 : 0
                                             enabled: has
-                                            icon: "more_vert"
-                                            tooltip: "More"
+                                            iconName: "more_vert"
+                                            tooltipText: "More"
                                             buttonSize: 36
                                             anchors.verticalCenter: parent.verticalCenter
                                             onClicked: rowMenu.open()
-                                            DMenu {
+                                            ActionMenu {
                                                 id: rowMenu
                                                 y: parent.height + 2
                                                 x: parent.width - width
@@ -473,13 +456,13 @@ Popup {
                         }
                     }
                 }
-                DButton {
+                LoomButton {
                     id: addBtn
                     anchors.bottom: parent.bottom
                     variant: "tonal"
                     iconName: "add"
                     text: "Add filter"
-                    onClicked: addFilter.open()
+                    onClicked: addFilter.get().open()
                 }
             }
 
@@ -491,30 +474,30 @@ Popup {
                 anchors.bottom: parent.bottom
                 anchors.right: parent.right
                 anchors.left: root.narrow || root.expanded ? parent.left : listPane.right
-                anchors.leftMargin: root.narrow || root.expanded ? 0 : Ui.spacingL
+                anchors.leftMargin: root.narrow || root.expanded ? 0 : Style.spacingL
                 Item {
                     id: editHead
-                    width: parent.width - (editFlick.interactive ? Ui.spacingM : 0)
+                    width: parent.width - (editFlick.interactive ? Style.spacingM : 0)
                     height: 48
                     visible: !!root.sel || root.intro
-                    DIconButton { id: back; visible: root.narrow; icon: "arrow_back"; tooltip: "Back"; anchors.verticalCenter: parent.verticalCenter; onClicked: { root.showEditor = false; root.intro = false; } }
+                    LoomIconButton { id: back; visible: root.narrow; iconName: "arrow_back"; tooltipText: "Back"; anchors.verticalCenter: parent.verticalCenter; onClicked: { root.showEditor = false; root.intro = false; } }
                     // Roon's collapse / show sidebar buttons around the EQ editors.
-                    DIconButton {
+                    LoomIconButton {
                         id: expandBtn
                         visible: root.canExpand
                         anchors.left: back.visible ? back.right : parent.left
                         anchors.verticalCenter: parent.verticalCenter
-                        icon: root.expanded ? "left_panel_open" : "left_panel_close"
-                        tooltip: root.expanded ? "Show filters" : "Hide filters"
+                        iconName: root.expanded ? "left_panel_open" : "left_panel_close"
+                        tooltipText: root.expanded ? "Show filters" : "Hide filters"
                         onClicked: root.expanded = !root.expanded
                     }
-                    StyledText {
+                    LineText {
                         anchors.left: expandBtn.visible ? expandBtn.right : back.visible ? back.right : parent.left
-                        anchors.leftMargin: expandBtn.visible || back.visible ? Ui.spacingS : 0
+                        anchors.leftMargin: expandBtn.visible || back.visible ? Style.spacingS : 0
                         anchors.right: editSw.left
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.sel ? root.sel.title || "Unknown filter" : ""
-                        font.pixelSize: Ui.fontSizeXLarge
+                        font.pixelSize: Style.fontSizeXLarge
                     }
                     DToggle {
                         id: editSw
@@ -525,28 +508,25 @@ Popup {
                         onToggled: on => Roon.muse("setDspItemEnabled", { oid: root.sel.oid, on: on })
                     }
                 }
-                Flickable {
+                DFlickable {
                     id: editFlick
                     anchors.top: editHead.bottom
                     anchors.bottom: parent.bottom
                     width: parent.width
                     clip: true
-                    contentHeight: editCol.implicitHeight + Ui.spacingL
-                    boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-                    SmoothWheel {}
+                    contentHeight: editCol.implicitHeight + Style.spacingL
                     Column {
                         id: editCol
-                        width: editFlick.width - (editFlick.interactive ? Ui.spacingM : 0)
-                        spacing: Ui.spacingM
-                        StyledText {
+                        width: editFlick.width - (editFlick.interactive ? Style.spacingM : 0)
+                        spacing: Style.spacingM
+                        LineText {
                             visible: !!root.sel && !!root.sel.description
                             width: parent.width
                             textFormat: Text.StyledText
                             text: root.sel ? root.linkify(root.sel.description || "", root.sel.descriptionLinks || []) : ""
-                            linkColor: Theme.primary
+                            linkColor: Style.primary
                             onLinkActivated: link => Ui.openWebLink(link)
-                            color: Theme.onSurfaceVariant
+                            color: Style.onSurfaceVariant
                             wrapMode: Text.WordWrap
                             elide: Text.ElideNone
                         }
@@ -593,70 +573,85 @@ Popup {
     }
 
     // --- dialogs --------------------------------------------------------------------------------
-    TextPrompt {
+    Lazy {
         id: renameEndpoint
-        heading: "Rename"
-        label: "Name"
-        allowEmpty: true
-        onAccepted: text => Roon.muse("dspRenameEndpoint", { oid: root.dsp.endpoint, name: text })
-    }
-    PresetNameDialog {
-        id: savePreset
-        heading: "Save preset"
-        names: ((root.cfg && root.cfg.presets) || []).map(p => p.name)
-        onSaved: name => Roon.muse("dspSavePreset", { name: name })
-    }
-    PresetNameDialog {
-        id: renamePreset
-        property string target
-        heading: "Rename preset"
-        placeholder: "New preset name"
-        canDelete: true
-        names: ((root.cfg && root.cfg.presets) || []).map(p => p.name)
-        onSaved: name => Roon.muse("dspRenamePreset", { oid: target, name: name })
-        onDeleted: Roon.muse("dspDeletePreset", { oid: target })
-    }
-    PresetManager {
-        id: managePresets
-        heading: "Manage presets"
-        presets: root.cfg ? root.cfg.presets || [] : []
-        onRename: (oid, name) => Roon.muse("dspRenamePreset", { oid: oid, name: name })
-        onRemove: oid => Roon.muse("dspDeletePreset", { oid: oid })
-    }
-    ConfirmDialog {
-        id: loadConfirm
-        property string target
-        heading: "Load preset?"
-        message: "This will replace the configuration for MUSE with the selected preset. It cannot be undone."
-        confirmText: "Yes"
-        cancelText: "No"
-        onConfirmed: Roon.muse("loadDspPreset", { oid: target })
-    }
-    ConfirmDialog {
-        id: resetConfirm
-        heading: "Are you sure?"
-        message: "This will reset MUSE for this zone back to the default settings. It cannot be undone."
-        confirmText: "Reset"
-        onConfirmed: Roon.muse("dspReset")
-    }
-    DDialog {
-        id: addFilter
-        heading: "Add filter"
-        bodySpacing: 2
-        Repeater {
-            model: root.cfg ? root.cfg.addTypes || [] : []
-            delegate: ListRow {
-                required property var modelData
-                required property int index
-                width: addFilter.width - Ui.spacingXL * 2
-                height: 56
-                first: index === 0
-                last: index === (root.cfg.addTypes || []).length - 1
-                onClicked: { addFilter.close(); Roon.muse("dspAddItem", { type: modelData.value }); }
-                DIcon { id: ai; anchors.verticalCenter: parent.verticalCenter; name: root.kindIcon(modelData.value) }
-                StyledText { anchors.left: ai.right; anchors.leftMargin: Ui.spacingM; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: modelData.label; font.pixelSize: Ui.fontSizeLarge }
-            }
+        TextPrompt {
+            heading: "Rename"
+            label: "Name"
+            allowEmpty: true
+            onAccepted: text => Roon.muse("dspRenameEndpoint", { oid: root.dsp.endpoint, name: text })
         }
-        buttons: [ DButton { variant: "text"; text: "Cancel"; onClicked: addFilter.close() } ]
+    }
+    Lazy {
+        id: savePreset
+        PresetNameDialog {
+            heading: "Save preset"
+            names: ((root.cfg && root.cfg.presets) || []).map(p => p.name)
+            onSaved: name => Roon.muse("dspSavePreset", { name: name })
+        }
+    }
+    Lazy {
+        id: renamePreset
+        PresetNameDialog {
+            property string target
+            heading: "Rename preset"
+            placeholder: "New preset name"
+            canDelete: true
+            names: ((root.cfg && root.cfg.presets) || []).map(p => p.name)
+            onSaved: name => Roon.muse("dspRenamePreset", { oid: target, name: name })
+            onDeleted: Roon.muse("dspDeletePreset", { oid: target })
+        }
+    }
+    Lazy {
+        id: managePresets
+        PresetManager {
+            heading: "Manage presets"
+            presets: root.cfg ? root.cfg.presets || [] : []
+            onRename: (oid, name) => Roon.muse("dspRenamePreset", { oid: oid, name: name })
+            onRemove: oid => Roon.muse("dspDeletePreset", { oid: oid })
+        }
+    }
+    Lazy {
+        id: loadConfirm
+        ConfirmDialog {
+            property string target
+            heading: "Load preset?"
+            message: "This will replace the configuration for MUSE with the selected preset. It cannot be undone."
+            confirmText: "Yes"
+            cancelText: "No"
+            onConfirmed: Roon.muse("loadDspPreset", { oid: target })
+        }
+    }
+    Lazy {
+        id: resetConfirm
+        ConfirmDialog {
+            heading: "Are you sure?"
+            message: "This will reset MUSE for this zone back to the default settings. It cannot be undone."
+            confirmText: "Reset"
+            onConfirmed: Roon.muse("dspReset")
+        }
+    }
+    Lazy {
+        id: addFilter
+        LoomDialog {
+            id: addFilter
+            heading: "Add filter"
+            bodySpacing: 2
+            Repeater {
+                model: root.cfg ? root.cfg.addTypes || [] : []
+                delegate: ListRow {
+                    required property var modelData
+                    required property int index
+                    width: addFilter.width - Style.spacingXL * 2
+                    height: 56
+                    first: index === 0
+                    last: index === (root.cfg.addTypes || []).length - 1
+                    onClicked: { addFilter.close(); Roon.muse("dspAddItem", { type: modelData.value }); }
+                    DIcon { id: ai; size: Style.iconSize; color: Style.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter; name: root.kindIcon(modelData.value) }
+                    LineText { anchors.left: ai.right; anchors.leftMargin: Style.spacingM; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: modelData.label; font.pixelSize: Style.fontSizeLarge }
+                }
+            }
+            buttons: [ LoomButton { variant: "text"; text: "Cancel"; onClicked: addFilter.close() } ]
+        }
     }
 }

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Shapes
+import Loom
 
 // M3 Expressive's scalloped "cookie" shapes: `lobes` round bumps, `depth` deep. No lobes: a circle.
 Shape {

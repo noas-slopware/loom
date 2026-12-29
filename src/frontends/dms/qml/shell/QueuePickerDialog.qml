@@ -1,10 +1,11 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
 
 // Roon's queue picker (dialog_queue_picker): the queue's ⋮ asks which items before it adds them to a playlist, adds them to a
 // tag or exports them. Rows are "N previously queued items" and "N upcoming items"; Continue hands the choice on as one of
 // the scopes loomd knows (previous, upcoming, all).
-DDialog {
+LoomDialog {
     id: root
     // "playlist", "tag" or "export".
     property string what: "playlist"
@@ -33,11 +34,11 @@ DDialog {
     }
     readonly property string scope: wantPrevious && wantUpcoming ? "all" : wantPrevious ? "previous" : wantUpcoming ? "upcoming" : ""
 
-    StyledText {
+    LineText {
         width: parent.width
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
-        color: Theme.onSurfaceVariant
+        color: Style.onSurfaceVariant
         text: root.what === "tag" ? "Select which queue items you want to add, then press continue to select a tag."
             : root.what === "export" ? "Select which queue items you want to add, then press continue to choose export options."
             : "Select which queue items you want to add, then press continue to select a playlist."
@@ -56,17 +57,17 @@ DDialog {
         text: root.upcoming === 1 ? "1 upcoming item" : root.upcoming + " upcoming items"
         onToggled: on => root.wantUpcoming = on
     }
-    StyledText {
+    LineText {
         width: parent.width
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
-        font.pixelSize: Ui.fontSizeSmall
-        color: Theme.onSurfaceVariant
+        font.pixelSize: Style.fontSizeSmall
+        color: Style.onSurfaceVariant
         text: "To select individual queue items, right-click or long press them in the queue."
     }
     buttons: [
-        DButton { variant: "text"; text: "Cancel"; onClicked: root.close() },
-        DButton {
+        LoomButton { variant: "text"; text: "Cancel"; onClicked: root.close() },
+        LoomButton {
             variant: "filled"
             text: "Continue"
             enabled: root.scope !== ""

@@ -67,6 +67,7 @@ function prepare(lines, trackLength) {
         const next = following && following.t === part.t ? following.next : following ? following.t : Infinity;
         const cues = part.w.slice().sort((a, b) => a.t - b.t);
         const last = cues[cues.length - 1];
+        part.open = part.e <= part.t && !(last && last.e > last.t);   // an end nobody gave
         if (part.e <= part.t) {
             const trackEnd = trackLength > part.t ? trackLength : Infinity;
             part.e = last && last.e > last.t ? Math.max(...cues.map(word => word.e)) : next > part.t ? Math.min(next, trackEnd) : trackEnd;
@@ -148,7 +149,8 @@ function buildItems(lines, breakGap) {
             t: line.t,
             e: line.e,
             move: line.move,
-            group: line
+            group: line,
+            parts: line.parts
         });
         if (Number.isFinite(line.e))
             previousEnd = Math.max(previousEnd, line.e);
@@ -336,4 +338,30 @@ function isRtl(text) {
             return false;
     }
     return false;
+}
+
+// When nothing of an item is sung any more, background vocals included. An end the source didn't give counts up to the
+// next item or its own last word.
+function sungUntil(items, i) {
+    const item = items[i];
+    if (item.kind !== "line")
+        return item.e;
+    const next = items[i + 1]?.t ?? Infinity;
+    return Math.max(...item.parts.map(part => part.open ? Math.max(Math.min(part.e, next), ...(part.w ?? []).map(cue => cue.t)) : part.e));
+}
+
+// Whether an item changes between the controller's samples: a break's ring, or words that fill. The smoothing spreads
+// them half its window to either side.
+function sweeping(item, at, window) {
+    if (item.kind === "break")
+        return true;
+    return item.kind === "line" && item.parts.some(part => part.w.length > 0 && at >= sweepStart(part, window) && at < sweepEnd(part, window));
+}
+
+function sweepStart(part, window) {
+    return Math.max(0, part.t - window / 2);
+}
+
+function sweepEnd(part, window) {
+    return part.e + window / 2;
 }

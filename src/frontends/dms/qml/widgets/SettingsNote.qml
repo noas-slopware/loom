@@ -1,12 +1,13 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
 
 // The text under a section title or between settings rows.
-StyledText {
+LineText {
     width: parent ? parent.width : 0
-    rightPadding: Ui.spacingS
-    bottomPadding: Ui.spacingS
-    color: Theme.onSurfaceVariant
+    rightPadding: Style.spacingS
+    bottomPadding: Style.spacingS
+    color: Style.onSurfaceVariant
     wrapMode: Text.WordWrap
     elide: Text.ElideNone
 }

@@ -1,5 +1,7 @@
 import QtQuick
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // The folder tree of Roon's move dialogs (dialog_move_folders, dialog_playlist_folder_browser): "Playlists" (the root) and
 // every custom folder under it, indented by depth, one row each; the folder being moved and everything inside it are shown
@@ -45,20 +47,20 @@ Column {
             height: 52
             first: index === 0
             last: index === root.rows.length - 1
-            restColor: Theme.surfaceContainerLow
             selected: root.selected === modelData.id
             enabled: !modelData.disabled
             opacity: enabled ? 1 : 0.38
             onClicked: root.picked(modelData.id)
             DIcon {
                 id: ficon
-                x: modelData.depth * Ui.spacingXL
+                size: Style.iconSize
+                x: modelData.depth * Style.spacingXL
                 anchors.verticalCenter: parent.verticalCenter
                 name: modelData.id === "" ? "queue_music" : "folder"
-                color: Theme.onSurfaceVariant
+                color: Style.onSurfaceVariant
             }
-            StyledText {
-                anchors.left: ficon.right; anchors.leftMargin: Ui.spacingM
+            LineText {
+                anchors.left: ficon.right; anchors.leftMargin: Style.spacingM
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 text: modelData.name

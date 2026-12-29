@@ -1,9 +1,11 @@
 import QtQuick
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Ask for one line of text (a preset name, a folder name, a URL): heading, optional message,
 // a field, Cancel and a confirm button. An empty answer shows `emptyError` and stays open.
-DDialog {
+LoomDialog {
     id: root
     property string message
     property string label
@@ -30,31 +32,25 @@ DDialog {
     }
     onOpened: field.focusAndSelect()
 
-    StyledText {
+    LineText {
         visible: root.message !== ""
         width: parent.width
         text: root.message
-        color: Theme.onSurfaceVariant
+        color: Style.onSurfaceVariant
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
     }
-    DTextField {
+    LoomTextField {
         id: field
         width: parent.width
-        label: root.label
-        error: root.errorText !== ""
+        labelText: root.label
+        isError: root.errorText !== ""
+        supportingText: root.errorText
         onAccepted: root.submit()
         onEdited: root.errorText = ""
     }
-    StyledText {
-        visible: root.errorText !== ""
-        width: parent.width
-        text: root.errorText
-        color: Theme.error
-        font.pixelSize: Ui.fontSizeSmall
-    }
     buttons: [
-        DButton { variant: "text"; text: "Cancel"; onClicked: root.close() },
-        DButton { variant: "filled"; text: root.confirmText; onClicked: root.submit() }
+        LoomButton { variant: "text"; text: "Cancel"; onClicked: root.close() },
+        LoomButton { variant: "filled"; text: root.confirmText; onClicked: root.submit() }
     ]
 }

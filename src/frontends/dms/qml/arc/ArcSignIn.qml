@@ -1,7 +1,9 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // ARC's first run as one full-window layer: sign in with the Roon account (the browser does it, arcd gets the answer), choose a
 // Roon Server, choose a profile. Before the first sign-in arcd downloads the app's keys from Roon's own ARC app, with its
@@ -46,46 +48,44 @@ Popup {
     dim: false
     padding: 0
     closePolicy: Popup.NoAutoClose
-    background: Rectangle { color: Theme.surface }
+    background: Rectangle { color: Style.hostSurface }
 
-    component Para: StyledText {
+    component Para: LineText {
         width: parent ? parent.width : 0
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
-        color: Theme.onSurfaceVariant
+        color: Style.onSurfaceVariant
     }
     component Title: Para {
-        color: Theme.onSurface
+        color: Style.onSurface
         font.family: Ui.displayFamily(text)
         font.weight: Ui.displayWeight(text)
-        font.pixelSize: Ui.fontSizeDisplay
+        font.pixelSize: Style.fontSizeDisplay
         renderType: Text.QtRendering
     }
     component ErrorNote: Rectangle {
         property alias text: errorText.text
         property bool error: true
         width: parent ? parent.width : 0
-        height: errorText.implicitHeight + Ui.spacingM * 2
-        radius: Theme.radius("l")
-        color: error ? Theme.errorContainer : Theme.secondaryContainer
-        StyledText { id: errorText; x: Ui.spacingL; width: parent.width - x * 2; anchors.verticalCenter: parent.verticalCenter; color: parent.error ? Theme.onErrorContainer : Theme.onSecondaryContainer; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        height: errorText.implicitHeight + Style.spacingM * 2
+        radius: Style.cornerRadiusL
+        color: error ? Style.errorContainer : Style.secondaryContainer
+        LineText { id: errorText; x: Style.spacingL; width: parent.width - x * 2; anchors.verticalCenter: parent.verticalCenter; color: parent.error ? Style.onErrorContainer : Style.onSecondaryContainer; wrapMode: Text.WordWrap; elide: Text.ElideNone }
     }
 
-    contentItem: Flickable {
+    contentItem: DFlickable {
         id: flick
-        contentHeight: Math.max(height, body.height + Ui.spacingXXL * 2)
+        contentHeight: Math.max(height, body.height + (Style.spacingXL + Style.spacingS) * 2)
         clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
         Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         Column {
             id: body
-            width: Math.min(520, flick.width - Ui.spacingXL * 2)
+            width: Math.min(520, flick.width - Style.spacingXL * 2)
             x: (flick.width - width) / 2
-            y: Math.max(Ui.spacingXXL, (flick.height - height) / 2)
-            spacing: Ui.spacingXL
+            y: Math.max((Style.spacingXL + Style.spacingS), (flick.height - height) / 2)
+            spacing: Style.spacingXL
 
             // ---- no arcd, or not arcd
             EmptyState {
@@ -101,8 +101,8 @@ Popup {
                 visible: scr.step === "login"
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: 96; height: 96; radius: 48
-                color: Theme.primaryContainer
-                DIcon { anchors.centerIn: parent; name: "headphones"; size: 48; color: Theme.onPrimaryContainer }
+                color: Style.primaryContainer
+                DIcon { anchors.centerIn: parent; name: "headphones"; size: 48; color: Style.onPrimaryContainer }
             }
             Title { visible: scr.step === "login"; text: "Sign in to your Roon account" }
             Para {
@@ -113,19 +113,19 @@ Popup {
             Column {
                 visible: scr.step === "login" && scr.keysPending && !scr.keysFromConfig && !scr.keysStopped
                 width: parent.width
-                spacing: Ui.spacingM
-                Para { text: "Getting Loom ARC ready…"; color: Theme.onSurface; font.weight: Ui.fontWeightMedium }
+                spacing: Style.spacingM
+                Para { text: "Getting Loom ARC ready…"; color: Style.onSurface; font.weight: Style.fontWeightMedium }
                 Rectangle {
                     width: parent.width; height: 4; radius: 2
-                    color: Theme.surfaceContainerHighest
-                    Rectangle { height: parent.height; radius: 2; color: Theme.primary; width: parent.width * Math.min(1, (scr.keys.received || 0) / Math.max(1, scr.keys.total || 0)) }
+                    color: Style.chipSurfaceNested
+                    Rectangle { height: parent.height; radius: 2; color: Style.primary; width: parent.width * Math.min(1, (scr.keys.received || 0) / Math.max(1, scr.keys.total || 0)) }
                 }
                 Para {
                     function mb(n) { return (Number(n || 0) / 1e6).toFixed(1); }
-                    font.pixelSize: Ui.fontSizeSmall
+                    font.pixelSize: Style.fontSizeSmall
                     text: "Downloading the Roon ARC app's keys" + (scr.keys.total ? ": " + mb(scr.keys.received) + " of " + mb(scr.keys.total) + " MB" : "")
                 }
-                DButton { anchors.horizontalCenter: parent.horizontalCenter; variant: "text"; text: "Cancel"; onClicked: ArcApi.call("cancelConstants") }
+                LoomButton { anchors.horizontalCenter: parent.horizontalCenter; variant: "text"; text: "Cancel"; onClicked: ArcApi.call("cancelConstants") }
             }
             ErrorNote {
                 visible: scr.step === "login" && scr.keysPending && scr.keysFromConfig
@@ -140,14 +140,14 @@ Popup {
             Row {
                 visible: scr.step === "login" && scr.keysPending && !scr.keysFromConfig && scr.keysStopped
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: Ui.spacingS
-                DButton { variant: "tonal"; iconName: "folder_open"; text: "Choose file…"; onClicked: if (!Ui.sandboxed) keysFile.open() }
-                DButton { iconName: "refresh"; text: "Try again"; onClicked: ArcApi.call("fetchConstants") }
+                spacing: Style.spacingS
+                LoomButton { variant: "tonal"; iconName: "folder_open"; text: "Choose file…"; onClicked: if (!Ui.sandboxed) keysFile.open() }
+                LoomButton { iconName: "refresh"; text: "Try again"; onClicked: ArcApi.call("fetchConstants") }
             }
-            DButton {
+            LoomButton {
                 visible: scr.step === "login" && scr.state_ === "loggedOut" && !!scr.session.canLogin
                 anchors.horizontalCenter: parent.horizontalCenter
-                buttonHeight: Ui.buttonHeightM
+                buttonHeight: Style.buttonHeightM
                 iconName: "login"
                 text: "Sign in"
                 onClicked: ArcApi.login()
@@ -155,43 +155,43 @@ Popup {
             Column {
                 visible: scr.step === "login" && (scr.state_ === "loggingIn" || scr.state_ === "awaitingBrowser")
                 width: parent.width
-                spacing: Ui.spacingM
-                BusyIndicator { visible: scr.state_ === "loggingIn"; running: visible && scr.opened; anchors.horizontalCenter: parent.horizontalCenter }
+                spacing: Style.spacingM
+                DLoadingIndicator { visible: scr.state_ === "loggingIn"; running: visible && scr.opened; anchors.horizontalCenter: parent.horizontalCenter }
                 Para {
-                    color: Theme.onSurface
+                    color: Style.onSurface
                     text: scr.state_ !== "loggingIn" ? "Finish signing in in your browser. Loom ARC continues by itself."
                         : scr.keys.state === "resolving" ? "Signing in and checking the app's keys with Roon…" : "Signing in…"
                 }
-                Para { visible: address.visible; font.pixelSize: Ui.fontSizeSmall; text: "If the browser didn't open, open this address:" }
+                Para { visible: address.visible; font.pixelSize: Style.fontSizeSmall; text: "If the browser didn't open, open this address:" }
                 Rectangle {
                     id: address
                     visible: scr.state_ === "awaitingBrowser" && ArcApi.loginUrl !== ""
                     width: parent.width
-                    height: Math.min(120, addressText.implicitHeight + Ui.spacingM * 2)
-                    radius: Theme.radius("s")
-                    color: Theme.surfaceContainerHighest
+                    height: Math.min(120, addressText.implicitHeight + Style.spacingM * 2)
+                    radius: Style.cornerRadiusS
+                    color: Style.chipSurfaceNested
                     clip: true
                     TextEdit {
                         id: addressText
-                        x: Ui.spacingM; y: Ui.spacingM
+                        x: Style.spacingM; y: Style.spacingM
                         width: parent.width - x * 2
                         readOnly: true
                         selectByMouse: true
                         wrapMode: TextEdit.WrapAnywhere
                         text: ArcApi.loginUrl
-                        color: Theme.onSurface
-                        selectionColor: Theme.primary
-                        selectedTextColor: Theme.onPrimary
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Ui.fontSizeSmall
+                        color: Style.onSurface
+                        selectionColor: Style.primary
+                        selectedTextColor: Style.onPrimary
+                        font.family: Style.fontFamily
+                        font.pixelSize: Style.fontSizeSmall
                     }
                 }
                 Row {
                     visible: address.visible
                     anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: Ui.spacingS
-                    DButton { variant: "text"; iconName: "refresh"; text: "Start over"; onClicked: ArcApi.login() }
-                    DButton { variant: "tonal"; iconName: "open_in_new"; text: "Open browser"; onClicked: Ui.openExternal(ArcApi.loginUrl) }
+                    spacing: Style.spacingS
+                    LoomButton { variant: "text"; iconName: "refresh"; text: "Start over"; onClicked: ArcApi.login() }
+                    LoomButton { variant: "tonal"; iconName: "open_in_new"; text: "Open browser"; onClicked: Ui.openExternal(ArcApi.loginUrl) }
                 }
             }
 
@@ -218,7 +218,7 @@ Popup {
                         title: modelData.name || ""
                         detail: [modelData.displayVersion || "", ok ? "Online and ready" : [modelData.accessStatus, modelData.loadStatus].filter(t => !!t).join(", ")].filter(t => t !== "").join(" · ")
                         onClicked: { scr.profileAsked = true; Roon.chooseCore(modelData.coreId); }
-                        trailing: DIcon { name: "chevron_right"; color: Theme.onSurfaceVariant }
+                        trailing: DIcon { size: Style.iconSize; name: "chevron_right"; color: Style.onSurfaceVariant }
                     }
                 }
             }
@@ -235,9 +235,9 @@ Popup {
             Row {
                 visible: scr.step === "core"
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: Ui.spacingS
-                StyledText { anchors.verticalCenter: parent.verticalCenter; text: "Signed in as " + (scr.session.email || ""); color: Theme.onSurfaceVariant }
-                DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Sign out"; onClicked: ArcApi.call("logout") }
+                spacing: Style.spacingS
+                LineText { anchors.verticalCenter: parent.verticalCenter; text: "Signed in as " + (scr.session.email || ""); color: Style.onSurfaceVariant }
+                LoomButton { variant: "text"; buttonHeight: Style.buttonHeightXS; text: "Sign out"; onClicked: ArcApi.call("logout") }
             }
 
             // ---- profiles
@@ -248,7 +248,7 @@ Popup {
                 visible: scr.step === "profile"
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Math.min(body.width, count * 128 + Math.max(0, count - 1) * spacing)
-                spacing: Ui.spacingM
+                spacing: Style.spacingM
                 Repeater {
                     model: scr.step === "profile" ? Roon.profiles : []
                     delegate: Rectangle {
@@ -256,17 +256,16 @@ Popup {
                         required property var modelData
                         width: 128
                         height: 144
-                        radius: Theme.radius("l")
+                        radius: Style.cornerRadiusL
                         color: "transparent"
                         activeFocusOnTab: true
                         Accessible.role: Accessible.Button
                         Accessible.name: modelData.name || ""
                         function choose() { Roon.chooseProfile(modelData.id); scr.profileAsked = false; }
                         Keys.onPressed: ev => { if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) { choose(); ev.accepted = true; } }
-                        StateLayer { radius: person.radius; hovered: personMouse.containsMouse || person.activeFocus; pressed: personMouse.pressed }
-                        MouseArea { id: personMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: person.choose() }
-                        CoverArt { anchors.horizontalCenter: parent.horizontalCenter; y: Ui.spacingM; width: 88; height: 88; circle: true; imageKey: person.modelData.image || ""; requestSize: 200; placeholderIcon: "person" }
-                        StyledText { x: Ui.spacingS; width: parent.width - x * 2; y: 108; horizontalAlignment: Text.AlignHCenter; text: person.modelData.name || ""; font.weight: Ui.fontWeightMedium }
+                        StateLayer { id: personMouse; focused: person.activeFocus; onClicked: person.choose() }
+                        CoverArt { anchors.horizontalCenter: parent.horizontalCenter; y: Style.spacingM; width: 88; height: 88; circle: true; imageKey: person.modelData.image || ""; requestSize: 200; placeholderIcon: "person" }
+                        LineText { x: Style.spacingS; width: parent.width - x * 2; y: 108; horizontalAlignment: Text.AlignHCenter; text: person.modelData.name || ""; font.weight: Style.fontWeightMedium }
                     }
                 }
             }

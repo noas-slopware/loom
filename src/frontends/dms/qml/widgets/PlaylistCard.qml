@@ -1,5 +1,6 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
 
 // A streaming playlist as Roon's wide TIDAL card: the playlist art filling the card under
 // a scrim, a "PLAYLIST" tag with the service mark, the name in the display face and a
@@ -19,7 +20,7 @@ Item {
     // Keyboard: Tab reaches it, Enter or Space opens it.
     activeFocusOnTab: true
     Keys.onPressed: ev => { if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) { root.clicked(); ev.accepted = true; } }
-    Rectangle { visible: root.activeFocus; z: 5; anchors.fill: parent; anchors.margins: -3; radius: 12; color: "transparent"; border.width: 2; border.color: Theme.primary }
+    Rectangle { visible: root.activeFocus; z: 5; anchors.fill: parent; anchors.margins: -3; radius: 12; color: "transparent"; border.width: 2; border.color: Style.primary }
     signal playClicked
 
     implicitWidth: 320
@@ -41,7 +42,7 @@ Item {
         anchors.fill: parent
         imageKey: root.imageKey
         requestSize: 640
-        radius: Theme.radius("xl")
+        radius: Style.cornerRadiusXL
         placeholderIcon: "queue_music"
     }
     Rectangle {
@@ -57,51 +58,51 @@ Item {
         anchors.fill: parent
         radius: art.radius
         color: "white"
-        opacity: hover.hovered ? Ui.hoverOpacity : 0
-        Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects } }
+        opacity: hover.hovered ? Style.stateLayerHover : 0
+        Behavior on opacity { NumberAnimation { duration: Style.expressiveDurations.expressiveEffects } }
     }
     Row {
         id: tag
-        x: Ui.spacingL
-        y: Ui.spacingL
-        spacing: Ui.spacingS
+        x: Style.spacingL
+        y: Style.spacingL
+        spacing: Style.spacingS
         TidalMark { visible: root.tidal; size: 15; color: "white"; anchors.verticalCenter: parent.verticalCenter }
-        StyledText {
+        LineText {
             text: "PLAYLIST"
             color: "white"
-            font.pixelSize: Ui.fontSizeSmall
-            font.weight: Ui.fontWeightMedium
+            font.pixelSize: Style.fontSizeSmall
+            font.weight: Style.fontWeightMedium
             font.letterSpacing: 0.8
             anchors.verticalCenter: parent.verticalCenter
         }
     }
-    StyledText {
+    LineText {
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.margins: Ui.spacingL
+        anchors.margins: Style.spacingL
         anchors.top: tag.bottom
-        anchors.topMargin: Ui.spacingL
+        anchors.topMargin: Style.spacingL
         anchors.bottom: play.top
-        anchors.bottomMargin: Ui.spacingS
+        anchors.bottomMargin: Style.spacingS
         text: root.title
         color: "white"
         font.family: Ui.displayFamily(text)
         font.weight: Ui.displayWeight(text)
-        font.pixelSize: root.width > 300 ? Ui.fontSizeXXLarge : Ui.fontSizeXLarge
+        font.pixelSize: root.width > 300 ? Style.fontSizeXXLarge : Style.fontSizeXLarge
         renderType: Text.QtRendering
         wrapMode: Text.WordWrap
         maximumLineCount: 3
         verticalAlignment: Text.AlignTop
     }
-    DIconButton {
+    LoomIconButton {
         id: play
         anchors.left: parent.left
         anchors.bottom: parent.bottom
-        anchors.margins: Ui.spacingL
+        anchors.margins: Style.spacingL
         variant: "filled"
-        icon: "play_arrow"
+        iconName: "play_arrow"
         iconFilled: true
-        tooltip: "Play " + root.title
+        tooltipText: "Play " + root.title
         onClicked: root.playClicked()
     }
     HoverHandler { id: hover }

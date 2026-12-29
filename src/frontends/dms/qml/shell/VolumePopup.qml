@@ -1,28 +1,23 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's volume popup (popup_zone_volume): the zone's buttons (standby, sleep timer, transfer,
 // switch zone, zone settings), then every endpoint by its volume control type: a level slider with
 // its hard-limit labels and the comfort limit, the - and + buttons (volumeStep, repeating while
 // held), Incremental controls with their hint text, and the fixed / unavailable lines.
-Popup {
+LoomPopup {
     id: root
-    focus: true
 
     // Compact windows (under 600 dp): a bottom sheet over a scrim instead of a popover at its button.
-    readonly property bool sheet: Ui.compact && !!Overlay.overlay
     function placeSheet() {
         if (!sheet || !parent) return;
         const o = parent.mapFromItem(Overlay.overlay, 0, Overlay.overlay.height - height);
         x = parent.mapFromItem(Overlay.overlay, 0, 0).x;
         y = o.y;
     }
-    modal: sheet
-    dim: sheet
-    Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
-    onAboutToShow: Qt.callLater(placeSheet)
-    onHeightChanged: if (visible) placeSheet()
     signal openZones
     signal transferZone
     signal zoneSettings
@@ -53,21 +48,16 @@ Popup {
         Roon.muse("volumeStep", { output: o.id, dir: dir, limit: soft ? "softlimit" : "hardlimit" });
     }
 
-    width: sheet ? Overlay.overlay.width : 380
-    padding: Ui.spacingL
-    background: PopupSurface {}
-    enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Ui.mediumDuration }
-        NumberAnimation { property: "scale"; from: 0.92; to: 1; duration: Ui.longDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveEmphasizedDecel }
-    }
+    width: 380
+    padding: Style.spacingL
 
     // A - or + button: one step on press, then repeating while held (Roon's add_timer_repeating).
-    component StepButton: DIconButton {
+    component StepButton: LoomIconButton {
         id: sb
         property var output: ({})
         property string dir: "up"
-        icon: dir === "up" ? "add_circle" : "do_not_disturb_on"
-        tooltip: (dir === "up" ? "Volume up" : "Volume down") + (dir === "up" ? "	Ctrl+Up" : "	Ctrl+Down")
+        iconName: dir === "up" ? "add_circle" : "do_not_disturb_on"
+        tooltipText: (dir === "up" ? "Volume up" : "Volume down") + (dir === "up" ? " (Ctrl+Up)" : " (Ctrl+Down)")
         signal stepped
         onClicked: {}
         Timer { id: rep; interval: 400; repeat: true; onTriggered: { interval = 120; root.step(sb.output, sb.dir); sb.stepped(); } }
@@ -81,42 +71,40 @@ Popup {
     }
 
     contentItem: Column {
-        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
-        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
-        spacing: Ui.spacingM
+        spacing: Style.spacingM
         Row {
             width: parent.width
-            StyledText {
+            LineText {
                 width: parent.width - buttons.width
                 text: root.zone.name || ""
-                font.pixelSize: Ui.fontSizeLarge
-                font.weight: Ui.fontWeightMedium
+                font.pixelSize: Style.fontSizeLarge
+                font.weight: Style.fontWeightMedium
                 anchors.verticalCenter: parent.verticalCenter
             }
             Row {
                 id: buttons
                 // Standby: one power button, or one behind a menu when several endpoints have one.
-                DIconButton {
+                LoomIconButton {
                     id: power
                     visible: root.standbyOutputs.length > 0
-                    icon: "power_settings_new"
-                    iconColor: root.standbyOutputs.some(o => !!o.isStandby) ? Theme.error : Theme.onSurfaceVariant
-                    tooltip: "Standby"
+                    iconName: "power_settings_new"
+                    iconColor: root.standbyOutputs.some(o => !!o.isStandby) ? Style.error : Style.onSurfaceVariant
+                    tooltipText: "Standby"
                     onClicked: {
                         if (root.standbyOutputs.length === 1) Roon.muse("standby", { output: root.standbyOutputs[0].id });
                         else powerMenu.open();
                     }
-                    DMenu {
+                    ActionMenu {
                         id: powerMenu
                         y: power.height
                         items: root.standbyOutputs.map(o => ({ text: (o.endpointName || o.name || "Unnamed") + (o.isStandby ? " (standby)" : ""), icon: "power_settings_new", action: o.id }))
                         onTriggered: a => Roon.muse("standby", { output: a })
                     }
                 }
-                DIconButton { visible: Roon.features.zones; icon: Roon.zoneSettings.sleepOn ? "bedtime" : "bedtime_off"; tooltip: "Sleep timer"; onClicked: root.sleepTimer() }
-                DIconButton { icon: "swap_horiz"; tooltip: "Transfer zone"; visible: !root.audioInput && Roon.features.zones; enabled: (Roon.zones || []).length > 1; onClicked: root.transferZone() }
-                DIconButton { icon: Roon.arcMode ? "speaker" : "speaker_group"; tooltip: Roon.arcMode ? "Outputs" : "Switch zone"; onClicked: root.openZones() }
-                DIconButton { visible: Roon.features.zones; icon: "settings"; tooltip: "Zone settings"; onClicked: root.zoneSettings() }
+                LoomIconButton { visible: Roon.features.zones; iconName: Roon.zoneSettings.sleepOn ? "bedtime" : "bedtime_off"; tooltipText: "Sleep timer"; onClicked: root.sleepTimer() }
+                LoomIconButton { iconName: "swap_horiz"; tooltipText: "Transfer zone"; visible: !root.audioInput && Roon.features.zones; enabled: (Roon.zones || []).length > 1; onClicked: root.transferZone() }
+                LoomIconButton { iconName: Roon.arcMode ? "speaker" : "speaker_group"; tooltipText: Roon.arcMode ? "Outputs" : "Switch zone"; onClicked: root.openZones() }
+                LoomIconButton { visible: Roon.features.zones; iconName: "settings"; tooltipText: "Zone settings"; onClicked: root.zoneSettings() }
             }
         }
         Repeater {
@@ -131,50 +119,38 @@ Popup {
                 readonly property real soft: o.softLimit !== undefined && o.softLimit > o.min && o.softLimit < o.max ? o.softLimit : o.max
                 property string hint: ""
                 width: parent.width
-                spacing: Ui.spacingXS
+                spacing: Style.spacingXS
                 Timer { id: hintTimer; interval: 1200; onTriggered: out.hint = "" }
                 function flash(t) { hint = t; hintTimer.restart(); }
                 // A grouped zone names each endpoint (an editable field, placeholder "Unnamed").
-                Rectangle {
+                LoomTextField {
                     visible: root.grouped
                     width: Math.min(parent.width, 260)
-                    height: 30
-                    radius: Theme.radius("xs")
-                    color: nameIn.activeFocus ? Theme.surfaceContainerHighest : "transparent"
-                    border.width: nameIn.activeFocus ? 2 : 0
-                    border.color: Theme.primary
-                    TextInput {
-                        id: nameIn
-                        anchors.fill: parent
-                        anchors.leftMargin: Ui.spacingXS
-                        verticalAlignment: TextInput.AlignVCenter
-                        clip: true
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Ui.fontSizeMedium
-                        color: Theme.onSurfaceVariant
-                        Component.onCompleted: text = out.o.endpointName !== undefined ? out.o.endpointName : (out.o.name || "")
-                        onAccepted: { Roon.muse("outputRename", { output: out.o.id, name: text.trim() }); focus = false; }
-                        StyledText { visible: nameIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "Unnamed"; color: Theme.onSurfaceVariant }
-                    }
+                    fieldHeight: Style.buttonHeightXS
+                    topPadding: 0
+                    bottomPadding: 0
+                    placeholderText: "Unnamed"
+                    Component.onCompleted: text = out.o.endpointName !== undefined ? out.o.endpointName : (out.o.name || "")
+                    onAccepted: { Roon.muse("outputRename", { output: out.o.id, name: text.trim() }); setFocus(false); }
                 }
                 // Fixed, none, unavailable.
                 Row {
                     visible: !out.slider && !out.incremental
-                    spacing: Ui.spacingS
-                    DIcon { name: "volume_up"; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
-                    StyledText {
+                    spacing: Style.spacingS
+                    DIcon { size: Style.iconSize; name: "volume_up"; color: Style.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+                    LineText {
                         anchors.verticalCenter: parent.verticalCenter
                         text: out.o.available === false ? "Audio device is unavailable" : out.type === "TemporarilyUnavailable" ? "Volume control is unavailable" : "Volume control is fixed"
-                        color: Theme.onSurfaceVariant
+                        color: Style.onSurfaceVariant
                     }
                 }
                 // Incremental: mute, the hint, - and +.
                 Row {
                     visible: out.incremental
                     width: parent.width
-                    spacing: Ui.spacingS
-                    DIconButton { icon: out.o.muted ? "volume_off" : "volume_up"; tooltip: "Mute"; anchors.verticalCenter: parent.verticalCenter; onClicked: { Roon.toggleMute(out.o.id); out.flash("Toggle mute"); } }
-                    StyledText { width: parent.width - 40 * 3 - Ui.spacingS * 3; text: out.hint; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+                    spacing: Style.spacingS
+                    LoomIconButton { iconName: out.o.muted ? "volume_off" : "volume_up"; tooltipText: "Mute"; anchors.verticalCenter: parent.verticalCenter; onClicked: { Roon.toggleMute(out.o.id); out.flash("Toggle mute"); } }
+                    LineText { width: parent.width - 40 * 3 - Style.spacingS * 3; text: out.hint; color: Style.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
                     StepButton { output: out.o; dir: "down"; anchors.verticalCenter: parent.verticalCenter; onStepped: out.flash("Volume down") }
                     StepButton { output: out.o; dir: "up"; anchors.verticalCenter: parent.verticalCenter; onStepped: out.flash("Volume up") }
                 }
@@ -182,12 +158,12 @@ Popup {
                 Row {
                     visible: out.slider
                     width: parent.width
-                    spacing: Ui.spacingXS
-                    DIconButton { icon: out.o.muted ? "volume_off" : "volume_up"; tooltip: out.o.muted ? "Unmute" : "Mute"; anchors.verticalCenter: parent.verticalCenter; onClicked: Roon.toggleMute(out.o.id) }
+                    spacing: Style.spacingXS
+                    LoomIconButton { iconName: out.o.muted ? "volume_off" : "volume_up"; tooltipText: out.o.muted ? "Unmute" : "Mute"; anchors.verticalCenter: parent.verticalCenter; onClicked: Roon.toggleMute(out.o.id) }
                     StepButton { output: out.o; dir: "down"; anchors.verticalCenter: parent.verticalCenter }
                     Item {
                         id: sliderBox
-                        width: parent.width - 40 * 3 - 56 - Ui.spacingXS * 4
+                        width: parent.width - 40 * 3 - 56 - Style.spacingXS * 4
                         height: 54
                         anchors.verticalCenter: parent.verticalCenter
                         // Past the comfort limit only the buttons go: a drag stops there until released.
@@ -198,10 +174,10 @@ Popup {
                             height: 4
                             radius: 2
                             y: sl.y + sl.height + 2
-                            color: Theme.error
+                            color: Style.error
                             opacity: 0.6
                         }
-                        DSlider {
+                        LoomSlider {
                             id: sl
                             width: parent.width
                             y: 4
@@ -211,67 +187,67 @@ Popup {
                             opacity: out.o.muted ? 0.45 : 1
                             onMoved: v => Roon.muse("volume", { output: out.o.id, value: Math.min(v > out.soft && (out.o.volume || 0) <= out.soft ? out.soft : v, out.o.max) })
                         }
-                        StyledText { anchors.left: parent.left; anchors.bottom: parent.bottom; text: root.levelText(out.o, out.o.min); font.pixelSize: 10; color: Theme.onSurfaceVariant }
-                        StyledText { anchors.right: parent.right; anchors.bottom: parent.bottom; text: root.levelText(out.o, out.o.max); font.pixelSize: 10; color: Theme.onSurfaceVariant }
+                        LineText { anchors.left: parent.left; anchors.bottom: parent.bottom; text: root.levelText(out.o, out.o.min); font.pixelSize: 10; color: Style.onSurfaceVariant }
+                        LineText { anchors.right: parent.right; anchors.bottom: parent.bottom; text: root.levelText(out.o, out.o.max); font.pixelSize: 10; color: Style.onSurfaceVariant }
                     }
                     StepButton { output: out.o; dir: "up"; anchors.verticalCenter: parent.verticalCenter }
-                    StyledText {
+                    LineText {
                         width: 56
                         text: root.levelText(out.o, out.o.volume || 0)
                         horizontalAlignment: Text.AlignRight
-                        font.weight: Ui.fontWeightMedium
+                        font.weight: Style.fontWeightMedium
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
             }
         }
         // Grouped zones: one button mutes or unmutes every output (the daemon loops over them).
-        DButton {
+        LoomButton {
             visible: root.grouped
             width: parent.width
             variant: "tonal"
             iconName: root.allMuted ? "volume_up" : "volume_off"
             text: root.allMuted ? "UnMute all" : "Mute all"
-            buttonHeight: Ui.buttonHeightXS
+            buttonHeight: Style.buttonHeightXS
             onClicked: Roon.muse("muteAll", { on: !root.allMuted })
         }
         Row {
             visible: root.suggestLimits
             width: parent.width
-            spacing: Ui.spacingM
-            StyledText {
-                width: parent.width - limitsBtn.width - Ui.spacingM
+            spacing: Style.spacingM
+            LineText {
+                width: parent.width - limitsBtn.width - Style.spacingM
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Volume limits ensure your music doesn't get too loud."
-                color: Theme.onSurfaceVariant
-                font.pixelSize: Ui.fontSizeSmall
+                color: Style.onSurfaceVariant
+                font.pixelSize: Style.fontSizeSmall
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
             }
-            DButton { id: limitsBtn; anchors.verticalCenter: parent.verticalCenter; variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Set limits now"; onClicked: root.setLimits() }
+            LoomButton { id: limitsBtn; anchors.verticalCenter: parent.verticalCenter; variant: "text"; buttonHeight: Style.buttonHeightXS; text: "Set limits now"; onClicked: root.setLimits() }
         }
-        Rectangle { width: parent.width; height: 1; color: Theme.outlineVariant; opacity: 0.6 }
+        Rectangle { width: parent.width; height: 1; color: Style.outlineVariant; opacity: 0.6 }
         // Roon's volume popup entries: Display zone (cast / Web display) and MUSE (DSP / Signal path).
         Row {
             width: parent.width
-            spacing: Ui.spacingS
-            DButton {
+            spacing: Style.spacingS
+            LoomButton {
                 visible: Roon.features.audioDevices
                 width: (parent.width - parent.spacing) / 2
                 variant: root.anyDisplayActive ? "filled" : "tonal"
                 iconName: "tv"
                 text: "Displays"
-                tooltip: "Display zone"
-                buttonHeight: Ui.buttonHeightXS
+                tooltipText: "Display zone"
+                buttonHeight: Style.buttonHeightXS
                 onClicked: root.openDisplays()
             }
-            DButton {
+            LoomButton {
                 width: Roon.features.audioDevices ? (parent.width - parent.spacing) / 2 : parent.width
                 variant: (Roon.arcMode ? ArcApi.museOn : !!Roon.zoneDsp.config && !Roon.zoneDsp.config.isBypass) ? "filled" : "tonal"
                 iconName: "tune"
                 text: "MUSE"
-                tooltip: "MUSE	Ctrl+/"
-                buttonHeight: Ui.buttonHeightXS
+                tooltipText: "MUSE (Ctrl+/)"
+                buttonHeight: Style.buttonHeightXS
                 onClicked: root.openDsp()
             }
         }

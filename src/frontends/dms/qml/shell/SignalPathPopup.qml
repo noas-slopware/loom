@@ -1,25 +1,27 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's signal path popup (survey: win_signal_path). Title "Signal path: <label>", a hint,
 // then one block per available endpoint (name, its dot, red "Clipping", "Processing speed: Nx")
 // with the stages as a vertical chain. A click on a stage opens its "Learn more" text under
 // it. On a phone width it is a bottom sheet (modal, full width) instead of a popup over the bar.
-Popup {
+LoomPopup {
     id: root
-    focus: true
     readonly property var sp: Roon.signalPath || ({})
     readonly property var endpoints: (sp.endpoints || []).filter(e => e.available !== false)
-    readonly property bool sheet: parent ? parent.width < 600 : false
     // Which stage's "Learn more" is open ("<endpoint id>/<uid>"), one at a time.
     property string learn: ""
     // Endpoints folded shut by their header (only zones with several endpoints can fold).
     property var folded: ({})
     property Item anchorItem
+    property Item bar                   // what the light stands in: the popup clears all of it
 
-    function openFrom(item) {
+    function openFrom(item, inside) {
         anchorItem = item;
+        bar = inside || item;
         learn = "";
         folded = ({});
         open();
@@ -37,28 +39,18 @@ Popup {
         }
         const p = anchorItem ? anchorItem.mapToItem(parent, 0, 0) : Qt.point(parent.width / 2, parent.height);
         x = Math.max(margins, Math.min(p.x - 16, parent.width - width - margins));
-        y = Math.max(margins, p.y - height - Ui.spacingS);
+        const top = bar ? bar.mapToItem(parent, 0, 0).y : p.y;
+        const above = top - height - Style.spacingS, below = top + (bar ? bar.height : 0) + Style.spacingS;
+        // Above the light; under it when there is no room above and there is below.
+        y = above >= margins || below + height > parent.height - margins ? Math.max(margins, above) : below;
     }
     onAboutToShow: place()
     onHeightChanged: if (visible) place()
 
     parent: Overlay.overlay
-    modal: sheet
-    dim: sheet
-    margins: sheet ? 0 : Ui.spacingS
-    padding: Ui.spacingL
+    padding: Style.spacingL
     width: sheet ? parent.width : Math.min(382, parent ? parent.width * 0.7 : 382)
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
-    background: PopupSurface {
-        radius: root.sheet ? Theme.radius("xl") : Theme.radius("l")
-        // The sheet sits on the window's bottom edge: its lower corners run off-screen.
-    }
-    enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Ui.mediumDuration }
-        NumberAnimation { property: "scale"; from: root.sheet ? 1 : 0.92; to: 1; duration: Ui.longDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveEmphasizedDecel }
-    }
-    exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Ui.fastEffects } }
 
     // One word per stage kind: Roon draws a picture per kind, these glyphs stand in for them.
     // Roon's stage bubbles (prop signalPath stages[].bubble) as Material symbols.
@@ -81,54 +73,49 @@ Popup {
     }
 
     contentItem: Column {
-        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
-        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
-        spacing: Ui.spacingS
+        spacing: Style.spacingS
         Row {
             width: parent.width
-            spacing: Ui.spacingXS
-            StyledText {
+            spacing: Style.spacingXS
+            LineText {
                 id: titleStatic
                 text: "Signal path" + (root.sp.label ? ": " : "")
-                font.pixelSize: Ui.fontSizeLarge
-                font.weight: Ui.fontWeightMedium
+                font.pixelSize: Style.fontSizeLarge
+                font.weight: Style.fontWeightMedium
                 anchors.verticalCenter: parent.verticalCenter
             }
-            StyledText {
+            LineText {
                 id: titleLabel
                 visible: !!root.sp.label
                 text: root.sp.label || ""
-                width: Math.min(implicitWidth, parent.width - titleStatic.width - Ui.spacingXS)
+                width: Math.min(implicitWidth, parent.width - titleStatic.width - Style.spacingXS)
                 // one title line: the label in the quality's colour, the same size and baseline as "Signal path:"
-                font.pixelSize: Ui.fontSizeLarge
-                font.weight: Ui.fontWeightMedium
-                color: Theme.primary
+                font.pixelSize: Style.fontSizeLarge
+                font.weight: Style.fontWeightMedium
+                color: Style.primary
                 anchors.baseline: titleStatic.baseline
             }
         }
-        StyledText {
+        LineText {
             width: parent.width
             text: "Click on any stage of the path to Learn more"
-            font.pixelSize: Ui.fontSizeSmall
-            color: Theme.onSurfaceVariant
+            font.pixelSize: Style.fontSizeSmall
+            color: Style.onSurfaceVariant
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
-            bottomPadding: Ui.spacingXS
+            bottomPadding: Style.spacingXS
         }
-        Flickable {
+        DFlickable {
             id: flick
             width: parent.width
             height: Math.min(body.implicitHeight, (root.parent ? root.parent.height * (root.sheet ? 0.85 : 0.7) : 600) - 110)
             contentHeight: body.implicitHeight
             clip: true
-            boundsBehavior: Flickable.StopAtBounds
             interactive: contentHeight > height
-            ScrollBar.vertical: ScrollBar { policy: flick.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-            SmoothWheel {}
             Column {
                 id: body
                 width: flick.width
-                spacing: Ui.spacingM
+                spacing: Style.spacingM
                 Repeater {
                     model: root.endpoints
                     delegate: Column {
@@ -143,51 +130,51 @@ Popup {
                         Item {
                             id: head
                             width: parent.width
-                            height: Math.max(40, headCol.implicitHeight + Ui.spacingS)
-                            StateLayer { visible: ep.multi; radius: Theme.radius("s"); hovered: headMouse.containsMouse; pressed: headMouse.pressed }
+                            height: Math.max(40, headCol.implicitHeight + Style.spacingS)
                             Row {
                                 anchors.left: parent.left
-                                anchors.leftMargin: ep.multi ? Ui.spacingS : 0
+                                anchors.leftMargin: ep.multi ? Style.spacingS : 0
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
-                                spacing: Ui.spacingS
+                                spacing: Style.spacingS
                                 DIcon {
+                                    color: Style.onSurfaceVariant
                                     visible: ep.multi
                                     name: ep.open ? "remove" : "add"
-                                    size: Ui.iconSizeMedium
+                                    size: Style.iconSizeMedium
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
                                 Column {
                                     id: headCol
-                                    width: parent.width - (ep.multi ? Ui.iconSizeMedium + Ui.spacingS : 0) - epDot.width - Ui.spacingS
+                                    width: parent.width - (ep.multi ? Style.iconSizeMedium + Style.spacingS : 0) - epDot.width - Style.spacingS
                                     anchors.verticalCenter: parent.verticalCenter
                                     Row {
                                         width: parent.width
-                                        spacing: Ui.spacingS
-                                        StyledText {
+                                        spacing: Style.spacingS
+                                        LineText {
                                             id: epName
-                                            width: Math.min(implicitWidth, parent.width - (epClip.visible ? epClip.width + Ui.spacingS : 0))
+                                            width: Math.min(implicitWidth, parent.width - (epClip.visible ? epClip.width + Style.spacingS : 0))
                                             text: ep.modelData.name || "Unnamed"
-                                            font.pixelSize: ep.multi ? Ui.fontSizeLarge : Ui.fontSizeMedium
-                                            font.weight: Ui.fontWeightMedium
-                                            color: ep.multi ? Theme.primary : Theme.onSurface
+                                            font.pixelSize: ep.multi ? Style.fontSizeLarge : Style.fontSizeMedium
+                                            font.weight: Style.fontWeightMedium
+                                            color: ep.multi ? Style.primary : Style.onSurface
                                         }
-                                        StyledText {
+                                        LineText {
                                             id: epClip
                                             visible: !!ep.modelData.clipping
                                             text: "Clipping"
-                                            font.pixelSize: Ui.fontSizeSmall
-                                            font.weight: Ui.fontWeightMedium
-                                            color: Theme.error
+                                            font.pixelSize: Style.fontSizeSmall
+                                            font.weight: Style.fontWeightMedium
+                                            color: Style.error
                                             anchors.verticalCenter: parent.verticalCenter
                                         }
                                     }
-                                    StyledText {
+                                    LineText {
                                         visible: ep.modelData.processingSpeed !== null && ep.modelData.processingSpeed !== undefined && ep.modelData.processingSpeed < 100
                                         width: parent.width
                                         text: root.speedText(ep.modelData.processingSpeed || 0)
-                                        font.pixelSize: Ui.fontSizeSmall
-                                        color: Theme.onSurfaceVariant
+                                        font.pixelSize: Style.fontSizeSmall
+                                        color: Style.onSurfaceVariant
                                     }
                                 }
                                 SignalDot {
@@ -198,12 +185,12 @@ Popup {
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
                             }
-                            MouseArea {
+                            StateLayer {
                                 id: headMouse
+                                cornerRadius: Style.cornerRadiusS
+                                disabled: !ep.multi
                                 anchors.fill: parent
                                 enabled: ep.multi
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     const f = Object.assign({}, root.folded);
                                     f[ep.modelData.id] = !f[ep.modelData.id];
@@ -222,7 +209,7 @@ Popup {
                                 readonly property string key: ep.modelData.id + "/" + modelData.uid
                                 readonly property bool shown: root.learn === key
                                 width: ep.width
-                                height: stageRow.height + (shown ? learnBox.height + Ui.spacingS : 0)
+                                height: stageRow.height + (shown ? learnBox.height + Style.spacingS : 0)
                                 // The chain: a line through every node, joined between rows.
                                 Rectangle {
                                     visible: st.count > 1
@@ -230,13 +217,12 @@ Popup {
                                     width: 2
                                     y: st.index === 0 ? 20 : 0
                                     height: st.index === 0 ? parent.height - 20 : st.index === st.count - 1 ? 20 : parent.height
-                                    color: Theme.outlineVariant
+                                    color: Style.outlineVariant
                                 }
                                 Item {
                                     id: stageRow
                                     width: parent.width
-                                    height: Math.max(48, stageText.implicitHeight + Ui.spacingS * 2)
-                                    StateLayer { anchors.leftMargin: 44; radius: Theme.radius("s"); hovered: stageMouse.containsMouse; pressed: stageMouse.pressed; selected: st.shown }
+                                    height: Math.max(48, stageText.implicitHeight + Style.spacingS * 2)
                                     // Roon's leading bubble: the stage's streaming kind (`bubble`), the source's
                                     // format in caps, otherwise the circle with the stage's glyph.
                                     Rectangle {
@@ -245,27 +231,27 @@ Popup {
                                         readonly property string formatText: ((st.modelData.subtitle || st.modelData.title || "").split(" ")[0] || "").toUpperCase()
                                         x: formatBubble ? Math.max(0, 20 - width / 2) : 6
                                         y: 6
-                                        width: formatBubble ? Math.max(28, fmt.implicitWidth + Ui.spacingS * 2) : 28
+                                        width: formatBubble ? Math.max(28, fmt.implicitWidth + Style.spacingS * 2) : 28
                                         height: 28; radius: 14
                                         anchors.verticalCenter: undefined
-                                        color: bubble !== "" ? Theme.primaryContainer : st.index === 0 ? Theme.secondaryContainer : Theme.surfaceContainerHigh
+                                        color: bubble !== "" ? Style.primaryContainer : st.index === 0 ? Style.secondaryContainer : Style.chipSurfaceNested
                                         border.width: 2
-                                        border.color: Theme.surfaceContainerHighest
-                                        StyledText {
+                                        border.color: Style.chipSurfaceNested
+                                        LineText {
                                             id: fmt
                                             visible: parent.formatBubble
                                             anchors.centerIn: parent
                                             text: parent.formatText
                                             font.pixelSize: 10
-                                            font.weight: Ui.fontWeightMedium
-                                            color: Theme.onSecondaryContainer
+                                            font.weight: Style.fontWeightMedium
+                                            color: Style.onSecondaryContainer
                                         }
                                         DIcon {
                                             visible: !parent.formatBubble
                                             anchors.centerIn: parent
                                             name: root.bubbleGlyph(parent.bubble) || root.glyph(st.modelData.kind)
                                             size: 16
-                                            color: parent.bubble !== "" ? Theme.onPrimaryContainer : st.index === 0 ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
+                                            color: parent.bubble !== "" ? Style.onPrimaryContainer : st.index === 0 ? Style.onSecondaryContainer : Style.onSurfaceVariant
                                         }
                                     }
                                     Column {
@@ -273,37 +259,37 @@ Popup {
                                         anchors.left: parent.left
                                         anchors.leftMargin: 52
                                         anchors.right: stageDot.left
-                                        anchors.rightMargin: Ui.spacingS
+                                        anchors.rightMargin: Style.spacingS
                                         anchors.verticalCenter: parent.verticalCenter
-                                        StyledText { width: parent.width; text: st.modelData.title || ""; font.weight: Ui.fontWeightMedium }
-                                        StyledText {
+                                        LineText { width: parent.width; text: st.modelData.title || ""; font.weight: Style.fontWeightMedium }
+                                        LineText {
                                             width: parent.width
                                             visible: text !== ""
                                             text: st.modelData.subtitle || ""
-                                            font.pixelSize: Ui.fontSizeSmall
-                                            color: Theme.onSurfaceVariant
+                                            font.pixelSize: Style.fontSizeSmall
+                                            color: Style.onSurfaceVariant
                                         }
                                     }
                                     SignalDot {
                                         id: stageDot
                                         anchors.right: parent.right
-                                        anchors.rightMargin: Ui.spacingS
+                                        anchors.rightMargin: Style.spacingS
                                         anchors.verticalCenter: parent.verticalCenter
                                         size: 20
                                         tone: st.modelData.tone || "off"
                                         showOff: false
                                     }
-                                    MouseArea {
+                                    StateLayer {
                                         id: stageMouse
                                         anchors.fill: parent
                                         anchors.leftMargin: 44
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
+                                        cornerRadius: Style.cornerRadiusS
+                                        focused: st.shown
                                         onClicked: root.learn = st.shown ? "" : st.key
                                     }
                                     Loader {
                                         active: stageDotArea.containsMouse && !!st.modelData.label
-                                        sourceComponent: Item { DTooltip { target: stageDot; text: st.modelData.label } }
+                                        sourceComponent: Item { LoomTooltip { target: stageDot; text: st.modelData.label } }
                                     }
                                     MouseArea { id: stageDotArea; anchors.fill: stageDot; hoverEnabled: true; acceptedButtons: Qt.NoButton }
                                 }
@@ -312,18 +298,18 @@ Popup {
                                     visible: st.shown
                                     x: 52
                                     y: stageRow.height
-                                    width: parent.width - 52 - Ui.spacingS
-                                    height: learnText.implicitHeight + Ui.spacingM * 2
-                                    radius: Theme.radius("m")
-                                    color: Theme.surfaceContainerHigh
-                                    StyledText {
+                                    width: parent.width - 52 - Style.spacingS
+                                    height: learnText.implicitHeight + Style.spacingM * 2
+                                    radius: Style.cornerRadiusM
+                                    color: Style.chipSurfaceNested
+                                    LineText {
                                         id: learnText
                                         anchors.fill: parent
-                                        anchors.margins: Ui.spacingM
+                                        anchors.margins: Style.spacingM
                                         text: st.modelData.learnMore || ""
                                         wrapMode: Text.WordWrap
                                         elide: Text.ElideNone
-                                        font.pixelSize: Ui.fontSizeSmall
+                                        font.pixelSize: Style.fontSizeSmall
                                         verticalAlignment: Text.AlignTop
                                     }
                                 }

@@ -32,10 +32,10 @@ var schemes = {
 };
 function scheme(kind, t) {
     function make(bg, fg, accent, onAccent) {
-        return { bg: bg, fg: fg, soft: t.withAlpha(fg, 0.8), accent: accent, onAccent: onAccent, fill: t.withAlpha(accent, 0.13), deco: t.withAlpha(accent, 0.09) };
+        return { bg: bg, fg: fg, soft: Qt.alpha(fg, 0.8), accent: accent, onAccent: onAccent, fill: Qt.alpha(accent, 0.13), deco: Qt.alpha(accent, 0.09) };
     }
     const which = schemes[kind] || "primary";
-    if (!t.isLight) {
+    if (!t.isLightMode) {
         // In the dark a page is the surface with a tint of its role; the accent is the lighter colour of the role's pair, since a
         // palette may have either of them pale.
         if (which === "surface") return dark(t.surface, 0, t.primary, t.primaryContainer);
@@ -57,7 +57,7 @@ function scheme(kind, t) {
         const colour = c => Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
         const pale = [role, container].filter(c => c.hslLightness > 0.6);
         const accent = pale.length === 2 ? (colour(container) > colour(role) ? container : role) : pale[0] || role;
-        return make(amount ? Qt.tint(base, t.withAlpha(accent, amount)) : base, t.onSurface, accent, t.surfaceContainerLowest);
+        return make(amount ? Qt.tint(base, Qt.alpha(accent, amount)) : base, t.onSurface, accent, t.surfaceContainerLowest);
     }
 }
 

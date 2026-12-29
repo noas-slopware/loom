@@ -1,13 +1,15 @@
 import QtQuick
+import qs.DCommon.Widgets
 import Loom
 import "ArcFmt.js" as Fmt
+import qs.DCommon.Common
 
 // ARC's Presets: drag to reorder, and a menu to rename, change the icon or delete. Changes sync with the account.
 ArcPage {
     id: page
     title: "Presets"
     readonly property var presets: ArcApi.muse.presets || []
-    actions: DButton { variant: "tonal"; iconName: "add"; text: "New preset"; onClicked: nameDialog.begin(null) }
+    actions: LoomButton { variant: "tonal"; iconName: "add"; text: "New preset"; onClicked: nameDialog.get().begin(null) }
 
     EmptyState {
         visible: page.presets.length === 0
@@ -31,27 +33,28 @@ ArcPage {
             title: modelData.name || ""
             onClicked: ArcApi.call("selectDspPreset", { dspPresetId: modelData.dspPresetId })
             trailing: [
-                DIconButton {
+                LoomIconButton {
                     id: more
-                    icon: "more_horiz"
-                    tooltip: "More"
+                    iconName: "more_horiz"
+                    tooltipText: "More"
                     onClicked: menu.open()
-                    DMenu {
+                    ActionMenu {
                         id: menu
                         x: more.width - width
                         y: more.height
                         items: [{ text: "Rename", icon: "edit", action: "rename" }, { text: "Change icon", icon: "image", action: "icon" }, { text: "Delete", icon: "delete", action: "delete" }]
                         onTriggered: a => {
-                            if (a === "rename") nameDialog.begin(row.modelData);
-                            else if (a === "icon") { icons.preset = row.modelData; icons.open(); }
-                            else { confirm.preset = row.modelData; confirm.open(); }
+                            if (a === "rename") nameDialog.get().begin(row.modelData);
+                            else if (a === "icon") { icons.get().preset = row.modelData; icons.get().open(); }
+                            else { confirm.get().preset = row.modelData; confirm.get().open(); }
                         }
                     }
                 },
                 DIcon {
+                    size: Style.iconSize
                     visible: !row.first || !row.last
                     name: "drag_indicator"
-                    color: Theme.onSurfaceVariant
+                    color: Style.onSurfaceVariant
                     MouseArea {
                         anchors.fill: parent
                         anchors.margins: -8
@@ -78,43 +81,50 @@ ArcPage {
         }
     }
 
-    TextPrompt {
+    Lazy {
         id: nameDialog
-        property var preset: null
-        function begin(p) { preset = p; ask(p ? p.name : ""); }
-        heading: preset ? "Rename preset" : "New preset"
-        label: "Name"
-        confirmText: preset ? "Rename" : "Create"
-        emptyError: "Enter a name."
-        onAccepted: name => { if (preset) ArcApi.call("updateDspPreset", { dspPresetId: preset.dspPresetId, name: name }); else ArcApi.call("newDspPreset", { name: name }); }
+        TextPrompt {
+            property var preset: null
+            function begin(p) { preset = p; ask(p ? p.name : ""); }
+            heading: preset ? "Rename preset" : "New preset"
+            label: "Name"
+            confirmText: preset ? "Rename" : "Create"
+            emptyError: "Enter a name."
+            onAccepted: name => { if (preset) ArcApi.call("updateDspPreset", { dspPresetId: preset.dspPresetId, name: name }); else ArcApi.call("newDspPreset", { name: name }); }
+        }
     }
-    DDialog {
+    Lazy {
         id: icons
-        property var preset: ({})
-        heading: "Icon"
-        Flow {
-            width: parent.width
-            spacing: Ui.spacingS
-            Repeater {
-                model: Object.keys(Fmt.PRESET_SYMBOLS)
-                delegate: DIconButton {
-                    required property string modelData
-                    icon: Fmt.presetSymbol(modelData)
-                    buttonSize: 56
-                    variant: icons.preset.icon === modelData ? "filled" : "tonal"
-                    tooltip: modelData
-                    onClicked: { ArcApi.call("updateDspPreset", { dspPresetId: icons.preset.dspPresetId, icon: modelData }); icons.close(); }
+        LoomDialog {
+            id: icons
+            property var preset: ({})
+            heading: "Icon"
+            Flow {
+                width: parent.width
+                spacing: Style.spacingS
+                Repeater {
+                    model: Object.keys(Fmt.PRESET_SYMBOLS)
+                    delegate: LoomIconButton {
+                        required property string modelData
+                        iconName: Fmt.presetSymbol(modelData)
+                        buttonSize: 56
+                        variant: icons.preset.icon === modelData ? "filled" : "tonal"
+                        tooltipText: modelData
+                        onClicked: { ArcApi.call("updateDspPreset", { dspPresetId: icons.preset.dspPresetId, icon: modelData }); icons.close(); }
+                    }
                 }
             }
+            buttons: [ LoomButton { variant: "text"; text: "Cancel"; onClicked: icons.close() } ]
         }
-        buttons: [ DButton { variant: "text"; text: "Cancel"; onClicked: icons.close() } ]
     }
-    ConfirmDialog {
+    Lazy {
         id: confirm
-        property var preset: ({})
-        heading: "Delete preset?"
-        message: "“" + (preset.name || "") + "” is removed from your account."
-        confirmText: "Delete"
-        onConfirmed: ArcApi.call("deleteDspPreset", { dspPresetId: preset.dspPresetId })
+        ConfirmDialog {
+            property var preset: ({})
+            heading: "Delete preset?"
+            message: "“" + (preset.name || "") + "” is removed from your account."
+            confirmText: "Delete"
+            onConfirmed: ArcApi.call("deleteDspPreset", { dspPresetId: preset.dspPresetId })
+        }
     }
 }

@@ -1,8 +1,10 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import qs.DCommon.Widgets
 import Loom
 import "LyricsModel.js" as LyricsModel
+import qs.DCommon.Common
 
 // One row of the synced lyrics (a line group or an instrumental break): lines that wait or are done rest small and
 // translucent, the sung line is full size in the accent, a line playback leaves lingers lit a moment before it
@@ -24,13 +26,20 @@ Item {
     property bool playing: false
     property bool sweep: true
     property bool animationsEnabled: true
-    property real leadFontSize: Ui.fontSizeXLarge
+    property real leadFontSize: Style.fontSizeXLarge
     property Item leadMetrics: null
     property Item backgroundMetrics: null
     property real breakSize: 32
     // Lead, second and further voices (duets); the view passes the theme's accents.
-    property var accents: [Theme.primary, Theme.tertiary, Theme.secondary]
+    property var accents: [Style.primary, Style.tertiary, Style.secondary]
     readonly property color leadAccent: accents[0]
+    // The karaoke view's: the width the text wraps at, one colour for all words still to be sung (null: a paler accent), a
+    // sharp fill with a bar and a glow at the place in the song, and no seeking.
+    property real wrapWidth: width
+    property var unsungColor: null
+    property real sweepReach: -1
+    property real markerWidth: 0
+    property bool interactive: true
     property real shift: 0
     // A line that playback moves on from keeps its highlight a moment before it dims.
     property bool lingering: false
@@ -47,7 +56,7 @@ Item {
     readonly property real breakProgress: isBreak ? Math.max(0, Math.min(1, (clock - item.t) / (item.e - item.t))) : 0
     // Lines that wait or are done rest in one translucent colour, a single fade instead of a colour and
     // an opacity that move at different paces. While browsing every line stays fully visible.
-    readonly property color restingColor: Theme.withAlpha(Theme.onSurfaceVariant, synced && following ? LyricsModel.lineInactiveAlpha : 1)
+    readonly property color restingColor: Style.withAlpha(Style.onSurfaceVariant, synced && following ? LyricsModel.lineInactiveAlpha : 1)
     readonly property bool shrunk: synced && following && !isPlain && !promoted
     // Every part is wrapped here, so the height is known when the row is created. A height that
     // settles a frame later moves the rows around it while the view scrolls past. Measuring writes
@@ -59,14 +68,14 @@ Item {
     signal activated
 
     function relayout() {
-        if (item.kind !== "line" || width <= 0 || !leadMetrics || !backgroundMetrics) {
+        if (item.kind !== "line" || wrapWidth <= 0 || !leadMetrics || !backgroundMetrics) {
             layouts = [];
             return;
         }
-        layouts = LyricsModel.partLayouts(item.group.parts, width, leadMetrics, backgroundMetrics, Ui.spacingXS);
+        layouts = LyricsModel.partLayouts(item.group.parts, wrapWidth, leadMetrics, backgroundMetrics, Style.spacingXS);
     }
 
-    onWidthChanged: relayout()
+    onWrapWidthChanged: relayout()
     onItemChanged: relayout()
     onLeadFontChanged: relayout()
     onBackgroundFontChanged: relayout()
@@ -104,7 +113,7 @@ Item {
         }
     }
 
-    implicitHeight: isPlain ? plainLoader.height + Ui.spacingS * 2 : LyricsModel.rowHeight(item, layouts, breakSize, Ui.spacingS, Ui.spacingXS)
+    implicitHeight: isPlain ? plainLoader.height + Style.spacingS * 2 : LyricsModel.rowHeight(item, layouts, breakSize, Style.spacingS, Style.spacingXS)
     height: implicitHeight
     Accessible.role: Accessible.StaticText
     Accessible.name: isBreak ? "Instrumental" : isPlain ? item.text : item.group.x
@@ -178,7 +187,7 @@ Item {
             LyricsPart {
                 required property var modelData
 
-                y: Ui.spacingS + modelData.y
+                y: Style.spacingS + modelData.y
                 width: face.width
                 layout: modelData
             }
@@ -187,7 +196,7 @@ Item {
         Loader {
             id: breakLoader
 
-            y: Ui.spacingS
+            y: Style.spacingS
             x: root.centred ? (parent.width - width) / 2 : 0
             width: root.breakSize
             height: root.breakSize
@@ -203,12 +212,11 @@ Item {
                 }
             }
 
-            sourceComponent: CircularWavyProgress {
+            sourceComponent: DCircularWavyProgress {
                 progress: root.ringProgress
-                color: root.lit ? root.leadAccent : root.restingColor
-                trackColor: root.lit && root.following ? Theme.withAlpha(root.leadAccent, LyricsModel.restAlpha) : root.restingColor
+                color: root.lit ? root.leadAccent : root.unsungColor ?? root.restingColor
+                trackColor: root.lit && root.following ? Style.withAlpha(root.leadAccent, LyricsModel.restAlpha) : root.restingColor
                 waveSpeed: root.promoted && root.playing && root.animationsEnabled ? wavelength : 0
-                animationsEnabled: root.animationsEnabled
 
                 Behavior on color {
                     enabled: root.animationsEnabled
@@ -229,15 +237,15 @@ Item {
         Loader {
             id: plainLoader
 
-            y: Ui.spacingS
+            y: Style.spacingS
             width: parent.width
             active: root.isPlain
 
-            sourceComponent: StyledText {
+            sourceComponent: LineText {
                 text: root.item.text || " "
-                color: Theme.onSurfaceVariant
+                color: Style.onSurfaceVariant
                 font.pixelSize: root.leadFontSize
-                font.weight: Ui.fontWeightMedium
+                font.weight: Style.fontWeightMedium
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                 Accessible.ignored: true
@@ -246,7 +254,7 @@ Item {
 
         MouseArea {
             anchors.fill: parent
-            enabled: !root.isPlain && root.controller.canSeekLines
+            enabled: root.interactive && !root.isPlain && root.controller.canSeekLines
             cursorShape: Qt.PointingHandCursor
             onClicked: root.activated()
         }
@@ -274,8 +282,8 @@ Item {
             return root.leadAccent;
         }
         // While browsing every line rests in the same colour, so the playing one reads by its fill alone.
-        readonly property color restColor: lit && root.following ? Theme.withAlpha(accent, LyricsModel.restAlpha) : root.restingColor
-        readonly property color fillColor: lit ? accent : root.restingColor
+        readonly property color restColor: root.unsungColor ?? (lit && root.following ? Style.withAlpha(accent, LyricsModel.restAlpha) : root.restingColor)
+        readonly property color fillColor: lit || root.unsungColor !== null ? accent : root.restingColor
 
         height: layout.rows.length * layout.rowHeight
         // A background part still being sung keeps its size while the rest of its line shrinks. A lead
@@ -304,7 +312,7 @@ Item {
                 // The edge sweeps each cue over its own time with a soft lead ahead of it, wide enough
                 // to glide through a short syllable instead of flicking across it. Line timed parts
                 // have no cues, so the whole line changes colour when it starts.
-                readonly property real lead: root.sweep ? lyricsPart.layout.rowHeight * LyricsModel.sweepLead : 0
+                readonly property real lead: root.sweep && root.sweepReach >= 0 ? root.sweepReach : root.sweep ? lyricsPart.layout.rowHeight * LyricsModel.sweepLead : 0
                 readonly property real edge: {
                     if (!lyricsPart.timed || width <= 0)
                         return 0;
@@ -319,14 +327,14 @@ Item {
                 width: modelData.width
                 height: lyricsPart.layout.rowHeight
 
-                StyledText {
+                LineText {
                     id: glyphs
                     width: row.width
                     height: row.height
                     text: row.modelData.text
                     font: lyricsPart.layout.font
                     // Only the coverage reaches the shader, the colour is applied there.
-                    color: Theme.onSurface
+                    color: Style.onSurface
                     wrapMode: Text.NoWrap
                     Accessible.ignored: true
                 }
@@ -336,6 +344,29 @@ Item {
                     sourceItem: glyphs
                     hideSource: true
                     smooth: true
+                }
+
+                // The place in the song, on the row the fill runs through.
+                Loader {
+                    readonly property real reached: row.edge + row.feather / 2
+                    active: root.markerWidth > 0 && lyricsPart.lit && lyricsPart.timed && reached > 0 && reached < 1
+                    x: Math.round((lyricsPart.rtl ? 1 - reached : reached) * row.width - width / 2)
+                    width: row.height * 0.6
+                    height: row.height
+                    sourceComponent: Item {
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: width / 2
+                            opacity: 0.35
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0; color: Style.withAlpha(lyricsPart.fillColor, 0) }
+                                GradientStop { position: 0.5; color: lyricsPart.fillColor }
+                                GradientStop { position: 1; color: Style.withAlpha(lyricsPart.fillColor, 0) }
+                            }
+                        }
+                        Rectangle { anchors.horizontalCenter: parent.horizontalCenter; width: root.markerWidth; height: parent.height; radius: width / 2; color: lyricsPart.fillColor }
+                    }
                 }
 
                 ShaderEffect {

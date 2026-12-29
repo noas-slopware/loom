@@ -1,13 +1,14 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import Loom
+import qs.DCommon.Common
 
 // Roon's listening details (dialog_profile_listening_details, home.broo:1142): a span of the Recent
 // listening calendar (a day, a week, or since a date). Header by its time span ("Since ..." / the date /
 // "Week of ..."), the range, then the tabs "Genres", "Performers", "Albums" with the time listened and
 // a bar against the span's longest. listeningDetails {first, last, tab} asks; listeningDetailsClear
 // closes it.
-DDialog {
+LoomDialog {
     id: root
     signal openAlbum(string key)
     signal openArtist(string key)
@@ -30,9 +31,9 @@ DDialog {
     readonly property real maxMinutes: tab === "Performers" ? (d.maxPerformer || 1) : tab === "Albums" ? (d.maxAlbum || 1)
                                        : Math.max(1, ...((d.genres || []).map(g => g.minutes || 0)))
 
-    StyledText { visible: !!root.d.range; text: root.d.range || ""; color: Theme.onSurfaceVariant }
+    LineText { visible: !!root.d.range; text: root.d.range || ""; color: Style.onSurfaceVariant }
     ConnectedButtonGroup {
-        buttonHeight: Ui.buttonHeightXS
+        buttonHeight: Style.buttonHeightXS
         value: root.tab
         options: [{ text: "Genres", value: "Genres" }, { text: "Performers", value: "Performers" }, { text: "Albums", value: "Albums" }]
         onSelected: v => root.tab = v
@@ -67,26 +68,26 @@ DDialog {
                 anchors.verticalCenter: parent.verticalCenter
                 imageKey: r.modelData.image || ""
                 circle: r.person
-                radius: Theme.radius("s")
+                radius: Style.cornerRadiusS
                 placeholderText: r.person ? Ui.initials(r.modelData.title) : ""
                 requestSize: 96
             }
             Column {
-                anchors.left: cov.right; anchors.leftMargin: r.genre ? 0 : Ui.spacingM
+                anchors.left: cov.right; anchors.leftMargin: r.genre ? 0 : Style.spacingM
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 4
                 Item {
                     width: parent.width; height: nm.height
-                    StyledText { id: nm; width: parent.width - tm.width - Ui.spacingS; text: r.modelData.title || ""; font.weight: Ui.fontWeightMedium }
-                    StyledText { id: tm; anchors.right: parent.right; text: root.hm(r.modelData.minutes); font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+                    LineText { id: nm; width: parent.width - tm.width - Style.spacingS; text: r.modelData.title || ""; font.weight: Style.fontWeightMedium }
+                    LineText { id: tm; anchors.right: parent.right; text: root.hm(r.modelData.minutes); font.pixelSize: Style.fontSizeSmall; color: Style.onSurfaceVariant }
                 }
                 Rectangle {
-                    width: parent.width; height: 6; radius: 3; color: Theme.secondaryContainer
-                    Rectangle { width: parent.width * Math.min(1, (r.modelData.minutes || 0) / root.maxMinutes); height: parent.height; radius: 3; color: Theme.primary }
+                    width: parent.width; height: 6; radius: 3; color: Style.secondaryContainer
+                    Rectangle { width: parent.width * Math.min(1, (r.modelData.minutes || 0) / root.maxMinutes); height: parent.height; radius: 3; color: Style.primary }
                 }
             }
         }
     }
-    buttons: [ DButton { variant: "text"; text: "Close"; onClicked: root.close() } ]
+    buttons: [ LoomButton { variant: "text"; text: "Close"; onClicked: root.close() } ]
 }

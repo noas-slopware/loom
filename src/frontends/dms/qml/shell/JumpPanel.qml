@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import Loom
+import qs.DCommon.Common
 
 // Roon's type to jump (setup_jumpto_keys / handle_jumpto_key / jumpto_feedback_panel, browser.broo:254-363) on the
 // browser pages: a printable key without modifiers starts the jump text (upper-cased, at most 10 characters),
@@ -57,20 +58,20 @@ Rectangle {
     }
     readonly property var nav: Roon.browserAlphaNav || ({})
     visible: active
-    width: Math.min(360, (parent ? parent.width : 400) - Ui.spacingXL * 2)
-    height: col.height + Ui.spacingL * 2
-    radius: Theme.radius("l")
-    color: Theme.inverseSurface
+    width: Math.min(360, (parent ? parent.width : 400) - Style.spacingXL * 2)
+    height: col.height + Style.spacingL * 2
+    radius: Style.cornerRadiusL
+    color: Style.inverseSurface
     Column {
         id: col
-        x: Ui.spacingL; y: Ui.spacingL
-        width: parent.width - Ui.spacingL * 2
-        spacing: Ui.spacingS
+        x: Style.spacingL; y: Style.spacingL
+        width: parent.width - Style.spacingL * 2
+        spacing: Style.spacingS
         Row {
             spacing: 2
-            StyledText { text: root.text; font.pixelSize: Ui.fontSizeXXLarge; font.weight: Ui.fontWeightMedium; color: Theme.inverseOnSurface }
+            LineText { text: root.text; font.pixelSize: Style.fontSizeXXLarge; font.weight: Style.fontWeightMedium; color: Style.inverseOnSurface }
             Rectangle {
-                width: 2; height: Ui.fontSizeXXLarge * 1.2
+                width: 2; height: Style.fontSizeXXLarge * 1.2
                 color: Theme.inversePrimary
                 SequentialAnimation on opacity { running: root.active; loops: Animation.Infinite; NumberAnimation { to: 0; duration: 400 } NumberAnimation { to: 1; duration: 400 } }
             }
@@ -85,20 +86,20 @@ Rectangle {
         // The alpha nav strip: the letters that can follow.
         Flow {
             width: parent.width
-            spacing: Ui.spacingXS
+            spacing: Style.spacingXS
             visible: root.nav.page === root.page && String(root.nav.prefix || "").toLowerCase() === root.text.toLowerCase()
             Repeater {
                 model: (root.nav.chars || []).slice(0, 26)
                 delegate: Rectangle {
                     required property var modelData
-                    width: Math.max(28, ch.implicitWidth + Ui.spacingS * 2); height: 28
-                    radius: Theme.radius("xs")
-                    color: Theme.withAlpha(Theme.inverseOnSurface, chArea.containsMouse ? 0.24 : 0.12)
-                    StyledText { id: ch; anchors.centerIn: parent; text: String(modelData.char || "").toUpperCase(); color: Theme.inverseOnSurface }
+                    width: Math.max(28, ch.implicitWidth + Style.spacingS * 2); height: 28
+                    radius: Style.cornerRadiusXS
+                    color: Style.withAlpha(Style.inverseOnSurface, chArea.containsMouse ? 0.24 : 0.12)
+                    LineText { id: ch; anchors.centerIn: parent; text: String(modelData.char || "").toUpperCase(); color: Style.inverseOnSurface }
                     MouseArea { id: chArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.type(String(modelData.char || "")) }
                 }
             }
-            StyledText { visible: !!root.nav.empty; text: root.nav.empty || ""; color: Theme.inverseOnSurface; font.pixelSize: Ui.fontSizeSmall }
+            LineText { visible: !!root.nav.empty; text: root.nav.empty || ""; color: Style.inverseOnSurface; font.pixelSize: Style.fontSizeSmall }
         }
     }
 }

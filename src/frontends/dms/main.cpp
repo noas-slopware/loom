@@ -13,12 +13,14 @@
 #include "base/TestIsolation.h"
 #include "DmsLyrics.h"
 #include "DmsTheme.h"
+#include "duxfonts.h"
 #include "IpcProtocol.h"
 #include "RemoteSource.h"
 #include "RoonController.h"
 
 #include <QCommandLineParser>
 #include <QDir>
+#include <QDirIterator>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -37,6 +39,7 @@
 #include <QNetworkReply>
 #include <QProcess>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQmlNetworkAccessManagerFactory>
 #include <QQuickStyle>
 #include <QQuickItem>
@@ -44,8 +47,12 @@
 #include <QStandardPaths>
 #include <QThread>
 #include <QTimer>
+#include <QWheelEvent>
 #include <cstdio>
 #include <unistd.h>
+
+// What QTest sends a key through (QtGui exports it without a header): true when a Shortcut took it.
+Q_GUI_EXPORT bool qt_sendShortcutOverrideEvent(QObject *o, ulong timestamp, int k, Qt::KeyboardModifiers mods, const QString &text = QString(), bool autorep = false, ushort count = 1);
 
 using namespace loom;
 
@@ -87,23 +94,12 @@ public:
     }
 };
 
+// DM Serif Display from the start, for the headings of the first frame; the library loads its other fonts, icons too, itself.
 void loadFonts()
 {
-    const QStringList roots = {
-        QCoreApplication::applicationDirPath() + QStringLiteral("/../share/loom/fonts"),
-        QStringLiteral(LOOM_SOURCE_DIR "/assets/fonts"),
-    };
-    for (const QString &root : roots) {
-        const QString icons = root + QStringLiteral("/material-symbols/MaterialSymbolsRounded.ttf");
-        if (!QFile::exists(icons))
-            continue;
-        const int id = QFontDatabase::addApplicationFont(icons);
-        if (id >= 0)
-            DmsTheme::setIconFontFamily(QFontDatabase::applicationFontFamilies(id).value(0));
-        QFontDatabase::addApplicationFont(root + QStringLiteral("/dm-serif-display/DMSerifDisplay-Regular.ttf"));
-        return;
-    }
-    qWarning("loom: bundled fonts not found; icons will be missing");
+    const QString serif = duxFontsDir() + QStringLiteral("/dm-serif-display/DMSerifDisplay-Regular.ttf");
+    if (QFontDatabase::addApplicationFont(serif) < 0)
+        qWarning("loom: %s not found", qPrintable(serif));
 }
 
 QString findDaemonBinary(backend::Kind kind)
@@ -223,6 +219,10 @@ private:
 
 int main(int argc, char **argv)
 {
+    // Qt 6.12's incremental GC can free the JavaScript side of the library's SpringMotion while its component is still being
+    // created (QTBUG-152344), so collections run in one go. dux-music does the same.
+    if (!qEnvironmentVariableIsSet("QV4_GC_TIMELIMIT"))
+        qputenv("QV4_GC_TIMELIMIT", "0");
     loom::isolateTestRun(argc, argv);   // base/TestIsolation.h: test runs never touch the user's config, cache or data
     // Loom ARC: the same app on arcd instead of loomd, with settings of its own (docs/arc-ipc.md, "Starting and stopping").
     const bool arcMode = backend::arcRequested(argc, argv);
@@ -268,6 +268,7 @@ int main(int argc, char **argv)
     p.addOption({QStringLiteral("shot-focus"), QStringLiteral("Screenshot hook: Focus values to apply."), QStringLiteral("list")});
     p.addOption({QStringLiteral("delay"), QStringLiteral("Milliseconds to wait before the screenshot."), QStringLiteral("ms"), QStringLiteral("2500")});
     p.addOption({QStringLiteral("size"), QStringLiteral("Window size for screenshots."), QStringLiteral("WxH"), QStringLiteral("1440x900")});
+    p.addOption({QStringLiteral("check-qml"), QStringLiteral("Test hook: compile every QML file of Loom, print what fails and exit.")});
     p.addOption({QStringLiteral("dry-run"), QStringLiteral("Test hook: pass --dry-run when spawning loomd.")});
     p.addOption({QStringLiteral("scroll"), QStringLiteral("Screenshot hook: scroll page to <y> 1 s before grab."), QStringLiteral("y")});
     p.addOption({QStringLiteral("hover"), QStringLiteral("Screenshot hook: move pointer to X,Y."), QStringLiteral("x,y")});
@@ -278,10 +279,11 @@ int main(int argc, char **argv)
     p.addOption({QStringLiteral("perf-scroll"), QStringLiteral("Perf hook: scroll the page from 0 to <y> over <duration> ms, one step per frame, from <start> ms."), QStringLiteral("start:duration:y")});
     p.addOption({QStringLiteral("perf-open"), QStringLiteral("Perf hook: open <page> (or album:<key>, queue, lyrics) at <ms>, logged."), QStringLiteral("what@ms")});
     p.addOption({QStringLiteral("perf-shots"), QStringLiteral("Perf hook: grab <count> frames every <interval> ms from <start> ms to <prefix>-NN.png."), QStringLiteral("start:interval:count:prefix")});
+    p.addOption({QStringLiteral("wheel"), QStringLiteral("Screenshot hook (needs --dry-run or --mock): turn the wheel over <x>,<y> by <notches> (down is positive) at <ms>."), QStringLiteral("x,y,notches@ms")});
     p.addOption({QStringLiteral("press"), QStringLiteral("Screenshot hook (needs --dry-run or --mock): press the visible button or menu entry labelled <text>@<ms>."), QStringLiteral("spec")});
     p.process(app);
 
-    if ((p.isSet(QStringLiteral("click")) || p.isSet(QStringLiteral("key")) || p.isSet(QStringLiteral("press"))) && !p.isSet(QStringLiteral("dry-run")) && !p.isSet(QStringLiteral("mock"))) {
+    if ((p.isSet(QStringLiteral("click")) || p.isSet(QStringLiteral("key")) || p.isSet(QStringLiteral("press")) || p.isSet(QStringLiteral("wheel"))) && !p.isSet(QStringLiteral("dry-run")) && !p.isSet(QStringLiteral("mock"))) {
         std::fprintf(stderr, "--click needs --dry-run or --mock: clicks must never reach the Core with a real action.\n");
         return 2;
     }
@@ -397,10 +399,27 @@ int main(int argc, char **argv)
         remote->start();
     }
 
+    DuxFontUrls fontUrls;   // outlives the engine
     QQmlApplicationEngine engine;
+    engine.addUrlInterceptor(&fontUrls);
     engine.setNetworkAccessManagerFactory(new ArtNamFactory);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); },
                      Qt::QueuedConnection);
+    // Pages and dialogs load when they are first opened, so a wrong property name in one would only show then.
+    if (p.isSet(QStringLiteral("check-qml"))) {
+        int failed = 0, files = 0;
+        QDirIterator it(QStringLiteral(":/qt/qml/Loom/qml"), {QStringLiteral("*.qml")}, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            QQmlComponent c(&engine, QUrl(QStringLiteral("qrc") + it.next()));
+            ++files;
+            if (!c.isError())
+                continue;
+            ++failed;
+            fprintf(stderr, "%s", qPrintable(c.errorString()));
+        }
+        fprintf(stderr, "%d QML files, %d failed\n", files, failed);
+        return failed || !files ? 1 : 0;
+    }
     engine.loadFromModule("Loom", "Main");
     if (engine.rootObjects().isEmpty())
         return 1;
@@ -571,9 +590,15 @@ int main(int argc, char **argv)
             const QStringList c = xy.split(QLatin1Char(','));
             return QPointF(c.value(0).toDouble(), c.value(1).toDouble());
         };
-        auto send = [win](QEvent::Type type, QPointF at, Qt::MouseButton button, Qt::MouseButtons buttons) {
-            QMouseEvent ev(type, at, at, win->mapToGlobal(at), button, buttons, Qt::NoModifier);
-            QCoreApplication::sendEvent(win, &ev);
+        // The mini player's window while it is open (Main.qml shotWindow), or the main one.
+        auto shown = [win] {
+            auto *w = qobject_cast<QQuickWindow *>(win->property("shotWindow").value<QObject *>());
+            return w ? w : win;
+        };
+        auto send = [shown](QEvent::Type type, QPointF at, Qt::MouseButton button, Qt::MouseButtons buttons) {
+            QQuickWindow *w = shown();
+            QMouseEvent ev(type, at, at, w->mapToGlobal(at), button, buttons, Qt::NoModifier);
+            QCoreApplication::sendEvent(w, &ev);
         };
         if (p.isSet(QStringLiteral("hover")))
             QTimer::singleShot(qMax(0, p.value(QStringLiteral("delay")).toInt() - 1200), win, [send, at = pointAt(p.value(QStringLiteral("hover")))] {
@@ -621,6 +646,17 @@ int main(int argc, char **argv)
                 }
             }
         }
+        for (const QString &w : p.values(QStringLiteral("wheel"))) {
+            const QStringList at = w.split(QLatin1Char('@'));
+            const QPointF pt = pointAt(at.value(0));
+            const int notches = at.value(0).split(QLatin1Char(',')).value(2).toInt();
+            for (int i = 0; i < qAbs(notches); ++i)
+                QTimer::singleShot(at.value(1).toInt() + i * 40, win, [shown, pt, notches] {
+                    QQuickWindow *to = shown();
+                    QWheelEvent ev(pt, to->mapToGlobal(pt), QPoint(), QPoint(0, notches > 0 ? -120 : 120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                    QCoreApplication::sendEvent(to, &ev);
+                });
+        }
         for (const QString &pr : p.values(QStringLiteral("press"))) {
             const int cut = pr.lastIndexOf(QLatin1Char('@'));
             QTimer::singleShot(pr.mid(cut + 1).toInt(), win, [win, text = pr.left(cut)] {
@@ -631,7 +667,10 @@ int main(int argc, char **argv)
             });
         }
         for (const QString &k : p.values(QStringLiteral("key"))) {
-            const QStringList at = k.split(QLatin1Char('@'));
+            QStringList at = k.split(QLatin1Char('@'));
+            const bool ctrl = at[0].startsWith(QLatin1String("Ctrl+"));
+            if (ctrl)
+                at[0].remove(0, 5);
             static const QHash<QString, int> keys{{QStringLiteral("Tab"), Qt::Key_Tab}, {QStringLiteral("Backtab"), Qt::Key_Backtab}, {QStringLiteral("Return"), Qt::Key_Return},
                                                   {QStringLiteral("Space"), Qt::Key_Space}, {QStringLiteral("Escape"), Qt::Key_Escape}, {QStringLiteral("Down"), Qt::Key_Down}, {QStringLiteral("Up"), Qt::Key_Up},
                                                   {QStringLiteral("Left"), Qt::Key_Left}, {QStringLiteral("Right"), Qt::Key_Right}};
@@ -642,14 +681,19 @@ int main(int argc, char **argv)
                 key = Qt::Key_A + (at.value(0).at(0).toUpper().unicode() - 'A');
             if (!key)
                 continue;
-            QTimer::singleShot(at.value(1).toInt(), win, [win, key, name = at.value(0)] {
-                qWarning("loom: key %s", qPrintable(name));
-                const Qt::KeyboardModifiers mod = key == Qt::Key_Backtab ? Qt::ShiftModifier : Qt::NoModifier;
+            // Shortcuts only fire in the focused window, and a bare X server gives none.
+            QTimer::singleShot(qMax(0, at.value(1).toInt() - 1500), win, [win] { if (QGuiApplication::focusWindow() != win) win->requestActivate(); });
+            QTimer::singleShot(at.value(1).toInt(), win, [win, key, ctrl, name = k.section(QLatin1Char('@'), 0, 0)] {
+                qWarning("loom: key %s%s", qPrintable(name), QGuiApplication::focusWindow() ? "" : " (window has no focus)");
+                const Qt::KeyboardModifiers mod = ctrl ? Qt::ControlModifier : key == Qt::Key_Backtab ? Qt::ShiftModifier : Qt::NoModifier;
                 const QString text = key == Qt::Key_Space ? QStringLiteral(" ") : (key >= Qt::Key_A && key <= Qt::Key_Z) ? QString(QChar(char16_t(u'a' + (key - Qt::Key_A)))) : QString();
                 if (!win->activeFocusItem()) {   // an off-screen window may never have been activated: do what the compositor would
                     QFocusEvent in(QEvent::FocusIn, Qt::ActiveWindowFocusReason);
                     QCoreApplication::sendEvent(win, &in);
                 }
+                // Shortcuts first, as for a key from the compositor.
+                if (qt_sendShortcutOverrideEvent(win->focusObject() ? win->focusObject() : win, 0, key, mod, text))
+                    return;
                 QKeyEvent press(QEvent::KeyPress, key, mod, text);
                 QKeyEvent release(QEvent::KeyRelease, key, mod, text);
                 QCoreApplication::sendEvent(win, &press);
@@ -666,7 +710,7 @@ int main(int argc, char **argv)
         // The shot waits past --delay while a hook is still working (Main.qml hookPending, set by hooks that open a dialog
         // once their page is up) or a popup is still fading in, checked on every rendered frame; 3 x --delay at most.
         // A fixed moment alone shot dialogs half open or not yet open on a loaded machine.
-        auto grab = [win, out = parts.value(1), perfLine, perf = p.isSet(QStringLiteral("perf-mark")) || p.isSet(QStringLiteral("perf-open")) || p.isSet(QStringLiteral("perf-scroll"))] {
+        auto grab = [win, shown, out = parts.value(1), perfLine, perf = p.isSet(QStringLiteral("perf-mark")) || p.isSet(QStringLiteral("perf-open")) || p.isSet(QStringLiteral("perf-scroll"))] {
             if (perf)
                 perfLine(QStringLiteral("shot"));
             // For the layout measurer: every open popup's surface in scene pixels (dialogs, menus, sheets), topmost last.
@@ -682,7 +726,7 @@ int main(int argc, char **argv)
                              r.height(), pi->property("leftPadding").toDouble());
                 }
             }
-            const QImage img = win->grabWindow();
+            const QImage img = shown()->grabWindow();
             QCoreApplication::exit(img.save(out) ? 0 : 2);
         };
         auto settled = [win] {

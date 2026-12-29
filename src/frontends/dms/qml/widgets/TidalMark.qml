@@ -1,12 +1,13 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
 
 // The TIDAL mark Roon puts on TIDAL items and page titles: three diamonds in a row and
 // one under the middle one. Drawn, not an image, so it takes any color.
 Item {
     id: root
     property real size: 16          // width; the mark is 2/3 as tall
-    property color color: Theme.onSurface
+    property color color: Style.onSurface
     readonly property real cell: size / 3
     implicitWidth: size
     implicitHeight: cell * 2

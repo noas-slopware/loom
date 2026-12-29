@@ -1,4 +1,5 @@
 import QtQuick
+import Loom
 
 // Roon's zone icon keys (the zone_<key>_icon assets, popup_zone_icon_picker) and the Material symbol
 // that stands for each in DMS. `icons` is Roon's picker order: the default tile, then customzoneicons.

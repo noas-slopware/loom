@@ -1,5 +1,7 @@
 import QtQuick
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's component_import_settings, as a dialog: the intro, "Genre settings", "Metadata preferences for albums / discs /
 // tracks" (Roon metadata or file per field; artwork adds "Prefer best"; credits add "Merge Roon and file"), "Track import
@@ -7,23 +9,23 @@ import Loom
 // LibrarySettingsInfo (libraryMaintenance.import after importSettingsLoad); a change is importSettingsSet {changes}.
 // Value names are the Core's strings (LibrarySettings): artwork "metadata" / "local" / "best", credits "metadata" / "local" /
 // "merge", import date "roon_import_time" / "file_creation_time" / "file_modification_time".
-DDialog {
+LoomDialog {
     id: root
     readonly property var imp: Roon.libraryMaintenance.import || ({})
     heading: "Import settings"
     dialogWidth: 680
     onAboutToShow: Roon.muse("importSettingsLoad")
     function set(k, v) { const c = {}; c[k] = v; Roon.muse("importSettingsSet", { changes: c }); }
-    component Section: StyledText { width: parent ? parent.width : 0; topPadding: Ui.spacingM; font.weight: Ui.fontWeightMedium; color: Theme.primary }
-    component Note: StyledText { width: parent ? parent.width : 0; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+    component Section: LineText { width: parent ? parent.width : 0; topPadding: Style.spacingM; font.weight: Style.fontWeightMedium; color: Style.primary }
+    component Note: LineText { width: parent ? parent.width : 0; color: Style.onSurfaceVariant; font.pixelSize: Style.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
     component Switch: Item {
         id: sw
         property string key
         property string text
         visible: root.imp[key] !== undefined
         width: parent ? parent.width : 0
-        height: visible ? Math.max(44, swText.implicitHeight + Ui.spacingS) : 0
-        StyledText { id: swText; anchors.left: parent.left; anchors.right: t.left; anchors.rightMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; text: sw.text; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        height: visible ? Math.max(44, swText.implicitHeight + Style.spacingS) : 0
+        LineText { id: swText; anchors.left: parent.left; anchors.right: t.left; anchors.rightMargin: Style.spacingM; anchors.verticalCenter: parent.verticalCenter; text: sw.text; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         DToggle { id: t; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: !!root.imp[sw.key]; onToggled: on => root.set(sw.key, on) }
     }
     // A "Prefer Roon metadata" / "Prefer file" pair (bool members: true is the file).
@@ -34,12 +36,12 @@ DDialog {
         visible: root.imp[key] !== undefined
         width: parent ? parent.width : 0
         readonly property bool stacked: width < 420
-        height: visible ? (stacked ? pfText.implicitHeight + g.implicitHeight + Ui.spacingS : Math.max(44, pfText.implicitHeight + Ui.spacingS)) : 0
-        StyledText {
+        height: visible ? (stacked ? pfText.implicitHeight + g.implicitHeight + Style.spacingS : Math.max(44, pfText.implicitHeight + Style.spacingS)) : 0
+        LineText {
             id: pfText
             anchors.left: parent.left
             anchors.right: pf.stacked ? parent.right : g.left
-            anchors.rightMargin: pf.stacked ? 0 : Ui.spacingM
+            anchors.rightMargin: pf.stacked ? 0 : Style.spacingM
             anchors.top: pf.stacked ? parent.top : undefined
             anchors.verticalCenter: pf.stacked ? undefined : parent.verticalCenter
             text: pf.text
@@ -52,7 +54,7 @@ DDialog {
             anchors.left: pf.stacked ? parent.left : undefined
             anchors.bottom: pf.stacked ? parent.bottom : undefined
             anchors.verticalCenter: pf.stacked ? undefined : parent.verticalCenter
-            buttonHeight: Ui.buttonHeightXS
+            buttonHeight: Style.buttonHeightXS
             value: !!root.imp[pf.key]
             options: [{ text: "Prefer Roon metadata", value: false }, { text: "Prefer file", value: true }]
             onSelected: v => root.set(pf.key, v)
@@ -67,12 +69,12 @@ DDialog {
         visible: root.imp[key] !== undefined
         width: parent ? parent.width : 0
         readonly property bool stacked: width < 420
-        height: visible ? (stacked ? pkText.implicitHeight + c.implicitHeight + Ui.spacingS : Math.max(48, pkText.implicitHeight + Ui.spacingS)) : 0
-        StyledText {
+        height: visible ? (stacked ? pkText.implicitHeight + c.implicitHeight + Style.spacingS : Math.max(48, pkText.implicitHeight + Style.spacingS)) : 0
+        LineText {
             id: pkText
             anchors.left: parent.left
             anchors.right: pk.stacked ? parent.right : c.left
-            anchors.rightMargin: pk.stacked ? 0 : Ui.spacingM
+            anchors.rightMargin: pk.stacked ? 0 : Style.spacingM
             anchors.top: pk.stacked ? parent.top : undefined
             anchors.verticalCenter: pk.stacked ? undefined : parent.verticalCenter
             text: pk.text
@@ -94,7 +96,7 @@ DDialog {
     }
     readonly property var creditChoices: [{ value: "metadata", label: "Prefer Roon metadata" }, { value: "local", label: "Prefer file" }, { value: "merge", label: "Merge Roon and file" }]
 
-    Note { text: "Import settings enable you to exercise control over how Roon interprets your music files. After making changes to Import settings, Roon will re-evaluate the data from your files and then apply the updates your library. Depending on the size of your library and the performance of your Roon Server, this process may take some time."; font.pixelSize: Ui.fontSizeMedium }
+    Note { text: "Import settings enable you to exercise control over how Roon interprets your music files. After making changes to Import settings, Roon will re-evaluate the data from your files and then apply the updates your library. Depending on the size of your library and the performance of your Roon Server, this process may take some time."; font.pixelSize: Style.fontSizeMedium }
     Section { text: "Genre settings" }
     Note { text: "These settings determine which genres will be displayed within Loom." }
     Switch { key: "UseMetadataGenres"; text: "Use genres from Roon's metadata database" }
@@ -150,7 +152,7 @@ DDialog {
     Switch { key: "AlbumVersionExtractFromVersionTag"; text: "Extract Album version from VERSION tag" }
     Section { text: "File tag delimiters" }
     Note { text: "These delimiters are used to split file tags that contain Multiple values. To use multiple delimiters, separate them with spaces." }
-    DTextField { visible: root.imp.GenreTagDelimiters !== undefined; width: parent.width; label: "Tag delimiters for genre tags"; text: String(root.imp.GenreTagDelimiters || ""); onAccepted: root.set("GenreTagDelimiters", text) }
-    DTextField { visible: root.imp.ArtistTagDelimiters !== undefined; width: parent.width; label: "Tag delimiters for artist/composer/label tags"; text: String(root.imp.ArtistTagDelimiters || ""); onAccepted: root.set("ArtistTagDelimiters", text) }
-    buttons: [ DButton { variant: "text"; text: "Done"; onClicked: root.close() } ]
+    LoomTextField { visible: root.imp.GenreTagDelimiters !== undefined; width: parent.width; labelText: "Tag delimiters for genre tags"; text: String(root.imp.GenreTagDelimiters || ""); onAccepted: root.set("GenreTagDelimiters", text) }
+    LoomTextField { visible: root.imp.ArtistTagDelimiters !== undefined; width: parent.width; labelText: "Tag delimiters for artist/composer/label tags"; text: String(root.imp.ArtistTagDelimiters || ""); onAccepted: root.set("ArtistTagDelimiters", text) }
+    buttons: [ LoomButton { variant: "text"; text: "Done"; onClicked: root.close() } ]
 }

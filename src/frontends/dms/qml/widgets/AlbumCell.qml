@@ -1,5 +1,7 @@
 import QtQuick
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // One cover in a browser grid: art, bold title, artist under it (Roon's layout).
 Item {
@@ -59,67 +61,90 @@ Item {
     property bool selectable: false
     signal selectRequested
     signal playClicked
-    // Keyboard: Tab reaches the cell, Enter or Space opens it, Menu / Shift+F10 asks for its menu.
-    activeFocusOnTab: true
-    Keys.onPressed: ev => {
-        if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) { root.clicked(); ev.accepted = true; }
-        else if (ev.key === Qt.Key_Menu || (ev.key === Qt.Key_F10 && (ev.modifiers & Qt.ShiftModifier))) {
-            ctx.requested(cover.width / 2, cover.height / 2); ev.accepted = true;
-        }
-    }
-    Rectangle {
-        visible: root.activeFocus
-        z: 5
-        x: -3; y: -3; width: root.width + 6; height: cover.height + 6
-        radius: (root.circle ? width / 2 : cover.radius) + 3
-        color: "transparent"; border.width: 2; border.color: Theme.primary
-    }
+    // The queue plays from this album.
+    readonly property bool playing: plain && !!badgeRow.key && Roon.playing && String(badgeRow.key) === String((Roon.nowPlayingInfo || {}).albumKey || "")
+    property bool onAccent: false   // the tile stands on a primary container card
+    readonly property color ink: playing || onAccent ? Style.onPrimaryContainer : Style.onSurface
+    readonly property color inkDim: playing || onAccent ? Style.onPrimaryContainer : Style.onSurfaceVariant
+    readonly property bool active: hover.hovered || surface.visualFocus
+    // The hover buttons are made the first time the pointer or the keys come here.
+    property bool built: false
+    onActiveChanged: if (active) built = true
 
     implicitWidth: Ui.coverCell
-    implicitHeight: cover.height + Ui.spacingS + texts.implicitHeight
+    implicitHeight: cover.height + Style.spacingS + texts.implicitHeight
 
-    // The click target sits under the content: buttons and links on top take their own
-    // clicks (a root TapHandler would fire for them too).
-    MouseArea {
-        anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
-        onClicked: mouse => { if (!ctx.consumeClick()) { if (root.selectable && (mouse.modifiers & Qt.ControlModifier)) root.selectRequested(); else root.clicked(); } }
+    TileSurface {
+        id: surface
+        lit: hover.hovered
+        playing: root.playing
+        onAccent: root.onAccent
+        menuKind: root.menuKind
+        menuOid: root.menuOid
+        menuHint: root.menuHint
+        selectable: root.selectable
+        Accessible.name: [root.title, root.subtitle].filter(x => x).join(", ")
+        onActivated: root.clicked()
+        onSelectRequested: root.selectRequested()
+        onContextRequested: (x, y) => root.contextRequested(x, y)
     }
-    ContextTap {
-        id: ctx
-        onRequested: (x, y) => {
-            root.contextRequested(x, y);
-            if (root.menuKind !== "")
-                Ui.contextMenu(root.menuKind, root.menuOid, root, x, y, root.menuHint);
-        }
+    component Overlay: Loader {
+        property bool shown: false
+        active: root.built
+        anchors.margins: Style.spacingS
+        opacity: shown ? 1 : 0
+        visible: opacity > 0
+        scale: shown || Style.reduceMotion ? 1 : 0.8
+        Behavior on opacity { NumberAnimation { duration: Style.expressiveDurations.expressiveFastEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.expressiveCurves.expressiveFastEffects } }
+        Behavior on scale { NumberAnimation { duration: Style.expressiveDurations.expressiveFastEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.expressiveCurves.expressiveFastEffects } }
     }
-    CoverArt {
+    // The art's place, which stays while a press draws the art in.
+    Item {
         id: cover
+        readonly property real radius: Style.cornerRadiusL
         width: parent.width
         height: width
-        imageKey: root.imageKey
-        circle: root.circle
-        placeholderIcon: root.circle ? "person" : "album"
-        placeholderText: root.circle ? Ui.initials(root.title) : ""
-        // Hover is a state layer, not motion: nothing moves or resizes under the pointer.
-        Rectangle {
+        CoverArt {
             anchors.fill: parent
-            radius: root.circle ? width / 2 : cover.radius
-            color: Theme.onSurface
-            opacity: hover.hovered ? Ui.hoverOpacity : 0
-            Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects } }
+            anchors.margins: surface.drawIn
+            radius: cover.radius
+            imageKey: root.imageKey
+            circle: root.circle
+            placeholderIcon: root.circle ? "person" : "album"
+            placeholderText: root.circle ? Ui.initials(root.title) : ""
         }
-
-        DIconButton {
+        Overlay {
             anchors.right: parent.right   // bottom-left is the badges' corner
             anchors.bottom: parent.bottom
-            anchors.margins: Ui.spacingS
-            variant: "filled"
-            icon: "play_arrow"
-            iconFilled: true
-            tooltip: "Play now"
-            visible: hover.hovered && root.playable && !root.circle && !root.selecting
-            onClicked: root.playClicked()
+            shown: root.active && root.playable && !root.circle && !root.selecting
+            sourceComponent: LoomIconButton {
+                buttonSize: Style.buttonHeightS
+                variant: "filled"
+                iconName: "play_arrow"
+                iconFilled: true
+                tooltipText: "Play now"
+                onClicked: root.playClicked()
+            }
+        }
+        Overlay {
+            anchors.right: parent.right
+            anchors.top: parent.top
+            shown: root.active && surface.hasMenu && !root.selecting && !Ui.compact
+            sourceComponent: LoomIconButton {
+                buttonSize: Style.buttonHeightXS
+                iconSize: Style.iconSizeMedium
+                variant: "tonal"
+                iconName: "more_vert"
+                tooltipText: "More"
+                onClicked: { const p = mapToItem(surface, 0, height); surface.openMenu(p.x, p.y); }
+            }
+        }
+        Rectangle {
+            visible: root.playing && !root.selecting && !(root.active && root.playable)
+            anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: Style.spacingS
+            width: Style.buttonHeightXS; height: width; radius: width / 2
+            color: Style.primary
+            NowPlayingBars { anchors.centerIn: parent; color: Style.onPrimary }
         }
     }
     Rectangle {
@@ -127,71 +152,71 @@ Item {
         z: 6
         x: -3; y: -3; width: root.width + 6; height: cover.height + 6
         radius: (root.circle ? width / 2 : cover.radius) + 3
-        color: "transparent"; border.width: root.ticked ? 3 : 0; border.color: Theme.primary
+        color: "transparent"; border.width: root.ticked ? 3 : 0; border.color: Style.primary
         Rectangle {
-            anchors.left: parent.left; anchors.top: parent.top; anchors.margins: Ui.spacingS + 3
+            anchors.left: parent.left; anchors.top: parent.top; anchors.margins: Style.spacingS + 3
             width: 28; height: 28; radius: 14
-            color: root.ticked ? Theme.primary : Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
-            border.width: root.ticked ? 0 : 2; border.color: Theme.onSurfaceVariant
-            DIcon { anchors.centerIn: parent; visible: root.ticked; name: "check"; size: Ui.iconSizeSmall; weight: 600; color: Theme.onPrimary }
+            color: root.ticked ? Style.primary : Style.withAlpha(Style.chipSurfaceNested, 0.92)
+            border.width: root.ticked ? 0 : 2; border.color: Style.onSurfaceVariant
+            DIcon { anchors.centerIn: parent; visible: root.ticked; name: "check"; size: Style.iconSizeSmall; weight: 600; color: Style.onPrimary }
         }
     }
     ExplicitBadge {
         visible: (root.explicitContent && Roon.prefs.albumExplicit !== false && !root.circle) || root.rowExplicit
         anchors.left: cover.left
         anchors.top: cover.top
-        anchors.margins: Ui.spacingS
+        anchors.margins: Style.spacingS
     }
     // The Pick badge sits in the top-right corner (the explicit badge has the top-left).
     Rectangle {
-        visible: root.showPick
+        visible: root.showPick && !(root.active && surface.hasMenu)
         anchors.right: cover.right
         anchors.top: cover.top
-        anchors.margins: Ui.spacingS
+        anchors.margins: Style.spacingS
         width: 28; height: 28; radius: 14
-        color: Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
+        color: Style.withAlpha(Style.chipSurfaceNested, 0.92)
         Accessible.name: "Pick"
-        DIcon { anchors.centerIn: parent; name: "workspace_premium"; filled: true; size: Ui.iconSizeSmall; color: Theme.tertiary }
+        DIcon { anchors.centerIn: parent; name: "workspace_premium"; filled: true; size: Style.iconSizeSmall; color: Style.tertiary }
     }
     // The badges wrap inside the cover (a narrow phone cell holds fewer pills per line).
     Flow {
         anchors.left: cover.left
         anchors.bottom: cover.bottom
-        anchors.margins: Ui.spacingS
-        width: cover.width - Ui.spacingS * 2
-        spacing: Ui.spacingXS
+        anchors.margins: Style.spacingS
+        width: cover.width - Style.spacingS * 2
+        spacing: Style.spacingXS
         Rectangle {
             visible: (root.tidal && Roon.prefs.albumTidal !== false && !root.circle) || root.rowTidal
             width: 24; height: 24; radius: 12
-            color: Theme.secondaryContainer
+            color: Style.secondaryContainer
             TidalMark { anchors.centerIn: parent; size: 14 }
         }
         Rectangle {
             visible: (root.inLibrary && Roon.prefs.albumInLibrary !== false && !root.circle) || root.rowInLibrary
             width: 24; height: 24; radius: 12
-            color: Theme.secondaryContainer
-            DIcon { anchors.centerIn: parent; name: "library_music"; size: Ui.iconSizeSmall; color: Theme.onSecondaryContainer }
+            color: Style.secondaryContainer
+            DIcon { anchors.centerIn: parent; name: "library_music"; size: Style.iconSizeSmall; color: Style.onSecondaryContainer }
         }
         Rectangle {
             visible: root.badgeFavorite
             width: 24; height: 24; radius: 12
-            color: Theme.secondaryContainer
+            color: Style.secondaryContainer
             Accessible.name: "Favorite"
-            DIcon { anchors.centerIn: parent; name: "favorite"; filled: true; size: Ui.iconSizeSmall; color: Theme.error }
+            DIcon { anchors.centerIn: parent; name: "favorite"; filled: true; size: Style.iconSizeSmall; color: Style.error }
         }
         Rectangle {
             visible: root.badgeListenLater
             width: 24; height: 24; radius: 12
-            color: Theme.secondaryContainer
+            color: Style.secondaryContainer
             Accessible.name: "Listen Later"
-            DIcon { anchors.centerIn: parent; name: "schedule"; size: Ui.iconSizeSmall; color: Theme.onSecondaryContainer }
+            DIcon { anchors.centerIn: parent; name: "schedule"; size: Style.iconSizeSmall; color: Style.onSecondaryContainer }
         }
         Rectangle {
             visible: root.badgeBanned
             width: 24; height: 24; radius: 12
-            color: Theme.secondaryContainer
+            color: Style.secondaryContainer
             Accessible.name: "Banned"
-            DIcon { anchors.centerIn: parent; name: "block"; size: Ui.iconSizeSmall; color: Theme.error }
+            DIcon { anchors.centerIn: parent; name: "block"; size: Style.iconSizeSmall; color: Style.error }
         }
         Repeater {
             // Service and kind marks: a short label in a pill (Roon draws its own artwork for each).
@@ -201,16 +226,16 @@ Item {
             ].filter(b => b.on)
             delegate: Rectangle {
                 required property var modelData
-                height: 24; width: pillText.implicitWidth + Ui.spacingM * 2; radius: 12
-                color: Theme.secondaryContainer
-                StyledText { id: pillText; anchors.centerIn: parent; text: parent.modelData.label; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; color: Theme.onSecondaryContainer }
+                height: 24; width: pillText.implicitWidth + Style.spacingM * 2; radius: 12
+                color: Style.secondaryContainer
+                LineText { id: pillText; anchors.centerIn: parent; text: parent.modelData.label; font.pixelSize: Style.fontSizeSmall; font.weight: Style.fontWeightMedium; color: Style.onSecondaryContainer }
             }
         }
         Rectangle {
             visible: root.compilation && !!Roon.prefs.albumCompilation && !root.circle
             width: 24; height: 24; radius: 12
-            color: Theme.secondaryContainer
-            DIcon { anchors.centerIn: parent; name: "groups"; size: Ui.iconSizeSmall; color: Theme.onSecondaryContainer }
+            color: Style.secondaryContainer
+            DIcon { anchors.centerIn: parent; name: "groups"; size: Style.iconSizeSmall; color: Style.onSecondaryContainer }
         }
     }
 
@@ -219,34 +244,35 @@ Item {
     Column {
         id: texts
         anchors.top: cover.bottom
-        anchors.topMargin: Ui.spacingS
+        anchors.topMargin: Style.spacingS
         width: parent.width
-        StyledText {
+        LineText {
             width: parent.width
             text: root.overline
             visible: root.overline !== ""
-            color: Theme.onSurfaceVariant
-            font.pixelSize: Ui.fontSizeSmall
+            color: root.inkDim
+            font.pixelSize: Style.fontSizeSmall
         }
-        StyledText {
+        LineText {
             width: parent.width
             text: root.title
-            font.weight: Ui.fontWeightMedium
+            font.weight: Style.fontWeightMedium
+            color: root.ink
             horizontalAlignment: root.circle ? Text.AlignHCenter : Text.AlignLeft
         }
-        StyledText {
+        LineText {
             width: parent.width
             text: root.subtitle
             visible: root.subtitle !== ""
-            color: Theme.onSurfaceVariant
+            color: root.inkDim
             horizontalAlignment: root.circle ? Text.AlignHCenter : Text.AlignLeft
         }
-        StyledText {
+        LineText {
             width: parent.width
             text: root.detailText
             visible: root.detailText !== ""
-            color: Theme.onSurfaceVariant
-            font.pixelSize: Ui.fontSizeSmall
+            color: root.inkDim
+            font.pixelSize: Style.fontSizeSmall
         }
         // Roon's album stars, read-only (rate from the album page).
         StarRating {
@@ -258,5 +284,5 @@ Item {
             starSize: 14
         }
     }
-    HoverHandler { id: hover }
+    HoverHandler { id: hover; margin: Style.spacingS }
 }

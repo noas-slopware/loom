@@ -1,14 +1,16 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import qs.DCommon.Widgets
 import Loom
 import "Yor.js" as Y
+import qs.DCommon.Common
 
 // Year On Record: Roon's yearly recap as a full-window story, one page at a time, then the list of cards to share.
 // loomd keeps the data while it is open (yearOnRecordOpen / yearOnRecordClose, prop yearOnRecord). A modal popup, so the
 // window's own shortcuts stay quiet while it is up.
 Popup {
     id: root
-    property var win
+    property var host   // Main's window
     readonly property var data_: Roon.yearOnRecord || ({})
     readonly property string status: data_.status || ""
     // Kept apart from the prop, which is sent whole whenever a button's state changes: the pages are built once.
@@ -21,7 +23,7 @@ Popup {
     readonly property bool last: ok && index === count - 1
     readonly property var page: (ok && !last && pages[index]) || ({})
     readonly property var c: Y.scheme(ok && !last ? page.kind : "opening", Theme)
-    readonly property bool motion: !Theme.reduceMotion
+    readonly property bool motion: !Style.reduceMotion
     readonly property bool tall: width < 760 || width < height * 0.85
 
     parent: Overlay.overlay
@@ -34,11 +36,11 @@ Popup {
     closePolicy: Popup.CloseOnEscape
     background: Rectangle {
         color: root.c.bg
-        Behavior on color { enabled: root.motion && root.opened; ColorAnimation { duration: Ui.slowEffects } }
+        Behavior on color { enabled: root.motion && root.opened; ColorAnimation { duration: Style.expressiveDurations.expressiveSlowEffects } }
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: ev => ev.accepted = true }
     }
-    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: root.motion ? Ui.slowEffects : 0 } }
-    exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: root.motion ? Ui.defaultEffects : 0 } }
+    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: root.motion ? Style.expressiveDurations.expressiveSlowEffects : 0 } }
+    exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: root.motion ? Style.expressiveDurations.expressiveEffects : 0 } }
 
     function begin() { index = 0; pages = []; Roon.muse("yearOnRecordOpen"); open(); }
     function step(by) {
@@ -73,8 +75,8 @@ Popup {
     onVisibleChanged: if (!silentRun) startMusic()
     onLastChanged: if (started && ok) music.tell({ sharing: last })
 
-    onAboutToShow: { if (win) win.popupOpened(root); take(); content.forceActiveFocus(); }
-    onClosed: { if (win) win.popupClosed(root); Roon.muse("yearOnRecordClose"); started = false; pages = []; index = 0; }
+    onAboutToShow: { if (host) host.popupOpened(root); take(); content.forceActiveFocus(); }
+    onClosed: { if (host) host.popupClosed(root); Roon.muse("yearOnRecordClose"); started = false; pages = []; index = 0; }
 
     contentItem: FocusScope {
         id: content
@@ -121,31 +123,31 @@ Popup {
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.leftMargin: root.tall ? Ui.spacingL : Ui.spacingXXL
-            anchors.rightMargin: root.tall ? Ui.spacingS : Ui.spacingXL
+            anchors.leftMargin: root.tall ? Style.spacingL : (Style.spacingXL + Style.spacingS)
+            anchors.rightMargin: root.tall ? Style.spacingS : Style.spacingXL
             height: 64
             Accessible.role: Accessible.StaticText
-            StyledText { id: where; visible: root.ok; anchors.verticalCenter: parent.verticalCenter; text: (root.index + 1) + " / " + root.count; font.weight: Ui.fontWeightMedium; color: root.c.fg }
+            LineText { id: where; visible: root.ok; anchors.verticalCenter: parent.verticalCenter; text: (root.index + 1) + " / " + root.count; font.weight: Style.fontWeightMedium; color: root.c.fg }
             Row {
                 id: bits
                 visible: root.ok
                 anchors.left: where.right
-                anchors.leftMargin: Ui.spacingL
+                anchors.leftMargin: Style.spacingL
                 anchors.right: music.there ? music.left : exit_.left
-                anchors.rightMargin: Ui.spacingL
+                anchors.rightMargin: Style.spacingL
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 4
                 Repeater {
                     model: root.count
-                    delegate: Rectangle { required property int index; width: (bits.width - bits.spacing * (root.count - 1)) / root.count; height: 4; radius: 2; color: index <= root.index ? root.c.accent : Theme.withAlpha(root.c.accent, 0.25) }
+                    delegate: Rectangle { required property int index; width: (bits.width - bits.spacing * (root.count - 1)) / root.count; height: 4; radius: 2; color: index <= root.index ? root.c.accent : Style.withAlpha(root.c.accent, 0.25) }
                 }
             }
-            YorMusic { id: music; c: root.c; narrow: root.tall; anchors.right: exit_.left; anchors.rightMargin: Ui.spacingXS; anchors.verticalCenter: parent.verticalCenter }
-            DIconButton { id: exit_; focusColor: root.c.accent; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; icon: "close"; iconColor: root.c.fg; tooltip: "Close\tEsc"; onClicked: root.close() }
+            YorMusic { id: music; c: root.c; narrow: root.tall; anchors.right: exit_.left; anchors.rightMargin: Style.spacingXS; anchors.verticalCenter: parent.verticalCenter }
+            LoomIconButton { id: exit_; focusRingColor: root.c.accent; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; iconName: "close"; iconColor: root.c.fg; tooltipText: "Close\tEsc"; onClicked: root.close() }
         }
 
         // --- the page ---
-        Flickable {
+        DFlickable {
             id: flick
             visible: root.ok
             anchors.top: head.bottom
@@ -153,12 +155,9 @@ Popup {
             anchors.left: parent.left
             anchors.right: parent.right
             contentHeight: Math.max(height, (root.last ? cards.implicitHeight : pg.implicitHeight) + pad * 2)
-            readonly property real pad: root.tall ? Ui.spacingS : Ui.spacingL
+            readonly property real pad: root.tall ? Style.spacingS : Style.spacingL
             clip: true
-            boundsBehavior: Flickable.StopAtBounds
             interactive: contentHeight > height
-            ScrollBar.vertical: ScrollBar { policy: flick.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-            SmoothWheel {}
             Item {
                 id: sheet
                 width: flick.width
@@ -187,7 +186,7 @@ Popup {
                     pages: root.pages
                     x: pg.x
                     y: Math.max(flick.pad, (sheet.height - height) / 2)
-                    onShare: i => shareDlg.begin(root.pages[i], root.year)
+                    onShare: i => shareDlg.get().begin(root.pages[i], root.year)
                 }
                 transform: Translate { id: slide }
             }
@@ -195,26 +194,26 @@ Popup {
         // One turn of the page: it slides in from the side it comes from, once.
         ParallelAnimation {
             id: turn
-            NumberAnimation { target: slide; property: "x"; from: root.forward ? 72 : -72; to: 0; duration: Ui.defaultSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveEmphasizedDecel }
-            NumberAnimation { target: sheet; property: "opacity"; from: 0; to: 1; duration: Ui.slowEffects }
+            NumberAnimation { target: slide; property: "x"; from: root.forward ? 72 : -72; to: 0; duration: Style.expressiveDurations.expressiveDefaultSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.expressiveCurves.expressiveDefaultSpatial }
+            NumberAnimation { target: sheet; property: "opacity"; from: 0; to: 1; duration: Style.expressiveDurations.expressiveSlowEffects }
         }
 
         // --- loading, not yet, nothing to show, failed ---
         Column {
             visible: !root.ok
             anchors.centerIn: parent
-            width: Math.min(parent.width - Ui.spacingXL * 2, 620)
-            spacing: Ui.spacingL
+            width: Math.min(parent.width - Style.spacingXL * 2, 620)
+            spacing: Style.spacingL
             Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: 160; height: 160
                 YorShape { anchors.fill: parent; lobes: 10; depth: 0.035; color: root.c.accent }
-                BusyIndicator { anchors.centerIn: parent; width: 64; height: 64; visible: root.status === "loading"; running: visible && root.visible; palette.dark: root.c.onAccent }
+                DLoadingIndicator { anchors.centerIn: parent; size: 64; visible: root.status === "loading"; running: visible && root.visible; color: root.c.onAccent }
                 DIcon { anchors.centerIn: parent; visible: root.status !== "loading"; size: 72; color: root.c.onAccent; name: root.status === "pending" ? "hourglass_top" : root.status === "none" ? "music_off" : "sentiment_dissatisfied" }
             }
             YorText { k: pg; width: parent.width; horizontalAlignment: Text.AlignHCenter; px: root.tall ? 34 : 48; display: true; tint: root.c.fg; value: root.status === "loading" || root.status === "" ? "Getting your Year On Record…" : root.data_.title || "" }
             YorText { k: pg; width: parent.width; horizontalAlignment: Text.AlignHCenter; px: root.tall ? 16 : 20; tint: root.c.soft; value: root.data_.text || "" }
-            DButton { anchors.horizontalCenter: parent.horizontalCenter; visible: !!root.data_.canRetry; variant: "filled"; buttonHeight: Ui.buttonHeightM; iconName: "refresh"; text: "Try again"; onClicked: Roon.muse("yearOnRecordOpen") }
+            LoomButton { anchors.horizontalCenter: parent.horizontalCenter; visible: !!root.data_.canRetry; variant: "filled"; buttonHeight: Style.buttonHeightM; iconName: "refresh"; text: "Try again"; onClicked: Roon.muse("yearOnRecordOpen") }
         }
 
         // --- the way on ---
@@ -223,25 +222,25 @@ Popup {
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.leftMargin: root.tall ? Ui.spacingL : Ui.spacingXXL
+            anchors.leftMargin: root.tall ? Style.spacingL : (Style.spacingXL + Style.spacingS)
             anchors.rightMargin: anchors.leftMargin
             height: root.ok ? 88 : 0
             visible: root.ok
-            DButton { anchors.verticalCenter: parent.verticalCenter; visible: root.index > 0; variant: "text"; buttonHeight: Ui.buttonHeightM; iconName: "arrow_back"; text: "Back"; ink: root.c.fg; onClicked: root.step(-1) }
-            DButton {
+            LoomButton { anchors.verticalCenter: parent.verticalCenter; visible: root.index > 0; variant: "text"; buttonHeight: Style.buttonHeightM; iconName: "arrow_back"; text: "Back"; textColor: root.c.fg; onClicked: root.step(-1) }
+            LoomButton {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                buttonHeight: Ui.buttonHeightM
+                buttonHeight: Style.buttonHeightM
                 iconName: root.last ? "check" : "arrow_forward"
                 iconTrailing: !root.last
-                fill: root.c.accent
-                ink: root.c.onAccent
+                backgroundColor: root.c.accent
+                textColor: root.c.onAccent
                 text: root.last ? "Done" : root.index === 0 ? "See your year" : "Continue"
                 onClicked: root.last ? root.close() : root.step(1)
             }
         }
     }
-    YorShareDialog { id: shareDlg }
+    Lazy { id: shareDlg; YorShareDialog {} }
 
     // Screenshot hooks, --screenshot yor-<what>: a page's number or kind, "last", "last-all", "state" (whatever the daemon
     // answers), "gift" (the button alone); "+story" / "+feed" then opens that page's card.
@@ -250,7 +249,7 @@ Popup {
     function hook(what) {
         if (what === "gift") return;
         _hook = what;
-        win.hookPending = true;
+        host.hookPending = true;
         begin();
         shot.start();
     }
@@ -270,11 +269,11 @@ Popup {
                     root.startMusic();
                     if (w[1] === "muted") music.tell({ muted: true });
                     music.held = w[1] !== "music";
-                } else if (w[1]) { shareDlg.feed = w[1] === "feed"; shareDlg.begin(root.page, root.year); }
+                } else if (w[1]) { shareDlg.get().feed = w[1] === "feed"; shareDlg.get().begin(root.page, root.year); }
                 return;
             }
-            calm = root._hook === "" && pg.pending === 0 && (!shareDlg.visible || shareDlg.ready) ? calm + 1 : 0;
-            if (calm >= 2) { stop(); root.win.hookPending = false; }
+            calm = root._hook === "" && pg.pending === 0 && (!shareDlg.shown || shareDlg.get().ready) ? calm + 1 : 0;
+            if (calm >= 2) { stop(); root.host.hookPending = false; }
         }
     }
 }

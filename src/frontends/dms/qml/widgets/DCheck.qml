@@ -1,5 +1,7 @@
 import QtQuick
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // M3 checkbox with its label: 18 px box with a 40 px state layer, corner 2. `checked` is the
 // caller's state; toggled(on) asks for the change.
@@ -10,8 +12,8 @@ Item {
     property string detail
     property bool tristate: false
     signal toggled(bool on)
-    implicitHeight: Math.max(40, labels.implicitHeight + Ui.spacingS)
-    implicitWidth: 40 + labels.implicitWidth + Ui.spacingS
+    implicitHeight: Math.max(40, labels.implicitHeight + Style.spacingS)
+    implicitWidth: 40 + labels.implicitWidth + Style.spacingS
     opacity: enabled ? 1 : 0.38
     Accessible.role: Accessible.CheckBox
     Accessible.checked: checked
@@ -21,24 +23,24 @@ Item {
         id: layer
         width: 40; height: 40; radius: 20
         anchors.verticalCenter: parent.verticalCenter
-        color: root.checked ? Theme.primary : Theme.onSurface
-        opacity: mouse.pressed ? Ui.pressOpacity : mouse.containsMouse ? Ui.hoverOpacity : 0
+        color: root.checked ? Style.primary : Style.onSurface
+        opacity: mouse.pressed ? Style.stateLayerPressed : mouse.containsMouse ? Style.stateLayerHover : 0
     }
     Rectangle {
         anchors.centerIn: layer
         width: 18; height: 18; radius: 2
-        color: root.checked ? Theme.primary : "transparent"
+        color: root.checked ? Style.primary : "transparent"
         border.width: root.checked ? 0 : 2
-        border.color: Theme.onSurfaceVariant
-        DIcon { anchors.centerIn: parent; visible: root.checked; name: "check"; size: 16; weight: 600; color: Theme.onPrimary }
+        border.color: Style.onSurfaceVariant
+        DIcon { anchors.centerIn: parent; visible: root.checked; name: "check"; size: 16; weight: 600; color: Style.onPrimary }
     }
     Column {
         id: labels
         anchors.left: layer.right
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        StyledText { width: parent.width; text: root.text; visible: text !== "" }
-        StyledText { width: parent.width; text: root.detail; visible: text !== ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+        LineText { width: parent.width; text: root.text; visible: text !== "" }
+        LineText { width: parent.width; text: root.detail; visible: text !== ""; color: Style.onSurfaceVariant; font.pixelSize: Style.fontSizeSmall }
     }
     MouseArea {
         id: mouse

@@ -1,9 +1,11 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import Loom
+import qs.DCommon.Common
+import qs.DCommon.Widgets
 
 // A Home shelf's MORE page: every item of the shelf in a grid (albums, tracks, artists, playlists).
-Flickable {
+DFlickable {
     id: root
     property string title
     property var rows: []
@@ -11,22 +13,19 @@ Flickable {
     signal openAlbum(string key)
     signal openArtist(string key)
     signal openPlaylist(string oid)
-    readonly property real margin: Ui.spacingXL
-    readonly property real gap: Ui.spacingXL
+    readonly property real margin: Style.spacingXL
+    readonly property real gap: Style.spacingXL
     readonly property int columns: Math.max(2, Math.floor((width - margin * 2 + gap) / (Ui.coverCell + gap)))
     readonly property real cell: (width - margin * 2 - gap * (columns - 1)) / columns
 
-    contentHeight: col.height + Ui.spacingXXL
+    contentHeight: col.height + (Style.spacingXL + Style.spacingS) + Ui.pageEndInset
     clip: true
-    boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar {}
-    SmoothWheel {}
 
     Column {
         id: col
         x: root.margin
         width: root.width - root.margin * 2
-        spacing: Ui.spacingXL
+        spacing: Style.spacingXL
         PageHeader { title: root.title; subtitle: root.rows.length + (root.rows.length === 1 ? " item" : " items") }
         // A page's own toolbar (View all's filter and kind tabs), under the title as on every page.
         Loader { active: root.tools !== null; visible: active; sourceComponent: root.tools }

@@ -1,15 +1,14 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import Loom
+import qs.DCommon.Common
 
 // A small M3 basic dialog for the ⋯ menus: name something (Rename…, Copy…) or confirm a delete.
-Popup {
+LoomDialog {
     id: root
-    focus: true
     property string kind
     property string oid
     property string action          // "rename" | "copy" | "delete"
-    property string heading
     property string message         // the delete question
     property string confirmText: "Save"
     readonly property bool asksName: action !== "delete" && action !== "confirm"
@@ -76,60 +75,30 @@ Popup {
         Roon.itemAction(root.kind, root.oid, root.action, root.asksName ? { name: field.text.trim() } : {});
     }
 
-    modal: true
-    anchors.centerIn: Overlay.overlay
-    width: Math.min(440, parent ? parent.width - 48 : 440)
-    padding: Ui.spacingXL
-    background: Rectangle { color: Theme.surfaceContainerHigh; radius: Theme.radius("xl") }
-    Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
+    dialogWidth: 440
 
-    contentItem: Column {
-        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
-        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
-        spacing: Ui.spacingL
-        StyledText { text: root.heading; font.pixelSize: Ui.fontSizeXXLarge }
-        StyledText {
-            visible: !root.asksName
-            width: parent.width
-            text: root.message
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-            color: Theme.onSurfaceVariant
-        }
-        Rectangle {
-            visible: root.asksName
-            width: parent.width
-            height: 48
-            radius: Theme.radius("xs")
-            color: Theme.surfaceContainerHighest
-            border.width: field.activeFocus ? 2 : 0
-            border.color: Theme.primary
-            TextInput {
-                id: field
-                anchors.fill: parent
-                anchors.leftMargin: Ui.spacingL
-                anchors.rightMargin: Ui.spacingL
-                verticalAlignment: TextInput.AlignVCenter
-                font.family: Theme.fontFamily
-                font.pixelSize: Ui.fontSizeLarge
-                color: Theme.onSurface
-                clip: true
-                selectByMouse: true
-                selectionColor: Theme.withAlpha(Theme.primary, 0.3)
-                selectedTextColor: Theme.onSurface
-                onAccepted: root.accept()
-            }
-        }
-        Row {
-            anchors.right: parent.right
-            spacing: Ui.spacingS
-            DButton { variant: "text"; text: "Cancel"; onClicked: root.close() }
-            DButton {
+    bodySpacing: Style.spacingL
+    LineText {
+        visible: !root.asksName
+        width: parent.width
+        text: root.message
+        wrapMode: Text.WordWrap
+        elide: Text.ElideNone
+        color: Style.onSurfaceVariant
+    }
+    LoomTextField {
+        id: field
+        visible: root.asksName
+        width: parent.width
+        onAccepted: root.accept()
+    }
+    buttons: [
+        LoomButton { variant: "text"; text: "Cancel"; onClicked: root.close() },
+        LoomButton {
                 variant: "filled"
                 text: root.confirmText
                 enabled: !root.asksName || field.text.trim() !== ""
                 onClicked: root.accept()
             }
-        }
-    }
+    ]
 }

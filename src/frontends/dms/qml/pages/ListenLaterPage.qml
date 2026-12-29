@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import Loom
+import qs.DCommon.Common
 
 // Roon's Listen Later (component_view_all_listen_later, listenlaterviewall.broo:255): a header with up to four covers
 // and the serif title, the count ("No items", "1 item", "N items"; "N of M items" while filtering), the Filter ("/",
@@ -56,7 +57,7 @@ LibraryListPage {
             if (rows.get(i).played) out.push(i);
         return out;
     }
-    readonly property var headerImages: {
+    headerImages: {
         rev;
         const out = [];
         for (let i = 0; i < source.count && out.length < 4; i++)
@@ -73,19 +74,19 @@ LibraryListPage {
     headerExtra: Component {
         Row {
             id: llBar
-            spacing: Ui.spacingS
+            spacing: Style.spacingS
             Component.onCompleted: root.bar = llBar
             function openFilter() { ff.open = true; }
             FilterField { id: ff; anchors.verticalCenter: parent.verticalCenter; text: root.filterText; onChanged: t => root.filterText = t }
-            DButton { anchors.verticalCenter: parent.verticalCenter; variant: root.selecting ? "filled" : "tonal"; iconName: "checklist"; text: "Select"; buttonHeight: Ui.buttonHeightXS; onClicked: root.sel.toggleMode() }
-            DIconButton {
+            LoomButton { anchors.verticalCenter: parent.verticalCenter; variant: root.selecting ? "filled" : "tonal"; iconName: "checklist"; text: "Select"; buttonHeight: Style.buttonHeightXS; onClicked: root.sel.toggleMode() }
+            LoomIconButton {
                 id: llMore
-                icon: "more_horiz"
-                buttonSize: Ui.buttonHeightXS
+                iconName: "more_horiz"
+                buttonSize: Style.buttonHeightXS
                 anchors.verticalCenter: parent.verticalCenter
-                tooltip: "More"
+                tooltipText: "More"
                 onClicked: llMenu.open()
-                DMenu {
+                ActionMenu {
                     id: llMenu
                     y: llMore.height
                     items: [{ text: "Mark all as unplayed", icon: "undo", action: "unplayed", enabled: root.played.length > 0 },
@@ -107,22 +108,22 @@ LibraryListPage {
         const at = lv.indexAt(10, lv.contentY + lv.height / 2);
         return at >= firstPlayed;
     }
-    DButton {
+    LoomButton {
         visible: root.firstPlayed >= 0 && !root.inPlayed
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: Ui.spacingXL
+        anchors.bottomMargin: Style.spacingXL + Ui.pageEndInset
         z: 5
         variant: "tonal"
         iconName: "arrow_downward"
         text: "Jump to played items"
         onClicked: root.jumpTo(root.firstPlayed)
     }
-    DButton {
+    LoomButton {
         visible: root.firstPlayed >= 0 && root.inPlayed
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: Ui.spacingL
+        anchors.topMargin: Style.spacingL
         z: 5
         variant: "tonal"
         iconName: "arrow_upward"

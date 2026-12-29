@@ -1,7 +1,9 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Live Radio station dialogs, Roon's (radiobrowser.broo):
 // - dialog_add_or_browse: "Live Radio browser" or "Manually add station";
@@ -29,12 +31,12 @@ Item {
         property string original: ""
         width: parent ? parent.width : 0
         spacing: 2
-        StyledText { id: lab; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+        LineText { id: lab; color: Style.onSurfaceVariant; font.pixelSize: Style.fontSizeSmall }
         Row {
             width: parent.width
-            spacing: Ui.spacingXS
-            DTextField { id: tf; width: parent.width - 44 }
-            DIconButton { anchors.verticalCenter: parent.verticalCenter; icon: "check"; tooltip: "Reset"; visible: tf.text !== fc.original; onClicked: tf.text = fc.original }
+            spacing: Style.spacingXS
+            LoomTextField { id: tf; width: parent.width - 44 }
+            LoomIconButton { anchors.verticalCenter: parent.verticalCenter; iconName: "check"; tooltipText: "Reset"; visible: tf.text !== fc.original; onClicked: tf.text = fc.original }
         }
     }
     function openMenu(row, anchor) { Ui.itemMenu("station", row.oid || "", anchor, { context: "stationPage", title: row.title || "", key: row.key || "" }); }
@@ -44,8 +46,8 @@ Item {
         Roon.muse("liveRadioStationEdit", { key: root.pendingKey });
         Qt.callLater(() => conn.onLiveRadioChanged());
     }
-    function add() { chooser.open(); }
-    function addByUrl() { urlField.text = ""; Roon.muse("liveRadioAddErrorClear", {}); urlDlg.open(); }
+    function add() { chooser.get().open(); }
+    function addByUrl() { urlDlg.get().url = ""; Roon.muse("liveRadioAddErrorClear", {}); urlDlg.get().open(); }
 
     // The editor opens when loomd fills stationEdit for the key we asked for, or for a URL that resolved.
     Connections {
@@ -53,139 +55,149 @@ Item {
         target: Roon
         function onLiveRadioChanged() {
             const s = root.se;
-            if (!editor.visible && s.key && root.expectEditor && (s.mode === "create" || s.key === root.pendingKey)) {
+            if (!editor.shown && s.key && root.expectEditor && (s.mode === "create" || s.key === root.pendingKey)) {
                 root.expectEditor = false;
-                urlDlg.close();
-                editor.load(s);
-                editor.open();
+                urlDlg.item?.close();
+                editor.get().load(s);
+                editor.get().open();
             }
-            if (editor.visible && s.saved) {
-                editor.close();
+            if (editor.shown && s.saved) {
+                editor.item?.close();
             }
         }
     }
 
     // dialog_add_or_browse.
-    DDialog {
+    Lazy {
         id: chooser
-        heading: "Add station"
-        Repeater {
-            model: [{ icon: "radio", text: "Live Radio browser", act: "browse" }, { icon: "link", text: "Manually add station", act: "url" }]
-            delegate: ListRow {
-                required property var modelData
-                required property int index
-                width: parent.width
-                height: 56
-                first: index === 0; last: index === 1
-                onClicked: { chooser.close(); if (modelData.act === "browse") root.browse(); else root.addByUrl(); }
-                DIcon { id: ci; anchors.verticalCenter: parent.verticalCenter; name: modelData.icon; color: Theme.primary }
-                StyledText { anchors.left: ci.right; anchors.leftMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; text: modelData.text; font.pixelSize: Ui.fontSizeLarge }
+        LoomDialog {
+            id: chooser
+            heading: "Add station"
+            Repeater {
+                model: [{ icon: "radio", text: "Live Radio browser", act: "browse" }, { icon: "link", text: "Manually add station", act: "url" }]
+                delegate: ListRow {
+                    required property var modelData
+                    required property int index
+                    width: parent.width
+                    height: 56
+                    first: index === 0; last: index === 1
+                    onClicked: { chooser.close(); if (modelData.act === "browse") root.browse(); else root.addByUrl(); }
+                    DIcon { id: ci; size: Style.iconSize; anchors.verticalCenter: parent.verticalCenter; name: modelData.icon; color: Style.primary }
+                    LineText { anchors.left: ci.right; anchors.leftMargin: Style.spacingM; anchors.verticalCenter: parent.verticalCenter; text: modelData.text; font.pixelSize: Style.fontSizeLarge }
+                }
             }
+            buttons: [ LoomButton { variant: "text"; text: "Cancel"; onClicked: chooser.close() } ]
         }
-        buttons: [ DButton { variant: "text"; text: "Cancel"; onClicked: chooser.close() } ]
     }
 
     // dialog_add_channel.
-    DDialog {
+    Lazy {
         id: urlDlg
-        heading: "Enter station URL"
-        dialogWidth: 520
-        onOpened: urlField.focusAndSelect()
-        function submit() {
-            if (urlField.text.trim() === "") return;
-            root.expectEditor = true;
-            Roon.muse("liveRadioStationAdd", { url: urlField.text.trim() });
+        LoomDialog {
+            id: urlDlg
+            property alias url: urlField.text
+            heading: "Enter station URL"
+            dialogWidth: 520
+            onOpened: urlField.focusAndSelect()
+            function submit() {
+                if (urlField.text.trim() === "") return;
+                root.expectEditor = true;
+                Roon.muse("liveRadioStationAdd", { url: urlField.text.trim() });
+            }
+            LineText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Style.onSurfaceVariant; text: "Enter the URL of any internet radio stream in MP3, AAC, or FLAC format. You can also enter links to TuneIn stations" }
+            LoomTextField { id: urlField; width: parent.width; labelText: "URL"; placeholderText: "https://"; onAccepted: urlDlg.submit() }
+            LoomButton { variant: "text"; buttonHeight: Style.buttonHeightXS; iconName: "content_paste"; text: "Paste from clipboard"; onClicked: { urlField.inputItem.selectAll(); urlField.inputItem.paste(); } }
+            // Roon's closable error banner.
+            Rectangle {
+                visible: !!(root.lr.addError || {}).text
+                width: parent.width
+                height: visible ? errText.height + Style.spacingM * 2 : 0
+                radius: Style.cornerRadiusM
+                color: Style.errorContainer
+                LineText { id: errText; x: Style.spacingM; y: Style.spacingM; width: parent.width - Style.spacingM * 2 - 40; text: (root.lr.addError || {}).text || ""; color: Style.onErrorContainer; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                LoomIconButton { anchors.right: parent.right; anchors.top: parent.top; buttonSize: 36; iconName: "close"; tooltipText: "Close"; onClicked: Roon.muse("liveRadioAddErrorClear", {}) }
+            }
+            DLoadingIndicator { visible: !!root.lr.adding; running: visible; anchors.horizontalCenter: parent.horizontalCenter }
+            buttons: [
+                LoomButton { variant: "text"; text: "Cancel"; onClicked: urlDlg.close() },
+                LoomButton { variant: "filled"; text: "Add station"; enabled: urlField.text.trim() !== "" && !root.lr.adding; onClicked: urlDlg.submit() }
+            ]
         }
-        StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant; text: "Enter the URL of any internet radio stream in MP3, AAC, or FLAC format. You can also enter links to TuneIn stations" }
-        DTextField { id: urlField; width: parent.width; label: "URL"; placeholder: "https://"; onAccepted: urlDlg.submit() }
-        DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; iconName: "content_paste"; text: "Paste from clipboard"; onClicked: { urlField.inputItem.selectAll(); urlField.inputItem.paste(); } }
-        // Roon's closable error banner.
-        Rectangle {
-            visible: !!(root.lr.addError || {}).text
-            width: parent.width
-            height: visible ? errText.height + Ui.spacingM * 2 : 0
-            radius: Theme.radius("m")
-            color: Theme.errorContainer
-            StyledText { id: errText; x: Ui.spacingM; y: Ui.spacingM; width: parent.width - Ui.spacingM * 2 - 40; text: (root.lr.addError || {}).text || ""; color: Theme.onErrorContainer; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-            DIconButton { anchors.right: parent.right; anchors.top: parent.top; buttonSize: 36; icon: "close"; tooltip: "Close"; onClicked: Roon.muse("liveRadioAddErrorClear", {}) }
-        }
-        BusyIndicator { visible: !!root.lr.adding; running: visible; anchors.horizontalCenter: parent.horizontalCenter }
-        buttons: [
-            DButton { variant: "text"; text: "Cancel"; onClicked: urlDlg.close() },
-            DButton { variant: "filled"; text: "Add station"; enabled: urlField.text.trim() !== "" && !root.lr.adding; onClicked: urlDlg.submit() }
-        ]
     }
 
     // dialog_edit_channel.
-    DDialog {
+    Lazy {
         id: editor
-        property var received: ({})
-        property string imageFile: ""
-        property bool removeImage: false
-        heading: root.se.title || "Edit station"
-        dialogWidth: 560
-        onClosed: { Roon.muse("liveRadioStationClose", {}); root.pendingKey = ""; }
-        function load(s) {
-            received = s;
-            fName.text = s.name || ""; fDesc.text = s.description || ""; fSite.text = s.website || "";
-            fLoc.text = s.location || ""; fFreq.text = s.frequency || ""; fBand.text = s.band || "";
-            fLang.text = (s.languages || []).join(", "); fUrl.text = (s.urls || [])[0] || s.url || "";
-            imageFile = ""; removeImage = false;
-        }
-        function save() {
-            const a = { key: root.se.key, name: fName.text.trim(), description: fDesc.text.trim(), website: fSite.text.trim(),
-                        location: fLoc.text.trim(), frequency: fFreq.text.trim(), band: fBand.text.trim(),
-                        languages: fLang.text.split(",").map(x => x.trim()).filter(x => x !== ""),
-                        urls: [fUrl.text.trim()].concat((received.urls || []).slice(1)).filter(x => x !== "") };
-            if (imageFile !== "") a.image = imageFile;
-            if (removeImage) a.removeImage = true;
-            Roon.muse("liveRadioStationSave", JSON.parse(JSON.stringify(a)));
-        }
-        Field { id: fName; label: "Name"; original: editor.received.name || "" }
-        Field { id: fDesc; label: "Description"; original: editor.received.description || "" }
-        Field { id: fSite; label: "Website"; original: editor.received.website || "" }
-        Field { id: fLoc; label: "Broadcast location"; original: editor.received.location || "" }
-        Field { id: fFreq; label: "Frequency"; original: editor.received.frequency || "" }
-        Field { id: fBand; label: "Band"; original: editor.received.band || "" }
-        Field { id: fLang; label: "Languages"; original: (editor.received.languages || []).join(", ") }
-        Column {
-            width: parent.width
-            spacing: 2
-            StyledText { text: "Stream URL"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-            Row {
-                width: parent.width
-                spacing: Ui.spacingXS
-                DTextField { id: fUrl; width: parent.width - 88 }
-                DIconButton { anchors.verticalCenter: parent.verticalCenter; icon: "content_copy"; tooltip: "Copy"; onClicked: { clip.copy(fUrl.text); root.toast("Copied to clipboard"); } }
-                DIconButton { anchors.verticalCenter: parent.verticalCenter; icon: "check"; tooltip: "Reset"; visible: fUrl.text !== ((editor.received.urls || [])[0] || editor.received.url || ""); onClicked: fUrl.text = (editor.received.urls || [])[0] || editor.received.url || "" }
+        LoomDialog {
+            id: editor
+            property var received: ({})
+            property string imageFile: ""
+            property bool removeImage: false
+            heading: root.se.title || "Edit station"
+            dialogWidth: 560
+            onClosed: { Roon.muse("liveRadioStationClose", {}); root.pendingKey = ""; }
+            function load(s) {
+                received = s;
+                fName.text = s.name || ""; fDesc.text = s.description || ""; fSite.text = s.website || "";
+                fLoc.text = s.location || ""; fFreq.text = s.frequency || ""; fBand.text = s.band || "";
+                fLang.text = (s.languages || []).join(", "); fUrl.text = (s.urls || [])[0] || s.url || "";
+                imageFile = ""; removeImage = false;
             }
-        }
-        // "Image": the picture, a picker and "Remove image".
-        Row {
-            width: parent.width
-            spacing: Ui.spacingM
-            CoverArt { width: 72; height: 72; radius: Theme.radius("m"); placeholderIcon: "radio"; imageKey: editor.removeImage ? "" : editor.imageFile !== "" ? "file://" + editor.imageFile : (root.se.image || "") }
+            function save() {
+                const a = { key: root.se.key, name: fName.text.trim(), description: fDesc.text.trim(), website: fSite.text.trim(),
+                            location: fLoc.text.trim(), frequency: fFreq.text.trim(), band: fBand.text.trim(),
+                            languages: fLang.text.split(",").map(x => x.trim()).filter(x => x !== ""),
+                            urls: [fUrl.text.trim()].concat((received.urls || []).slice(1)).filter(x => x !== "") };
+                if (imageFile !== "") a.image = imageFile;
+                if (removeImage) a.removeImage = true;
+                Roon.muse("liveRadioStationSave", JSON.parse(JSON.stringify(a)));
+            }
+            Field { id: fName; label: "Name"; original: editor.received.name || "" }
+            Field { id: fDesc; label: "Description"; original: editor.received.description || "" }
+            Field { id: fSite; label: "Website"; original: editor.received.website || "" }
+            Field { id: fLoc; label: "Broadcast location"; original: editor.received.location || "" }
+            Field { id: fFreq; label: "Frequency"; original: editor.received.frequency || "" }
+            Field { id: fBand; label: "Band"; original: editor.received.band || "" }
+            Field { id: fLang; label: "Languages"; original: (editor.received.languages || []).join(", ") }
             Column {
-                anchors.verticalCenter: parent.verticalCenter
-                StyledText { text: "Image"; font.weight: Ui.fontWeightMedium }
+                width: parent.width
+                spacing: 2
+                LineText { text: "Stream URL"; color: Style.onSurfaceVariant; font.pixelSize: Style.fontSizeSmall }
                 Row {
-                    spacing: Ui.spacingXS
-                    DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Add image"; onClicked: { if (Ui.sandboxed) console.log("loom: file picker (sandboxed)"); else imagePicker.open(); } }
-                    DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Remove image"; enabled: !editor.removeImage && (!!root.se.image || editor.imageFile !== ""); onClicked: { editor.imageFile = ""; editor.removeImage = true; } }
+                    width: parent.width
+                    spacing: Style.spacingXS
+                    LoomTextField { id: fUrl; width: parent.width - 88 }
+                    LoomIconButton { anchors.verticalCenter: parent.verticalCenter; iconName: "content_copy"; tooltipText: "Copy"; onClicked: { clipboard.copy(fUrl.text); root.toast("Copied to clipboard"); } }
+                    LoomIconButton { anchors.verticalCenter: parent.verticalCenter; iconName: "check"; tooltipText: "Reset"; visible: fUrl.text !== ((editor.received.urls || [])[0] || editor.received.url || ""); onClicked: fUrl.text = (editor.received.urls || [])[0] || editor.received.url || "" }
                 }
             }
+            // "Image": the picture, a picker and "Remove image".
+            Row {
+                width: parent.width
+                spacing: Style.spacingM
+                CoverArt { width: 72; height: 72; radius: Style.cornerRadiusM; placeholderIcon: "radio"; imageKey: editor.removeImage ? "" : editor.imageFile !== "" ? "file://" + editor.imageFile : (root.se.image || "") }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    LineText { text: "Image"; font.weight: Style.fontWeightMedium }
+                    Row {
+                        spacing: Style.spacingXS
+                        LoomButton { variant: "text"; buttonHeight: Style.buttonHeightXS; text: "Add image"; onClicked: { if (Ui.sandboxed) console.log("loom: file picker (sandboxed)"); else imagePicker.open(); } }
+                        LoomButton { variant: "text"; buttonHeight: Style.buttonHeightXS; text: "Remove image"; enabled: !editor.removeImage && (!!root.se.image || editor.imageFile !== ""); onClicked: { editor.imageFile = ""; editor.removeImage = true; } }
+                    }
+                }
+            }
+            LineText { visible: !!(root.se.error || {}).text; width: parent.width; text: (root.se.error || {}).text || ""; color: Style.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            buttons: [
+                LoomButton { variant: "text"; text: "Cancel"; onClicked: editor.close() },
+                LoomButton { variant: "filled"; text: root.se.saveLabel || "Save"; enabled: !root.se.saving; onClicked: editor.save() }
+            ]
         }
-        StyledText { visible: !!(root.se.error || {}).text; width: parent.width; text: (root.se.error || {}).text || ""; color: Theme.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-        buttons: [
-            DButton { variant: "text"; text: "Cancel"; onClicked: editor.close() },
-            DButton { variant: "filled"; text: root.se.saveLabel || "Save"; enabled: !root.se.saving; onClicked: editor.save() }
-        ]
     }
-    ClipboardHelper { id: clip }
+    ClipboardHelper { id: clipboard }
     FileDialog {
         id: imagePicker
         title: "Image"
         nameFilters: ["Images (*.png *.jpg *.jpeg)"]
-        onAccepted: { editor.imageFile = String(selectedFile).replace(/^file:\/\//, ""); editor.removeImage = false; }
+        onAccepted: { editor.get().imageFile = String(selectedFile).replace(/^file:\/\//, ""); editor.get().removeImage = false; }
     }
 }

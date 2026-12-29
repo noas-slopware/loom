@@ -1,5 +1,6 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
 
 // Roon's review / biography block as an M3 card: the text of the first editorial source (in the
 // user's order) clamped to three lines with Read more, a facts column on the right, and when open,
@@ -31,7 +32,7 @@ Rectangle {
     }
     function formatMarkdown(t) {
         // Headings stay (formatEditorialHtml keeps # lines as headings); Roon's [[id|name]] links become links.
-        return Ui.formatEditorialHtml(String(t).replace(/\[\[(\d+)\|([^\]]+)\]\]/g, "[$2]($1)"), Theme.primary);
+        return Ui.formatEditorialHtml(String(t).replace(/\[\[(\d+)\|([^\]]+)\]\]/g, "[$2]($1)"), Style.primary);
     }
     readonly property var shown: texts.length ? texts[Math.min(current, texts.length - 1)] : null
     // Collapsed, Roon shows the article's first paragraph (never a heading or the start of a
@@ -50,34 +51,34 @@ Rectangle {
     readonly property bool hasFacts: facts.some(f => !!f.value)
     readonly property bool filled: !!shown || hasFacts   // a page with a `visible` of its own asks this too
     visible: filled
-    height: row.height + Ui.spacingL * 2
-    radius: Theme.radius("xl")
-    color: Theme.surfaceContainerLow
-    Behavior on height { NumberAnimation { duration: Ui.defaultSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultSpatial } }
+    height: row.height + Style.spacingL * 2
+    radius: Style.cornerRadiusXL
+    color: Style.hostChipSurface
+    Behavior on height { NumberAnimation { duration: Style.expressiveDurations.expressiveDefaultSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.expressiveCurves.expressiveDefaultSpatial } }
 
     Row {
         id: row
-        x: Ui.spacingL; y: Ui.spacingL
-        width: parent.width - Ui.spacingL * 2
-        spacing: Ui.spacingXL
+        x: Style.spacingL; y: Style.spacingL
+        width: parent.width - Style.spacingL * 2
+        spacing: Style.spacingXL
         Column {
             id: textCol
             visible: !!root.shown
             width: parent.width - (factCol.visible ? factCol.width + parent.spacing : 0)
-            spacing: Ui.spacingS
+            spacing: Style.spacingS
             // A short text would leave the source line and Read more floating halfway up the facts: the gap goes above
             // them, so their middle lines up with the last fact's line.
             readonly property real gap: factCol.visible ? factCol.height - clipBox.height - srcRow.height - spacing
                                                          + (srcRow.height - Math.ceil(factLine.height)) / 2
                                                          - (sources.visible ? sources.height + spacing : 0) : 0
-            FontMetrics { id: factLine; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeSmall }
+            FontMetrics { id: factLine; font.family: Style.fontFamily; font.pixelSize: Style.fontSizeSmall }
             // Markdown ignores maximumLineCount: clip the first paragraph to three lines with a fade.
             Item {
                 id: clipBox
                 width: parent.width
                 height: root.open ? body.implicitHeight : Math.min(body.implicitHeight, root.clampHeight)
                 clip: true
-                StyledText {
+                LineText {
                     id: body
                     width: parent.width
                     // Collapsed, Roon shows the opening paragraph without pictures; open shows
@@ -94,7 +95,7 @@ Rectangle {
                     HoverHandler { cursorShape: body.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor }
                     wrapMode: Text.WordWrap
                     elide: Text.ElideNone
-                    font.pixelSize: Ui.fontSizeLarge
+                    font.pixelSize: Style.fontSizeLarge
                     lineHeight: 1.35
                 }
                 Rectangle {
@@ -103,8 +104,8 @@ Rectangle {
                     width: parent.width
                     height: 28
                     gradient: Gradient {
-                        GradientStop { position: 0; color: Theme.withAlpha(Theme.surfaceContainerLow, 0) }
-                        GradientStop { position: 1; color: Theme.surfaceContainerLow }
+                        GradientStop { position: 0; color: Style.withAlpha(Style.hostChipSurface, 0) }
+                        GradientStop { position: 1; color: Style.hostChipSurface }
                     }
                 }
             }
@@ -116,23 +117,23 @@ Rectangle {
             Row {
                 id: srcRow
                 width: parent.width
-                spacing: Ui.spacingS
-                StyledText {
+                spacing: Style.spacingS
+                LineText {
                     width: parent.width - (more.visible ? more.width + parent.spacing : 0)
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.shown ? "From " + root.shown.source + (root.shown.author ? " · " + root.shown.author : "") : ""
                     textFormat: Text.PlainText
-                    color: Theme.onSurfaceVariant
-                    font.pixelSize: Ui.fontSizeSmall
+                    color: Style.onSurfaceVariant
+                    font.pixelSize: Style.fontSizeSmall
                 }
-                DButton {
+                LoomButton {
                     id: more
                     visible: root.hasMore
                     variant: "text"
                     text: root.open ? "Show less" : "Read more"
                     iconName: root.open ? "expand_less" : "expand_more"
                     iconTrailing: true
-                    buttonHeight: Ui.buttonHeightXS
+                    buttonHeight: Style.buttonHeightXS
                     onClicked: root.open = !root.open
                 }
             }
@@ -141,10 +142,10 @@ Rectangle {
                 id: sources
                 visible: root.open && root.texts.length > 1
                 width: parent.width
-                spacing: Ui.spacingXS
+                spacing: Style.spacingXS
                 Repeater {
                     model: root.texts
-                    delegate: DChip {
+                    delegate: LoomChip {
                         required property var modelData
                         required property int index
                         text: modelData.source + (modelData.language ? " · " + modelData.language : "")
@@ -158,15 +159,15 @@ Rectangle {
             id: factCol
             visible: root.hasFacts
             width: root.shown ? 220 : parent.width
-            spacing: Ui.spacingXS
+            spacing: Style.spacingXS
             Repeater {
                 model: root.facts
                 delegate: Row {
                     required property var modelData
                     visible: !!modelData.value
-                    spacing: Ui.spacingM
-                    StyledText { width: 104; text: modelData.label; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; color: Theme.onSurfaceVariant }
-                    StyledText { width: factCol.width - 104 - Ui.spacingM; text: modelData.value; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap }
+                    spacing: Style.spacingM
+                    LineText { width: 104; text: modelData.label; font.pixelSize: Style.fontSizeSmall; font.weight: Style.fontWeightMedium; color: Style.onSurfaceVariant }
+                    LineText { width: factCol.width - 104 - Style.spacingM; text: modelData.value; font.pixelSize: Style.fontSizeSmall; wrapMode: Text.WordWrap }
                 }
             }
         }

@@ -1,5 +1,6 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
 
 // History with Roon's selection bar (Select, then count / play / ⋯ / Edit). Edit is Roon's history editor (docs: Library
 // edits > History): Move plays (to another profile) and Delete plays (confirmed); both work on the rows' playOid, or on Select
@@ -61,11 +62,11 @@ LibraryListPage {
             barWidth: root.width - root.margin * 2
             Component.onCompleted: root.bar = historyBar
             tools: Component {
-                DButton {
+                LoomButton {
                     variant: root.selecting ? "filled" : "tonal"
                     iconName: "checklist"
                     text: "Select"
-                    buttonHeight: Ui.buttonHeightXS
+                    buttonHeight: Style.buttonHeightXS
                     onClicked: root.sel.toggleMode()
                 }
             }
@@ -74,7 +75,7 @@ LibraryListPage {
     // Roon's history editor, opened by the bar's Edit: move the selected plays to another profile or delete them. It takes the
     // same selection the bar has (the rows' playOids, or Select all of the whole history).
     property int editCount: sel.all ? ((Roon.selectionBar || {}).surface === "history" ? (Roon.selectionBar.count || 0) : 0) : sel.keys.length
-    function openEditor() { editDlg.chosen = ""; editDlg.open(); }
+    function openEditor() { editDlg.get().chosen = ""; editDlg.get().open(); }
     function playArgs(extra) {
         const a = sel.all ? { page: "history", all: true, except: sel.exceptKeys } : { plays: sel.keys };
         return Object.assign(a, extra || {});
@@ -83,82 +84,90 @@ LibraryListPage {
     // Screenshot hook: the editor's two calls once (Move plays to a profile, Delete plays), as they go out for this selection.
     function shotFire() { Roon.muse("historyMove", root.playArgs({ profile: "98" })); Roon.muse("historyDelete", root.playArgs()); }
     // Screenshot hooks (Main.qml showPage history-delete / history-move).
-    function openDeleteConfirm() { deleteDlg.open(); }
-    function openMoveMenu() { openEditor(); moveDlg.open(); }
-    DDialog {
+    function openDeleteConfirm() { deleteDlg.get().open(); }
+    function openMoveMenu() { openEditor(); moveDlg.get().open(); }
+    Lazy {
         id: editDlg
-        property string chosen: ""
-        heading: "History editor"
-        dialogWidth: 480
-        StyledText {
-            width: parent.width
-            text: root.editCount === 1 ? "Editing 1 play" : "Editing " + root.editCount + " plays"
-            color: Theme.onSurfaceVariant
-        }
-        Column {
-            width: parent.width
-            spacing: Ui.spacingS
-            DButton {
-                variant: "tonal"; iconName: "drive_file_move"
-                text: root.editCount === 1 ? "Move 1 play" : "Move " + root.editCount + " plays"
-                enabled: root.editCount > 0 && root.otherProfiles.length > 0
-                onClicked: { editDlg.close(); moveDlg.open(); }
-            }
-            StyledText {
+        LoomDialog {
+            id: editDlg
+            property string chosen: ""
+            heading: "History editor"
+            dialogWidth: 480
+            LineText {
                 width: parent.width
-                visible: root.otherProfiles.length === 0
-                text: "There is no other profile."
-                color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall
+                text: root.editCount === 1 ? "Editing 1 play" : "Editing " + root.editCount + " plays"
+                color: Style.onSurfaceVariant
             }
-        }
-        Column {
-            width: parent.width
-            spacing: Ui.spacingS
-            DButton {
-                variant: "tonal"; iconName: "delete"; text: "Delete plays"
-                enabled: root.editCount > 0
-                onClicked: deleteDlg.open()
-            }
-            StyledText {
+            Column {
                 width: parent.width
-                text: "Remove plays from your history."
-                color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall
-            }
-        }
-        buttons: [ DButton { variant: "text"; text: "Close"; onClicked: editDlg.close() } ]
-    }
-    DDialog {
-        id: moveDlg
-        heading: root.editCount === 1 ? "Move 1 play" : "Move " + root.editCount + " plays"
-        Repeater {
-            model: root.otherProfiles
-            delegate: ListRow {
-                required property var modelData
-                required property int index
-                width: parent.width
-                height: 64
-                first: index === 0
-                last: index === root.otherProfiles.length - 1
-                onClicked: {
-                    const n = root.editCount;
-                    Roon.muse("historyMove", root.playArgs({ profile: modelData.oid }));
-                    root.toast(n === 1 ? "Moved 1 play" : "Moved " + n + " plays");
-                    moveDlg.close();
-                    editDlg.close();
-                    root.closeSelection();
+                spacing: Style.spacingS
+                LoomButton {
+                    variant: "tonal"; iconName: "drive_file_move"
+                    text: root.editCount === 1 ? "Move 1 play" : "Move " + root.editCount + " plays"
+                    enabled: root.editCount > 0 && root.otherProfiles.length > 0
+                    onClicked: { editDlg.close(); moveDlg.get().open(); }
                 }
-                CoverArt { id: pav; width: 40; height: 40; circle: true; anchors.verticalCenter: parent.verticalCenter; imageKey: modelData.image || ""; placeholderText: Ui.initials(modelData.name || ""); requestSize: 80 }
-                StyledText { anchors.left: pav.right; anchors.leftMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; text: modelData.name || ""; font.pixelSize: Ui.fontSizeLarge }
+                LineText {
+                    width: parent.width
+                    visible: root.otherProfiles.length === 0
+                    text: "There is no other profile."
+                    color: Style.onSurfaceVariant; font.pixelSize: Style.fontSizeSmall
+                }
             }
+            Column {
+                width: parent.width
+                spacing: Style.spacingS
+                LoomButton {
+                    variant: "tonal"; iconName: "delete"; text: "Delete plays"
+                    enabled: root.editCount > 0
+                    onClicked: deleteDlg.get().open()
+                }
+                LineText {
+                    width: parent.width
+                    text: "Remove plays from your history."
+                    color: Style.onSurfaceVariant; font.pixelSize: Style.fontSizeSmall
+                }
+            }
+            buttons: [ LoomButton { variant: "text"; text: "Close"; onClicked: editDlg.close() } ]
         }
-        buttons: [ DButton { variant: "text"; text: "Cancel"; onClicked: { moveDlg.close(); editDlg.open(); } } ]
     }
-    ConfirmDialog {
+    Lazy {
+        id: moveDlg
+        LoomDialog {
+            id: moveDlg
+            heading: root.editCount === 1 ? "Move 1 play" : "Move " + root.editCount + " plays"
+            Repeater {
+                model: root.otherProfiles
+                delegate: ListRow {
+                    required property var modelData
+                    required property int index
+                    width: parent.width
+                    height: 64
+                    first: index === 0
+                    last: index === root.otherProfiles.length - 1
+                    onClicked: {
+                        const n = root.editCount;
+                        Roon.muse("historyMove", root.playArgs({ profile: modelData.oid }));
+                        root.toast(n === 1 ? "Moved 1 play" : "Moved " + n + " plays");
+                        moveDlg.close();
+                        editDlg.item?.close();
+                        root.closeSelection();
+                    }
+                    CoverArt { id: pav; width: 40; height: 40; circle: true; anchors.verticalCenter: parent.verticalCenter; imageKey: modelData.image || ""; placeholderText: Ui.initials(modelData.name || ""); requestSize: 80 }
+                    LineText { anchors.left: pav.right; anchors.leftMargin: Style.spacingM; anchors.verticalCenter: parent.verticalCenter; text: modelData.name || ""; font.pixelSize: Style.fontSizeLarge }
+                }
+            }
+            buttons: [ LoomButton { variant: "text"; text: "Cancel"; onClicked: { moveDlg.close(); editDlg.get().open(); } } ]
+        }
+    }
+    Lazy {
         id: deleteDlg
-        heading: "Delete history"
-        message: root.editCount === 1 ? "Are you sure you want to remove 1 item from your play history?"
-                                      : "Are you sure you want to remove " + root.editCount + " items from your play history?"
-        confirmText: "Delete plays"
-        onConfirmed: { Roon.muse("historyDelete", root.playArgs()); editDlg.close(); root.closeSelection(); }
+        ConfirmDialog {
+            heading: "Delete history"
+            message: root.editCount === 1 ? "Are you sure you want to remove 1 item from your play history?"
+                                          : "Are you sure you want to remove " + root.editCount + " items from your play history?"
+            confirmText: "Delete plays"
+            onConfirmed: { Roon.muse("historyDelete", root.playArgs()); editDlg.item?.close(); root.closeSelection(); }
+        }
     }
 }

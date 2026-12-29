@@ -1,11 +1,13 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // The top bar's warning triangle list (docs: Alerts): background work in progress or finished, and what needs attention
 // (warning, error). Roon's own words come in the rows. An action goes to its Settings page (target) or opens its link
 // (url); the stale background work notice has Roon's "Remind Me Later".
-DDialog {
+LoomDialog {
     id: root
     readonly property var a: Roon.alerts || ({})
     readonly property var items: a.items || []
@@ -20,21 +22,21 @@ DDialog {
         return sev === "error" ? "error" : sev === "warning" ? "warning" : sev === "progress" ? "sync" : complete ? "check_circle" : "info";
     }
     function severityColor(sev) {
-        return sev === "error" ? Theme.error : sev === "warning" ? Theme.tertiary : sev === "progress" ? Theme.primary : Theme.onSurfaceVariant;
+        return sev === "error" ? Style.error : sev === "warning" ? Style.tertiary : sev === "progress" ? Style.primary : Style.onSurfaceVariant;
     }
-    StyledText {
+    LineText {
         visible: root.items.length === 0
         width: parent.width
         text: "Nothing needs your attention."
-        color: Theme.onSurfaceVariant
+        color: Style.onSurfaceVariant
     }
     // dialog_bgwork's "Next scheduled: Starting at 2 AM (in 5 hours)." (alerts.nextScheduled).
     readonly property var nextSched: a.nextScheduled || null
-    StyledText {
+    LineText {
         visible: !!root.nextSched && !!root.nextSched.text
         width: parent.width
         text: root.nextSched ? (root.nextSched.text || "") : ""
-        color: Theme.onSurfaceVariant
+        color: Style.onSurfaceVariant
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
     }
@@ -48,14 +50,14 @@ DDialog {
             readonly property bool open: !!root.openRow[it.id]
             readonly property bool hasMore: !!it.detail
             width: parent.width
-            height: content.height + Ui.spacingL * 2
+            height: content.height + Style.spacingL * 2
             first: index === 0
             last: index === root.items.length - 1
-            restColor: Theme.surfaceContainerLow
             interactive: hasMore
             onClicked: { const o = Object.assign({}, root.openRow); o[it.id] = !o[it.id]; root.openRow = o; }
             DIcon {
                 id: sev
+                size: Style.iconSize
                 anchors.left: parent.left
                 // centred on the title line (it sat at the row's top, 11 px above the title)
                 y: content.y + (titleLine.height - height) / 2
@@ -66,87 +68,88 @@ DDialog {
             Column {
                 id: content
                 anchors.left: sev.right
-                anchors.leftMargin: Ui.spacingM
+                anchors.leftMargin: Style.spacingM
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: Ui.spacingXS
+                spacing: Style.spacingXS
                 Item {
                     id: titleLine
                     width: parent.width
                     height: Math.max(titleText.implicitHeight, row.hasMore ? infoBtn.height : 0)
-                    StyledText {
+                    LineText {
                         id: titleText
                         anchors.left: parent.left
                         anchors.right: infoBtn.visible ? infoBtn.left : parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.it.title + (row.it.severity === "progress" ? ":" : "")
-                        font.pixelSize: Ui.fontSizeLarge
-                        font.weight: Ui.fontWeightMedium
+                        font.pixelSize: Style.fontSizeLarge
+                        font.weight: Style.fontWeightMedium
                     }
                     // Roon's popup_bgwork_info: a black popup with white text explains the row.
-                    DIconButton {
+                    LoomIconButton {
                         id: infoBtn
                         visible: row.hasMore
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        buttonSize: Ui.buttonHeightXS
-                        icon: "info"
-                        iconSize: Ui.iconSizeMedium
-                        tooltip: "More information"
-                        onClicked: infoPopup.opened ? infoPopup.close() : infoPopup.open()
+                        buttonSize: Style.buttonHeightXS
+                        iconName: "info"
+                        iconSize: Style.iconSizeMedium
+                        tooltipText: "More information"
+                        onClicked: infoPopup.shown ? infoPopup.item?.close() : infoPopup.get().open()
                     }
-                    Popup {
+                    Lazy {
                         id: infoPopup
-                        parent: infoBtn
-                        x: infoBtn.width - width
-                        y: infoBtn.height + Ui.spacingXS
-                        width: Math.min(320, root.width - Ui.spacingXL * 2)
-                        padding: Ui.spacingM
-                        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-                        background: Rectangle { color: Theme.inverseSurface; radius: Theme.radius("s") }
-                        contentItem: StyledText {
-                            text: row.it.detail || ""
-                            color: Theme.inverseOnSurface
-                            wrapMode: Text.WordWrap
-                            elide: Text.ElideNone
-                            font.pixelSize: Ui.fontSizeSmall
+                        LoomPopup {
+                            sheet: false
+                            parent: infoBtn
+                            x: infoBtn.width - width
+                            y: infoBtn.height + Style.spacingXS
+                            width: Math.min(320, root.width - Style.spacingXL * 2)
+                            padding: Style.spacingM
+                            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                            contentItem: LineText {
+                                text: row.it.detail || ""
+                                wrapMode: Text.WordWrap
+                                elide: Text.ElideNone
+                                font.pixelSize: Style.fontSizeSmall
+                            }
                         }
                     }
                 }
-                StyledText { width: parent.width; text: row.it.text; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant }
+                LineText { width: parent.width; text: row.it.text; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Style.onSurfaceVariant }
                 // dialog_background_work_stale: "Next Scheduled: starting at 2 AM (in 5 hours)".
-                StyledText {
+                LineText {
                     visible: row.it.kind === "bgworkStale" && !!root.nextSched && !!root.nextSched.staleText
                     width: parent.width
                     text: root.nextSched ? (root.nextSched.staleText || "") : ""
-                    wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant
+                    wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Style.onSurfaceVariant
                 }
                 Rectangle {
                     visible: !!row.it.progress && row.it.progress.total > 0
                     width: parent.width; height: 6; radius: 3
-                    color: Theme.secondaryContainer
+                    color: Style.secondaryContainer
                     Rectangle {
                         width: parent.width * Math.min(1, ((row.it.progress || {}).done || 0) / Math.max(1, (row.it.progress || {}).total || 1))
-                        height: parent.height; radius: 3; color: Theme.primary
+                        height: parent.height; radius: 3; color: Style.primary
                     }
                 }
-                StyledText {
+                LineText {
                     visible: row.hasMore && row.open
                     width: parent.width
                     text: row.it.detail || ""
                     wrapMode: Text.WordWrap
                     elide: Text.ElideNone
-                    font.pixelSize: Ui.fontSizeSmall
-                    color: Theme.onSurfaceVariant
+                    font.pixelSize: Style.fontSizeSmall
+                    color: Style.onSurfaceVariant
                 }
                 Row {
-                    spacing: Ui.spacingS
-                    topPadding: visible ? Ui.spacingXS : 0
+                    spacing: Style.spacingS
+                    topPadding: visible ? Style.spacingXS : 0
                     visible: !!row.it.action || row.it.kind === "bgworkStale" || row.hasMore
-                    DButton {
+                    LoomButton {
                         visible: !!row.it.action
                         variant: "tonal"
-                        buttonHeight: Ui.buttonHeightXS
+                        buttonHeight: Style.buttonHeightXS
                         text: row.it.action ? row.it.action.label : ""
                         onClicked: {
                             if (row.it.action.url) { Ui.openExternal(row.it.action.url); return; }
@@ -155,10 +158,10 @@ DDialog {
                         }
                     }
                     // Loom's own inline explanation stays next to Roon's info popup.
-                    DButton {
+                    LoomButton {
                         visible: row.hasMore
                         variant: "text"
-                        buttonHeight: Ui.buttonHeightXS
+                        buttonHeight: Style.buttonHeightXS
                         text: row.open ? "Show less" : "Learn more"
                         onClicked: { const o = Object.assign({}, root.openRow); o[row.it.id] = !o[row.it.id]; root.openRow = o; }
                     }
@@ -170,22 +173,22 @@ DDialog {
     // "Clean up" / "Pause all" / "Resume all"; "No current exports." when there is none.
     readonly property var ex: Roon.exportRun || ({})
     readonly property bool hasExport: !!ex.status
-    StyledText { width: parent.width; topPadding: Ui.spacingL; text: "Exports"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
-    StyledText { visible: !root.hasExport; text: "No current exports."; color: Theme.onSurfaceVariant }
+    LineText { width: parent.width; topPadding: Style.spacingL; text: "Exports"; font.pixelSize: Style.fontSizeLarge; font.weight: Style.fontWeightMedium }
+    LineText { visible: !root.hasExport; text: "No current exports."; color: Style.onSurfaceVariant }
     Column {
         visible: root.hasExport
         width: parent.width
-        spacing: Ui.spacingXS
-        StyledText { width: parent.width; text: root.ex.title || ""; font.weight: Ui.fontWeightMedium }
-        StyledText { width: parent.width; text: (root.ex.completedTrackCount || 0) + " of " + (root.ex.trackCount || 0) + " tracks"; color: Theme.onSurfaceVariant }
-        StyledText { visible: (root.ex.failedTrackCount || 0) > 0; text: root.ex.failedTrackCount === 1 ? "1 track failed" : root.ex.failedTrackCount + " tracks failed"; color: Theme.error }
-        StyledText { width: parent.width; text: "To get a detailed view of your completed, failed, or in-progress exports, check the exports list."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.pixelSize: Ui.fontSizeSmall }
+        spacing: Style.spacingXS
+        LineText { width: parent.width; text: root.ex.title || ""; font.weight: Style.fontWeightMedium }
+        LineText { width: parent.width; text: (root.ex.completedTrackCount || 0) + " of " + (root.ex.trackCount || 0) + " tracks"; color: Style.onSurfaceVariant }
+        LineText { visible: (root.ex.failedTrackCount || 0) > 0; text: root.ex.failedTrackCount === 1 ? "1 track failed" : root.ex.failedTrackCount + " tracks failed"; color: Style.error }
+        LineText { width: parent.width; text: "To get a detailed view of your completed, failed, or in-progress exports, check the exports list."; color: Style.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.pixelSize: Style.fontSizeSmall }
         Row {
-            spacing: Ui.spacingS
-            DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Clean up"; enabled: !!root.ex.dest && !root.ex.running; onClicked: Roon.muse("exportCleanUp") }
-            DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Pause all"; enabled: !!root.ex.running; onClicked: Roon.muse("exportPauseAll") }
-            DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Resume all"; enabled: !root.ex.running && (root.ex.status === "Paused" || String(root.ex.status).indexOf("Fail") >= 0); onClicked: Roon.muse("exportResumeAll") }
+            spacing: Style.spacingS
+            LoomButton { variant: "text"; buttonHeight: Style.buttonHeightXS; text: "Clean up"; enabled: !!root.ex.dest && !root.ex.running; onClicked: Roon.muse("exportCleanUp") }
+            LoomButton { variant: "text"; buttonHeight: Style.buttonHeightXS; text: "Pause all"; enabled: !!root.ex.running; onClicked: Roon.muse("exportPauseAll") }
+            LoomButton { variant: "text"; buttonHeight: Style.buttonHeightXS; text: "Resume all"; enabled: !root.ex.running && (root.ex.status === "Paused" || String(root.ex.status).indexOf("Fail") >= 0); onClicked: Roon.muse("exportResumeAll") }
         }
     }
-    buttons: [ DButton { variant: "text"; text: "Done"; onClicked: root.close() } ]
+    buttons: [ LoomButton { variant: "text"; text: "Done"; onClicked: root.close() } ]
 }

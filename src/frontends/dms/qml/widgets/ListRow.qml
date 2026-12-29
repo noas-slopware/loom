@@ -1,20 +1,18 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
+import qs.DCommon.Widgets
 
-// M3 Expressive segmented list item: its own container, 2 px from its neighbours,
-// corners 4 at rest (16 on the group's outer edge), 12 hovered, 16 pressed or selected.
-// Put children in it; set first/last for the group's outer corners.
-Rectangle {
+// The library's list row, with Loom's content in it: set first/last for the group's outer corners. An interactive row takes
+// the click, the keys and the row's menu; one that only holds content and its own controls is just the card.
+DListRow {
     id: root
     property bool first: false
     property bool last: false
     property bool selected: false
-    property color restColor: Theme.surfaceContainerLow
-    // false: a row that only holds content and its own controls (settings rows with a
-    // button group, a status chip...). No state layer, no pointing hand, no click.
+    property color restColor: Style.hostChipSurface
     property bool interactive: true
     default property alias content: inner.data
-    readonly property bool hovered: interactive && mouse.containsMouse
     // Right-click / touch long-press asks for the row's menu at the pointer: contextRequested
     // for a page that handles it, or menuKind + menuOid (+ menuHint) for the shared item menu.
     property string menuKind
@@ -33,40 +31,32 @@ Rectangle {
     property bool selectable: false
     signal selectRequested
     signal doubleClicked
-    // Keyboard: an interactive row takes Tab, Enter and Space press it.
-    activeFocusOnTab: interactive
+    firstInGroup: first
+    lastInGroup: last
+    focusPolicy: interactive ? Qt.StrongFocus : Qt.NoFocus
     Keys.onPressed: ev => { if (interactive && (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space)) { root.clicked(); ev.accepted = true; } }
 
-    // Shape changes only on press and selection; hover is the state layer alone (no shape motion).
-    readonly property real _state: selected || (interactive && mouse.pressed) ? Theme.radius("l") : Theme.radius("xs")
-    readonly property real _outer: Theme.radius("l")
-
-    implicitHeight: 56
-    color: selected ? Theme.secondaryContainer : restColor
-    topLeftRadius: first ? Math.max(_outer, _state) : _state
-    topRightRadius: topLeftRadius
-    bottomLeftRadius: last ? Math.max(_outer, _state) : _state
-    bottomRightRadius: bottomLeftRadius
-    Behavior on topLeftRadius { NumberAnimation { duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastSpatial } }
-    Behavior on bottomLeftRadius { NumberAnimation { duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastSpatial } }
-
-    Rectangle {
-        anchors.fill: parent
-        topLeftRadius: root.topLeftRadius
-        topRightRadius: root.topRightRadius
-        bottomLeftRadius: root.bottomLeftRadius
-        bottomRightRadius: root.bottomRightRadius
-        color: root.selected ? Theme.onSecondaryContainer : Theme.onSurface
-        opacity: mouse.pressed ? Ui.pressOpacity : root.activeFocus ? Ui.focusOpacity : mouse.containsMouse ? Ui.hoverOpacity : 0
-        Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects } }
+    background: Rectangle {
+        id: card
+        color: root.selected || root.visualFocus ? Style.selectedContainer : root.restColor
+        border.width: Style.layerOutlineWidth
+        border.color: Style.outlineMedium
+        topLeftRadius: root.first ? Style.groupedListOuterRadius : Style.groupedListInnerRadius
+        topRightRadius: topLeftRadius
+        bottomLeftRadius: root.last ? Style.groupedListOuterRadius : Style.groupedListInnerRadius
+        bottomRightRadius: bottomLeftRadius
     }
-    MouseArea {
+    StateLayer {
         id: mouse
-        anchors.fill: parent
+        disabled: !root.interactive || !root.enabled
         enabled: root.interactive
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: mouse => { if (!ctx.consumeClick()) { if (root.selectable && (mouse.modifiers & Qt.ControlModifier)) root.selectRequested(); else root.clicked(); } }
+        focused: root.visualFocus
+        stateColor: root.selected ? Style.onSelectedContainer : Style.onSurface
+        topLeftRadius: card.topLeftRadius
+        topRightRadius: card.topRightRadius
+        bottomLeftRadius: card.bottomLeftRadius
+        bottomRightRadius: card.bottomRightRadius
+        onClicked: ev => { if (!ctx.consumeClick()) { if (root.selectable && (ev.modifiers & Qt.ControlModifier)) root.selectRequested(); else root.clicked(); } }
         onDoubleClicked: root.doubleClicked()
     }
     ContextTap {
@@ -81,7 +71,7 @@ Rectangle {
     Item {
         id: inner
         anchors.fill: parent
-        anchors.leftMargin: Ui.spacingL
-        anchors.rightMargin: Ui.spacingL
+        anchors.leftMargin: Style.spacingL
+        anchors.rightMargin: Style.spacingL
     }
 }

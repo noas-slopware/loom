@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's volume OSD (volume_feedback_panel): shown for a moment after a volume key or a mute, a
 // large volume icon and beside it the level of a one-endpoint zone, "+" or "-" for an Incremental
@@ -25,19 +27,19 @@ Rectangle {
     parent: Overlay.overlay
     anchors.centerIn: parent
     z: 1000
-    width: row.implicitWidth + Ui.spacingXL * 2
+    width: row.implicitWidth + Style.spacingXL * 2
     height: 88
-    radius: Theme.radius("xl")
-    color: Theme.withAlpha(Theme.inverseSurface, 0.88)
+    radius: Style.cornerRadiusXL
+    color: Style.withAlpha(Style.inverseSurface, 0.88)
     opacity: 0
     visible: opacity > 0
-    Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects } }
+    Behavior on opacity { NumberAnimation { duration: Style.expressiveDurations.expressiveEffects } }
     Timer { id: hide; interval: 1400; onTriggered: root.opacity = 0 }
     Row {
         id: row
         anchors.centerIn: parent
-        spacing: Ui.spacingL
-        DIcon { name: root.muted ? "volume_off" : "volume_up"; size: 48; filled: true; color: Theme.inverseOnSurface; anchors.verticalCenter: parent.verticalCenter }
-        StyledText { text: root.visible ? root.text() : ""; font.pixelSize: Ui.fontSizeXXLarge; color: Theme.inverseOnSurface; anchors.verticalCenter: parent.verticalCenter }
+        spacing: Style.spacingL
+        DIcon { name: root.muted ? "volume_off" : "volume_up"; size: 48; filled: true; color: Style.inverseOnSurface; anchors.verticalCenter: parent.verticalCenter }
+        LineText { text: root.visible ? root.text() : ""; font.pixelSize: Style.fontSizeXXLarge; color: Style.inverseOnSurface; anchors.verticalCenter: parent.verticalCenter }
     }
 }

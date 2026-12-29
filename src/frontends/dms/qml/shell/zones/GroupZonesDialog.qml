@@ -1,13 +1,15 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's "Zone grouping" (dialog_group_zones): the selected zone's own endpoints under "Currently in
 // zone" (its first endpoint stays and is not listed), the link candidates of that first endpoint
 // under "Add to zone" (one row per candidate zone, with its now playing and a play / pause), the
 // zones that can't join ("<n> zones can't be grouped here." and "Why?"), then Save: `group {zone,
 // outputs}` with the first endpoint plus every ticked one. zoneOp drives "Linking...".
-DDialog {
+LoomDialog {
     id: root
     heading: "Zone grouping"
     dialogWidth: 440
@@ -42,8 +44,8 @@ DDialog {
         picked = on ? rest : rest.concat(ids);
     }
     // Screenshot hooks.
-    function showWhy() { whyDlg.open(); }
-    function showInfo() { zoneInfo.begin(incompatible.length ? incompatible[0].id : zoneId); }
+    function showWhy() { whyDlg.get().open(); }
+    function showInfo() { zoneInfo.get().begin(incompatible.length ? incompatible[0].id : zoneId); }
     function save() {
         saving = true;
         Roon.muse("group", { zone: zoneId, outputs: [first.id].concat(picked) });
@@ -60,13 +62,14 @@ DDialog {
     }
 
     component Tick: DIcon {
+        size: Style.iconSize
         property bool on: false
         name: on ? "check_box" : "check_box_outline_blank"
         filled: on
-        color: on ? Theme.primary : Theme.onSurfaceVariant
+        color: on ? Style.primary : Style.onSurfaceVariant
     }
 
-    StyledText { visible: root.current.length > 0; text: "Currently in zone"; color: Theme.primary; font.weight: Ui.fontWeightMedium }
+    LineText { visible: root.current.length > 0; text: "Currently in zone"; color: Style.primary; font.weight: Style.fontWeightMedium }
     Repeater {
         model: root.current
         delegate: Rectangle {
@@ -74,23 +77,22 @@ DDialog {
             required property var modelData
             readonly property bool on: root.picked.indexOf(modelData.id) >= 0
             width: parent.width
-            height: Math.max(52, curLines.implicitHeight + Ui.spacingM * 2)
-            radius: Theme.radius("m")
-            color: on ? Theme.secondaryContainer : Theme.surfaceContainerHighest
-            StateLayer { hovered: cm.containsMouse; pressed: cm.pressed }
-            MouseArea { id: cm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.toggle([cur.modelData.id]) }
+            height: Math.max(52, curLines.implicitHeight + Style.spacingM * 2)
+            radius: Style.cornerRadiusM
+            color: on ? Style.secondaryContainer : Style.chipSurfaceNested
+            StateLayer { id: cm; anchors.fill: parent; onClicked: root.toggle([cur.modelData.id]) }
             Row {
                 anchors.fill: parent
-                anchors.leftMargin: Ui.spacingM
-                anchors.rightMargin: Ui.spacingM
-                spacing: Ui.spacingM
+                anchors.leftMargin: Style.spacingM
+                anchors.rightMargin: Style.spacingM
+                spacing: Style.spacingM
                 Tick { on: cur.on; anchors.verticalCenter: parent.verticalCenter }
                 EndpointLines { id: curLines; width: parent.width - 40; output: cur.modelData; renamable: true; anchors.verticalCenter: parent.verticalCenter }
             }
         }
     }
 
-    StyledText { visible: root.candidateZones.length > 0; text: "Add to zone"; color: Theme.primary; font.weight: Ui.fontWeightMedium; topPadding: Ui.spacingS }
+    LineText { visible: root.candidateZones.length > 0; text: "Add to zone"; color: Style.primary; font.weight: Style.fontWeightMedium; topPadding: Style.spacingS }
     Repeater {
         model: root.candidateZones
         delegate: Rectangle {
@@ -100,34 +102,33 @@ DDialog {
             readonly property bool on: ids.length > 0 && ids.every(i => root.picked.indexOf(i) >= 0)
             readonly property var np: modelData.nowPlaying || ({})
             width: parent.width
-            height: candCol.implicitHeight + Ui.spacingM * 2
-            radius: Theme.radius("m")
-            color: on ? Theme.secondaryContainer : Theme.surfaceContainerHighest
-            StateLayer { hovered: am.containsMouse; pressed: am.pressed }
-            MouseArea { id: am; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.toggle(cand.ids) }
+            height: candCol.implicitHeight + Style.spacingM * 2
+            radius: Style.cornerRadiusM
+            color: on ? Style.secondaryContainer : Style.chipSurfaceNested
+            StateLayer { id: am; anchors.fill: parent; onClicked: root.toggle(cand.ids) }
             Row {
                 anchors.fill: parent
-                anchors.margins: Ui.spacingM
-                spacing: Ui.spacingM
+                anchors.margins: Style.spacingM
+                spacing: Style.spacingM
                 Tick { on: cand.on; anchors.verticalCenter: parent.verticalCenter }
                 Column {
                     id: candCol
-                    width: parent.width - 40 - candPlay.width - Ui.spacingM * 2
+                    width: parent.width - 40 - candPlay.width - Style.spacingM * 2
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
-                    StyledText { width: parent.width; text: cand.np.title || "Nothing playing"; font.weight: Ui.fontWeightMedium }
-                    StyledText { width: parent.width; visible: text !== ""; text: cand.np.title ? cand.np.artist || "" : ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                    LineText { width: parent.width; text: cand.np.title || "Nothing playing"; font.weight: Style.fontWeightMedium }
+                    LineText { width: parent.width; visible: text !== ""; text: cand.np.title ? cand.np.artist || "" : ""; color: Style.onSurfaceVariant; font.pixelSize: Style.fontSizeSmall }
                     Repeater {
                         model: cand.modelData.outputs || []
                         delegate: EndpointLines { required property var modelData; width: candCol.width; output: modelData }
                     }
                 }
-                DIconButton {
+                LoomIconButton {
                     id: candPlay
                     anchors.verticalCenter: parent.verticalCenter
-                    icon: cand.modelData.state === "playing" ? "pause" : "play_arrow"
+                    iconName: cand.modelData.state === "playing" ? "pause" : "play_arrow"
                     iconFilled: true
-                    tooltip: cand.modelData.state === "playing" ? "Pause" : "Play"
+                    tooltipText: cand.modelData.state === "playing" ? "Pause" : "Play"
                     onClicked: Roon.muse("playpause", { zone: cand.modelData.id })
                 }
             }
@@ -136,64 +137,67 @@ DDialog {
 
     Row {
         visible: root.incompatible.length > 0
-        spacing: Ui.spacingS
-        topPadding: Ui.spacingS
-        StyledText {
+        spacing: Style.spacingS
+        topPadding: Style.spacingS
+        LineText {
             text: root.incompatible.length === 1 ? "1 zone can't be grouped here." : root.incompatible.length + " zones can't be grouped here."
-            color: Theme.onSurfaceVariant
+            color: Style.onSurfaceVariant
             anchors.verticalCenter: parent.verticalCenter
         }
         LinkText {
             text: "Why?"
-            color: Theme.primary
+            color: Style.primary
             anchors.verticalCenter: parent.verticalCenter
-            onActivated: whyDlg.open()
+            onActivated: whyDlg.get().open()
         }
     }
-    StyledText {
+    LineText {
         visible: !!root.op.error && root.op.op === "link" && root.op.state === "failed"
         width: parent.width
         text: root.op.error || ""
-        color: Theme.error
+        color: Style.error
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
     }
 
     // "Why?" (win_group_endpoint_unavailable).
-    DDialog {
+    Lazy {
         id: whyDlg
-        dialogWidth: 420
-        StyledText { width: parent.width; text: "The following can't be grouped with the currently selected zone:"; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-        Repeater {
-            model: root.incompatible
-            delegate: Row {
-                required property var modelData
-                width: parent.width
-                spacing: Ui.spacingS
-                StyledText { width: parent.width - 40 - Ui.spacingS; text: modelData.name || "Unnamed"; anchors.verticalCenter: parent.verticalCenter }
-                DIconButton { icon: "info"; tooltip: "Zone info"; anchors.verticalCenter: parent.verticalCenter; onClicked: zoneInfo.begin(modelData.id) }
+        LoomDialog {
+            id: whyDlg
+            dialogWidth: 420
+            LineText { width: parent.width; text: "The following can't be grouped with the currently selected zone:"; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            Repeater {
+                model: root.incompatible
+                delegate: Row {
+                    required property var modelData
+                    width: parent.width
+                    spacing: Style.spacingS
+                    LineText { width: parent.width - 40 - Style.spacingS; text: modelData.name || "Unnamed"; anchors.verticalCenter: parent.verticalCenter }
+                    LoomIconButton { iconName: "info"; tooltipText: "Zone info"; anchors.verticalCenter: parent.verticalCenter; onClicked: zoneInfo.get().begin(modelData.id) }
+                }
             }
+            LineText { width: parent.width; text: "It is only possible to group zones with other zones of the same type (e.g., AirPlay with AirPlay)"; color: Style.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            LineText {
+                width: parent.width
+                textFormat: Text.StyledText
+                text: "Zones that use RAAT (like Roon Bridge or Roon Ready devices) can be linked with each other, unless they're configured as Private zones."
+                linkColor: Style.primary
+                color: Style.onSurfaceVariant
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                onLinkActivated: link => Ui.openWeb(link)
+                MouseArea { anchors.fill: parent; acceptedButtons: Qt.NoButton; cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
+            }
+            buttons: [ LoomButton { variant: "text"; text: "Close"; onClicked: whyDlg.close() } ]
         }
-        StyledText { width: parent.width; text: "It is only possible to group zones with other zones of the same type (e.g., AirPlay with AirPlay)"; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-        StyledText {
-            width: parent.width
-            textFormat: Text.StyledText
-            text: "Zones that use RAAT (like Roon Bridge or Roon Ready devices) can be linked with each other, unless they're configured as Private zones."
-            linkColor: Theme.primary
-            color: Theme.onSurfaceVariant
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-            onLinkActivated: link => Ui.openWeb(link)
-            MouseArea { anchors.fill: parent; acceptedButtons: Qt.NoButton; cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
-        }
-        buttons: [ DButton { variant: "text"; text: "Close"; onClicked: whyDlg.close() } ]
     }
-    ZoneInfoDialog { id: zoneInfo }
+    Lazy { id: zoneInfo; ZoneInfoDialog {} }
 
     buttons: [
-        BusyIndicator { visible: root.linking; running: visible; width: 32; height: 32 },
-        StyledText { visible: root.linking; text: "Linking..."; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent ? parent.verticalCenter : undefined },
-        DButton { variant: "text"; text: "Cancel"; onClicked: root.close() },
-        DButton { variant: "filled"; text: "Save"; enabled: !root.linking && !!root.first.id; onClicked: root.save() }
+        DLoadingIndicator { visible: root.linking; running: visible; size: 32; },
+        LineText { visible: root.linking; text: "Linking..."; color: Style.onSurfaceVariant; anchors.verticalCenter: parent ? parent.verticalCenter : undefined },
+        LoomButton { variant: "text"; text: "Cancel"; onClicked: root.close() },
+        LoomButton { variant: "filled"; text: "Save"; enabled: !root.linking && !!root.first.id; onClicked: root.save() }
     ]
 }

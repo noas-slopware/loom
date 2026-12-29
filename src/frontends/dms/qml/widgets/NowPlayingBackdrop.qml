@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 import Loom
+import qs.DCommon.Common
 
 // Now Playing's background: the cover, blurred, over the whole page, laid out like DMS's
 // Widgets/MediaArtBackdrop.qml: an explicitly sized square of side max(w, h) * 1.1 centred on
@@ -21,7 +22,7 @@ Item {
     property bool textPage: false
     property bool channel: false
     property bool clean: false
-    property real radius: Theme.radius("xl")
+    property real radius: Style.cornerRadiusXL
 
     readonly property real extent: Math.max(width, height) * 1.1
     readonly property int decodeSize: Math.min(384, Math.max(128, Math.ceil(extent / 128) * 128))
@@ -104,7 +105,7 @@ Item {
         maskThresholdMin: 0.5
         maskSpreadAtMin: 1.0
         opacity: photo.status === Image.Ready ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Ui.slowEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveSlowEffects } }
+        Behavior on opacity { NumberAnimation { duration: Style.expressiveDurations.expressiveSlowEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.expressiveCurves.expressiveSlowEffects } }
     }
 
     // Scrim: a flat surface tint keeps text readable over any cover, darker toward the bottom
@@ -112,16 +113,16 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: root.radius
-        color: root.clean && !Theme.isLight ? Theme.withAlpha("#000000", 0.9)
-             : Theme.withAlpha(Theme.surface, (root.photoKey !== "" ? (Theme.isLight ? 0.4 : 0.55) : (Theme.isLight ? 0.55 : 0.6))
+        color: root.clean && !Style.isLightMode ? Style.withAlpha("#000000", 0.9)
+             : Style.withAlpha(Style.surface, (root.photoKey !== "" ? (Style.isLightMode ? 0.4 : 0.55) : (Style.isLightMode ? 0.55 : 0.6))
                                               + (root.textPage ? 0.18 : 0) + (root.channel ? 0.1 : 0))
     }
     Rectangle {
         anchors.fill: parent
         radius: root.radius
         gradient: Gradient {
-            GradientStop { position: 0.45; color: Theme.withAlpha(Theme.surface, 0) }
-            GradientStop { position: 1.0; color: Theme.withAlpha(Theme.surface, 0.85) }
+            GradientStop { position: 0.45; color: Style.withAlpha(Style.surface, 0) }
+            GradientStop { position: 1.0; color: Style.withAlpha(Style.surface, 0.85) }
         }
     }
 
@@ -145,9 +146,9 @@ Item {
             property: "opacity"
             from: 0
             to: 1
-            duration: Ui.slowEffects
+            duration: Style.expressiveDurations.expressiveSlowEffects
             easing.type: Easing.BezierSpline
-            easing.bezierCurve: Ui.curveSlowEffects
+            easing.bezierCurve: Style.expressiveCurves.expressiveSlowEffects
         }
         Image {
             id: img
@@ -170,7 +171,7 @@ Item {
             source: img
             autoPaddingEnabled: false
             blurEnabled: true
-            blurMax: 32
+            blurMax: 64
             blur: 1.0
             saturation: 0.1
         }

@@ -1,6 +1,7 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Every ⋯ / right-click / long-press item menu, drawn from what loomd sends: `trackMenu.menu` is Roon's own add menu
 // (docs/ipc-protocol.md "Item menus (Roon's entries and order)"). It has a header (the object and its heart), Roon's three
@@ -11,9 +12,9 @@ import Loom
 // Play actions are not part of Roon's menu (they live on the play button's own menu). Rows that have no play button here
 // get them after Roon's entries, never between them. The library edits (hide, rescan, delete...) are not here: Roon keeps
 // them in the editor and on the selection bar.
-Popup {
+LoomMenu {
     id: root
-    focus: true
+    placesItself: true
     readonly property var t: Roon.trackMenu
     readonly property string kind: t.kind || "track"
     // What the opener told loomd (context, playlistItem, tagOid, credited, ...), kept here: Roon needs it again for some entries.
@@ -55,7 +56,6 @@ Popup {
     signal removeStation(string oid, string title)
     // The object id Edit... names: an album menu opened from the page's header has an empty one (the open album).
     readonly property string editOid: kind === "queue" ? (t.trackOid || "") : (t.oid || (kind === "album" ? (Roon.album.oid || "") : ""))
-    ClipboardHelper { id: clip }
     function copyText(text) { clip.copy(text); toast("Copied to clipboard."); }
 
     // Where the menu wants its top-right corner (under the ⋯ it came from) and the button's height
@@ -65,8 +65,6 @@ Popup {
     // true: the menu's top-left corner is the pointer (right-click / long-press); false: its
     // top-right corner hangs under a ⋯ button.
     property bool atPointer: false
-    // Phone widths: a bottom sheet over a scrim, like the rest of the shell's sheets. This is Roon's `smallscreen` too.
-    readonly property bool sheet: parent ? parent.width < 600 : false
 
     // Roon's opener flags per page. A page that knows better passes its own hint.context; the rest get what the page
     // they sit on would say (pageContext, set by Main from the current page), and cells in grids and shelves are
@@ -82,7 +80,6 @@ Popup {
     property bool waiting: false
     // loomd (or a Core that is gone, or --mock) never answered: say so instead of spinning for ever.
     property bool gaveUp: false
-    Timer { id: giveUpTimer; interval: 4000; onTriggered: root.gaveUp = true }
     function prepare(k, oid, h) {
         gaveUp = false;
         giveUpTimer.restart();
@@ -100,11 +97,6 @@ Popup {
         }
         waiting = true;
         waitTimer.restart();
-    }
-    Timer { id: waitTimer; interval: 900; onTriggered: { if (root.waiting) { root.waiting = false; root.open(); } } }
-    Connections {
-        target: Roon
-        function onTrackMenuChanged() { if (root.waiting && !!Roon.trackMenu.menu) { root.waiting = false; waitTimer.stop(); root.open(); } }
     }
     // anchorItem: the ⋯ button; hint: what the row already shows ({title, subtitle, image, context, playlistItem, ...}).
     function openFor(kind, oid, anchorItem, hint) {
@@ -148,32 +140,16 @@ Popup {
             return 0;
         if (sheet)
             return parent.height - height;
-        const gap = atPointer ? 0 : Ui.spacingXS;
+        const gap = atPointer ? 0 : Style.spacingXS;
         const below = anchorPoint.y + gap;
         const above = anchorPoint.y - anchorHeight - gap - height;
         return below + height <= parent.height - margins ? below : above >= margins ? above : Math.max(margins, parent.height - height - margins);
     }
-    modal: sheet
-    dim: sheet
-    Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
     onClosed: waiting = false
 
     readonly property real maxHeight: parent ? (sheet ? parent.height * 0.8 : parent.height - margins * 2) : 600
-    width: sheet ? (parent ? parent.width : 320) : 320
+    width: 320
     height: Math.min(implicitHeight, maxHeight)
-    padding: Ui.spacingXS
-    margins: sheet ? 0 : Ui.spacingS
-    background: Rectangle {
-        color: Theme.surfaceContainerLow
-        radius: Theme.radius("l")
-        border.width: 1
-        border.color: Theme.withAlpha(Theme.outlineVariant, 0.5)
-    }
-    enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Ui.fastEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastEffects }
-        NumberAnimation { property: "scale"; from: 0.92; to: 1; duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastSpatial }
-    }
-    exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Ui.fastEffects } }
 
     // ---- what is drawn --------------------------------------------------------------------------------------------
     // The kind as Roon's calls name it (a composer is a performer).
@@ -219,7 +195,7 @@ Popup {
         }
     }
     // Rows: Roon's entries as loomd sent them, then (only where DMS has no play button for the row) the play actions.
-    function rows() {
+    function entryRows() {
         const out = [];
         const m = root.menu;
         if (!m)
@@ -418,226 +394,156 @@ Popup {
         act(h);
     }
 
-    // One left edge for everything: the header, the quick group and the rows all start at `inset`.
-    readonly property real inset: Ui.spacingS
-    component Entry: Rectangle {
-        id: row
-        property var entry: ({})
-        width: parent ? parent.width : 0
-        height: entry.kind === "separator" ? 9 : entry.kind === "header" ? 32 : 44
-        radius: Theme.radius("xs")
-        color: "transparent"
-        ToolTip.visible: !!entry.tip && area.containsMouse
-        ToolTip.delay: 600
-        ToolTip.text: entry.tip || ""
-        // A switch loomd marks `enabled: false` stays on the menu, greyed (Roon's Roon Radio switches without a streaming service).
-        readonly property bool usable: entry.kind === "entry" && entry.enabled !== false
-        opacity: entry.kind === "entry" && !usable ? 0.38 : 1
-        activeFocusOnTab: usable
-        Keys.onPressed: ev => { if (usable && (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space)) { root.trigger(row.entry); ev.accepted = true; } }
-        Accessible.role: entry.kind === "entry" ? Accessible.MenuItem : Accessible.Separator
-        Accessible.name: entry.text || ""
-        Rectangle {
-            visible: row.entry.kind === "separator"
-            anchors.centerIn: parent
-            width: parent.width - root.inset * 2
-            height: 1
-            color: Theme.outlineVariant
-            opacity: 0.6
-        }
-        StateLayer { visible: row.usable; radius: row.radius; hovered: area.containsMouse; pressed: area.pressed; focused: row.activeFocus }
-        StyledText {
-            visible: row.entry.kind === "header"
-            x: root.inset
+    // Header: what this menu is about, with its heart (Roon: tooltip "Favorite"). The queue's ⋮ has none.
+    Item {
+        visible: root.kind !== "queueAll"
+        width: parent.width
+        height: visible ? 48 + Style.spacingS * 2 : 0
+        CoverArt {
+            id: headCover
+            x: Style.spacingS
             anchors.verticalCenter: parent.verticalCenter
-            text: row.entry.text || ""
-            font.pixelSize: Ui.fontSizeSmall
-            font.weight: Ui.fontWeightMedium
-            color: Theme.onSurfaceVariant
+            width: 48; height: 48
+            imageKey: root.head.image || root.t.image || ""
+            circle: !!root.head.round || !!root.t.round
+            radius: Style.cornerRadiusS
+            requestSize: 96
+            placeholderIcon: root.kind === "artist" || root.kind === "composer" ? "person" : root.kind === "playlist" || root.kind === "mix" ? "queue_music"
+                             : root.kind === "tag" ? "sell" : root.kind === "genre" ? "category" : root.kind === "station" ? "radio" : root.kind === "work" ? "library_music" : "album"
         }
-        Row {
-            visible: row.entry.kind === "entry"
-            x: root.inset
+        Column {
+            anchors.left: headCover.right
+            anchors.leftMargin: Style.spacingM
+            anchors.right: heart.visible ? heart.left : parent.right
+            anchors.rightMargin: Style.spacingS
             anchors.verticalCenter: parent.verticalCenter
-            spacing: Ui.spacingM
-            Item {
-                width: 24; height: 24
-                anchors.verticalCenter: parent.verticalCenter
-                DIcon { anchors.centerIn: parent; name: row.entry.toggle ? (row.entry.checked ? "check_box" : "check_box_outline_blank") : (row.entry.icon || ""); visible: !row.entry.image; color: Theme.onSurfaceVariant }
-                CoverArt {
-                    anchors.fill: parent
-                    visible: !!row.entry.image
-                    imageKey: row.entry.image || ""
-                    radius: Theme.radius("xs")
-                    requestSize: 64
-                    placeholderIcon: row.entry.icon || "album"
-                }
-            }
-            StyledText {
-                anchors.verticalCenter: parent.verticalCenter
-                text: row.entry.text || ""
-                width: row.width - root.inset * 2 - 24 - Ui.spacingM
-                font.pixelSize: Ui.fontSizeMedium
+            LineText { width: parent.width; text: root.head.title || root.t.title || ""; font.pixelSize: Style.fontSizeLarge; font.weight: Style.fontWeightMedium }
+            LineText {
+                width: parent.width
+                visible: text !== ""
+                text: root.head.subtitle || root.t.subtitle || ""
+                color: Style.onSurfaceVariant
             }
         }
-        MouseArea {
-            id: area
-            anchors.fill: parent
-            enabled: row.usable
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: root.trigger(row.entry)
+        LoomIconButton {
+            id: heart
+            visible: !!root.head.heart
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            iconName: "favorite"
+            iconFilled: root.head.heart === "unfavorite"
+            iconColor: root.head.heart === "unfavorite" ? Style.primary : Style.onSurfaceVariant
+            tooltipText: "Favorite"
+            onClicked: root.heartTrigger()
         }
     }
-
-    contentItem: Flickable {
-        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
-        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
-        id: flick
-        implicitHeight: body.implicitHeight
-        contentHeight: body.implicitHeight
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        interactive: contentHeight > height
-        ScrollBar.vertical: ScrollBar { policy: flick.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-        SmoothWheel {}
-        Column {
-            id: body
-            width: flick.width
-            spacing: 2
-            // Header: what this menu is about, with its heart (Roon: tooltip "Favorite"). The queue's ⋮ has none.
-            Item {
-                visible: root.kind !== "queueAll"
-                width: parent.width
-                height: visible ? 48 + Ui.spacingS * 2 : 0
-                CoverArt {
-                    id: headCover
-                    x: root.inset
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 48; height: 48
-                    imageKey: root.head.image || root.t.image || ""
-                    circle: !!root.head.round || !!root.t.round
-                    radius: Theme.radius("s")
-                    requestSize: 96
-                    placeholderIcon: root.kind === "artist" || root.kind === "composer" ? "person" : root.kind === "playlist" || root.kind === "mix" ? "queue_music"
-                                     : root.kind === "tag" ? "sell" : root.kind === "genre" ? "category" : root.kind === "station" ? "radio" : root.kind === "work" ? "library_music" : "album"
-                }
+    // Quick actions: Roon's three tiles as one connected group. Greyed when they don't apply, drawn selected when they are
+    // on ("Remove from library").
+    Row {
+        id: quickRow
+        visible: root.quick.length > 0
+        x: Style.spacingS
+        width: parent.width - Style.spacingS * 2
+        spacing: Style.groupedListGap
+        bottomPadding: Style.spacingS
+        Repeater {
+            model: root.quick
+            delegate: StyledButton {
+                id: tile
+                required property var modelData
+                required property int index
+                readonly property bool on: !!modelData.selected
+                readonly property color contentColor: !enabled ? Style.onSurface_38 : on ? Style.onSecondaryContainer : Style.onSurface
+                width: (quickRow.width - quickRow.spacing * (root.quick.length - 1)) / root.quick.length
+                height: 72
+                topLeftRadius: index === 0 ? Style.cornerRadiusM : Style.cornerRadiusXS
+                bottomLeftRadius: topLeftRadius
+                topRightRadius: index === root.quick.length - 1 ? Style.cornerRadiusM : Style.cornerRadiusXS
+                bottomRightRadius: topRightRadius
+                color: on ? Style.secondaryContainer : Style.chipSurfaceNested
+                enabled: !!modelData.enabled
+                text: modelData.label
+                Accessible.checked: on
+                onClicked: root.tileTrigger(modelData)
+                StateLayer { control: tile; disabled: !tile.enabled; stateColor: tile.contentColor }
+                FocusRing { visible: tile.visualFocus }
                 Column {
-                    anchors.left: headCover.right
-                    anchors.leftMargin: Ui.spacingM
-                    anchors.right: heart.visible ? heart.left : parent.right
-                    anchors.rightMargin: Ui.spacingS
-                    anchors.verticalCenter: parent.verticalCenter
-                    StyledText { width: parent.width; text: root.head.title || root.t.title || ""; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
-                    StyledText {
+                    anchors.top: parent.top
+                    anchors.topMargin: Style.spacingM
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: parent.width - Style.spacingS
+                    spacing: Style.spacingXXS
+                    DIcon {
+                        size: Style.iconSize
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        name: tile.modelData.id === "library" ? (tile.on ? "library_add_check" : "library_add")
+                              : tile.modelData.id === "playlist" ? "playlist_add" : tile.modelData.id === "tag" ? "sell" : (tile.on ? "event_available" : "schedule")
+                        color: tile.contentColor
+                    }
+                    LineText {
                         width: parent.width
-                        visible: text !== ""
-                        text: root.head.subtitle || root.t.subtitle || ""
-                        color: Theme.onSurfaceVariant
+                        horizontalAlignment: Text.AlignHCenter
+                        text: tile.modelData.label
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
+                        maximumLineCount: 2
+                        lineHeight: 0.9
+                        font.pixelSize: Style.fontSizeSmall
+                        color: tile.contentColor
                     }
                 }
-                DIconButton {
-                    id: heart
-                    visible: !!root.head.heart
-                    anchors.right: parent.right
-                    anchors.rightMargin: root.inset - (buttonSize - Ui.iconSize) / 2
-                    anchors.verticalCenter: parent.verticalCenter
-                    icon: "favorite"
-                    iconFilled: root.head.heart === "unfavorite"
-                    iconColor: root.head.heart === "unfavorite" ? Theme.primary : Theme.onSurfaceVariant
-                    tooltip: "Favorite"
-                    onClicked: root.heartTrigger()
-                }
-            }
-            // Quick actions: Roon's three tiles as an M3E connected button group. Greyed when they don't apply,
-            // drawn selected when they are on ("Remove from library").
-            Row {
-                id: quickRow
-                visible: root.quick.length > 0
-                x: root.inset
-                width: parent.width - root.inset * 2
-                spacing: 2
-                bottomPadding: visible ? Ui.spacingXS : 0
-                Repeater {
-                    model: root.quick
-                    delegate: Rectangle {
-                        id: q
-                        required property var modelData
-                        required property int index
-                        readonly property bool on: !!modelData.selected
-                        width: (quickRow.width - 4) / 3
-                        height: 72
-                        topLeftRadius: index === 0 ? Theme.radius("m") : Theme.radius("xs")
-                        bottomLeftRadius: topLeftRadius
-                        topRightRadius: index === root.quick.length - 1 ? Theme.radius("m") : Theme.radius("xs")
-                        bottomRightRadius: topRightRadius
-                        color: on ? Theme.secondaryContainer : Theme.surfaceContainerHigh
-                        opacity: modelData.enabled ? 1 : 0.38
-                        activeFocusOnTab: modelData.enabled
-                        Keys.onPressed: ev => { if (modelData.enabled && (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space)) { root.tileTrigger(modelData); ev.accepted = true; } }
-                        Accessible.role: Accessible.Button
-                        Accessible.name: modelData.label
-                        Accessible.checked: on
-                        // The state layer takes the button's own corners, so it never pokes out of them.
-                        Rectangle {
-                            anchors.fill: parent
-                            topLeftRadius: q.topLeftRadius; bottomLeftRadius: q.bottomLeftRadius
-                            topRightRadius: q.topRightRadius; bottomRightRadius: q.bottomRightRadius
-                            color: q.on ? Theme.onSecondaryContainer : Theme.onSurface
-                            opacity: qa.pressed ? Ui.pressOpacity : q.activeFocus ? Ui.focusOpacity : qa.containsMouse && q.modelData.enabled ? Ui.hoverOpacity : 0
-                            Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects } }
-                        }
-                        Column {
-                            anchors.top: parent.top
-                            anchors.topMargin: Ui.spacingM
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: parent.width - Ui.spacingS
-                            spacing: 2
-                            DIcon {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                name: q.modelData.id === "library" ? (q.on ? "library_add_check" : "library_add")
-                                      : q.modelData.id === "playlist" ? "playlist_add" : q.modelData.id === "tag" ? "sell" : (q.on ? "event_available" : "schedule")
-                                color: q.on ? Theme.onSecondaryContainer : Theme.onSurface
-                            }
-                            StyledText {
-                                width: parent.width
-                                horizontalAlignment: Text.AlignHCenter
-                                text: q.modelData.label
-                                wrapMode: Text.WordWrap
-                                elide: Text.ElideNone
-                                maximumLineCount: 2
-                                lineHeight: 0.9
-                                font.pixelSize: Ui.fontSizeSmall
-                                color: q.on ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
-                            }
-                        }
-                        MouseArea {
-                            id: qa
-                            anchors.fill: parent
-                            enabled: q.modelData.enabled
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.tileTrigger(q.modelData)
-                        }
-                    }
-                }
-            }
-            // Roon's list: flat, in the order loomd gave.
-            Repeater {
-                model: root.rows()
-                delegate: Entry {
-                    required property var modelData
-                    entry: modelData
-                }
-            }
-            // Nothing from loomd (yet): the header above is what the row knew.
-            Item {
-                visible: !root.menu
-                width: parent.width
-                height: visible ? 56 : 0
-                BusyIndicator { anchors.centerIn: parent; width: 32; height: 32; visible: !root.gaveUp; running: visible }
-                StyledText { anchors.centerIn: parent; visible: root.gaveUp; text: "Your Roon Server didn't send this menu."; color: Theme.onSurfaceVariant }
             }
         }
+    }
+    // What isn't a row (a menu's children are).
+    readonly property list<QtObject> parts: [
+        ClipboardHelper { id: clip },
+        Timer { id: giveUpTimer; interval: 4000; onTriggered: root.gaveUp = true },
+        Timer { id: waitTimer; interval: 900; onTriggered: { if (root.waiting) { root.waiting = false; root.open(); } } },
+        Connections {
+            target: Roon
+            function onTrackMenuChanged() { if (root.waiting && !!Roon.trackMenu.menu) { root.waiting = false; waitTimer.stop(); root.open(); } }
+        },
+        Component { id: divider; DMenuDivider {} },
+        Component {
+            id: row
+            DMenuItem {
+                // A switch loomd marks `enabled: false` stays on the menu, greyed (Roon's Roon Radio switches without a streaming service).
+                readonly property var entry: parent && parent.entry || ({})
+                text: entry.text || ""
+                iconName: entry.toggle ? (entry.checked ? "check_box" : "check_box_outline_blank") : entry.image ? " " : (entry.icon || " ")
+                enabled: entry.enabled !== false
+                Accessible.role: Accessible.MenuItem
+                onClicked: root.trigger(entry)
+                CoverArt {
+                    visible: !!parent.entry.image
+                    x: Style.spacingM
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Style.menuItemIconSize; height: width
+                    imageKey: parent.entry.image || ""
+                    radius: Style.cornerRadiusXS
+                    requestSize: 64
+                    placeholderIcon: parent.entry.icon || "album"
+                }
+            }
+        }
+    ]
+    // Roon's list: flat, in the order loomd gave.
+    Repeater {
+        model: root.entryRows()
+        delegate: Loader {
+            required property var modelData
+            readonly property var entry: modelData
+            width: parent ? parent.width : 0
+            sourceComponent: modelData.kind === "separator" ? divider : row
+        }
+    }
+    // Nothing from loomd (yet): the header above is what the row knew.
+    Item {
+        visible: !root.menu
+        width: parent.width
+        height: visible ? 56 : 0
+        DLoadingIndicator { anchors.centerIn: parent; size: 32; visible: !root.gaveUp; running: visible }
+        LineText { anchors.centerIn: parent; visible: root.gaveUp; text: "Your Roon Server didn't send this menu."; color: Style.onSurfaceVariant }
     }
 }

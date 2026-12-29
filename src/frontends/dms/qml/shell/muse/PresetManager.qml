@@ -1,9 +1,10 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
 
 // Roon's "Manage presets": the list of presets with Rename and delete on each; Rename takes a
 // new name, delete asks first. Used for MUSE presets and for saved EQs.
-DDialog {
+LoomDialog {
     id: root
     property var presets: []
     property string emptyText: "You don't have any presets"
@@ -18,11 +19,11 @@ DDialog {
 
     dialogWidth: 460
     bodySpacing: 2
-    StyledText {
+    LineText {
         visible: root.presets.length === 0
         width: parent.width
         text: root.emptyText
-        color: Theme.onSurfaceVariant
+        color: Style.onSurfaceVariant
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
     }
@@ -32,55 +33,58 @@ DDialog {
             id: row
             required property var modelData
             required property int index
-            width: root.width - Ui.spacingXL * 2
+            width: root.width - Style.spacingXL * 2
             height: 56
             first: index === 0
             last: index === root.presets.length - 1
-            restColor: Theme.surfaceContainerLow
             interactive: root.canLoad
             onClicked: { root.close(); root.loadPreset(row.modelData.oid); }
-            StyledText {
+            LineText {
                 anchors.left: parent.left
                 anchors.right: actions.left
-                anchors.rightMargin: Ui.spacingS
+                anchors.rightMargin: Style.spacingS
                 anchors.verticalCenter: parent.verticalCenter
                 text: row.modelData.name
-                font.pixelSize: Ui.fontSizeLarge
+                font.pixelSize: Style.fontSizeLarge
             }
             Row {
                 id: actions
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                DButton {
+                LoomButton {
                     variant: "text"
                     text: "Rename"
-                    buttonHeight: Ui.buttonHeightXS
+                    buttonHeight: Style.buttonHeightXS
                     anchors.verticalCenter: parent.verticalCenter
-                    onClicked: { root.target = row.modelData.oid; root.targetName = row.modelData.name; rename.ask(row.modelData.name); }
+                    onClicked: { root.target = row.modelData.oid; root.targetName = row.modelData.name; rename.get().ask(row.modelData.name); }
                 }
-                DIconButton {
-                    icon: "delete"
-                    tooltip: "Delete"
+                LoomIconButton {
+                    iconName: "delete"
+                    tooltipText: "Delete"
                     anchors.verticalCenter: parent.verticalCenter
-                    onClicked: { root.target = row.modelData.oid; root.targetName = row.modelData.name; confirm.open(); }
+                    onClicked: { root.target = row.modelData.oid; root.targetName = row.modelData.name; confirm.get().open(); }
                 }
             }
         }
     }
-    buttons: [ DButton { variant: "text"; text: "Done"; onClicked: root.close() } ]
+    buttons: [ LoomButton { variant: "text"; text: "Done"; onClicked: root.close() } ]
 
-    TextPrompt {
+    Lazy {
         id: rename
-        heading: root.renameHeading
-        label: root.renameLabel
-        emptyError: "Enter a name for your preset"
-        onAccepted: text => root.rename(root.target, text)
+        TextPrompt {
+            heading: root.renameHeading
+            label: root.renameLabel
+            emptyError: "Enter a name for your preset"
+            onAccepted: text => root.rename(root.target, text)
+        }
     }
-    ConfirmDialog {
+    Lazy {
         id: confirm
-        heading: "Delete preset?"
-        message: "Are you sure you want to delete this preset? This can't be undone."
-        confirmText: "Delete"
-        onConfirmed: root.remove(root.target)
+        ConfirmDialog {
+            heading: "Delete preset?"
+            message: "Are you sure you want to delete this preset? This can't be undone."
+            confirmText: "Delete"
+            onConfirmed: root.remove(root.target)
+        }
     }
 }

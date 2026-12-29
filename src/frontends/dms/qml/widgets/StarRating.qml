@@ -1,5 +1,7 @@
 import QtQuick
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's album rating: five stars in half steps, `value` 0..10 (-1 or 0 = no rating). Hover shows
 // what a click would set; a click on the star that is already the rating clears it. rated(stars)
@@ -34,7 +36,7 @@ Item {
                     size: root.starSize
                     name: root.shown >= star.full ? "star" : root.shown === star.full - 1 ? "star_half" : "star"
                     filled: root.shown >= star.full - 1
-                    color: root.shown >= star.full - 1 ? (root.hoverHalf > 0 ? Theme.primary : root.muted ? Theme.outline : Theme.tertiary) : Theme.outlineVariant
+                    color: root.shown >= star.full - 1 ? (root.hoverHalf > 0 ? Style.primary : root.muted ? Style.outline : Style.tertiary) : Style.outlineVariant
                 }
             }
         }

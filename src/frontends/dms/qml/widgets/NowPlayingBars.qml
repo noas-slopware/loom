@@ -1,12 +1,13 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
 
 // The playing track's marker in track lists (Roon marks it the same way everywhere):
 // three rounded bars in the accent colour. They bounce while the zone plays and rest
 // still when paused; no animation runs otherwise.
 Item {
     id: root
-    property color color: Theme.primary
+    property color color: Style.primary
     readonly property bool running: visible && Roon.playing
     implicitWidth: 18
     implicitHeight: 16

@@ -1,10 +1,11 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
 
 // Roon's dialog_share_link (socialshare.broo): "Share album" / "Share track" / "Share artist" with the item's
 // picture and names, "Copy link" and "Email", and Loom's own Mastodon and Bluesky; the link is fetched when it opens. A link that can't be
 // opened is ShellA's shareError.
-DDialog {
+LoomDialog {
     id: root
     property string kind: "album"
     signal toast(string text)
@@ -30,27 +31,27 @@ DDialog {
     Row {
         visible: (root.itemTitle !== "" || root.image !== "")
         width: parent.width
-        spacing: Ui.spacingM
+        spacing: Style.spacingM
         CoverArt { width: 64; height: 64; imageKey: root.image; visible: root.image !== ""; circle: root.kind === "artist" }
         Column {
-            width: parent.width - 64 - Ui.spacingM
+            width: parent.width - 64 - Style.spacingM
             anchors.verticalCenter: parent.verticalCenter
-            StyledText { width: parent.width; text: root.itemTitle; font.weight: Ui.fontWeightMedium; font.pixelSize: Ui.fontSizeLarge }   // the dialogs' sans, as every other item line in a dialog
-            StyledText { visible: root.itemSubtitle !== ""; width: parent.width; text: root.itemSubtitle; color: Theme.onSurfaceVariant }
+            LineText { width: parent.width; text: root.itemTitle; font.weight: Style.fontWeightMedium; font.pixelSize: Style.fontSizeLarge }   // the dialogs' sans, as every other item line in a dialog
+            LineText { visible: root.itemSubtitle !== ""; width: parent.width; text: root.itemSubtitle; color: Style.onSurfaceVariant }
         }
     }
-    StyledText { visible: root.mine && !!root.link.loading; width: parent.width; text: "Getting the link…"; color: Theme.onSurfaceVariant }
-    StyledText { visible: root.mine && !!root.link.failed; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Loom couldn't make a link for this."; color: Theme.error }
+    LineText { visible: root.mine && !!root.link.loading; width: parent.width; text: "Getting the link…"; color: Style.onSurfaceVariant }
+    LineText { visible: root.mine && !!root.link.failed; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Loom couldn't make a link for this."; color: Style.error }
     ClipboardHelper { id: clip }
     // Where to: two by two, so all four keep their names on a phone too.
     Grid {
         id: ways
         width: parent.width
-        topPadding: Ui.spacingS
+        topPadding: Style.spacingS
         columns: 2
-        spacing: Ui.spacingS
+        spacing: Style.spacingS
         readonly property real cell: (width - spacing) / 2
-        DButton {
+        LoomButton {
             width: ways.cell
             variant: "filled"
             iconName: "content_copy"
@@ -58,7 +59,7 @@ DDialog {
             enabled: root.ready
             onClicked: { clip.copy(root.link.url); root.close(); root.toast("Sharable link created"); }
         }
-        DButton {
+        LoomButton {
             width: ways.cell
             variant: "tonal"
             iconName: "mail"
@@ -68,5 +69,5 @@ DDialog {
         }
         ShareSites { buttonWidth: ways.cell; enabled: root.ready; onShare: site => Ui.shareText(site, root.postText) }
     }
-    buttons: DButton { variant: "text"; text: "Done"; onClicked: root.close() }
+    buttons: LoomButton { variant: "text"; text: "Done"; onClicked: root.close() }
 }

@@ -1,5 +1,6 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
 
 // Screens from the reference that aren't built yet.
 Item {
@@ -10,7 +11,7 @@ Item {
         folders: "Folders", settings: "Settings"
     })
     PageHeader {
-        x: Ui.spacingXXL + Ui.spacingL
+        x: (Style.spacingXL + Style.spacingS) + Style.spacingL
         title: titles[page] || page
         subtitle: "Not built yet."
     }

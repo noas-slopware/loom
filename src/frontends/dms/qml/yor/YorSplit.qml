@@ -1,4 +1,5 @@
 import QtQuick
+import Loom
 
 // A page in two parts: the words and the picture. Side by side where there is room, one under the other on a phone and a card.
 Item {

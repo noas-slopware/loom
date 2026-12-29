@@ -1,11 +1,12 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import Loom
+import qs.DCommon.Common
 
 // Roon's merge dialog (dialog_merge_performers / dialog_merge_works, docs/ipc-protocol.md "Merge"): the artists, composers or
 // compositions picked in the browser, "Select a primary ...", and a click on a row is the choice (mergeCommit {primary}); the
 // others' content is redirected to it. loomd answers `mergeInfo`; after the merge it becomes {merged: true|false}.
-DDialog {
+LoomDialog {
     id: root
     readonly property var info: Roon.mergeInfo || ({})
     readonly property bool works: info.kind === "work"
@@ -33,18 +34,18 @@ DDialog {
     function snack(t) { root.toast(t); }
     onClosed: Roon.muse("mergeClear", {})
 
-    StyledText {
+    LineText {
         width: parent.width
         text: root.info.prompt || ""
-        font.pixelSize: Ui.fontSizeLarge
-        font.weight: Ui.fontWeightMedium
+        font.pixelSize: Style.fontSizeLarge
+        font.weight: Style.fontWeightMedium
         visible: text !== ""
     }
-    StyledText {
+    LineText {
         width: parent.width
         visible: text !== ""
         text: root.info.text || ""
-        color: Theme.onSurfaceVariant
+        color: Style.onSurfaceVariant
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
     }
@@ -66,7 +67,7 @@ DDialog {
                 height: root.works ? 88 : 72
                 first: index === 0
                 last: index === root.items.length - 1
-                restColor: Theme.surfaceContainerHighest
+                restColor: Style.chipSurfaceNested
                 onClicked: Roon.muse("mergeCommit", { primary: String(row.modelData.oid) })
                 CoverArt {
                     id: art
@@ -74,24 +75,24 @@ DDialog {
                     width: root.works ? 56 : 48; height: width
                     imageKey: row.modelData.image || ""
                     circle: !root.works
-                    radius: Theme.radius("s")
+                    radius: Style.cornerRadiusS
                     requestSize: 112
                     placeholderIcon: root.works ? "library_music" : "person"
                 }
                 Column {
                     anchors.left: art.right
-                    anchors.leftMargin: Ui.spacingL
+                    anchors.leftMargin: Style.spacingL
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    StyledText { width: parent.width; text: row.modelData.name || row.modelData.title || ""; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+                    LineText { width: parent.width; text: row.modelData.name || row.modelData.title || ""; font.pixelSize: Style.fontSizeLarge; font.weight: Style.fontWeightMedium }
                     // Artists and composers: their albums and compositions. Compositions: recordings, then Roon's labelled facts.
-                    StyledText { width: parent.width; visible: text !== ""; text: row.modelData.albums || row.modelData.recordings || ""; color: Theme.onSurfaceVariant }
-                    StyledText { width: parent.width; visible: text !== ""; text: row.modelData.compositions || ""; color: Theme.onSurfaceVariant }
-                    StyledText {
+                    LineText { width: parent.width; visible: text !== ""; text: row.modelData.albums || row.modelData.recordings || ""; color: Style.onSurfaceVariant }
+                    LineText { width: parent.width; visible: text !== ""; text: row.modelData.compositions || ""; color: Style.onSurfaceVariant }
+                    LineText {
                         width: parent.width
                         visible: root.works && text !== ""
-                        font.pixelSize: Ui.fontSizeSmall
-                        color: Theme.onSurfaceVariant
+                        font.pixelSize: Style.fontSizeSmall
+                        color: Style.onSurfaceVariant
                         text: [["Period", row.modelData.period], ["Date", row.modelData.dates], ["Form", row.modelData.form], ["For", row.modelData.instrumentation]]
                               .filter(p => !!p[1]).map(p => p[0] + ": " + p[1]).join(" · ")
                     }
@@ -99,5 +100,5 @@ DDialog {
             }
         }
     }
-    buttons: [ DButton { variant: "text"; text: "Cancel"; onClicked: root.close() } ]
+    buttons: [ LoomButton { variant: "text"; text: "Cancel"; onClicked: root.close() } ]
 }

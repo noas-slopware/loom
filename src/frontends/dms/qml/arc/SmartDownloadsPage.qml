@@ -1,6 +1,8 @@
 import QtQuick
 import Loom
 import "ArcFmt.js" as Fmt
+import qs.DCommon.Common
+import qs.DCommon.Settings
 
 // ARC's Smart Downloads: the switch, how much storage they may take (with how long that music lasts) and the quality.
 ArcPage {
@@ -43,24 +45,24 @@ ArcPage {
               : page.sd.lastUpdate ? "Last update: " + new Date(page.sd.lastUpdate).toLocaleString(Qt.locale(), Locale.ShortFormat) + "." : ""
     }
 
-    SettingsSection { text: "Storage" }
+    SettingsSectionLabel { text: "Storage" }
     ListRow {
         interactive: false
         first: true
         last: true
         width: parent.width
-        height: storage.implicitHeight + Ui.spacingL * 2
+        height: storage.implicitHeight + Style.spacingL * 2
         Column {
             id: storage
             width: parent.width
             anchors.verticalCenter: parent.verticalCenter
-            spacing: Ui.spacingS
+            spacing: Style.spacingS
             Row {
                 width: parent.width
-                StyledText { width: parent.width - free.width; text: page.seconds > 0 ? Fmt.durationOfMusic(page.seconds) : Fmt.bytes(page.budget); font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium }
-                StyledText { id: free; anchors.verticalCenter: parent.verticalCenter; text: Fmt.bytes((page.dl.storage || ({})).freeBytes) + " free"; color: Theme.onSurfaceVariant }
+                LineText { width: parent.width - free.width; text: page.seconds > 0 ? Fmt.durationOfMusic(page.seconds) : Fmt.bytes(page.budget); font.pixelSize: Style.fontSizeXLarge; font.weight: Style.fontWeightMedium }
+                LineText { id: free; anchors.verticalCenter: parent.verticalCenter; text: Fmt.bytes((page.dl.storage || ({})).freeBytes) + " free"; color: Style.onSurfaceVariant }
             }
-            DSlider {
+            LoomSlider {
                 id: slider
                 width: parent.width
                 from: 0
@@ -73,14 +75,14 @@ ArcPage {
             }
             Row {
                 width: parent.width
-                StyledText { width: parent.width - most.width; text: Fmt.bytes(page.budget) }
-                StyledText { id: most; text: "up to " + Fmt.bytes(page.maxBytes); color: Theme.onSurfaceVariant }
+                LineText { width: parent.width - most.width; text: Fmt.bytes(page.budget) }
+                LineText { id: most; text: "up to " + Fmt.bytes(page.maxBytes); color: Style.onSurfaceVariant }
             }
-            StyledText { visible: page.seconds > 0; width: parent.width; text: Fmt.funLine(page.seconds, page.funPick) + "."; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            LineText { visible: page.seconds > 0; width: parent.width; text: Fmt.funLine(page.seconds, page.funPick) + "."; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         }
     }
 
-    SettingsSection { text: "Quality" }
+    SettingsSectionLabel { text: "Quality" }
     SettingRow {
         first: true
         last: true

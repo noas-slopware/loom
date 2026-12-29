@@ -1,11 +1,12 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import Loom
+import qs.DCommon.Common
 
 // Roon's message hero (component_message_hero, messages.broo:70-110): the first Core message with a
 // `hero` template, as a card over a dimmed window. Shown once: messageSeen when it appears; the
 // action link opens the template's URL (messageEngaged, then dismissed like Roon); the X dismisses.
-Popup {
+DialogFrame {
     id: root
     readonly property var msg: Roon.coreMessages.hero || ({})
     readonly property var h: msg.hero || ({})
@@ -28,37 +29,30 @@ Popup {
         close();
     }
 
-    modal: true
-    dim: true
-    focus: true
     closePolicy: Popup.CloseOnEscape
-    parent: Overlay.overlay
-    anchors.centerIn: Overlay.overlay
-    width: Math.min(560, parent ? parent.width - Ui.spacingXL * 2 : 560)
-    padding: Ui.spacingXXL
-    background: Rectangle { color: Theme.surfaceContainerHigh; radius: Theme.radius("xl") }
-    Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.5) }
+    dialogWidth: 560
+    padding: (Style.spacingXL + Style.spacingS)
     onClosed: if (wanted) dismiss()
 
     contentItem: Column {
-        spacing: Ui.spacingL
+        spacing: Style.spacingL
         Item {
             width: parent.width
             height: closeBtn.height
-            DIconButton { id: closeBtn; anchors.right: parent.right; icon: "close"; tooltip: "Close"; onClicked: root.dismiss() }
+            LoomIconButton { id: closeBtn; anchors.right: parent.right; iconName: "close"; tooltipText: "Close"; onClicked: root.dismiss() }
         }
-        StyledText {
+        LineText {
             width: parent.width
             text: root.h.title || ""
             font.family: Ui.displayFamily(text)
             font.weight: Ui.displayWeight(text)
-            font.pixelSize: Ui.compact ? Ui.fontSizeXXLarge : Ui.fontSizeDisplay
+            font.pixelSize: Ui.compact ? Style.fontSizeXXLarge : Style.fontSizeDisplay
             renderType: Text.QtRendering
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
         }
-        StyledText { width: parent.width; text: root.h.body || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeLarge; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-        DButton {
+        LineText { width: parent.width; text: root.h.body || ""; color: Style.onSurfaceVariant; font.pixelSize: Style.fontSizeLarge; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        LoomButton {
             visible: !!root.h.actionLabel
             variant: "filled"
             text: root.h.actionLabel || ""

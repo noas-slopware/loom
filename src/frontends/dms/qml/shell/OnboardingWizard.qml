@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's onboarding wizards (login.broo:2068-2349, 3582-3948) as one M3 dialog with three steps. loomd says when they are due
 // (prop `onboarding`: `guided`, the step follows it); opened by hand (Add Music > Setup wizard) the dialog steps by itself:
@@ -12,7 +14,7 @@ import Loom
 //            "Connected to Roon Server", each other Roon Bridge, "Other network devices") with their enable switch,
 //            "Show N more" / "Hide N", the Squeezebox switch, "Don't worry, you can add audio devices at any time.",
 //            "Go back".
-DDialog {
+LoomDialog {
     id: root
     property string step: "folders"
     property bool guided: false
@@ -62,8 +64,8 @@ DDialog {
     Column {
         visible: root.step === "folders"
         width: parent.width
-        spacing: Ui.spacingM
-        StyledText {
+        spacing: Style.spacingM
+        LineText {
             width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
             text: "If you keep your music on a USB drive or NAS, click \"Add folder\" below to import your collection."
         }
@@ -75,19 +77,18 @@ DDialog {
                 required property int index
                 readonly property bool builtIn: modelData.type === "DefaultMusicFolder" || modelData.type === "ITunes" || modelData.type === "iTunes"
                 width: parent.width
-                height: Math.max(56, lrCol.implicitHeight + Ui.spacingM * 2)
+                height: Math.max(56, lrCol.implicitHeight + Style.spacingM * 2)
                 first: index === 0
                 last: index === root.locations.length - 1
-                restColor: Theme.surfaceContainerLow
                 interactive: false
-                DIcon { id: lrIcon; anchors.verticalCenter: parent.verticalCenter; name: lr.modelData.type === "CIFSShare" ? "lan" : "folder"; color: Theme.primary }
+                DIcon { id: lrIcon; size: Style.iconSize; anchors.verticalCenter: parent.verticalCenter; name: lr.modelData.type === "CIFSShare" ? "lan" : "folder"; color: Style.primary }
                 Column {
                     id: lrCol
-                    anchors.left: lrIcon.right; anchors.leftMargin: Ui.spacingM
-                    anchors.right: lrAction.left; anchors.rightMargin: Ui.spacingS
+                    anchors.left: lrIcon.right; anchors.leftMargin: Style.spacingM
+                    anchors.right: lrAction.left; anchors.rightMargin: Style.spacingS
                     anchors.verticalCenter: parent.verticalCenter
-                    StyledText { width: parent.width; text: root.locName(lr.modelData); font.weight: Ui.fontWeightMedium }
-                    StyledText { width: parent.width; visible: !!lr.modelData.path; text: lr.modelData.path || ""; elide: Text.ElideMiddle; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                    LineText { width: parent.width; text: root.locName(lr.modelData); font.weight: Style.fontWeightMedium }
+                    LineText { width: parent.width; visible: !!lr.modelData.path; text: lr.modelData.path || ""; elide: Text.ElideMiddle; color: Style.onSurfaceVariant; font.pixelSize: Style.fontSizeSmall }
                 }
                 Item {
                     id: lrAction
@@ -98,42 +99,42 @@ DDialog {
                         id: lrCheck
                         // the label's own width (a fixed 190 left the folder name a few pixels on a phone); measured apart,
                         // since the checkbox sizes its label from its own width
-                        width: 40 + Ui.spacingS + Math.ceil(watchTm.advanceWidth) + 2
-                        TextMetrics { id: watchTm; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeMedium; text: lrCheck.text }
+                        width: 40 + Style.spacingS + Math.ceil(watchTm.advanceWidth) + 2
+                        TextMetrics { id: watchTm; font.family: Style.fontFamily; font.pixelSize: Style.fontSizeMedium; text: lrCheck.text }
                         visible: lr.builtIn && lr.modelData.canEnableDisable !== false
                         text: "Watch for music"
                         checked: !!lr.modelData.isEnabled
                         onToggled: on => Roon.muse(on ? "storageEnable" : "storageDisable", { oid: lr.modelData.oid })
                     }
-                    DIconButton {
+                    LoomIconButton {
                         id: lrRemove
                         visible: !lr.builtIn && !!lr.modelData.canRemove
-                        icon: "close"; tooltip: "Remove"
+                        iconName: "close"; tooltipText: "Remove"
                         onClicked: Roon.muse("storageRemove", { oid: lr.modelData.oid })
                     }
                 }
             }
         }
         Row {
-            spacing: Ui.spacingL
-            DButton { id: addBtn; variant: "tonal"; iconName: "create_new_folder"; text: "Add folder"; onClicked: root.addFolder() }
-            StyledText {
+            spacing: Style.spacingL
+            LoomButton { id: addBtn; variant: "tonal"; iconName: "create_new_folder"; text: "Add folder"; onClicked: root.addFolder() }
+            LineText {
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(120, root.width - addBtn.width - Ui.spacingXL * 2 - Ui.spacingL)
+                width: Math.max(120, root.width - addBtn.width - Style.spacingXL * 2 - Style.spacingL)
                 wrapMode: Text.WordWrap; elide: Text.ElideNone
                 text: "Your files won't be moved or modified in any way"
-                color: Theme.onSurfaceVariant
+                color: Style.onSurfaceVariant
             }
         }
-        StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "You can add a storage location at any time."; color: Theme.onSurfaceVariant }
+        LineText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "You can add a storage location at any time."; color: Style.onSurfaceVariant }
     }
 
     // ---- streaming services
     Column {
         visible: root.step === "services"
         width: parent.width
-        spacing: Ui.spacingM
-        StyledText {
+        spacing: Style.spacingM
+        LineText {
             width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
             text: "Expand your library with millions of lossless albums from the artists you love. Discover new favorites, and add them to your library with a single click."
         }
@@ -148,25 +149,24 @@ DDialog {
                     required property int index
                     first: index === 0
                     last: index === root.services.length - 1
-                    restColor: Theme.surfaceContainerLow
                     title: modelData.name || ""
                     detail: modelData.signedIn ? modelData.username || "" : modelData.status === "NoAccountConfigured" ? "" : modelData.statusText || ""
                     trailing: [
-                        DIcon { visible: !!svc.modelData.signedIn; anchors.verticalCenter: parent.verticalCenter; name: "check_circle"; color: Theme.primary },
-                        DButton { visible: !!svc.modelData.canSignIn; anchors.verticalCenter: parent.verticalCenter; buttonHeight: Ui.buttonHeightXS; variant: "tonal"; text: "Log in"; onClicked: root.signIn(svc.modelData.id) }
+                        DIcon { size: Style.iconSize; visible: !!svc.modelData.signedIn; anchors.verticalCenter: parent.verticalCenter; name: "check_circle"; color: Style.primary },
+                        LoomButton { visible: !!svc.modelData.canSignIn; anchors.verticalCenter: parent.verticalCenter; buttonHeight: Style.buttonHeightXS; variant: "tonal"; text: "Log in"; onClicked: root.signIn(svc.modelData.id) }
                     ]
                 }
             }
         }
-        StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "You can always add a music service later."; color: Theme.onSurfaceVariant }
+        LineText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "You can always add a music service later."; color: Style.onSurfaceVariant }
     }
 
     // ---- audio devices
     Column {
         visible: root.step === "audio"
         width: parent.width
-        spacing: Ui.spacingS
-        StyledText {
+        spacing: Style.spacingS
+        LineText {
             width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
             text: "Connect any supported Audio device to your local network or your Roon Server and they’ll automatically appear below."
         }
@@ -181,12 +181,12 @@ DDialog {
                 readonly property int cap: 3
                 width: parent.width
                 spacing: 2
-                StyledText { width: parent.width; topPadding: Ui.spacingM; text: root.sectionTitle(grp.modelData); font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
-                StyledText {
+                LineText { width: parent.width; topPadding: Style.spacingM; text: root.sectionTitle(grp.modelData); font.pixelSize: Style.fontSizeLarge; font.weight: Style.fontWeightMedium }
+                LineText {
                     visible: !!grp.modelData.isCore
                     width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
                     text: "These devices are connected to your Roon Server directly."
-                    color: Theme.onSurfaceVariant
+                    color: Style.onSurfaceVariant
                 }
                 Repeater {
                     model: grp.open ? grp.devs : grp.devs.slice(0, grp.cap)
@@ -198,10 +198,9 @@ DDialog {
                         height: 56
                         first: index === 0
                         last: index === (grp.open ? grp.devs.length : Math.min(grp.cap, grp.devs.length)) - 1
-                        restColor: Theme.surfaceContainerLow
                         interactive: false
-                        StyledText {
-                            anchors.left: parent.left; anchors.right: sw.left; anchors.rightMargin: Ui.spacingM
+                        LineText {
+                            anchors.left: parent.left; anchors.right: sw.left; anchors.rightMargin: Style.spacingM
                             anchors.verticalCenter: parent.verticalCenter
                             text: dr.modelData.zoneName || dr.modelData.name || ""
                         }
@@ -220,14 +219,14 @@ DDialog {
                 }
             }
         }
-        StyledText {
+        LineText {
             visible: !!(root.setup.squeezebox && root.setup.squeezebox.supported)
-            width: parent.width; topPadding: Ui.spacingM; text: "Squeezebox"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium
+            width: parent.width; topPadding: Style.spacingM; text: "Squeezebox"; font.pixelSize: Style.fontSizeLarge; font.weight: Style.fontWeightMedium
         }
         ListRow {
             visible: !!(root.setup.squeezebox && root.setup.squeezebox.supported)
-            width: parent.width; height: 56; first: true; last: true; restColor: Theme.surfaceContainerLow; interactive: false
-            StyledText { anchors.left: parent.left; anchors.right: sqSwitch.left; anchors.verticalCenter: parent.verticalCenter; text: "Searching for Squeezebox devices" }
+            width: parent.width; height: 56; first: true; last: true; interactive: false
+            LineText { anchors.left: parent.left; anchors.right: sqSwitch.left; anchors.verticalCenter: parent.verticalCenter; text: "Searching for Squeezebox devices" }
             DToggle {
                 id: sqSwitch
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
@@ -235,16 +234,16 @@ DDialog {
                 onToggled: on => Roon.muse("coreSetEnableSqueezebox", { on: on })
             }
         }
-        StyledText {
-            width: parent.width; topPadding: Ui.spacingM; wrapMode: Text.WordWrap; elide: Text.ElideNone
+        LineText {
+            width: parent.width; topPadding: Style.spacingM; wrapMode: Text.WordWrap; elide: Text.ElideNone
             text: "Don't worry, you can add audio devices at any time."
-            color: Theme.onSurfaceVariant
+            color: Style.onSurfaceVariant
         }
     }
 
     buttons: [
-        DButton { visible: root.guided; variant: "text"; text: "Skip setup"; onClicked: Roon.muse("onboardingSkip", {}) },
-        DButton { visible: root.step !== "folders"; variant: "text"; text: "Go back"; onClicked: root.go("back") },
-        DButton { variant: "filled"; text: root.step === "audio" ? "Finish" : root.step === "services" && !root.anyService ? "Skip For Now" : "Continue"; onClicked: root.go("next") }
+        LoomButton { visible: root.guided; variant: "text"; text: "Skip setup"; onClicked: Roon.muse("onboardingSkip", {}) },
+        LoomButton { visible: root.step !== "folders"; variant: "text"; text: "Go back"; onClicked: root.go("back") },
+        LoomButton { variant: "filled"; text: root.step === "audio" ? "Finish" : root.step === "services" && !root.anyService ? "Skip For Now" : "Continue"; onClicked: root.go("next") }
     ]
 }

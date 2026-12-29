@@ -1,7 +1,9 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtCore
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // The shell pieces of Roon's window that sit beside Main.qml's own: bookmarks kept on the Core, the
 // keys Roon binds (full screen, history, MUSE, edit, media and volume keys with the feedback panel,
@@ -135,184 +137,29 @@ Item {
             else root.win.setArgs({ id: String(o.id), failed: true });
         }
     }
-    Component {
-        id: bookmarkLoadingPage
-        Item {
-            readonly property bool failed: !!root.win.current.args.failed
-            LoadingState { visible: !parent.failed; anchors.centerIn: parent; width: Math.min(parent.width - Ui.spacingXXL * 2, 360); text: "Loading…" }
-            EmptyState { visible: parent.failed; anchors.centerIn: parent; width: Math.min(parent.width - Ui.spacingXXL * 2, 360); icon: "error"; text: "Error loading saved page" }
-        }
-    }
 
-    // ---- Pages this file adds (Main.pageComponent asks here first) ----------------------------------
+    // ---- Pages this file adds (Main.pageRoute asks here first) ----------------------------------
     function pageFor(page) {
         if (Roon.arcMode) {
-            const c = ({ downloads: arcDownloadsPage, smartdownloads: arcSmartDownloadsPage, muse: arcMusePage, musedetail: arcMuseDetailPage, musepresets: arcMusePresetsPage })[page];
+            const c = ({ downloads: "ArcDownloadsRoute", smartdownloads: "ArcSmartDownloadsRoute", muse: "ArcMuseRoute", musedetail: "ArcMuseDetailRoute", musepresets: "ArcMusePresetsRoute" })[page];
             if (c) return c;
         }
         switch (page) {
-        case "bookmarkloading": return bookmarkLoadingPage;
-        case "dailypicks": return dailyPicksPage;
-        case "exploregenre": return exploreGenrePage;
-        case "radiostation": return radioStationPage;
-        case "radiocategory": return radioCategoryPage;
-        case "radioall": return radioAllPage;
-        case "nugsyear": case "nugssong": case "nugsvenue": return nugsPage;
-        case "nugssearch": return nugsSearchPage;
+        case "bookmarkloading": return "BookmarkLoadingRoute";
+        case "dailypicks": return "DailyPicksRoute";
+        case "exploregenre": return "ExploreGenreRoute";
+        case "radiostation": return "RadioStationRoute";
+        case "radiocategory": return "RadioCategoryRoute";
+        case "radioall": return "RadioAllRoute";
+        case "nugsyear": case "nugssong": case "nugsvenue": return "NugsRoute";
+        case "nugssearch": return "NugsSearchRoute";
         }
         return null;
     }
-    // Loom ARC's own pages (qml/arc).
-    Component { id: arcDownloadsPage; DownloadsPage {} }
-    Component { id: arcSmartDownloadsPage; SmartDownloadsPage {} }
-    Component { id: arcMusePage; ArcMusePage {} }
-    Component { id: arcMuseDetailPage; ArcMuseDetailPage { block: root.win.current.args.block || "eq" } }
-    Component { id: arcMusePresetsPage; ArcMusePresetsPage {} }
     // Its sign-in and its questions lie over the window.
     Loader { id: arcOverlays; active: Roon.arcMode; sourceComponent: ArcOverlays {} }
-    // nugs: artists of a year (SV-43), a song's and a venue's shows (SV-45, SV-46).
-    Component {
-        id: nugsPage
-        NugsPage {
-            mode: root.win.current.page === "nugsyear" ? "year" : root.win.current.page === "nugssong" ? "song" : "venue"
-            args: root.win.current.args
-            onOpenAlbum: key => root.win.openAlbum(key)
-            onOpenArtist: key => root.win.openArtist(key)
-        }
-    }
-    // View all nugs search results (SV-47): Venues / Songs with their counts, the Filter, Roon's titles and empties.
-    Component {
-        id: nugsSearchPage
-        Flickable {
-            id: ns
-            readonly property var a: root.win.current.args
-            property string tab: a.tab || "venues"
-            property string filter: ""
-            function focusFilter() { nsFilter.open = true; }
-            readonly property var venues: Roon.searchView.nugsVenues || []
-            readonly property var songs: Roon.searchView.nugsSongs || []
-            readonly property var all: tab === "venues" ? venues : songs
-            readonly property var shown: all.filter(x => filter === "" || String(x.title || "").toLowerCase().indexOf(filter.toLowerCase()) >= 0)
-            contentHeight: nsCol.height + Ui.spacingXXL
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
-            Column {
-                id: nsCol
-                x: Ui.spacingXL
-                width: parent.width - Ui.spacingXL * 2
-                spacing: Ui.spacingL
-                PageHeader { title: (ns.tab === "venues" ? "All show location search results for \"" : "All show song search results for \"") + (ns.a.terms || "") + "\""; titleSize: Ui.fontSizeXXLarge }
-                Row {
-                    spacing: Ui.spacingM
-                    ConnectedButtonGroup {
-                        buttonHeight: Ui.buttonHeightXS
-                        value: ns.tab
-                        options: [{ text: "Venues (" + ns.venues.length + ")", value: "venues" }, { text: "Songs (" + ns.songs.length + ")", value: "songs" }]
-                        onSelected: v => ns.tab = v
-                    }
-                    FilterField { id: nsFilter; anchors.verticalCenter: parent.verticalCenter; text: ns.filter; onChanged: t => ns.filter = t }
-                }
-                EmptyState {
-                    visible: ns.shown.length === 0
-                    width: parent.width
-                    icon: "search_off"
-                    text: ns.filter !== "" ? (ns.tab === "venues" ? "No venues match \"" : "No songs match \"") + ns.filter + "\"" : ns.tab === "venues" ? "No venues found." : "No songs found."
-                }
-                Flow {
-                    width: parent.width
-                    spacing: Ui.spacingS
-                    Repeater {
-                        model: ns.shown
-                        delegate: DChip {
-                            required property var modelData
-                            iconName: ns.tab === "venues" ? "location_on" : "music_note"
-                            text: modelData.title || ""
-                            onClicked: ns.tab === "venues" ? root.win.navigate("nugsvenue", { venue: modelData.id || modelData.key, name: modelData.title }) : root.win.navigate("nugssong", { song: modelData.title })
-                        }
-                    }
-                }
-            }
-        }
-    }
-    // Daily Picks view all (HM-12): the box's whole album list.
-    Component {
-        id: dailyPicksPage
-        ViewAllAlbumsPage {
-            readonly property var box: (Roon.home.dailyPicksBoxes || []).find(b => b.id === root.win.current.args.id) || ({})
-            title: box.viewAllTitle || "Your Daily Picks"
-            subtitle: box.date ? Qt.formatDate(new Date(box.date), "MMMM d, yyyy") : Qt.formatDate(new Date(), "MMMM d, yyyy")
-            albums: box.albums || []
-            onOpenAlbum: key => root.win.openAlbum(key)
-        }
-    }
-    // Discover's genre / decade view all (HM-57).
-    Component {
-        id: exploreGenrePage
-        ViewAllAlbumsPage {
-            header: root.win.current.args.header || ""
-            title: root.win.current.args.title || ""
-            albums: root.win.current.args.albums || []
-            byYear: true
-            onOpenAlbum: key => root.win.openAlbum(key)
-        }
-    }
     function openStation(row) { if (row && row.key) win.navigate("radiostation", { key: String(row.key) }); }
     function openCategory(row) { if (row && row.key) win.navigate("radiocategory", { key: String(row.key) }); }
-    Component {
-        id: radioStationPage
-        RadioStationPage {
-            key: root.win.current.args.key || ""
-            onOpenCategory: row => root.openCategory(row)
-            onToast: text => root.snackbar.show(text)
-        }
-    }
-    Component {
-        id: radioCategoryPage
-        RadioCategoryPage {
-            key: root.win.current.args.key || ""
-            onOpenStation: row => root.openStation(row)
-            onOpenCategory: row => root.openCategory(row)
-            onOpenAll: (list, title, args) => root.win.navigate("radioall", { list: list, title: title, args: args })
-        }
-    }
-    // A Live Radio section's "More": the whole list, with the section's sort.
-    Component {
-        id: radioAllPage
-        Flickable {
-            id: ra
-            readonly property var a: root.win.current.args
-            contentHeight: allCol.height + Ui.spacingXXL
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
-            Component.onCompleted: Roon.loadList(a.list, a.args || {})
-            property string sort: "popularity"
-            property bool flipped: false
-            RowsArray { id: allRows; source: Roon.list(ra.a.list); byName: ra.sort === "name"; reversed: ra.flipped }
-            Column {
-                id: allCol
-                x: Ui.spacingXL
-                width: parent.width - Ui.spacingXL * 2
-                spacing: Ui.spacingL
-                PageHeader { title: ra.a.title || ""; subtitle: Ui.countOf(allRows.rows.length, "stations") }
-                RadioSection {
-                    width: parent.width
-                    title: ""
-                    rows: allRows.rows
-                    maxRows: 0
-                    sortOptions: ra.a.list === "recentradio" ? [] : [{ value: "popularity", label: "Popularity" }, { value: "name", label: "Name" }]
-                    sortValue: ra.sort
-                    flipped: ra.flipped
-                    onSortChosen: v => ra.sort = v
-                    onFlip: ra.flipped = !ra.flipped
-                    onOpenStation: row => root.openStation(row)
-                }
-                LoadingState { visible: allRows.rows.length === 0 && !!Roon.list(ra.a.list).loading; width: parent.width }
-                EmptyState { visible: allRows.rows.length === 0 && !Roon.list(ra.a.list).loading; width: parent.width; icon: "radio"; text: "No stations to show." }
-            }
-        }
-    }
 
     // ---- Keys (SH-02, SH-06, SH-20, SH-23, SH-24, SH-25, SH-26, SH-29, HM-54) ------------------------
     Shortcut { sequences: ["Ctrl+Return", "Ctrl+Enter"]; onActivated: root.win.toggleFullScreen() }
@@ -327,8 +174,8 @@ Item {
         onActivated: {
             const p = root.win.current.page;
             if (p === "artist" && Roon.artist.oid) root.win.openEditor(Roon.artist.isComposer ? "composer" : "artist", String(Roon.artist.oid));
-            else if (p === "genre") { root.genreEditor.genre = root.win.current.args.name || ""; root.genreEditor.open(); }
-            else if (p === "playlist" && root.win.current.args.oid) root.playlistActions.edit(root.win.current.args.oid);
+            else if (p === "genre") { root.genreEditor.get().genre = root.win.current.args.name || ""; root.genreEditor.get().open(); }
+            else if (p === "playlist" && root.win.current.args.oid) root.playlistActions.get().edit(root.win.current.args.oid);
         }
     }
     Shortcut { sequences: ["Media Play", "Toggle Media Play/Pause"]; onActivated: Roon.playPause() }
@@ -378,7 +225,7 @@ Item {
             required property var modelData
             readonly property bool isBack: modelData.side === "left"
             readonly property bool can: root.win ? (isBack ? root.win.historyIndex > 0 : root.win.historyIndex < root.win.history.length - 1) : false
-            width: Ui.spacingXXL * 2; height: Ui.spacingXXL * 4
+            width: (Style.spacingXL + Style.spacingS) * 2; height: (Style.spacingXL + Style.spacingS) * 4
             anchors.verticalCenter: parent.verticalCenter
             x: isBack ? 0 : parent.width - width
             visible: !Ui.compact && can
@@ -386,22 +233,19 @@ Item {
             Rectangle {
                 id: edgeBtn
                 anchors.verticalCenter: parent.verticalCenter
-                x: edge.isBack ? Ui.spacingS : parent.width - width - Ui.spacingS
-                width: Ui.buttonHeightM; height: width; radius: width / 2
-                color: Theme.secondaryContainer
+                x: edge.isBack ? Style.spacingS : parent.width - width - Style.spacingS
+                width: Style.buttonHeightM; height: width; radius: width / 2
+                color: Style.secondaryContainer
                 opacity: edgeHover.hovered ? 0.95 : 0
                 scale: edgeHover.hovered ? 1 : 0.8
-                Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects } }
-                Behavior on scale { NumberAnimation { duration: Ui.defaultEffects } }
-                DIcon { anchors.centerIn: parent; name: edge.modelData.icon; color: Theme.onSecondaryContainer }
+                Behavior on opacity { NumberAnimation { duration: Style.expressiveDurations.expressiveEffects } }
+                Behavior on scale { NumberAnimation { duration: Style.expressiveDurations.expressiveEffects } }
+                DIcon { size: Style.iconSize; anchors.centerIn: parent; name: edge.modelData.icon; color: Style.onSecondaryContainer }
                 Accessible.role: Accessible.Button
                 Accessible.name: edge.modelData.tip
-                StateLayer { radius: parent.radius; hovered: edgeMouse.containsMouse; pressed: edgeMouse.pressed }
-                MouseArea {
+                StateLayer {
                     id: edgeMouse
                     anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: { if (edge.isBack) root.win.back(); else root.win.forward(); }
                 }
             }
@@ -441,35 +285,30 @@ Item {
         interval: 250
         onTriggered: { const o = root.outputs()[0]; if (o) feedback.show(Ui.volumeText(o), !!o.muted); }
     }
-    VolumeFeedback { id: feedback; anchors.horizontalCenter: parent.horizontalCenter; y: Ui.spacingXXL * 2 }
+    VolumeFeedback { id: feedback; anchors.horizontalCenter: parent.horizontalCenter; y: (Style.spacingXL + Style.spacingS) * 2 }
 
     // ---- Roon's busy window (win_spinner, SH-12): a spinner and one of the label__spinner_* texts while a
     // call waits for the Core (Ui.busy / Ui.busyDone). A safety timer closes it if no answer ever comes.
-    Popup {
+    Lazy {
         id: busyWindow
-        property string text: "Loading..."
-        parent: Overlay.overlay
-        anchors.centerIn: Overlay.overlay
-        modal: true
-        dim: true
-        focus: false
-        closePolicy: Popup.CloseOnEscape
-        padding: Ui.spacingXL
-        background: Rectangle { color: Theme.surfaceContainerHigh; radius: Theme.radius("xl") }
-        Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
-        contentItem: Row {
-            spacing: Ui.spacingL
-            BusyIndicator { running: busyWindow.visible; anchors.verticalCenter: parent.verticalCenter; width: 40; height: 40 }
-            StyledText { anchors.verticalCenter: parent.verticalCenter; text: busyWindow.text; font.pixelSize: Ui.fontSizeLarge }
+        DialogFrame {
+            id: busyWindow
+            property string text: "Loading..."
+            closePolicy: Popup.CloseOnEscape
+            contentItem: Row {
+                spacing: Style.spacingL
+                DLoadingIndicator { visible: running; running: busyWindow.visible; anchors.verticalCenter: parent.verticalCenter; size: 40; }
+                LineText { anchors.verticalCenter: parent.verticalCenter; text: busyWindow.text; font.pixelSize: Style.fontSizeLarge }
+            }
+            onOpened: busyGuard.restart()
+            onClosed: busyGuard.stop()
+            Timer { id: busyGuard; interval: 20000; onTriggered: busyWindow.close() }
         }
-        onOpened: busyGuard.restart()
-        onClosed: busyGuard.stop()
-        Timer { id: busyGuard; interval: 20000; onTriggered: busyWindow.close() }
     }
     Connections {
         target: Ui
-        function onBusy(text) { busyWindow.text = text || "Loading..."; busyWindow.open(); }
-        function onBusyDone() { busyWindow.close(); }
+        function onBusy(text) { busyWindow.get().text = text || "Loading..."; busyWindow.get().open(); }
+        function onBusyDone() { busyWindow.item?.close(); }
     }
 
     // ---- Drag and drop import (SH-84, SH-85, SH-86) ----------------------------------------------
@@ -477,13 +316,13 @@ Item {
         anchors.fill: parent
         enabled: Roon.features.files
         keys: ["text/uri-list"]
-        onDropped: drop => { if (drop.hasUrls) { importDlg.begin(drop.urls); drop.accept(); } }
+        onDropped: drop => { if (drop.hasUrls) { importDlg.get().begin(drop.urls); drop.accept(); } }
     }
-    ImportDialog { id: importDlg; onAddFolder: root.win.navigate("settings", { tab: "storage" }) }
-    ImportDuplicatesDialog { id: importDupsDlg }
+    Lazy { id: importDlg; ImportDialog { onAddFolder: root.win.navigate("settings", { tab: "storage" }) } }
+    Lazy { id: importDupsDlg; due: ((Roon.importStatus || {}).duplicates || []).length > 0; ImportDuplicatesDialog {} }
 
     // ---- Core messages: the hero card (SH-70) ----------------------------------------------------
-    MessageHero { id: hero }
+    Lazy { id: hero; due: !!(Roon.coreMessages.hero || {}).oid; MessageHero {} }
 
     // ---- The play toast and its Undo (SH-61) -----------------------------------------------------
     // The only place that shows playFeedback (the player bar had a second listener with its own toast, so every
@@ -550,36 +389,39 @@ Item {
     }
 
     TrayIcon { win: root.win }
-    BigImageDialog { id: bigImage }
-    Connections { target: Ui; function onBigImage(key) { bigImage.show(key); } }
+    Lazy { id: bigImage; BigImageDialog {} }
+    Connections { target: Ui; function onBigImage(key) { bigImage.get().show(key); } }
 
     // ---- Onboarding wizards (SH-80, SH-81) and Add Music (HM-53) -----------------------------------
-    OnboardingWizard { id: wizard; onAddFolder: { wizardStorage.active = true; wizardStorage.item.addFolder(); } onSignIn: id => root.signInTo(id) }
+    Lazy { id: wizard; due: !Roon.arcMode && ["folders", "services", "audio"].includes((Roon.onboarding || {}).step); OnboardingWizard { onAddFolder: { wizardStorage.active = true; wizardStorage.item.addFolder(); } onSignIn: id => root.signInTo(id) } }
     Loader { id: wizardStorage; active: false; sourceComponent: StorageDialog {} }
     // Signing in: the Roon account and the license (over everything), and one service at a time.
-    AccountScreen {
+    Lazy {
         id: accountScreen
-        onChooseCore: root.chooseCore()
-        onOpenBackups: { aside = true; root.win.navigate("settings", { tab: "backups" }); }
+        due: !Roon.arcMode && ["login", "license"].includes((Roon.onboarding || {}).step)
+        AccountScreen {
+            onChooseCore: root.chooseCore()
+            onOpenBackups: { aside = true; root.win.navigate("settings", { tab: "backups" }); }
+        }
     }
-    Connections { target: root.win; function onCurrentChanged() { if (root.win.current.page !== "settings") accountScreen.aside = false; } }
-    ServiceSignInDialog { id: serviceSignIn }
-    function signInTo(id) { serviceSignIn.openFor(id); }
-    function openWizard(step) { wizard.openAt(step); }
-    AddMusicDialog { id: addMusic; onAddFolder: root.win.navigate("settings", { tab: "storage", addFolder: true }); onOpenWizard: root.openWizard("folders") }
-    function openAddMusic() { addMusic.open(); }
+    Connections { target: root.win; function onCurrentChanged() { if (accountScreen.item && root.win.current.page !== "settings") accountScreen.item.aside = false; } }
+    Lazy { id: serviceSignIn; ServiceSignInDialog {} }
+    function signInTo(id) { serviceSignIn.get().openFor(id); }
+    function openWizard(step) { wizard.get().openAt(step); }
+    Lazy { id: addMusic; AddMusicDialog { onAddFolder: root.win.navigate("settings", { tab: "storage", addFolder: true }); onOpenWizard: root.openWizard("folders") } }
+    function openAddMusic() { addMusic.get().open(); }
     // ---- Support, About, Help (SH-56, SH-89) -------------------------------------------------------
 
     // ---- Core chooser (SH-71) and "Select a different Roon Server" ----------------------------------
     signal needHelpFinding
-    RoonOsDialog { id: roonOs }
-    CoreChooser { id: chooser; onNeedHelpFinding: root.needHelpFinding(); onConfigureRoonOs: roonOs.begin() }
-    function chooseCore() { chooser.open(); }
+    Lazy { id: roonOs; RoonOsDialog {} }
+    Lazy { id: chooser; CoreChooser { onNeedHelpFinding: root.needHelpFinding(); onConfigureRoonOs: roonOs.get().begin() } }
+    function chooseCore() { chooser.get().open(); }
     // At start without a chosen Core and several to pick from: Roon's chooser comes first.
     Timer {
         interval: 3000
         running: !Ui.sandboxed && !Roon.arcMode && !Roon.coreId && (Roon.cores || []).length > 1
-        onTriggered: if (!Roon.coreId) chooser.open()
+        onTriggered: if (!Roon.coreId) chooser.get().open()
     }
 
     // ---- Share links (SH-05) ---------------------------------------------------------------------
@@ -597,22 +439,27 @@ Item {
         if (daemonUp) Roon.muse("openShareLink", { url: url });
         else pendingShare = url;
     }
-    DDialog {
+    Lazy {
         id: shareError
-        readonly property var s: Roon.shareLinkOpen || ({})
-        readonly property var err: typeof s.error === "object" && s.error ? s.error : ({ title: "", text: s.error || "" })
-        readonly property bool wanted: !!s.failed || !!err.title
-        onWantedChanged: if (wanted) open()
-        heading: err.title || "Can't Access this Content"
-        StyledText { width: parent.width; text: shareError.err.text || ""; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant }
-        buttons: [ DButton { variant: "text"; text: "OK"; onClicked: shareError.close() } ]
+        due: !!(Roon.shareLinkOpen || {}).failed || !!(Roon.shareLinkOpen || {}).error
+        LoomDialog {
+            id: shareError
+            readonly property var s: Roon.shareLinkOpen || ({})
+            readonly property var err: typeof s.error === "object" && s.error ? s.error : ({ title: "", text: s.error || "" })
+            readonly property bool wanted: !!s.failed || !!err.title
+            onWantedChanged: if (wanted) open()
+            Component.onCompleted: if (wanted) open()
+            heading: err.title || "Can't Access this Content"
+            LineText { width: parent.width; text: shareError.err.text || ""; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Style.onSurfaceVariant }
+            buttons: [ LoomButton { variant: "text"; text: "OK"; onClicked: shareError.close() } ]
+        }
     }
 
     // Always open on Home: do not restore the previous session's navigation stack.
 
     // ---- Type to jump and the scroll bubble on the browser pages (SH-13, LB-09, LB-123) --------------------
     readonly property string browserPage: {
-        const p = win ? win.current.page : "";
+        const p = win ? win.pageEntry.page : "";
         return ({ albums: "albums", artists: "artists", composers: "composers", tracks: "tracks", compositions: "works", history: "history", folder: "folder" })[p] || "";
     }
     // Main's pane hands its unhandled keys here (Keys.onPressed): true when the jump took the key.
@@ -632,19 +479,22 @@ Item {
         y: 80
         page: root.browserPage
         target: root.pageLoader ? root.pageLoader.item : null
-        onCannotJump: (title, message) => { cannotJumpDlg.heading = title; cannotJumpDlg.message = message; cannotJumpDlg.open(); }
+        onCannotJump: (title, message) => { cannotJumpDlg.get().heading = title; cannotJumpDlg.get().message = message; cannotJumpDlg.get().open(); }
     }
-    DDialog {
+    Lazy {
         id: cannotJumpDlg
-        property string message
-        StyledText { width: parent.width; text: cannotJumpDlg.message; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-        buttons: [ DButton { variant: "text"; text: "OK"; onClicked: cannotJumpDlg.close() } ]
+        LoomDialog {
+            id: cannotJumpDlg
+            property string message
+            LineText { width: parent.width; text: cannotJumpDlg.message; color: Style.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            buttons: [ LoomButton { variant: "text"; text: "OK"; onClicked: cannotJumpDlg.close() } ]
+        }
     }
     ScrollBubble {
         parent: root.pane
         z: 6
         anchors.right: parent ? parent.right : undefined
-        anchors.rightMargin: Ui.spacingL + 12
+        anchors.rightMargin: Style.spacingL + 12
         page: root.browserPage
         flick: root.pane ? root.pane.activeFlickable : null
     }
@@ -664,7 +514,7 @@ Item {
     property var trackedEntry: null
     readonly property var activeFlick: pane ? pane.activeFlickable : null
     onActiveFlickChanged: {
-        trackedEntry = win ? win.current : null;
+        trackedEntry = win ? win.pageEntry : null;
         const y = trackedEntry ? scrollMemory.get(trackedEntry) : undefined;
         if (y !== undefined && y > 0) { restoreY.y = y; restoreY.tries = 0; restoreY.start(); }
     }
@@ -701,18 +551,17 @@ Item {
         anchors.left: parent ? parent.left : undefined
         anchors.right: parent ? parent.right : undefined
         anchors.bottom: parent ? parent.bottom : undefined
-        anchors.margins: Ui.spacingM
+        anchors.margins: Style.spacingM
         onOpenSettings: tab => root.win.navigate("settings", { tab: tab })
         onOpenDownloads: root.win.navigate("downloads", {})
         onReloadPage: root.reloadPage()
-        onViewExports: if (root.alertsDialog) root.alertsDialog.open()
+        onViewExports: if (root.alertsDialog) root.alertsDialog.get().open()
     }
     CoreStateScreen {
         id: coreScreen
         parent: root.pane
         z: 4
-        y: root.topBar ? root.topBar.height : 0
-        height: parent ? parent.height - y : 0
+        height: parent ? parent.height : 0
         anchors.left: parent ? parent.left : undefined
         anchors.right: parent ? parent.right : undefined
         onChooseCore: root.chooseCore()
@@ -731,12 +580,12 @@ Item {
         }
         switch (what) {
         case "notifications": root.topBar.openNotifications(); break;
-        case "bookmark-add": root.bookmarksDialog.mode = "add"; root.bookmarksDialog.suggestedName = root.win.bookmarkName(); root.bookmarksDialog.open(); break;
-        case "bookmark-add-empty": root.bookmarksDialog.mode = "add"; root.bookmarksDialog.suggestedName = ""; root.bookmarksDialog.open(); hookTimer.step = () => root.bookmarksDialog.save(); hookTimer.start(); break;
-        case "bookmark-manage": root.bookmarksDialog.mode = "manage"; root.bookmarksDialog.open(); break;
-        case "chooser": chooser.open(); break;
-        case "import": importDlg.begin(["file:///home/noa/Music/Kessoku Band", "file:///home/noa/Music/single.flac"]); break;
-        case "import-images": importDlg.begin(["file:///home/noa/cover.jpg"]); break;
+        case "bookmark-add": root.bookmarksDialog.get().mode = "add"; root.bookmarksDialog.get().suggestedName = root.win.bookmarkName(); root.bookmarksDialog.get().open(); break;
+        case "bookmark-add-empty": root.bookmarksDialog.get().mode = "add"; root.bookmarksDialog.get().suggestedName = ""; root.bookmarksDialog.get().open(); hookTimer.step = () => root.bookmarksDialog.get().save(); hookTimer.start(); break;
+        case "bookmark-manage": root.bookmarksDialog.get().mode = "manage"; root.bookmarksDialog.get().open(); break;
+        case "chooser": chooser.get().open(); break;
+        case "import": importDlg.get().begin(["file:///home/noa/Music/Kessoku Band", "file:///home/noa/Music/single.flac"]); break;
+        case "import-images": importDlg.get().begin(["file:///home/noa/cover.jpg"]); break;
         case "volume-up": if (root.mockSocket) stepVolume(1, false); break;
         case "volume-mute": feedback.show("Muted", true); break;
         case "loadingbookmark": root.win.navigate("bookmarkloading", { id: "x" }); break;
@@ -749,9 +598,9 @@ Item {
         case "dailypicks": win.navigate("dailypicks", { id: ((Roon.home.dailyPicksBoxes || [])[0] || {}).id || "" }); break;
         case "exploregenre": win.navigate("exploregenre", { header: "Discover", title: "2010s", albums: (Roon.discover.shelves || {}).decades || [] }); break;
         case "details": win.navigate("home", {}); hookTimer.step = () => { if (root.pageLoader.item && root.pageLoader.item.shotDetails) root.pageLoader.item.shotDetails(); }; hookTimer.interval = 1200; hookTimer.start(); break;
-        case "addstation": stationDlgs.add(); break;
-        case "addstation-url": stationDlgs.addByUrl(); break;
-        case "editstation": stationDlgs.edit("st04"); break;
+        case "addstation": stationDlgs.get().add(); break;
+        case "addstation-url": stationDlgs.get().addByUrl(); break;
+        case "editstation": stationDlgs.get().edit("st04"); break;
         case "playlists-move": win.navigate("playlists", {}); break;
         // Scroll My Albums, go Home, come Back: the page returns where it was (HM-42, LB-124).
         case "scrollback":
@@ -771,18 +620,18 @@ Item {
             Roon.muse("bookmarkOpen", { id: "b1" });
             stepVolume(1, false); stepVolume(-1, true); muteAll();
             openShareLink("roon://open/album?id=1");
-            importDlg.begin(["file:///home/noa/Music/new"]); importDlg.pick({ oid: "13", current: false, online: true });
-            Roon.muse("importFiles", { paths: importDlg.paths, location: "13" }); importDlg.close();
-            stationDlgs.edit("st04");
+            importDlg.get().begin(["file:///home/noa/Music/new"]); importDlg.get().pick({ oid: "13", current: false, online: true });
+            Roon.muse("importFiles", { paths: importDlg.get().paths, location: "13" }); importDlg.item?.close();
+            stationDlgs.get().edit("st04");
             jump.type("K");
             alertBar.act("update"); alertBar.act("reload");
             Roon.muse("radioStreamPlay", { oid: "9902" });
             break;
         case "jump": win.navigate("albums", {}); hookTimer.step = () => { jump.type("KE"); }; hookTimer.interval = 600; hookTimer.start(); break;
-        case "cantjump": cannotJumpDlg.heading = "Can't jump"; cannotJumpDlg.message = "You can't quick jump using this sort method."; cannotJumpDlg.open(); break;
+        case "cantjump": cannotJumpDlg.get().heading = "Can't jump"; cannotJumpDlg.get().message = "You can't quick jump using this sort method."; cannotJumpDlg.get().open(); break;
         }
     }
-    StationActions { id: stationDlgs; onBrowse: root.win.navigate("liveradio", {}); onToast: text => root.snackbar.show(text) }
+    Lazy { id: stationDlgs; StationActions { onBrowse: root.win.navigate("liveradio", {}); onToast: text => root.snackbar.show(text) } }
     Timer { id: hookTimer; interval: 800; property var step: null; onTriggered: if (step) step() }
     Timer { id: seq; interval: 1200; repeat: true; property var steps: []; onTriggered: { if (steps.length === 0) { stop(); return; } const f = steps[0]; steps = steps.slice(1); f(); } }
 }

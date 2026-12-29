@@ -1,5 +1,6 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
 
 // Roon's scroll bubble (dynamiclist.broo: the label beside the scroll bar while the list moves): the section of the top
 // row, from loomd's browserSections {page} (the running query's sections: alpha letters, or dates in the date face for the
@@ -31,18 +32,18 @@ Rectangle {
     property bool shown: false
     Timer { id: hideTimer; interval: 1500; onTriggered: root.shown = false }
     visible: shown && label !== "" && sections.length > 1
-    width: Math.max(48, txt.implicitWidth + Ui.spacingL * 2)
+    width: Math.max(48, txt.implicitWidth + Style.spacingL * 2)
     height: 48
-    radius: Theme.radius("l")
-    color: Theme.primaryContainer
+    radius: Style.cornerRadiusL
+    color: Style.primaryContainer
     y: !flick ? 0 : Math.max(0, Math.min(parent.height - height, (flick.contentY - flick.originY) / Math.max(1, flick.contentHeight - flick.height) * (parent.height - height)))
-    StyledText {
+    LineText {
         id: txt
         anchors.centerIn: parent
         text: root.label
-        color: Theme.onPrimaryContainer
-        font.pixelSize: root.s.dateBubble ? Ui.fontSizeLarge : Ui.fontSizeXLarge
-        font.family: root.s.dateBubble ? Theme.displayFontFamily : Theme.fontFamily
-        font.weight: Ui.fontWeightMedium
+        color: Style.onPrimaryContainer
+        font.pixelSize: root.s.dateBubble ? Style.fontSizeLarge : Style.fontSizeXLarge
+        font.family: root.s.dateBubble ? Style.displayFontFamily : Style.fontFamily
+        font.weight: Style.fontWeightMedium
     }
 }

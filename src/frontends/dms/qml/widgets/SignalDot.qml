@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 import Loom
+import qs.DCommon.Common
 
 // Roon's signal path dot, drawn by `tone` (Signal path IPC doc): purple (Lossless) and blue
 // (Enhanced) are a 4-point sparkle with a white core and the tone's edge colour; green, yellow
@@ -18,7 +19,7 @@ Item {
                                 : tone === "yellow" ? "#E6BB72"
                                 : tone === "red" ? "#E02954"
                                 : !showOff ? "transparent"
-                                : Theme.isLight ? Qt.rgba(0x2C / 255, 0x2C / 255, 0x2E / 255, 0.4) : Qt.rgba(1, 1, 1, 0.1)
+                                : Style.isLightMode ? Qt.rgba(0x2C / 255, 0x2C / 255, 0x2E / 255, 0.4) : Qt.rgba(1, 1, 1, 0.1)
 
     implicitWidth: size
     implicitHeight: size

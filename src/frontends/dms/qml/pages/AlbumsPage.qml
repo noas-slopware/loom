@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's album browser: serif title + count, Play now, then one toolbar of XS pills (Focus,
 // the heart, the applied Focus values, Create Smart Playlist | sort, Filter), the Focus panel
@@ -8,7 +10,7 @@ import Loom
 Item {
     id: root
     signal openAlbum(string key)
-    readonly property real margin: Ui.spacingXL
+    readonly property real margin: Style.spacingXL
     readonly property var view: Roon.albumsView
     readonly property var applied: view.focus || []
     readonly property bool narrowed: applied.length > 0 || !!view.favorites || !!(view.filter || "").trim()
@@ -71,7 +73,7 @@ Item {
     function toggleValue(column, value) {
         if (value.kind === "range") {
             const cur = root.applied.find(x => x.column === value.id);
-            moreDialog.openRange(value.id, value.id === "disccount" ? "Disc count" : "Track count",
+            moreDialog.get().openRange(value.id, value.id === "disccount" ? "Disc count" : "Track count",
                                  value.rangeMin || 1, value.rangeMax || 50,
                                  cur ? (cur.min || 0) : 0, cur ? (cur.max || 0) : 0);
             return;
@@ -101,7 +103,8 @@ Item {
         return !((f.column === "inspector") && (f.id === "duplicates" || f.id === "hidden"));
     }
 
-    GridView {
+    DGridView {
+        footer: Item { width: 1; height: Ui.pageEndInset }
         id: grid
         currentIndex: -1   // no current row: new rows would take the focus from the header's search field (see TablePage)
         HeaderFocus { view: grid }
@@ -110,15 +113,12 @@ Item {
         anchors.fill: parent
         anchors.leftMargin: root.margin - gap / 2
         anchors.rightMargin: root.margin - gap / 2
-        readonly property real gap: Ui.spacingXL
+        readonly property real gap: Style.spacingXL
         readonly property int columns: Math.max(2, Math.floor((width + 0) / (Ui.coverCell + gap)))
         cellWidth: width / columns
         cellHeight: cellWidth - gap + 72
         clip: true
         model: Roon.albums
-        boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
-        SmoothWheel {}
         // The header (toolbar, chips, Focus panel) changes height; GridView would hold the first
         // cover still and push the header up. Keep the top in view unless the user scrolled away.
         // "At the top" is read when the header changes, from where the view sits against the old header (the view
@@ -152,55 +152,56 @@ Item {
         header: Column {
             width: grid.width
             leftPadding: grid.gap / 2
-            spacing: Ui.spacingL
-            bottomPadding: Ui.spacingL
+            spacing: Style.spacingL
+            bottomPadding: Style.spacingL
             PageHeader {
+                width: grid.width - grid.gap
                 title: "My Albums"
                 subtitle: root.narrowed && root.albumsTotal > 0 ? Ui.countOf(Roon.albums.total, "albums").replace(/ albums?$/, "") + " of " + Ui.countOf(root.albumsTotal, "albums")
                                                                  : Ui.countOf(Roon.albums.total, "albums")
+                LoomSplitButton {
+                    text: "Play now"
+                    iconName: "play_arrow"
+                    onClicked: Roon.playAlbumsView("now")
+                    onMenuTriggered: a => Roon.playAlbumsView(a)
+                    menuItems: [
+                        { text: "Shuffle", icon: "shuffle", action: "shuffle" },
+                        { text: "Add next", icon: "playlist_play", action: "next" },
+                        { text: "Queue", icon: "queue_music", action: "queue" },
+                        { text: "Start radio", icon: "radio", action: "radio" }
+                    ]
+                }
             }
             LibraryEmpty { width: grid.width - grid.gap; noun: "albums"; empty: Roon.albums.count === 0 && !Roon.albums.loading; narrowed: root.narrowed }
-            DSplitButton {
-                text: "Play now"
-                iconName: "play_arrow"
-                onClicked: Roon.playAlbumsView("now")
-                onMenuTriggered: a => Roon.playAlbumsView(a)
-                menuItems: [
-                    { text: "Shuffle", icon: "shuffle", action: "shuffle" },
-                    { text: "Add next", icon: "playlist_play", action: "next" },
-                    { text: "Queue", icon: "queue_music", action: "queue" },
-                    { text: "Start radio", icon: "radio", action: "radio" }
-                ]
-            }
             // One toolbar, one shape language: XS pills (DButton) and chips of the same height.
             Item {
                 id: toolbar
                 // Under 700 px the chips take a line and the sort and filter buttons the next (the browsers' bar does the same).
                 readonly property bool narrow: width < 700
                 width: grid.width - grid.gap
-                height: narrow ? chips.height + Ui.spacingS + tools.height + (root.filtering ? Ui.spacingS + Ui.buttonHeightXS : 0)
-                               : Math.max(Ui.buttonHeightXS, chips.height)
+                height: narrow ? chips.height + Style.spacingS + tools.height + (root.filtering ? Style.spacingS + Style.buttonHeightXS : 0)
+                               : Math.max(Style.buttonHeightXS, chips.height)
                 Flow {
                     id: chips
                     anchors.left: parent.left
                     anchors.right: toolbar.narrow ? parent.right : tools.left
-                    anchors.rightMargin: toolbar.narrow ? 0 : Ui.spacingL
+                    anchors.rightMargin: toolbar.narrow ? 0 : Style.spacingL
                     anchors.top: toolbar.narrow ? parent.top : undefined
                     anchors.verticalCenter: toolbar.narrow ? undefined : parent.verticalCenter
-                    spacing: Ui.spacingS
-                    DButton {
+                    spacing: Style.spacingS
+                    LoomButton {
                         id: focusButton
                         variant: root.focusOpen ? "filled" : "tonal"
                         text: "Focus"
                         iconName: root.focusOpen ? "expand_more" : "chevron_right"
-                        buttonHeight: Ui.buttonHeightXS
+                        buttonHeight: Style.buttonHeightXS
                         // Roon's small screens: Focus opens the mini-focus dialog (every column in one dialog).
-                        onClicked: toolbar.narrow ? miniFocus.open() : root.focusOpen = !root.focusOpen
+                        onClicked: toolbar.narrow ? miniFocus.get().open() : root.focusOpen = !root.focusOpen
                     }
-                    DButton {
+                    LoomButton {
                         variant: root.view.favorites ? "filled" : "tonal"
                         iconName: "favorite"
-                        buttonHeight: Ui.buttonHeightXS
+                        buttonHeight: Style.buttonHeightXS
                         Accessible.name: "Favorites"
                         onClicked: root.change({ favorites: !root.view.favorites })
                     }
@@ -224,20 +225,20 @@ Item {
                             }
                         }
                     }
-                    DButton {
+                    LoomButton {
                         visible: root.applied.length > 0 && Roon.features.smartPlaylists
                         variant: "text"
                         text: "Create Smart Playlist"
                         iconName: "playlist_add"
-                        buttonHeight: Ui.buttonHeightXS
-                        onClicked: smartDialog.open()
+                        buttonHeight: Style.buttonHeightXS
+                        onClicked: smartDialog.get().open()
                     }
-                    DButton {
+                    LoomButton {
                         visible: !!Window.window.editingSmart && Window.window.editingSmart.page === "albums"
                         variant: "filled"
                         text: "Update smart playlist"
                         iconName: "save"
-                        buttonHeight: Ui.buttonHeightXS
+                        buttonHeight: Style.buttonHeightXS
                         onClicked: {
                             Roon.muse("updateSmartPlaylist", { oid: Window.window.editingSmart.oid, page: "albums" });
                             Window.window.editingSmart = null;
@@ -249,46 +250,33 @@ Item {
                     anchors.right: toolbar.narrow ? undefined : parent.right
                     anchors.left: toolbar.narrow ? parent.left : undefined
                     anchors.top: toolbar.narrow ? chips.bottom : parent.top
-                    anchors.topMargin: toolbar.narrow ? Ui.spacingS : 0
-                    spacing: Ui.spacingS
-                    Rectangle {
+                    anchors.topMargin: toolbar.narrow ? Style.spacingS : 0
+                    spacing: Style.spacingS
+                    FilterInput {
+                        id: filterInput
                         parent: toolbar.narrow ? toolbar : tools
                         x: 0
-                        y: toolbar.narrow ? chips.height + Ui.spacingS + tools.height + Ui.spacingS : 0
+                        y: toolbar.narrow ? chips.height + Style.spacingS + tools.height + Style.spacingS : 0
                         visible: root.filtering
                         onVisibleChanged: if (visible) filterInput.forceActiveFocus()
                         width: toolbar.narrow ? toolbar.width : 220
-                        height: Ui.buttonHeightXS
-                        radius: height / 2
-                        color: Theme.surfaceContainerHighest
-                        TextInput {
-                            id: filterInput
-                            anchors.fill: parent
-                            anchors.leftMargin: Ui.spacingM
-                            anchors.rightMargin: Ui.spacingM
-                            verticalAlignment: TextInput.AlignVCenter
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Ui.fontSizeMedium
-                            color: Theme.onSurface
-                            clip: true
-                            onTextEdited: filterDelay.restart()
-                            Keys.onEscapePressed: { text = ""; root.filtering = false; root.change({ filter: "" }); }
-                        }
+                        onEdited: filterDelay.restart()
+                        Keys.onEscapePressed: { text = ""; root.filtering = false; root.change({ filter: "" }); }
                         Timer { id: filterDelay; interval: 300; onTriggered: root.change({ filter: filterInput.text }) }
                     }
                     SortButton { id: sortButton; page: "albums" }
-                    DButton {
+                    LoomButton {
                         variant: root.selecting ? "filled" : "tonal"
                         text: "Select"
                         iconName: "checklist"
-                        buttonHeight: Ui.buttonHeightXS
+                        buttonHeight: Style.buttonHeightXS
                         onClicked: albumSel.toggleMode()
                     }
-                    DButton {
+                    LoomButton {
                         variant: root.filtering ? "filled" : "tonal"
                         text: "Filter"
                         iconName: "search"
-                        buttonHeight: Ui.buttonHeightXS
+                        buttonHeight: Style.buttonHeightXS
                         onClicked: {
                             root.filtering = !root.filtering;
                             if (root.filtering)
@@ -310,7 +298,7 @@ Item {
                 applied: root.applied
                 modes: root.view.modes || ({})
                 onValueClicked: (column, value) => root.toggleValue(column, value)
-                onMoreClicked: column => { moreDialog.column = column; moreDialog.open(); }
+                onMoreClicked: column => { moreDialog.get().column = column; moreDialog.get().open(); }
                 onModeChosen: (column, mode) => {
                     const m = Object.assign({}, root.view.modes || {});
                     m[column] = mode;
@@ -358,39 +346,45 @@ Item {
         }
     }
     SelectionBar { sel: albumSel; visible: albumSel.active }
-    FocusMiniDialog {
+    Lazy {
         id: miniFocus
-        parent: Overlay.overlay
-        page: "albums"
-        canSmart: Roon.features.smartPlaylists
-        columns: Roon.focusPage === "albums" ? Roon.focusColumns : []
-        applied: root.applied
-        modes: root.view.modes || ({})
-        onAboutToShow: Roon.watchFocus(true)
-        onClosed: if (!root.focusOpen) Roon.watchFocus(false)
-        onValueClicked: (column, value) => root.toggleValue(column, value)
-        onMoreClicked: column => { moreDialog.column = column; moreDialog.open(); }
-        onModeChosen: (column, mode) => { const m = Object.assign({}, root.view.modes || {}); m[column] = mode; root.change({ modes: m }); }
-        onSmartRequested: smartDialog.open()
+        FocusMiniDialog {
+            parent: Overlay.overlay
+            page: "albums"
+            canSmart: Roon.features.smartPlaylists
+            columns: Roon.focusPage === "albums" ? Roon.focusColumns : []
+            applied: root.applied
+            modes: root.view.modes || ({})
+            onAboutToShow: Roon.watchFocus(true)
+            onClosed: if (!root.focusOpen) Roon.watchFocus(false)
+            onValueClicked: (column, value) => root.toggleValue(column, value)
+            onMoreClicked: column => { moreDialog.get().column = column; moreDialog.get().open(); }
+            onModeChosen: (column, mode) => { const m = Object.assign({}, root.view.modes || {}); m[column] = mode; root.change({ modes: m }); }
+            onSmartRequested: smartDialog.get().open()
+        }
     }
-    FocusMoreDialog {
+    Lazy {
         id: moreDialog
-        parent: Overlay.overlay
-        applied: root.applied
-        onValueClicked: (column, value) => root.toggleValue(column, value)
-        onRangeChosen: (columnId, id, text, extra) => root.applyRange(columnId, id, text, extra)
-        onCleared: columnId => root.change({ focus: root.applied.filter(x => x.column !== columnId) })
+        FocusMoreDialog {
+            parent: Overlay.overlay
+            applied: root.applied
+            onValueClicked: (column, value) => root.toggleValue(column, value)
+            onRangeChosen: (columnId, id, text, extra) => root.applyRange(columnId, id, text, extra)
+            onCleared: columnId => root.change({ focus: root.applied.filter(x => x.column !== columnId) })
+        }
     }
-    SmartPlaylistDialog {
+    Lazy {
         id: smartDialog
-        parent: Overlay.overlay
-        applied: root.applied
-        onEditFocus: { if (toolbar.narrow) miniFocus.open(); else root.focusOpen = true; }
+        SmartPlaylistDialog {
+            parent: Overlay.overlay
+            applied: root.applied
+            onEditFocus: { if (toolbar.narrow) miniFocus.get().open(); else root.focusOpen = true; }
+        }
     }
 
     // Screenshot hooks (Main.showPage): open the panel, apply a value, open a menu or dialog.
     function shotFocus() { root.focusOpen = true; }
-    function shotMini() { miniFocus.open(); }
+    function shotMini() { miniFocus.get().open(); }
     function shotApply(columnId, valueId) {
         const c = Roon.focusColumns.find(x => x.id === columnId);
         const v = c ? (c.all || c.values).find(x => x.id === valueId) || c.values[0] : null;
@@ -409,7 +403,7 @@ Item {
     }
     function shotMore(columnId) {
         const c = Roon.focusColumns.find(x => x.id === columnId);
-        if (c) { moreDialog.column = c; moreDialog.open(); }
+        if (c) { moreDialog.get().column = c; moreDialog.get().open(); }
     }
     function shotHeader(columnId) { const p = findPanel(grid.headerItem); if (p) p.openHeaderMenu(columnId); }
     function shotScroll(columnId) { const p = findPanel(grid.headerItem); if (p) p.scrollTo(columnId); }
@@ -423,5 +417,5 @@ Item {
         }
         return null;
     }
-    function shotSmart() { smartDialog.open(); }
+    function shotSmart() { smartDialog.get().open(); }
 }

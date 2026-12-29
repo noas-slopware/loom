@@ -1,4 +1,5 @@
 import QtQuick
+import Loom
 
 // A plain ListModel that mirrors a small, fully loaded list model through a text filter (title,
 // subtitle and detail). For pages whose lists the daemon loads whole and has no filter call for

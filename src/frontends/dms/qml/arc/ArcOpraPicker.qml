@@ -1,8 +1,10 @@
 import QtQuick
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Headphone presets from OPRA: search, or a manufacturer, then a model, then one of its presets.
-DDialog {
+LoomDialog {
     id: root
     heading: product ? product.name : vendor ? vendor.name : "Select your headphones"
     dialogWidth: 640
@@ -51,12 +53,12 @@ DDialog {
     component Picture: Item {
         property alias source: img.source
         Image { id: img; anchors.fill: parent; sourceSize.width: 200; fillMode: Image.PreserveAspectFit; asynchronous: true }
-        DIcon { anchors.centerIn: parent; name: "headphones"; color: Theme.onSurfaceVariant; visible: img.status !== Image.Ready }
+        DIcon { size: Style.iconSize; anchors.centerIn: parent; name: "headphones"; color: Style.onSurfaceVariant; visible: img.status !== Image.Ready }
     }
 
-    DButton { visible: !root.top; variant: "text"; buttonHeight: Ui.buttonHeightXS; iconName: "arrow_back"; text: root.product && root.vendor ? root.vendor.name : "All headphones"; onClicked: root.back() }
-    DTextField { id: search; visible: root.top; width: parent.width; toolbar: true; placeholder: "Model or manufacturer"; onAccepted: root.find() }
-    StyledText { visible: root.error !== ""; width: parent.width; text: root.error; color: Theme.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+    LoomButton { visible: !root.top; variant: "text"; buttonHeight: Style.buttonHeightXS; iconName: "arrow_back"; text: root.product && root.vendor ? root.vendor.name : "All headphones"; onClicked: root.back() }
+    DSearchField { id: search; fieldHeight: Style.buttonHeightS; visible: root.top; width: parent.width; placeholderText: "Model or manufacturer"; onAccepted: root.find() }
+    LineText { visible: root.error !== ""; width: parent.width; text: root.error; color: Style.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
     LoadingState { visible: root.loading; compact: true; width: parent.width; running: visible && root.opened }
 
     Grid {
@@ -64,7 +66,7 @@ DDialog {
         visible: root.top && !root.loading && root.vendors.length > 0
         width: parent.width
         columns: Math.max(2, Math.floor(width / 136))
-        spacing: Ui.spacingS
+        spacing: Style.spacingS
         Repeater {
             model: root.vendors
             delegate: Rectangle {
@@ -72,16 +74,15 @@ DDialog {
                 required property var modelData
                 width: (grid.width - (grid.columns - 1) * grid.spacing) / grid.columns
                 height: 104
-                radius: Theme.radius("m")
-                color: Theme.surfaceContainerLow
+                radius: Style.cornerRadiusM
+                color: Style.hostChipSurface
                 activeFocusOnTab: true
                 Accessible.role: Accessible.Button
                 Accessible.name: modelData.name || ""
                 Keys.onPressed: ev => { if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) { root.openVendor(modelData); ev.accepted = true; } }
-                StateLayer { radius: v.radius; hovered: vMouse.containsMouse || v.activeFocus; pressed: vMouse.pressed }
-                MouseArea { id: vMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openVendor(v.modelData) }
-                Picture { x: Ui.spacingM; y: Ui.spacingM; width: parent.width - x * 2; height: 48; source: v.modelData.logo || "" }
-                StyledText { x: Ui.spacingS; width: parent.width - x * 2; anchors.bottom: parent.bottom; anchors.bottomMargin: Ui.spacingS; horizontalAlignment: Text.AlignHCenter; text: v.modelData.name || "" }
+                StateLayer { id: vMouse; focused: v.activeFocus; onClicked: root.openVendor(v.modelData) }
+                Picture { x: Style.spacingM; y: Style.spacingM; width: parent.width - x * 2; height: 48; source: v.modelData.logo || "" }
+                LineText { x: Style.spacingS; width: parent.width - x * 2; anchors.bottom: parent.bottom; anchors.bottomMargin: Style.spacingS; horizontalAlignment: Text.AlignHCenter; text: v.modelData.name || "" }
             }
         }
     }
@@ -120,13 +121,13 @@ DDialog {
             }
         }
     }
-    StyledText {
+    LineText {
         visible: !root.loading && root.error === "" && text !== ""
         width: parent.width
         horizontalAlignment: Text.AlignHCenter
-        color: Theme.onSurfaceVariant
+        color: Style.onSurfaceVariant
         text: root.product ? (root.eqs.length === 0 ? "No presets for these headphones." : "")
             : root.products.length === 0 && (root.vendor || (root.terms !== "" && root.vendors.length === 0)) ? "No headphones found." : ""
     }
-    buttons: [ DButton { variant: "text"; text: "Close"; onClicked: root.close() } ]
+    buttons: [ LoomButton { variant: "text"; text: "Close"; onClicked: root.close() } ]
 }

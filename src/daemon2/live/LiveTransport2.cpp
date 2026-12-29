@@ -227,7 +227,7 @@ Json transportItemCard(const ObjectGraph &g, const RoonObject &item)
                 {"trackOid", std::to_string(t->oid)},
                 {"title", t->str("Title")},
                 {"workTitle", workTitle},
-                {"artist", live::plainCredits(album ? album->str("PerformedBy") : t->str("PerformedBy"))},
+                {"artist", live::trackArtists(g, *t).text},
                 {"image", image},
                 {"albumKey", album ? std::to_string(album->field("AlbumId").toULongLong()) : std::string()},
                 {"length", t->field("LengthSeconds").toInt()}};

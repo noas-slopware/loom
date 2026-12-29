@@ -1,5 +1,7 @@
 import QtQuick
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's volume feedback panel (volume_feedback_panel, browser.broo:387-415), shown after Ctrl+Up /
 // Ctrl+Down / Ctrl+M and the volume keys: the speaker (or muted) icon and the volume, "+" / "-" for
@@ -15,19 +17,19 @@ Rectangle {
         opacity = 1;
         hideTimer.restart();
     }
-    width: row.width + Ui.spacingXL * 2
+    width: row.width + Style.spacingXL * 2
     height: 56
-    radius: Theme.fullRadius(width, height)
-    color: Theme.inverseSurface
+    radius: Style.fullRadius(width, height)
+    color: Style.inverseSurface
     opacity: 0
     visible: opacity > 0
-    Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultEffects } }
+    Behavior on opacity { NumberAnimation { duration: Style.expressiveDurations.expressiveEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.expressiveCurves.expressiveEffects } }
     Row {
         id: row
         anchors.centerIn: parent
-        spacing: Ui.spacingM
-        DIcon { anchors.verticalCenter: parent.verticalCenter; name: root.muted ? "volume_off" : "volume_up"; color: Theme.inverseOnSurface }
-        StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.text; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium; color: Theme.inverseOnSurface }
+        spacing: Style.spacingM
+        DIcon { size: Style.iconSize; anchors.verticalCenter: parent.verticalCenter; name: root.muted ? "volume_off" : "volume_up"; color: Style.inverseOnSurface }
+        LineText { anchors.verticalCenter: parent.verticalCenter; text: root.text; font.pixelSize: Style.fontSizeXLarge; font.weight: Style.fontWeightMedium; color: Style.inverseOnSurface }
     }
     Timer { id: hideTimer; interval: 1500; onTriggered: root.opacity = 0 }
 }

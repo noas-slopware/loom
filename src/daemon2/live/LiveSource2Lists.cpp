@@ -827,11 +827,12 @@ Json LiveSource2::queueRow(size_t row) const
         if (pn != m_queueProfiles.end())
             addedBy = pn->second;
     }
+    const TrackArtists artists = trackArtists(g, *t);
     Json out{
         {"id", std::to_string(itemOid)},
         {"trackOid", std::to_string(t->oid)},
         {"title", t->str("Title")},
-        {"artist", plainCredits(album ? album->str("PerformedBy") : t->str("PerformedBy"))},
+        {"artist", artists.text},
         {"album", album ? albumTitle(*album) : std::string()},
         {"image", image},
         {"length", t->field("LengthSeconds").toInt()},
@@ -860,16 +861,7 @@ Json LiveSource2::queueRow(size_t row) const
     out["favorite"] = profileFlag(t->field("IsFavorite"), m_session->profileId());
     out["banned"] = profileFlag(t->field("IsBanned"), m_session->profileId());   // the heart's ban state (TrackBase.IsBanned)
     out["hasLyrics"] = t->field("HasLyrics").toBool() || t->field("HasLRC").toBool();
-    // [[performerId|Name]] links of the artist line, in order.
-    Json links = Json::array();
-    const std::string credits = album ? album->str("PerformedBy") : t->str("PerformedBy");
-    for (size_t at = credits.find("[["); at != std::string::npos; at = credits.find("[[", at + 2)) {
-        const size_t bar = credits.find('|', at), end = credits.find("]]", at);
-        if (bar == std::string::npos || end == std::string::npos || bar > end)
-            break;
-        links.push_back(Json{{"key", credits.substr(at + 2, bar - at - 2)}, {"name", credits.substr(bar + 1, end - bar - 1)}});
-    }
-    out["artists"] = links;
+    out["artists"] = artists.links;   // the artist line's links, in order
     // fullscreen_now_playing.work_parts "Part <x> of <y>": the playing track of a multi-track item (1-based, 0 = none).
     int currentPart = 0;
     for (size_t k = 0; k < tracks.size(); ++k)
@@ -905,12 +897,22 @@ uint64_t queueRowState(const ObjectGraph &g, uint64_t itemOid, uint64_t where, b
     if (!t)
         return state;
     use(t->ref("Image"));
-    if (const RoonObject *album = use(t->ref("Album")))
+    if (const RoonObject *album = use(t->ref("Album"))) {
         use(album->ref("Image"));
+        use(album->ref("Genres"));
+        if (const RoonObject *people = use(album->ref("MainPerformers")))
+            for (const Value &v : people->items)
+                use(v.refOid());
+    }
+    if (const RoonObject *credits = use(t->ref("Credits")))
+        for (const Value &c : credits->items)
+            use(c.get("Performer").refOid());
     if (const RoonObject *performance = use(t->ref("Performance")))
         use(performance->ref("Work"));
     *there = !t->field("Title").toString().empty();
-    *complete = *there && queueParts(g, *item).complete;
+    bool people = true;
+    trackArtists(g, *t, &people);
+    *complete = *there && people && queueParts(g, *item).complete;
     return state;
 }
 

@@ -1,8 +1,10 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Effects
+import qs.DCommon.Widgets
 import Loom
 import "LyricsModel.js" as LyricsModel
+import qs.DCommon.Common
 
 // Lyrics for what plays. Synced: Dux Modular Shell's lyrics motion. The sung line is full size in the accent,
 // the others rest small and translucent; a line playback leaves lingers lit a moment, then dims. The view keeps
@@ -16,67 +18,22 @@ import "LyricsModel.js" as LyricsModel
 // line's lead-in and a frame clock for a break or a word sweep, both while playing.
 Item {
     id: root
-    property real fontSize: Ui.fontSizeXLarge
+    property real fontSize: Style.fontSizeXLarge
     property bool centred: false
     readonly property var lyrics: Roon.lyrics
 
-    readonly property bool animationsEnabled: !Theme.reduceMotion
+    readonly property bool animationsEnabled: !Style.reduceMotion
     readonly property bool sweep: animationsEnabled
-    readonly property bool synced: lyrics.synced
-    readonly property bool playing: lyrics.playing
+    readonly property alias synced: song.synced
+    readonly property alias playing: song.playing
     // Lead voice first, then the other singers of a duet.
-    readonly property var accents: [Theme.primary, Theme.tertiary, Theme.secondary]
+    readonly property var accents: [Style.primary, Style.tertiary, Style.secondary]
 
-    // --- The follow clock (LyricsController): line groups, the sung group, and the one moving in early.
-    property var lines: []
-    property var items: []
-    property real sampleTime: -1
-    property int followIndex: -1
-    // True while a seek moves the clock, so a row can tell a jump from playback.
-    property bool jumping: false
-    readonly property bool canSeekLines: synced
-    function rebuild() {
-        lines = synced ? LyricsModel.prepare(lyrics.lines, Number(Roon.nowPlaying.length) || 0) : [];
-        items = LyricsModel.buildItems(lines, LyricsModel.breakGap);
-        resync();
-    }
-    function resync() {
-        leadIn.stop();
-        // Hidden, nothing is armed: showing the view resyncs it.
-        if (!visible)
-            return;
-        if (!synced || lines.length === 0) {
-            sampleTime = -1;
-            followIndex = -1;
-            return;
-        }
-        const at = lyrics.nowMs() / 1000;
-        const idx = LyricsModel.indexFor(at, lines);
-        // Back in time, or more than one line on: a seek.
-        const was = LyricsModel.indexFor(sampleTime, lines);
-        jumping = at < sampleTime - 0.05 || Math.abs(idx - was) > 1;
-        const upcoming = lines[idx + 1];
-        const leadInAt = upcoming ? upcoming.t - upcoming.move * LyricsModel.lineLeadIn : Infinity;
-        sampleTime = at;
-        followIndex = at >= leadInAt ? idx + 1 : idx;
-        jumping = false;
-        if (playing && Number.isFinite(leadInAt) && leadInAt > at) {
-            leadIn.interval = Math.max(1, Math.round((leadInAt - at) * 1000));
-            leadIn.start();
-        }
-    }
-    function seekToTime(t) {
-        if (!canSeekLines || !Number.isFinite(t))
-            return;
-        Roon.seekMs(Math.max(0, Math.round(t * 1000)));
-    }
-    Timer { id: leadIn; onTriggered: root.resync() }
-    Connections {
-        target: root.lyrics
-        function onChanged() { root.rebuild(); }
-        // Line and word starts, play / pause, seeks.
-        function onCurrentChanged() { root.resync(); }
-    }
+    LyricsClock { id: song; active: root.visible }
+    readonly property alias lines: song.lines
+    readonly property alias items: song.items
+    readonly property alias sampleTime: song.sampleTime
+    readonly property alias followIndex: song.followIndex
 
     // --- The view (LyricsOverlay).
     property bool following: true
@@ -99,8 +56,8 @@ Item {
     readonly property real leadFontSize: Math.round(fontSize)
     readonly property real breakSize: Math.round(leadFontSize * LyricsModel.breakIndicatorScale)
     // The ends leave room for half a single row line, so scrolling stops with the first or last line centred.
-    readonly property real endPadding: Math.max(0, transcript.height / 2 - (leadFontMetrics.lineHeight + Ui.spacingS * 2) / 2)
-    readonly property real edgeFade: Math.min(transcript.height * LyricsModel.edgeFadeRatio, Ui.spacingXL * 2)
+    readonly property real endPadding: Math.max(0, transcript.height / 2 - (leadFontMetrics.lineHeight + Style.spacingS * 2) / 2)
+    readonly property real edgeFade: Math.min(transcript.height * LyricsModel.edgeFadeRatio, Style.spacingXL * 2)
 
     // A position correction can set the clock back a second just after the view moved on, which would scroll back
     // to the previous row and forward again a moment later.
@@ -127,8 +84,8 @@ Item {
     onLeadFontSizeChanged: requestFollow(false)
     readonly property real leadLineHeight: leadFontMetrics.lineHeight
     onLeadLineHeightChanged: { heightCache = {}; requestFollow(false); }
-    onVisibleChanged: if (visible) { resync(); requestFollow(false); }
-    Component.onCompleted: { rebuild(); centreItem = trackedCentre; requestFollow(false); }
+    onVisibleChanged: if (visible) requestFollow(false)
+    Component.onCompleted: { centreItem = trackedCentre; requestFollow(false); }
 
     function browse() {
         following = false;
@@ -204,8 +161,8 @@ Item {
         const item = items[index];
         if (!item)
             return 0;
-        const layouts = item.kind === "line" ? LyricsModel.partLayouts(item.group.parts, transcript.width, leadFontMetrics, backgroundFontMetrics, Ui.spacingXS) : [];
-        return LyricsModel.rowHeight(item, layouts, breakSize, Ui.spacingS, Ui.spacingXS);
+        const layouts = item.kind === "line" ? LyricsModel.partLayouts(item.group.parts, transcript.width, leadFontMetrics, backgroundFontMetrics, Style.spacingXS) : [];
+        return LyricsModel.rowHeight(item, layouts, breakSize, Style.spacingS, Style.spacingXS);
     }
     // Counted from the row in the middle of the view, which is always laid out for real.
     function centreOffset(centre) {
@@ -292,18 +249,18 @@ Item {
             probe.text = text;
             return probe.implicitWidth;
         }
-        StyledText { id: probe; visible: false; wrapMode: Text.NoWrap; elide: Text.ElideNone }
+        LineText { id: probe; visible: false; wrapMode: Text.NoWrap; elide: Text.ElideNone }
         FontMetrics { id: metrics; font: probe.font }
     }
-    LineMeasure { id: leadFontMetrics; font.pixelSize: root.leadFontSize; font.weight: Ui.fontWeightBold }
-    LineMeasure { id: backgroundFontMetrics; font.pixelSize: Math.round(root.leadFontSize * Ui.fontSizeLarge / Ui.fontSizeXLarge); font.weight: Ui.fontWeightMedium }
+    LineMeasure { id: leadFontMetrics; font.pixelSize: root.leadFontSize; font.weight: Style.fontWeightBold }
+    LineMeasure { id: backgroundFontMetrics; font.pixelSize: Math.round(root.leadFontSize * Style.fontSizeLarge / Style.fontSizeXLarge); font.weight: Style.fontWeightMedium }
 
     Item {
         id: scroller
         anchors.fill: parent
-        anchors.bottomMargin: credit.visible ? credit.height + Ui.spacingS : 0
+        anchors.bottomMargin: credit.visible ? credit.height + Style.spacingS : 0
 
-        ListView {
+        DListView {
             id: transcript
             anchors.fill: parent
             visible: root.synced
@@ -311,8 +268,6 @@ Item {
             clip: true
             reuseItems: true
             cacheBuffer: Math.max(0, Math.round(height / 2))
-            boundsBehavior: Flickable.StopAtBounds
-            SmoothWheel {}
             onCountChanged: root.requestFollow(false)
             // Her own scrolling: browse, and follow again 3 s after it ends.
             onMovementStarted: root.browse()
@@ -332,7 +287,7 @@ Item {
                 width: transcript.width
                 opacity: root.edgeFade > 0 ? Math.max(0, Math.min(1, edgeDistance / root.edgeFade)) : 1
                 item: modelData
-                controller: root
+                controller: song
                 clock: line.live ? root.now : line.index < root.centreItem ? Infinity : -1
                 promoted: index === root.centreItem
                 synced: root.synced
@@ -348,7 +303,7 @@ Item {
                 breakSize: root.breakSize
                 onActivated: {
                     root.resume();
-                    root.seekToTime(line.item.kind === "break" ? line.item.t : root.lines[line.item.line].t);
+                    song.seekToTime(line.item.kind === "break" ? line.item.t : root.lines[line.item.line].t);
                 }
             }
         }
@@ -366,18 +321,15 @@ Item {
                 maskThresholdMin: 0.5
                 maskSpreadAtMin: 1.0
             }
-            Flickable {
+            DFlickable {
                 id: plain
                 anchors.fill: parent
-                topMargin: Ui.spacingXXL
-                bottomMargin: Ui.spacingXXL
+                topMargin: (Style.spacingXL + Style.spacingS)
+                bottomMargin: (Style.spacingXL + Style.spacingS)
                 contentHeight: plainText.height
                 clip: true
-                boundsBehavior: Flickable.StopAtBounds
                 // Drawn outside the faded layer, at full strength.
-                ScrollBar.vertical: ScrollBar { parent: root; x: root.width - width; y: scroller.y; height: scroller.height }
-                SmoothWheel {}
-                StyledText {
+                LineText {
                     id: plainText
                     width: parent.width
                     text: root.lyrics.plain
@@ -385,7 +337,7 @@ Item {
                     elide: Text.ElideNone
                     font.pixelSize: root.fontSize * 0.85
                     lineHeight: 1.4
-                    color: Theme.onSurface
+                    color: Style.onSurface
                     horizontalAlignment: root.centred ? Text.AlignHCenter : Text.AlignLeft
                 }
             }
@@ -400,7 +352,7 @@ Item {
         Rectangle {
             id: fadeMaskRect
             anchors.fill: parent
-            readonly property real f: height > 0 ? Math.min(0.25, Ui.spacingXXL / height) : 0
+            readonly property real f: height > 0 ? Math.min(0.25, (Style.spacingXL + Style.spacingS) / height) : 0
             gradient: Gradient {
                 GradientStop { position: 0; color: "transparent" }
                 GradientStop { position: fadeMaskRect.f; color: "black" }
@@ -411,41 +363,42 @@ Item {
     }
 
     // Roon's jump_to_current_time: back to the sung line after she scrolled away.
-    DIconButton {
+    LoomIconButton {
         visible: root.synced && !root.following
         z: 2
         anchors.right: parent.right
         anchors.bottom: scroller.bottom
-        anchors.margins: Ui.spacingS
+        anchors.margins: Style.spacingS
         variant: "tonal"
-        icon: "vertical_align_center"
-        tooltip: "Jump to current time"
+        iconName: "vertical_align_center"
+        tooltipText: "Jump to current time"
         onClicked: root.resume()
     }
-    StyledText {
+    LineText {
         id: credit
         anchors.bottom: parent.bottom
         width: parent.width
         visible: root.lyrics.available && root.lyrics.source !== ""
         text: "Lyrics from " + root.lyrics.source
-        font.pixelSize: Ui.fontSizeSmall
-        color: Theme.onSurfaceVariant
+        font.pixelSize: Style.fontSizeSmall
+        color: Style.onSurfaceVariant
         horizontalAlignment: root.centred ? Text.AlignHCenter : Text.AlignLeft
     }
 
     Column {
         anchors.centerIn: parent
         visible: !root.synced && root.lyrics.plain === ""
-        spacing: Ui.spacingS
+        spacing: Style.spacingS
         DIcon {
+            color: Style.onSurfaceVariant
             anchors.horizontalCenter: parent.horizontalCenter
             name: root.lyrics.instrumental ? "music_note" : "lyrics"
-            size: Ui.iconSizeLarge
+            size: Style.iconSizeLarge
         }
-        StyledText {
+        LineText {
             anchors.horizontalCenter: parent.horizontalCenter
             text: root.lyrics.loading ? "Looking for lyrics…" : root.lyrics.instrumental ? "Instrumental." : "No lyrics found for this track."
-            color: Theme.onSurfaceVariant
+            color: Style.onSurfaceVariant
         }
     }
 }

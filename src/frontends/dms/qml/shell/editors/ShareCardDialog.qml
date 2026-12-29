@@ -1,12 +1,14 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's image share cards (socialshare.broo dialog_share_album / _track / _artist): page 1 the card's content ("Comment",
 // "Your name", the rating line, genres, artist, album or venue, credits, review, lyrics, albums, related artists), page 2 the
 // preview the Core renders (shareCardGenerate -> shareCard.imageUrl) and "How to share on social media:" with "Save image to
 // desktop". Opened from an item menu's "Share..." when the Core has no link sharing.
-DDialog {
+LoomDialog {
     id: root
     readonly property var sc: Roon.shareCard || ({})
     property string kind: "album"
@@ -58,7 +60,7 @@ DDialog {
         Roon.muse("shareCardGenerate", a);
         page = 2;
     }
-    function leave() { if (page === 2 && !shared) leaveAsk.open(); else close(); }
+    function leave() { if (page === 2 && !shared) leaveAsk.get().open(); else close(); }
     onClosed: Roon.muse("shareCardClose")
     Connections {
         target: Tools
@@ -71,7 +73,7 @@ DDialog {
         signal flipped(bool v)
         width: parent ? parent.width : 0
         height: 40
-        StyledText { anchors.verticalCenter: parent.verticalCenter; text: tg.text }
+        LineText { anchors.verticalCenter: parent.verticalCenter; text: tg.text }
         DToggle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: tg.on; onToggled: v => tg.flipped(v) }
     }
 
@@ -79,16 +81,16 @@ DDialog {
     Column {
         visible: root.page === 1
         width: parent.width
-        spacing: Ui.spacingS
+        spacing: Style.spacingS
         LoadingState { compact: true; visible: !!root.sc.loading; width: parent.width }
-        StyledText { visible: !!root.sc.error; width: parent.width; text: root.sc.error || ""; color: Theme.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-        DTextField { width: parent.width; label: "Comment"; placeholder: "Say something about this " + (root.isShow ? "show" : root.kind) + "!"; text: root.comment; onEdited: root.comment = text }
-        DTextField { width: parent.width; label: "Your name"; text: root.author; onEdited: root.author = text }
+        LineText { visible: !!root.sc.error; width: parent.width; text: root.sc.error || ""; color: Style.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        LoomTextField { width: parent.width; labelText: "Comment"; placeholderText: "Say something about this " + (root.isShow ? "show" : root.kind) + "!"; text: root.comment; onEdited: root.comment = text }
+        LoomTextField { width: parent.width; labelText: "Your name"; text: root.author; onEdited: root.author = text }
         // share_rating_popup
         Row {
             visible: root.kind !== "artist"
-            spacing: Ui.spacingS
-            StyledText { text: "Share rating"; anchors.verticalCenter: parent.verticalCenter }
+            spacing: Style.spacingS
+            LineText { text: "Share rating"; anchors.verticalCenter: parent.verticalCenter }
             ChoiceField {
                 fieldWidth: 220
                 options: [{ value: "editorial", label: "Editorial rating" }, { value: "yours", label: "Your rating" }, { value: "none", label: "Do not show rating" }]
@@ -114,20 +116,20 @@ DDialog {
             signal add(var x)
             signal remove(var x)
             width: parent ? parent.width : 0
-            spacing: Ui.spacingXS
+            spacing: Style.spacingXS
             visible: pool.length > 0
             Row {
-                spacing: Ui.spacingS
-                StyledText { text: ps.title; font.weight: Ui.fontWeightMedium; anchors.verticalCenter: parent.verticalCenter }
-                DButton { variant: "text"; iconName: "add"; text: "Add"; buttonHeight: Ui.buttonHeightXS; onClicked: pickMenu.open()
-                    DMenu { id: pickMenu; y: parent.height + 2
+                spacing: Style.spacingS
+                LineText { text: ps.title; font.weight: Style.fontWeightMedium; anchors.verticalCenter: parent.verticalCenter }
+                LoomButton { variant: "text"; iconName: "add"; text: "Add"; buttonHeight: Style.buttonHeightXS; onClicked: pickMenu.open()
+                    ActionMenu { id: pickMenu; y: parent.height + 2
                         items: (ps.pool || []).map((x, i) => ({ text: x[ps.nameKey] + (x.role ? " (" + x.role + ")" : ""), action: String(i) }))
                         onTriggered: a => ps.add(ps.pool[parseInt(a)]) } }
             }
             Flow {
                 width: parent.width
-                spacing: Ui.spacingXS
-                Repeater { model: ps.items; delegate: DChip { required property var modelData; text: modelData[ps.nameKey] + (modelData.role ? " (" + modelData.role + ")" : ""); removable: true; onRemoved: ps.remove(modelData) } }
+                spacing: Style.spacingXS
+                Repeater { model: ps.items; delegate: LoomChip { required property var modelData; text: modelData[ps.nameKey] + (modelData.role ? " (" + modelData.role + ")" : ""); removable: true; onRemoved: ps.remove(modelData) } }
             }
         }
         PickSection {
@@ -157,10 +159,10 @@ DDialog {
         // Track lyrics (dialog_share_track_lyrics).
         Row {
             visible: root.kind === "track"
-            spacing: Ui.spacingS
-            StyledText { text: "Share lyrics"; font.weight: Ui.fontWeightMedium; anchors.verticalCenter: parent.verticalCenter }
-            StyledText { text: root.lyrics.length ? root.lyrics.length + " lines" : "No lyrics selected"; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
-            DButton { variant: "text"; text: "Choose lyrics"; buttonHeight: Ui.buttonHeightXS; onClicked: { Roon.muse("shareCardLyrics"); lyricsDlg.picked = root.lyrics.slice(); lyricsDlg.open(); } }
+            spacing: Style.spacingS
+            LineText { text: "Share lyrics"; font.weight: Style.fontWeightMedium; anchors.verticalCenter: parent.verticalCenter }
+            LineText { text: root.lyrics.length ? root.lyrics.length + " lines" : "No lyrics selected"; color: Style.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+            LoomButton { variant: "text"; text: "Choose lyrics"; buttonHeight: Style.buttonHeightXS; onClicked: { Roon.muse("shareCardLyrics"); lyricsDlg.get().picked = root.lyrics.slice(); lyricsDlg.get().open(); } }
         }
     }
 
@@ -168,60 +170,63 @@ DDialog {
     Column {
         visible: root.page === 2
         width: parent.width
-        spacing: Ui.spacingS
-        StyledText { text: "Preview image"; font.weight: Ui.fontWeightMedium }
+        spacing: Style.spacingS
+        LineText { text: "Preview image"; font.weight: Style.fontWeightMedium }
         Rectangle {
             width: parent.width; height: 320
-            radius: Theme.radius("m"); color: Theme.surfaceContainerLow
-            Image { id: preview; anchors.fill: parent; anchors.margins: Ui.spacingS; fillMode: Image.PreserveAspectFit; source: root.sc.imageUrl || ""; asynchronous: true }
-            StyledText { anchors.centerIn: parent; visible: preview.status !== Image.Ready; text: root.sc.generating ? "Generating" : root.sc.error ? "Failed to share image" : "Preview image"; color: Theme.onSurfaceVariant }
+            radius: Style.cornerRadiusM; color: Style.hostChipSurface
+            Image { id: preview; anchors.fill: parent; anchors.margins: Style.spacingS; fillMode: Image.PreserveAspectFit; source: root.sc.imageUrl || ""; asynchronous: true }
+            LineText { anchors.centerIn: parent; visible: preview.status !== Image.Ready; text: root.sc.generating ? "Generating" : root.sc.error ? "Failed to share image" : "Preview image"; color: Style.onSurfaceVariant }
         }
-        StyledText { text: "How to share on social media:"; font.weight: Ui.fontWeightMedium }
+        LineText { text: "How to share on social media:"; font.weight: Style.fontWeightMedium }
         Row {
-            spacing: Ui.spacingS
-            StyledText { text: "1."; anchors.verticalCenter: parent.verticalCenter }
-            DButton { variant: "tonal"; iconName: "download"; text: "Save image to desktop"; buttonHeight: Ui.buttonHeightXS; enabled: !!root.sc.imageUrl; onClicked: Tools.saveUrl(root.sc.imageUrl, root.sc.fileName || "RoonShareImage.png") }
+            spacing: Style.spacingS
+            LineText { text: "1."; anchors.verticalCenter: parent.verticalCenter }
+            LoomButton { variant: "tonal"; iconName: "download"; text: "Save image to desktop"; buttonHeight: Style.buttonHeightXS; enabled: !!root.sc.imageUrl; onClicked: Tools.saveUrl(root.sc.imageUrl, root.sc.fileName || "RoonShareImage.png") }
         }
-        StyledText { id: savedText; visible: text !== ""; leftPadding: Ui.spacingL; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+        LineText { id: savedText; visible: text !== ""; leftPadding: Style.spacingL; color: Style.onSurfaceVariant; font.pixelSize: Style.fontSizeSmall }
         Flow {
             width: parent.width
-            spacing: Ui.spacingS
-            StyledText { text: "2."; height: Ui.buttonHeightXS }
+            spacing: Style.spacingS
+            LineText { text: "2."; height: Style.buttonHeightXS }
             ShareSites {
-                buttonHeight: Ui.buttonHeightXS
+                buttonHeight: Style.buttonHeightXS
                 enabled: !!root.sc.imageUrl
                 onShare: site => Ui.shareCard(site, root.postText, done => Tools.copyImageUrl(root.sc.imageUrl, done),
                                               () => { root.shared = true; Roon.muse("shareCardShared"); })
             }
-            StyledText { text: "or any other site"; height: Ui.buttonHeightXS }
+            LineText { text: "or any other site"; height: Style.buttonHeightXS }
         }
-        StyledText { text: "3.  Share image" }
+        LineText { text: "3.  Share image" }
     }
     buttons: [
-        DButton { variant: "text"; text: "Cancel"; onClicked: root.leave() },
-        DButton { visible: root.page === 2; variant: "text"; text: "Back"; onClicked: root.page = 1 },
-        DButton { visible: root.page === 1; variant: "filled"; text: "Next"; enabled: !!root.sc.ready; onClicked: root.generate() },
-        DButton { visible: root.page === 2; variant: "filled"; text: "Done"; onClicked: root.leave() }
+        LoomButton { variant: "text"; text: "Cancel"; onClicked: root.leave() },
+        LoomButton { visible: root.page === 2; variant: "text"; text: "Back"; onClicked: root.page = 1 },
+        LoomButton { visible: root.page === 1; variant: "filled"; text: "Next"; enabled: !!root.sc.ready; onClicked: root.generate() },
+        LoomButton { visible: root.page === 2; variant: "filled"; text: "Done"; onClicked: root.leave() }
     ]
-    ConfirmDialog { id: leaveAsk; heading: "Confirm"; message: "Are you sure you want to leave without sharing your image?"; confirmText: "Yes"; cancelText: "No"; onConfirmed: root.close() }
+    Lazy { id: leaveAsk; ConfirmDialog { heading: "Confirm"; message: "Are you sure you want to leave without sharing your image?"; confirmText: "Yes"; cancelText: "No"; onConfirmed: root.close() } }
     // dialog_share_track_lyrics: "Choose up to 8 lyrics", numbered picks.
-    DDialog {
+    Lazy {
         id: lyricsDlg
-        property var picked: []
-        heading: "Choose up to 8 lyrics"
-        bodySpacing: 2
-        Repeater {
-            model: root.sc.lyricsLines || []
-            delegate: ListRow {
-                required property string modelData
-                readonly property int pos: lyricsDlg.picked.indexOf(modelData)
-                width: lyricsDlg.availableWidth
-                height: 40
-                selected: pos >= 0
-                onClicked: { if (pos >= 0) lyricsDlg.picked = lyricsDlg.picked.filter(l => l !== modelData); else if (lyricsDlg.picked.length < 8) lyricsDlg.picked = lyricsDlg.picked.concat([modelData]); }
-                StyledText { anchors.verticalCenter: parent.verticalCenter; text: (parent.pos >= 0 ? (parent.pos + 1) + ".  " : "") + modelData }
+        LoomDialog {
+            id: lyricsDlg
+            property var picked: []
+            heading: "Choose up to 8 lyrics"
+            bodySpacing: 2
+            Repeater {
+                model: root.sc.lyricsLines || []
+                delegate: ListRow {
+                    required property string modelData
+                    readonly property int pos: lyricsDlg.picked.indexOf(modelData)
+                    width: lyricsDlg.availableWidth
+                    height: 40
+                    selected: pos >= 0
+                    onClicked: { if (pos >= 0) lyricsDlg.picked = lyricsDlg.picked.filter(l => l !== modelData); else if (lyricsDlg.picked.length < 8) lyricsDlg.picked = lyricsDlg.picked.concat([modelData]); }
+                    LineText { anchors.verticalCenter: parent.verticalCenter; text: (parent.pos >= 0 ? (parent.pos + 1) + ".  " : "") + modelData }
+                }
             }
+            buttons: [ LoomButton { variant: "text"; text: "Cancel"; onClicked: lyricsDlg.close() }, LoomButton { variant: "filled"; text: "Continue"; onClicked: { root.lyrics = lyricsDlg.picked; lyricsDlg.close(); } } ]
         }
-        buttons: [ DButton { variant: "text"; text: "Cancel"; onClicked: lyricsDlg.close() }, DButton { variant: "filled"; text: "Continue"; onClicked: { root.lyrics = lyricsDlg.picked; lyricsDlg.close(); } } ]
     }
 }

@@ -1,5 +1,7 @@
 import QtQuick
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // A composition as a card (Roon's work cards: title, "Composed 1904"; the COMPOSITIONS list adds
 // the form and Roon's blurb). work: { key, title, form, composed, description }.
@@ -17,52 +19,51 @@ Rectangle {
     // Keyboard: Tab reaches it, Enter or Space opens it.
     activeFocusOnTab: true
     Keys.onPressed: ev => { if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) { root.clicked(); ev.accepted = true; } }
-    Rectangle { visible: root.activeFocus; z: 5; anchors.fill: parent; anchors.margins: -3; radius: 12; color: "transparent"; border.width: 2; border.color: Theme.primary }
+    Rectangle { visible: root.activeFocus; z: 5; anchors.fill: parent; anchors.margins: -3; radius: 12; color: "transparent"; border.width: 2; border.color: Style.primary }
 
-    implicitHeight: col.implicitHeight + Ui.spacingL * 2
-    radius: Theme.radius("l")
-    color: Theme.surfaceContainerLow
-    StateLayer { radius: root.radius; hovered: area.containsMouse; pressed: area.pressed }
+    implicitHeight: col.implicitHeight + Style.spacingL * 2
+    radius: Style.cornerRadiusL
+    color: Style.hostChipSurface
     Column {
         id: col
-        x: Ui.spacingL
-        y: Ui.spacingL
-        width: parent.width - Ui.spacingL * 2
-        spacing: Ui.spacingXS
-        StyledText {
+        x: Style.spacingL
+        y: Style.spacingL
+        width: parent.width - Style.spacingL * 2
+        spacing: Style.spacingXS
+        LineText {
             width: parent.width
             text: root.work.title || ""
-            font.pixelSize: Ui.fontSizeLarge
-            font.weight: Ui.fontWeightMedium
+            font.pixelSize: Style.fontSizeLarge
+            font.weight: Style.fontWeightMedium
             wrapMode: Text.WordWrap
             maximumLineCount: 2
             elide: Text.ElideRight
         }
-        StyledText {
+        LineText {
             width: parent.width
             visible: root.detailed && text !== ""
             text: root.work.form || ""
-            color: Theme.onSurfaceVariant
+            color: Style.onSurfaceVariant
         }
-        StyledText {
+        LineText {
             width: parent.width
             visible: text !== ""
             text: root.work.composed || ""
-            color: Theme.onSurfaceVariant
-            font.pixelSize: Ui.fontSizeSmall
+            color: Style.onSurfaceVariant
+            font.pixelSize: Style.fontSizeSmall
         }
-        StyledText {
+        LineText {
             width: parent.width
             visible: root.detailed && text !== ""
-            topPadding: Ui.spacingXS
+            topPadding: Style.spacingXS
             text: root.work.description || ""
             wrapMode: Text.WordWrap
             maximumLineCount: 2
             elide: Text.ElideRight
-            color: Theme.onSurfaceVariant
+            color: Style.onSurfaceVariant
         }
     }
-    MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { if (!ctx.consumeClick()) root.clicked(); } }
+    StateLayer { id: area; cornerRadius: root.radius; anchors.fill: parent; onClicked: { if (!ctx.consumeClick()) root.clicked(); } }
     ContextTap {
         id: ctx
         onRequested: (x, y) => {

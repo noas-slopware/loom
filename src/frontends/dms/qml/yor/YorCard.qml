@@ -1,6 +1,7 @@
 import QtQuick
 import Loom
 import "Yor.js" as Y
+import qs.DCommon.Common
 
 // The picture that is shared: a page drawn as a 1080 px wide card, 1920 high (stories) or 1350 (feeds). Drawn at that size;
 // the preview scales it, Tools grabs it as it is.
@@ -63,7 +64,7 @@ Rectangle {
         width: root.width - x * 2
         height: 48
         y: root.height - height - (root.feed ? 56 : 110)
-        Text { anchors.verticalCenter: parent.verticalCenter; text: "Year On Record " + root.year; font.family: Theme.displayFontFamily; font.pixelSize: 38; renderType: Text.QtRendering; color: root.c.fg }
-        Text { anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; text: "Loom"; font.family: Theme.displayFontFamily; font.pixelSize: 38; renderType: Text.QtRendering; color: root.c.soft }
+        Text { anchors.verticalCenter: parent.verticalCenter; text: "Year On Record " + root.year; font.family: Style.displayFontFamily; font.pixelSize: 38; renderType: Text.QtRendering; color: root.c.fg }
+        Text { anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; text: "Loom"; font.family: Style.displayFontFamily; font.pixelSize: 38; renderType: Text.QtRendering; color: root.c.soft }
     }
 }

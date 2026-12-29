@@ -1,5 +1,6 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
 
 // M3 snackbar: inverse surface, corner XS, 4 s, newest message wins. 16 px padding on both
 // sides; a long message wraps inside a box at most 560 wide (or the area it floats over).
@@ -27,38 +28,38 @@ Rectangle {
             hideTimer.restart();
     }
     function hide() { hideTimer.stop(); opacity = 0; }
-    readonly property real actionWidth: actionBtn.visible ? actionBtn.implicitWidth + Ui.spacingS : 0
-    readonly property real maxLabel: Math.min(560, maximumWidth) - Ui.spacingL * 2 - actionWidth
-    width: Math.min(label.implicitWidth, maxLabel) + Ui.spacingL * 2 + actionWidth
-    height: Math.max(48, label.height + Ui.spacingM * 2)
-    radius: Theme.radius("xs")
-    color: Theme.inverseSurface
+    readonly property real actionWidth: actionBtn.visible ? actionBtn.implicitWidth + Style.spacingS : 0
+    readonly property real maxLabel: Math.min(560, maximumWidth) - Style.spacingL * 2 - actionWidth
+    width: Math.min(label.implicitWidth, maxLabel) + Style.spacingL * 2 + actionWidth
+    height: Math.max(48, label.height + Style.spacingM * 2)
+    radius: Style.cornerRadiusXS
+    color: Style.inverseSurface
     opacity: 0
     visible: opacity > 0
-    Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultEffects } }
+    Behavior on opacity { NumberAnimation { duration: Style.expressiveDurations.expressiveEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.expressiveCurves.expressiveEffects } }
     // A sticky one goes away when clicked.
     MouseArea { anchors.fill: parent; enabled: root.sticky; onClicked: root.hide() }
-    StyledText {
+    LineText {
         id: label
         anchors.verticalCenter: parent.verticalCenter
-        x: Ui.spacingL
-        width: root.width - Ui.spacingL * 2 - root.actionWidth
+        x: Style.spacingL
+        width: root.width - Style.spacingL * 2 - root.actionWidth
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
-        color: Theme.inverseOnSurface
+        color: Style.inverseOnSurface
     }
-    StyledText {
+    LineText {
         id: actionBtn
         visible: root.actionText !== ""
         anchors.right: parent.right
-        anchors.rightMargin: Ui.spacingL
+        anchors.rightMargin: Style.spacingL
         anchors.verticalCenter: parent.verticalCenter
         text: root.actionText
-        font.weight: Ui.fontWeightMedium
+        font.weight: Style.fontWeightMedium
         color: Theme.inversePrimary
         MouseArea {
             anchors.fill: parent
-            anchors.margins: -Ui.spacingS
+            anchors.margins: -Style.spacingS
             cursorShape: Qt.PointingHandCursor
             onClicked: { const f = root.action; root.hide(); if (f) f(); }
         }

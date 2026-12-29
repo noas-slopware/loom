@@ -1,6 +1,7 @@
 import QtQuick
 import Loom
 import "../shell/muse/EqMath.js" as EqMath
+import qs.DCommon.Common
 
 // The response of ARC's equalizer: a log frequency axis, a dB grid, the summed curve and a dot per band. A drag only previews
 // (bandDragged); bandReleased is where the page sends the bands.
@@ -24,7 +25,7 @@ Rectangle {
     readonly property real plotH: height - padT - padB
     readonly property real logSpan: Math.log(EqMath.MAX_F / EqMath.MIN_F)
     implicitHeight: 240
-    color: Theme.surfaceContainerLow
+    color: Style.hostChipSurface
 
     function fx(f) { return padL + plotW * Math.log(Math.max(EqMath.MIN_F, f) / EqMath.MIN_F) / logSpan; }
     function xf(x) { return EqMath.MIN_F * Math.exp(Math.max(0, Math.min(1, (x - padL) / plotW)) * logSpan); }
@@ -53,7 +54,7 @@ Rectangle {
                 const y = Math.round(root.gy(d)) + 0.5;
                 ctx.strokeStyle = d === 0 ? Qt.rgba(0.5, 0.5, 0.5, 0.55) : Qt.rgba(0.5, 0.5, 0.5, 0.2);
                 ctx.beginPath(); ctx.moveTo(root.padL, y); ctx.lineTo(root.padL + root.plotW, y); ctx.stroke();
-                ctx.fillStyle = Theme.onSurfaceVariant;
+                ctx.fillStyle = Style.onSurfaceVariant;
                 ctx.fillText(String(d), root.padL - 6, y);
             }
             ctx.textAlign = "center";
@@ -62,13 +63,13 @@ Rectangle {
                 const x = Math.round(root.fx(f)) + 0.5;
                 ctx.strokeStyle = Qt.rgba(0.5, 0.5, 0.5, 0.2);
                 ctx.beginPath(); ctx.moveTo(x, root.padT); ctx.lineTo(x, root.padT + root.plotH); ctx.stroke();
-                ctx.fillStyle = Theme.onSurfaceVariant;
+                ctx.fillStyle = Style.onSurfaceVariant;
                 ctx.fillText(f >= 1000 ? (f / 1000) + "k" : String(f), x, root.height - 8);
             }
             ctx.beginPath(); ctx.rect(root.padL, root.padT, root.plotW, root.plotH); ctx.clip();
             ctx.lineWidth = 2.5;
             ctx.lineJoin = "round";
-            ctx.strokeStyle = Theme.primary;
+            ctx.strokeStyle = Style.primary;
             ctx.beginPath();
             const n = 160;
             for (let i = 0; i <= n; i++) {
@@ -92,10 +93,10 @@ Rectangle {
             radius: width / 2
             x: root.fx(Math.min(EqMath.MAX_F, Number(b.frequency) || 1000)) - width / 2
             y: root.gy(Math.max(-root.range, Math.min(root.range, root.dotDb(b)))) - height / 2
-            color: b.enabled ? tint : Theme.surfaceContainerLow
+            color: b.enabled ? tint : Style.hostChipSurface
             border.width: sel ? 3 : 2
-            border.color: sel ? Theme.onSurface : tint
-            StyledText { anchors.centerIn: parent; text: dot.index + 1; font.pixelSize: 11; font.weight: Ui.fontWeightBold; color: dot.b.enabled ? "white" : Theme.onSurface }
+            border.color: sel ? Style.onSurface : tint
+            LineText { anchors.centerIn: parent; text: dot.index + 1; font.pixelSize: 11; font.weight: Style.fontWeightBold; color: dot.b.enabled ? "white" : Style.onSurface }
         }
     }
     MouseArea {

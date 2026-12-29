@@ -1,19 +1,22 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import Loom
+import qs.DCommon.Common
+import qs.DCommon.Widgets
 
 // Roon's queue parts view (win_queue_parts), from a queue row's "View parts...": the work's title, its image, the composers and
 // performers, then one row per part with its performers, its length and what it is right now (playing, Unavailable, Corrupt).
 // Clicking a part opens Roon's row menu for it without Remove: "Play this now" (not the playing part) and "Play from here".
 // The data is loomd's `queueParts` prop (docs: Item menus, Queue row). A dialog on a desktop width, a bottom sheet on a phone.
-Popup {
+LoomPopup {
     id: root
+    dialog: !Ui.compact
+    placesItself: true
     readonly property var q: Roon.queueParts || ({})
     // The queue row this view was opened for; the prop still holds the last one until queuePartsClear lands.
     property string itemId: ""
     readonly property bool mine: String(q.id || "") === itemId
     readonly property var parts: mine ? (q.parts || []) : []
-    readonly property bool sheet: parent ? parent.width < 600 : false
     signal openArtist(string key)
 
     function openFor(id) {
@@ -26,29 +29,13 @@ Popup {
     onQChanged: if (visible && mine && q.gone) close()
 
     parent: Overlay.overlay
-    modal: true
-    dim: true
-    focus: true
     padding: 0
-    width: sheet ? parent.width : Math.min(560, parent ? parent.width - Ui.spacingXL * 2 : 560)
+    width: sheet ? parent.width : Math.min(560, parent ? parent.width - Style.spacingXL * 2 : 560)
     readonly property real maxHeight: parent ? parent.height * (sheet ? 0.85 : 0.8) : 600
     height: Math.min(implicitHeight, maxHeight)
-    x: sheet ? 0 : (parent ? (parent.width - width) / 2 : 0)
-    y: sheet ? (parent ? parent.height - height : 0) : (parent ? (parent.height - height) / 2 : 0)
+    x: sheet ? 0 : (parent ? Math.round((parent.width - width) / 2) : 0)
+    y: sheet ? (parent ? parent.height - height : 0) : (parent ? Math.round((parent.height - height) / 2) : 0)
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
-    background: Rectangle {
-        color: Theme.surfaceContainerHigh
-        radius: Theme.radius("xl")
-        // The sheet sits on the window's bottom edge: its lower corners run off-screen.
-    }
-    enter: Transition {
-        ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultEffects }
-            NumberAnimation { property: "scale"; from: root.sheet ? 1 : 0.94; to: 1; duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveEmphasizedDecel }
-        }
-    }
-    exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Ui.fastEffects } }
 
     // Screenshot hook: the row menu of part `i`.
     function shotMenu(i) { const r = partRep.itemAt(i); if (r) r.clicked(); }
@@ -57,7 +44,7 @@ Popup {
     // The part a menu is open for.
     property string menuPart: ""
     property bool menuPlaying: false
-    DMenu {
+    ActionMenu {
         id: partMenu
         items: {
             const l = [];
@@ -77,30 +64,30 @@ Popup {
         // Header: the image, the work and who made it.
         Item {
             width: parent.width
-            height: head.implicitHeight + Ui.spacingXL * 2
+            height: head.implicitHeight + Style.spacingXL * 2
             Row {
                 id: head
-                x: Ui.spacingXL
-                y: Ui.spacingXL
-                width: parent.width - Ui.spacingXL * 2
-                spacing: Ui.spacingL
+                x: Style.spacingXL
+                y: Style.spacingXL
+                width: parent.width - Style.spacingXL * 2
+                spacing: Style.spacingL
                 CoverArt {
                     id: cover
                     width: root.sheet ? 72 : 96
                     height: width
                     imageKey: root.mine ? (root.q.image || "") : ""
-                    radius: Theme.radius("m")
+                    radius: Style.cornerRadiusM
                     requestSize: 192
                     placeholderIcon: "library_music"
                 }
                 Column {
-                    width: parent.width - cover.width - Ui.spacingL
+                    width: parent.width - cover.width - Style.spacingL
                     anchors.verticalCenter: cover.verticalCenter
                     spacing: 2
-                    StyledText {
+                    LineText {
                         width: parent.width
                         text: root.mine && root.q.title ? root.q.title : "Parts"
-                        font.pixelSize: Ui.fontSizeXLarge
+                        font.pixelSize: Style.fontSizeXLarge
                         wrapMode: Text.WordWrap
                         maximumLineCount: 3
                     }
@@ -109,7 +96,7 @@ Popup {
                         visible: links.length > 0
                         label: "Composed by"
                         links: root.mine ? (root.q.composers || []) : []
-                        fontSize: Ui.fontSizeMedium
+                        fontSize: Style.fontSizeMedium
                         wrapMode: Text.WordWrap
                         maximumLineCount: 2
                         menuKind: "artist"
@@ -120,7 +107,7 @@ Popup {
                         visible: links.length > 0
                         label: "Performed by"
                         links: root.mine ? (root.q.performers || []) : []
-                        fontSize: Ui.fontSizeMedium
+                        fontSize: Style.fontSizeMedium
                         wrapMode: Text.WordWrap
                         maximumLineCount: 2
                         menuKind: "artist"
@@ -131,20 +118,17 @@ Popup {
         }
 
         // One row per part.
-        Flickable {
+        DFlickable {
             id: flick
             width: parent.width
-            height: Math.min(partCol.implicitHeight + Ui.spacingS, root.maxHeight - head.implicitHeight - Ui.spacingXL * 2 - buttons.height)
+            height: Math.min(partCol.implicitHeight + Style.spacingS, root.maxHeight - head.implicitHeight - Style.spacingXL * 2 - buttons.height)
             contentHeight: partCol.implicitHeight
             clip: true
-            boundsBehavior: Flickable.StopAtBounds
             interactive: contentHeight > height
-            ScrollBar.vertical: ScrollBar { policy: flick.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-            SmoothWheel {}
             Column {
                 id: partCol
-                x: Ui.spacingXL
-                width: flick.width - Ui.spacingXL * 2
+                x: Style.spacingXL
+                width: flick.width - Style.spacingXL * 2
                 spacing: 2
                 LoadingState { compact: true; visible: root.parts.length === 0 && root.mine && root.q.loading !== false; width: parent.width }
                 EmptyState { compact: true; visible: root.parts.length === 0 && !(root.mine && root.q.loading !== false); width: parent.width; icon: "queue_music"; text: "Nothing to show." }
@@ -157,17 +141,16 @@ Popup {
                         required property int index
                         readonly property bool dead: modelData.available === false || !!modelData.corrupt
                         width: partCol.width
-                        height: Math.max(64, ptext.implicitHeight + Ui.spacingM * 2)
+                        height: Math.max(64, ptext.implicitHeight + Style.spacingM * 2)
                         first: index === 0
                         last: index === root.parts.length - 1
-                        restColor: Theme.surfaceContainerLow
                         selected: !!modelData.playing
                         onClicked: {
                             root.menuPart = String(modelData.id);
                             root.menuPlaying = !!modelData.playing;
                             partMenu.parent = prow;
-                            partMenu.x = Math.max(Ui.spacingS, prow.width - Ui.spacingL * 2 - partMenu.implicitWidth);
-                            partMenu.y = prow.height - Ui.spacingS;
+                            partMenu.x = Math.max(Style.spacingS, prow.width - Style.spacingL * 2 - partMenu.implicitWidth);
+                            partMenu.y = prow.height - Style.spacingS;
                             partMenu.open();
                         }
                         Accessible.name: modelData.title || ""
@@ -175,53 +158,53 @@ Popup {
                             id: lead
                             width: 32; height: 32
                             anchors.verticalCenter: parent.verticalCenter
-                            NowPlayingBars { anchors.centerIn: parent; visible: !!prow.modelData.playing; color: Theme.onSecondaryContainer }
-                            StyledText {
+                            NowPlayingBars { anchors.centerIn: parent; visible: !!prow.modelData.playing; color: Style.onSecondaryContainer }
+                            LineText {
                                 anchors.centerIn: parent
                                 visible: !prow.modelData.playing
                                 text: prow.index + 1
-                                color: Theme.onSurfaceVariant
+                                color: Style.onSurfaceVariant
                                 font.features: { "tnum": 1 }
                             }
                         }
                         Column {
                             id: ptext
                             anchors.left: lead.right
-                            anchors.leftMargin: Ui.spacingM
+                            anchors.leftMargin: Style.spacingM
                             anchors.right: plen.left
-                            anchors.rightMargin: Ui.spacingM
+                            anchors.rightMargin: Style.spacingM
                             anchors.verticalCenter: parent.verticalCenter
-                            StyledText {
+                            LineText {
                                 width: parent.width
                                 text: prow.modelData.title || ""
-                                font.pixelSize: Ui.fontSizeLarge
+                                font.pixelSize: Style.fontSizeLarge
                                 opacity: prow.dead ? 0.6 : 1
                                 maximumLineCount: 2
                                 wrapMode: Text.Wrap
                             }
-                            StyledText {
+                            LineText {
                                 width: parent.width
                                 visible: text !== ""
                                 readonly property var names: (prow.modelData.mainPerformers || []).map(p => p.name).filter(n => !!n)
                                 text: names.length > 0 ? "Performed by " + names.join(", ") : ""
-                                color: Theme.onSurfaceVariant
-                                font.pixelSize: Ui.fontSizeSmall
+                                color: Style.onSurfaceVariant
+                                font.pixelSize: Style.fontSizeSmall
                             }
-                            StyledText {
+                            LineText {
                                 width: parent.width
                                 visible: prow.dead
                                 text: prow.modelData.available === false ? "Unavailable" : "Corrupt"
-                                color: Theme.error
-                                font.pixelSize: Ui.fontSizeSmall
-                                font.weight: Ui.fontWeightMedium
+                                color: Style.error
+                                font.pixelSize: Style.fontSizeSmall
+                                font.weight: Style.fontWeightMedium
                             }
                         }
-                        StyledText {
+                        LineText {
                             id: plen
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
                             text: Ui.formatTime(prow.modelData.length || 0)
-                            color: Theme.onSurfaceVariant
+                            color: Style.onSurfaceVariant
                             font.features: { "tnum": 1 }
                         }
                     }
@@ -232,11 +215,11 @@ Popup {
         Item {
             id: buttons
             width: parent.width
-            height: closeBtn.implicitHeight + Ui.spacingL * 2
-            DButton {
+            height: closeBtn.implicitHeight + Style.spacingL * 2
+            LoomButton {
                 id: closeBtn
                 anchors.right: parent.right
-                anchors.rightMargin: Ui.spacingXL
+                anchors.rightMargin: Style.spacingXL
                 anchors.verticalCenter: parent.verticalCenter
                 variant: "text"
                 text: "Close"

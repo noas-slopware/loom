@@ -1,6 +1,7 @@
 import QtQuick
 import Loom
 import "Yor.js" as Y
+import qs.DCommon.Common
 
 // One page of Year On Record drawn from loomd's data (docs/ipc-protocol.md "Year On Record"): the story's page and, with
 // `card`, the picture that is shared. Everything is sized by `u`, so a card is the phone page drawn bigger.
@@ -23,7 +24,7 @@ Item {
     signal listenLater
 
     function s(px) { return Math.round(px * u); }
-    function f(px) { return Math.round(px * u * (card ? 1 : Theme.fontScale * Ui.textScale)); }
+    function f(px) { return Math.round(px * u * (card ? 1 : Style.fontScale * Ui.textScale)); }
     function pick(wide, narrow) { return tall ? narrow : wide; }
     readonly property bool known: !!kinds[page.kind]
     readonly property var kinds: ({
@@ -260,7 +261,7 @@ Item {
                         readonly property real pic: pg.s(pg.pick(170, pg.feed ? 72 : 92))
                         width: sp.artW
                         height: Math.max(pic, gt.height) + pg.s(pg.pick(32, 24))
-                        radius: Theme.radius("xl") * pg.u
+                        radius: Style.cornerRadiusXL * pg.u
                         // Each of the three in the colours of another kind of page.
                         readonly property var own: Y.scheme(["opening", "topArtist", "yourComposer"][index], Theme)
                         color: own.bg
@@ -276,7 +277,7 @@ Item {
                             spacing: pg.s(2)
                             YorText { k: pg; width: parent.width; px: pg.pick(36, 22); display: true; tint: gcard.ink; value: gcard.modelData.name }
                             YorText { k: pg; width: parent.width; px: pg.pick(18, 14); strong: true; tint: gcard.ink; value: gcard.modelData.artist || "" }
-                            YorText { k: pg; width: parent.width; px: pg.pick(16, 13); tint: Theme.withAlpha(gcard.ink, 0.8); value: gcard.modelData.album || "" }
+                            YorText { k: pg; width: parent.width; px: pg.pick(16, 13); tint: Style.withAlpha(gcard.ink, 0.8); value: gcard.modelData.album || "" }
                         }
                         YorText { id: gs; k: pg; anchors.right: parent.right; anchors.rightMargin: pg.s(pg.pick(28, 16)); anchors.verticalCenter: parent.verticalCenter; px: pg.pick(72, 38); display: true; tint: gcard.ink; value: gcard.modelData.share + "%"; wrapMode: Text.NoWrap }
                     }
@@ -343,7 +344,7 @@ Item {
                 width: Math.min(sp.artW, pg.card ? pg.roomW * (pg.feed ? 0.62 : 0.86) : pg.s(560))
                 anchors.horizontalCenter: parent.horizontalCenter
                 height: calCol.height + pg.s(pg.pick(28, 18)) * 2
-                radius: Theme.radius("xl") * pg.u
+                radius: Style.cornerRadiusXL * pg.u
                 color: pg.c.fill
                 Column {
                     id: calCol
@@ -426,7 +427,7 @@ Item {
                                     bottomLeftRadius: topLeftRadius
                                     topRightRadius: last ? Math.min(end, width / 2) : pg.s(4)
                                     bottomRightRadius: topRightRadius
-                                    color: modelData.label === (pg.page.sources || [])[0] ? pg.c.accent : Qt.tint(pg.c.bg, Theme.withAlpha(pg.c.accent, 0.5))
+                                    color: modelData.label === (pg.page.sources || [])[0] ? pg.c.accent : Qt.tint(pg.c.bg, Style.withAlpha(pg.c.accent, 0.5))
                                 }
                             }
                         }
@@ -440,7 +441,7 @@ Item {
                                 id: key
                                 required property var modelData
                                 spacing: pg.s(8)
-                                Rectangle { width: pg.s(12); height: width; radius: width / 2; anchors.verticalCenter: parent.verticalCenter; color: key.modelData.label === (pg.page.sources || [])[0] ? pg.c.accent : Qt.tint(pg.c.bg, Theme.withAlpha(pg.c.accent, 0.5)) }
+                                Rectangle { width: pg.s(12); height: width; radius: width / 2; anchors.verticalCenter: parent.verticalCenter; color: key.modelData.label === (pg.page.sources || [])[0] ? pg.c.accent : Qt.tint(pg.c.bg, Style.withAlpha(pg.c.accent, 0.5)) }
                                 YorText { k: pg; px: pg.pick(16, 13); quiet: true; value: key.modelData.label + (bar.parts.length > 1 ? " " + key.modelData.share + "%" : "") }
                             }
                         }
@@ -533,15 +534,15 @@ Item {
             Flow {
                 visible: !pg.card
                 width: parent.width
-                spacing: Ui.spacingS
-                DButton {
-                    variant: "filled"; fill: pg.c.accent; ink: pg.c.onAccent; iconName: "play_arrow"; text: "Play"
+                spacing: Style.spacingS
+                LoomButton {
+                    variant: "filled"; backgroundColor: pg.c.accent; textColor: pg.c.onAccent; iconName: "play_arrow"; text: "Play"
                     enabled: sp.play.state !== "busy" && !!pg.page.canSave
                     visible: !!pg.page.canSave
                     onClicked: pg.play()
                 }
-                DButton {
-                    variant: "outlined"; ink: pg.c.fg; border.color: pg.c.soft
+                LoomButton {
+                    variant: "outlined"; textColor: pg.c.fg; border.color: pg.c.soft
                     visible: !!pg.page.canSave
                     iconName: sp.pl.state === "saved" ? "check" : sp.pl.state === "failed" ? "error" : "playlist_add"
                     text: sp.pl.text || "Save as a playlist"
@@ -549,7 +550,7 @@ Item {
                     onClicked: pg.savePlaylist()
                 }
             }
-            StyledText { visible: !pg.card && text !== ""; width: parent.width; text: sp.play.state === "failed" ? sp.play.text || "" : ""; color: Theme.error; wrapMode: Text.Wrap; elide: Text.ElideNone }
+            LineText { visible: !pg.card && text !== ""; width: parent.width; text: sp.play.state === "failed" ? sp.play.text || "" : ""; color: Style.error; wrapMode: Text.Wrap; elide: Text.ElideNone }
             art: Row {
                 spacing: pg.s(32)
                 Repeater {
@@ -578,9 +579,9 @@ Item {
             YorText { k: pg; width: parent.width; px: pg.pick(24, 18); strong: true; value: [sp.album.artist, pg.page.year].filter(t => !!t).join(" · ") }
             YorText { k: pg; width: parent.width; px: pg.pick(22, 16); quiet: true; value: pg.page.headline || "" }
             YorText { k: pg; width: parent.width; px: pg.pick(20, 15); quiet: true; value: pg.page.reason || "" }
-            DButton {
+            LoomButton {
                 visible: !pg.card && !!pg.page.canAdd
-                variant: "filled"; fill: pg.c.accent; ink: pg.c.onAccent
+                variant: "filled"; backgroundColor: pg.c.accent; textColor: pg.c.onAccent
                 iconName: sp.later.state === "added" ? "check" : sp.later.state === "failed" ? "error" : "schedule"
                 text: sp.later.text || "Add to Listen Later"
                 enabled: sp.later.state !== "busy" && sp.later.state !== "added"

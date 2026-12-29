@@ -1,7 +1,9 @@
 import QtQuick
 import QtCore
 import QtQuick.Controls.Basic
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's Focus panel on My Albums ([N4]): a rounded card of category columns in a horizontal
 // scroller with ‹ › at its sides. Each column has an uppercase header (its menu: Pin, and Match
@@ -17,8 +19,8 @@ Rectangle {
     signal modeChosen(string column, string mode)
 
     implicitHeight: 296
-    radius: Theme.radius("l")
-    color: Theme.surfaceContainer
+    radius: Style.cornerRadiusL
+    color: Style.hostChipSurface
 
     // Pinned columns stay at the left, in the order they were pinned (remembered).
     Settings { id: pins; category: "focus"; property string pinned: "[]" }
@@ -40,16 +42,16 @@ Rectangle {
     ListView {
         id: strip
         anchors.fill: parent
-        anchors.leftMargin: Ui.spacingXXL + Ui.spacingS
-        anchors.rightMargin: Ui.spacingXXL + Ui.spacingS
-        anchors.topMargin: Ui.spacingL
-        anchors.bottomMargin: Ui.spacingM
+        anchors.leftMargin: (Style.spacingXL + Style.spacingS) + Style.spacingS
+        anchors.rightMargin: (Style.spacingXL + Style.spacingS) + Style.spacingS
+        anchors.topMargin: Style.spacingL
+        anchors.bottomMargin: Style.spacingM
         orientation: ListView.Horizontal
-        spacing: Ui.spacingL
+        spacing: Style.spacingL
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         model: root.ordered
-        Behavior on contentX { NumberAnimation { duration: Ui.defaultSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveStandard } }
+        Behavior on contentX { NumberAnimation { duration: Style.expressiveDurations.expressiveDefaultSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.expressiveCurves.expressiveEffects } }
         function page(dir) {
             const target = Math.max(0, Math.min(contentWidth - width, contentX + dir * (width - 100)));
             contentX = target;
@@ -68,35 +70,35 @@ Rectangle {
                 Row {
                     id: head
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: Ui.spacingXS
+                    spacing: Style.spacingXS
                     DIcon {
                         visible: col.pinnedHere
                         name: "push_pin"
-                        size: Ui.iconSizeSmall
+                        size: Style.iconSizeSmall
                         filled: true
-                        color: Theme.primary
+                        color: Style.primary
                         anchors.verticalCenter: parent.verticalCenter
                     }
-                    StyledText {
+                    LineText {
                         text: col.modelData.title.toUpperCase()
-                        font.pixelSize: Ui.fontSizeSmall
-                        font.weight: Ui.fontWeightBold
+                        font.pixelSize: Style.fontSizeSmall
+                        font.weight: Style.fontWeightBold
                         font.letterSpacing: 0.8
-                        color: Theme.onSurfaceVariant
+                        color: Style.onSurfaceVariant
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     // Match all / Match any, as Roon's overlap icon.
                     DIcon {
                         visible: !!col.modelData.multi
                         name: root.modeOf(col.modelData.id) === "any" ? "join_full" : "join_inner"
-                        size: Ui.iconSizeSmall
-                        color: Theme.onSurfaceVariant
+                        size: Style.iconSizeSmall
+                        color: Style.onSurfaceVariant
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     DIcon {
                         name: "arrow_drop_down"
-                        size: Ui.iconSizeMedium
-                        color: Theme.onSurfaceVariant
+                        size: Style.iconSizeMedium
+                        color: Style.onSurfaceVariant
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
@@ -115,19 +117,19 @@ Rectangle {
                     readonly property bool applied: root.isApplied(col.modelData.id, modelData)
                     width: col.width
                     height: 30
-                    radius: Theme.radius("s")
-                    color: valueMouse.pressed ? Theme.withAlpha(Theme.onSurface, Ui.pressOpacity)
-                         : valueMouse.containsMouse ? Theme.withAlpha(Theme.onSurface, Ui.hoverOpacity) : "transparent"
-                    StyledText {
+                    radius: Style.cornerRadiusS
+                    color: valueMouse.pressed ? Style.withAlpha(Style.onSurface, Style.stateLayerPressed)
+                         : valueMouse.containsMouse ? Style.withAlpha(Style.onSurface, Style.stateLayerHover) : "transparent"
+                    LineText {
                         anchors.left: parent.left
                         anchors.right: parent.right
-                        anchors.leftMargin: Ui.spacingXS
-                        anchors.rightMargin: Ui.spacingXS
+                        anchors.leftMargin: Style.spacingXS
+                        anchors.rightMargin: Style.spacingXS
                         anchors.verticalCenter: parent.verticalCenter
                         elide: Text.ElideRight
                         text: valueRow.modelData.text + (valueRow.modelData.count >= 0 ? "  (" + valueRow.modelData.count + ")" : "")
-                        color: valueRow.applied ? Theme.primary : valueRow.modelData.disabled ? Theme.onSurfaceVariant : Theme.onSurface
-                        font.weight: valueRow.applied ? Ui.fontWeightBold : Theme.fontWeight
+                        color: valueRow.applied ? Style.primary : valueRow.modelData.disabled ? Style.onSurfaceVariant : Style.onSurface
+                        font.weight: valueRow.applied ? Style.fontWeightBold : Style.fontWeight
                     }
                     MouseArea {
                         id: valueMouse
@@ -140,13 +142,13 @@ Rectangle {
                 }
             }
             // Roon's line for a column with nothing in it ("No Countries", "Nothing to show", "None available").
-            StyledText {
+            LineText {
                 visible: (col.modelData.values || []).length === 0 && !!col.modelData.empty
-                x: Ui.spacingXS
+                x: Style.spacingXS
                 height: 30
                 verticalAlignment: Text.AlignVCenter
                 text: col.modelData.empty || ""
-                color: Theme.onSurfaceVariant
+                color: Style.onSurfaceVariant
             }
             Item {
                 // Roon's View more: a list, the year histogram on Release date, the bitrate limits on Sample rate.
@@ -154,13 +156,13 @@ Rectangle {
                          || (col.modelData.id === "samplerate" && !!col.modelData.bitrate && col.modelData.bitrate.max > 0)
                 width: col.width
                 height: 30
-                StyledText {
+                LineText {
                     id: moreText
-                    x: Ui.spacingXS
+                    x: Style.spacingXS
                     anchors.verticalCenter: parent.verticalCenter
                     text: "View more"
-                    color: Theme.primary
-                    font.weight: Ui.fontWeightMedium
+                    color: Style.primary
+                    font.weight: Style.fontWeightMedium
                 }
                 MouseArea {
                     anchors.fill: moreText
@@ -172,31 +174,31 @@ Rectangle {
         }
     }
     // ‹ › at the card's sides (Roon: ‹ disabled at the start).
-    DIconButton {
+    LoomIconButton {
         anchors.left: parent.left
-        anchors.leftMargin: Ui.spacingXS
+        anchors.leftMargin: Style.spacingXS
         anchors.verticalCenter: parent.verticalCenter
-        buttonSize: Ui.buttonHeightXS
-        iconSize: Ui.iconSizeMedium
+        buttonSize: Style.buttonHeightXS
+        iconSize: Style.iconSizeMedium
         variant: "tonal"
-        icon: "chevron_left"
-        tooltip: "Scroll left"
+        iconName: "chevron_left"
+        tooltipText: "Scroll left"
         enabled: !strip.atXBeginning
         onClicked: strip.page(-1)
     }
-    DIconButton {
+    LoomIconButton {
         anchors.right: parent.right
-        anchors.rightMargin: Ui.spacingXS
+        anchors.rightMargin: Style.spacingXS
         anchors.verticalCenter: parent.verticalCenter
-        buttonSize: Ui.buttonHeightXS
-        iconSize: Ui.iconSizeMedium
+        buttonSize: Style.buttonHeightXS
+        iconSize: Style.iconSizeMedium
         variant: "tonal"
-        icon: "chevron_right"
-        tooltip: "Scroll right"
+        iconName: "chevron_right"
+        tooltipText: "Scroll right"
         enabled: !strip.atXEnd
         onClicked: strip.page(1)
     }
-    DMenu {
+    ActionMenu {
         id: headerMenu
         property string column
         onTriggered: action => {
@@ -216,8 +218,8 @@ Rectangle {
                        { text: "Match any", icon: mode === "any" ? "check" : "", action: "any" });
         headerMenu.column = column.id;
         headerMenu.items = items;
-        const p = head.mapToItem(root, 0, head.height + Ui.spacingXS);
-        headerMenu.x = Math.min(p.x, root.width - headerMenu.width - Ui.spacingS);
+        const p = head.mapToItem(root, 0, head.height + Style.spacingXS);
+        headerMenu.x = Math.min(p.x, root.width - headerMenu.width - Style.spacingS);
         headerMenu.y = p.y;
         headerMenu.open();
     }

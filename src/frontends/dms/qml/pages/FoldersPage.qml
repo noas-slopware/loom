@@ -1,36 +1,35 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import Loom
+import qs.DCommon.Common
+import qs.DCommon.Widgets
 
 // My Library > Folders, as Roon lays it out: FAVORITES (folders hearted on their page),
 // then FOLDERS, the storage roots, each with where it lives ("Core › / › Music").
-Flickable {
+DFlickable {
     id: root
     signal openFolder(string location, string path)
-    readonly property real margin: Ui.spacingXL
+    readonly property real margin: Style.spacingXL
     readonly property var roots: Roon.list("folderRoots")
     readonly property var favorites: Roon.list("folderFavorites")
     // "loading", "ready" (the Core answered; one with no storage set up answers with no
     // roots) or what went wrong.
     readonly property string status: Roon.foldersStatus
 
-    contentHeight: col.height + Ui.spacingXXL
+    contentHeight: col.height + (Style.spacingXL + Style.spacingS) + Ui.pageEndInset
     clip: true
-    boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar {}
-    SmoothWheel {}
     Component.onCompleted: Roon.loadList("folders")
     // Opened before the Core's session was up (or it came back): ask again.
     readonly property string link: Roon.internalLink
     onLinkChanged: if (link === "connected") Roon.loadList("folders")
 
-    component Section: StyledText {
-        topPadding: Ui.spacingL
-        bottomPadding: Ui.spacingS
-        leftPadding: Ui.spacingS
-        font.pixelSize: Ui.fontSizeLarge
-        font.weight: Ui.fontWeightMedium
-        color: Theme.primary
+    component Section: LineText {
+        topPadding: Style.spacingL
+        bottomPadding: Style.spacingS
+        leftPadding: Style.spacingS
+        font.pixelSize: Style.fontSizeLarge
+        font.weight: Style.fontWeightMedium
+        color: Style.primary
     }
     component FolderRow: ListRow {
         id: row
@@ -48,26 +47,26 @@ Flickable {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             width: 44; height: 44
-            radius: Theme.radius("s")
+            radius: Style.cornerRadiusS
             requestSize: 88
             imageKey: Roon.prefs.folderArt ? row.modelData.image || "" : ""
             placeholderIcon: "folder"
         }
         Column {
             anchors.left: art.right
-            anchors.leftMargin: Ui.spacingL
+            anchors.leftMargin: Style.spacingL
             anchors.right: trailing.left
-            anchors.rightMargin: Ui.spacingL
+            anchors.rightMargin: Style.spacingL
             anchors.verticalCenter: parent.verticalCenter
-            StyledText { width: parent.width; text: row.modelData.title || ""; font.pixelSize: Ui.fontSizeLarge }
-            StyledText { width: parent.width; visible: text !== ""; text: row.modelData.subtitle || ""; color: Theme.onSurfaceVariant }
+            LineText { width: parent.width; text: row.modelData.title || ""; font.pixelSize: Style.fontSizeLarge }
+            LineText { width: parent.width; visible: text !== ""; text: row.modelData.subtitle || ""; color: Style.onSurfaceVariant }
         }
-        StyledText {
+        LineText {
             id: trailing
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             text: row.modelData.trailing || ""
-            color: Theme.onSurfaceVariant
+            color: Style.onSurfaceVariant
             font.features: { "tnum": 1 }
         }
     }
@@ -81,20 +80,20 @@ Flickable {
         PageHeader {
             title: "Folders"
             subtitle: root.roots.count === 1 ? "1 storage location" : root.roots.count > 1 ? root.roots.count + " storage locations" : ""
-            bottomPadding: Ui.spacingL
+            bottomPadding: Style.spacingL
         }
 
         Section { text: "Favorites" }
         ListRow {
             visible: root.favorites.count === 0
-            width: parent.width; height: Math.max(56, hint.implicitHeight + Ui.spacingM * 2); first: true; last: true
+            width: parent.width; height: Math.max(56, hint.implicitHeight + Style.spacingM * 2); first: true; last: true
             enabled: false
-            StyledText {
+            LineText {
                 id: hint
                 width: parent.width
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Click the favorite button on a folder to add it to your favorites"
-                color: Theme.onSurfaceVariant
+                color: Style.onSurfaceVariant
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
             }

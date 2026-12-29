@@ -1,14 +1,16 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtCore
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's drag and drop import (win_dragdrop and importlocation_picker, import.broo:53-290): files or
 // folders dropped on the window are copied to an import location on the Core ("Yes, copy!" ->
 // importFiles {paths, location}). A drop of image files only, or of web links, is not an import.
 // With no import location: Roon's "Import error". The location picked is remembered (Roon's
 // lastimportlocation) and made the Core's import location (importLocationSet).
-DDialog {
+LoomDialog {
     id: root
     signal addFolder
     property var paths: []
@@ -47,12 +49,12 @@ DDialog {
     heading: none ? "Import error" : "Do you want to copy these files to your Loom library?"
     dialogWidth: 520
 
-    StyledText {
+    LineText {
         visible: root.none
         width: parent.width
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
-        color: Theme.onSurfaceVariant
+        color: Style.onSurfaceVariant
         text: (root.il.empty || {}).text || "No import locations are available. Please add or enable one before importing."
     }
     Text {
@@ -60,27 +62,27 @@ DDialog {
         width: parent.width
         wrapMode: Text.WordWrap
         textFormat: Text.RichText
-        font.family: Theme.fontFamily
-        font.pixelSize: Ui.fontSizeMedium
-        color: Theme.onSurfaceVariant
-        text: "If you would prefer to leave them where they are, you can <a href=\"add\" style=\"color:" + Theme.primary + "; text-decoration:none;\">Add A Folder</a>."
+        font.family: Style.fontFamily
+        font.pixelSize: Style.fontSizeMedium
+        color: Style.onSurfaceVariant
+        text: "If you would prefer to leave them where they are, you can <a href=\"add\" style=\"color:" + Style.primary + "; text-decoration:none;\">Add A Folder</a>."
         onLinkActivated: { root.close(); root.addFolder(); }
         HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
     }
-    StyledText {
+    LineText {
         visible: !root.none
         width: parent.width
         text: root.paths.length === 1 ? root.paths[0] : root.paths.length + " items"
-        font.pixelSize: Ui.fontSizeSmall
-        color: Theme.onSurfaceVariant
+        font.pixelSize: Style.fontSizeSmall
+        color: Style.onSurfaceVariant
     }
-    StyledText { visible: !root.none; text: "Copy these files to:"; font.weight: Ui.fontWeightMedium }
-    StyledText {
+    LineText { visible: !root.none; text: "Copy these files to:"; font.weight: Style.fontWeightMedium }
+    LineText {
         visible: !root.none && !!root.il.notice && !(root.current && root.current.online)
         width: parent.width
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
-        color: Theme.error
+        color: Style.error
         text: root.il.notice || ""
     }
     Column {
@@ -100,17 +102,17 @@ DDialog {
                 selected: String(modelData.oid) === root.picked
                 interactive: !!modelData.online
                 onClicked: root.pick(modelData)
-                DIcon { id: locIcon; anchors.verticalCenter: parent.verticalCenter; name: loc.selected ? "radio_button_checked" : "radio_button_unchecked"; color: loc.selected ? Theme.primary : Theme.onSurfaceVariant }
+                DIcon { id: locIcon; size: Style.iconSize; anchors.verticalCenter: parent.verticalCenter; name: loc.selected ? "radio_button_checked" : "radio_button_unchecked"; color: loc.selected ? Style.primary : Style.onSurfaceVariant }
                 Column {
-                    anchors.left: locIcon.right; anchors.leftMargin: Ui.spacingM
+                    anchors.left: locIcon.right; anchors.leftMargin: Style.spacingM
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    StyledText { width: parent.width; text: loc.modelData.name || ""; font.weight: Ui.fontWeightMedium; opacity: loc.modelData.online ? 1 : 0.5 }
-                    StyledText {
+                    LineText { width: parent.width; text: loc.modelData.name || ""; font.weight: Style.fontWeightMedium; opacity: loc.modelData.online ? 1 : 0.5 }
+                    LineText {
                         width: parent.width
                         text: loc.modelData.online ? (loc.modelData.freeText || "") : (loc.modelData.offlineReason || "")
-                        color: loc.modelData.online ? Theme.onSurfaceVariant : Theme.error
-                        font.pixelSize: Ui.fontSizeSmall
+                        color: loc.modelData.online ? Style.onSurfaceVariant : Style.error
+                        font.pixelSize: Style.fontSizeSmall
                     }
                 }
             }
@@ -118,8 +120,8 @@ DDialog {
     }
 
     buttons: [
-        DButton { variant: "text"; text: root.none ? "Add location" : "Cancel"; onClicked: { root.close(); if (root.none) root.addFolder(); } },
-        DButton {
+        LoomButton { variant: "text"; text: root.none ? "Add location" : "Cancel"; onClicked: { root.close(); if (root.none) root.addFolder(); } },
+        LoomButton {
             variant: root.none ? "text" : "filled"
             text: root.none ? "Cancel" : "Yes, copy!"
             enabled: root.none || (!!root.current && !!root.current.online)

@@ -1,6 +1,9 @@
 import QtQuick
+import qs.DCommon.Widgets
 import Loom
 import "ArcFmt.js" as Fmt
+import qs.DCommon.Common
+import qs.DCommon.Settings
 
 // ARC's MUSE: the profile's presets, the output it plays to with its settings, then a row per block with its switch. Everything
 // runs in arcd on this device; presets sync with the account.
@@ -8,15 +11,15 @@ ArcPage {
     id: page
     title: "MUSE"
     function shotDevice() { deviceDialog.show(); }
-    function shotNew() { newPreset.ask(""); }
+    function shotNew() { newPreset.get().ask(""); }
     readonly property var muse: ArcApi.muse
     readonly property var s: muse.settings || ({})
     readonly property var out: muse.output || ({})
     readonly property var used: (ArcApi.outputs.rows || []).find(r => r.id === ArcApi.outputs.id) || ({})
 
     actions: [
-        DIconButton { variant: "tonal"; icon: "sync"; tooltip: "Sync presets"; onClicked: ArcApi.call("museSync") },
-        DButton { variant: "tonal"; iconName: "edit"; text: "Edit presets"; onClicked: Window.window.navigate("musepresets", {}) }
+        LoomIconButton { variant: "tonal"; iconName: "sync"; tooltipText: "Sync presets"; onClicked: ArcApi.call("museSync") },
+        LoomButton { variant: "tonal"; iconName: "edit"; text: "Edit presets"; onClicked: Window.window.navigate("musepresets", {}) }
     ]
 
     component Block: SettingRow {
@@ -29,17 +32,17 @@ ArcPage {
         onClicked: Window.window.navigate("musedetail", { block: block })
         trailing: [
             DToggle { visible: row.switchable; checked: !!(page.s[Fmt.BLOCK_KEYS[row.block]] || {}).is_enabled; onToggled: on => ArcApi.setMuse(Fmt.BLOCK_KEYS[row.block], { is_enabled: on }) },
-            DIcon { visible: !row.switchable; name: "chevron_right"; color: Theme.onSurfaceVariant }
+            DIcon { size: Style.iconSize; visible: !row.switchable; name: "chevron_right"; color: Style.onSurfaceVariant }
         ]
     }
 
     Flow {
         width: parent.width
-        spacing: Ui.spacingS
-        bottomPadding: Ui.spacingM
+        spacing: Style.spacingS
+        bottomPadding: Style.spacingM
         Repeater {
             model: page.muse.presets || []
-            delegate: DChip {
+            delegate: LoomChip {
                 required property var modelData
                 iconName: Fmt.presetSymbol(modelData.icon)
                 text: modelData.name || ""
@@ -47,7 +50,7 @@ ArcPage {
                 onClicked: ArcApi.call("selectDspPreset", { dspPresetId: modelData.dspPresetId })
             }
         }
-        DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; iconName: "add"; text: "New preset"; onClicked: newPreset.ask("") }
+        LoomButton { variant: "text"; buttonHeight: Style.buttonHeightXS; iconName: "add"; text: "New preset"; onClicked: newPreset.get().ask("") }
     }
     SettingRow {
         first: true
@@ -57,34 +60,36 @@ ArcPage {
         title: page.out.name || "No output"
         detail: "Playing here. Device settings."
         onClicked: deviceDialog.show()
-        trailing: DIcon { name: "tune"; color: Theme.onSurfaceVariant }
+        trailing: DIcon { size: Style.iconSize; name: "tune"; color: Style.onSurfaceVariant }
     }
 
-    SettingsSection { text: "Sound" }
+    SettingsSectionLabel { text: "Sound" }
     Block { first: true; block: "eq"; iconName: "equalizer" }
     Block { block: "hpeq"; iconName: "headphones" }
     Block { block: "crossfeed"; iconName: "hearing" }
     Block { block: "leveling"; iconName: "volume_down" }
     Block { last: true; block: "balance"; iconName: "balance" }
-    SettingsSection { text: "Conversion" }
+    SettingsSectionLabel { text: "Conversion" }
     Block { first: true; block: "src"; iconName: "transform" }
     Block { block: "dsd"; iconName: "graphic_eq" }
     Block { last: true; block: "headroom"; iconName: "vertical_align_top" }
 
-    TextPrompt {
+    Lazy {
         id: newPreset
-        heading: "New preset"
-        label: "Name"
-        confirmText: "Create"
-        emptyError: "Enter a name."
-        onAccepted: name => ArcApi.call("newDspPreset", { name: name })
+        TextPrompt {
+            heading: "New preset"
+            label: "Name"
+            confirmText: "Create"
+            emptyError: "Enter a name."
+            onAccepted: name => ArcApi.call("newDspPreset", { name: name })
+        }
     }
     // The output's own settings: its highest rate and how DSD reaches it. Built when it opens.
     Loader {
         id: deviceDialog
         active: false
         function show() { active = true; item.open(); }
-        sourceComponent: DDialog {
+        sourceComponent: LoomDialog {
             id: dlg
             heading: "Device settings"
             dialogWidth: 520
@@ -96,7 +101,6 @@ ArcPage {
                 spacing: 2
                 SettingRow {
                     first: true
-                    restColor: Theme.surfaceContainerLow
                     title: "Max PCM sample rate"
                     trailing: ChoiceField {
                         fieldWidth: 140
@@ -107,7 +111,6 @@ ArcPage {
                 }
                 SettingRow {
                     last: true
-                    restColor: Theme.surfaceContainerLow
                     title: "DSD playback strategy"
                     detail: page.used.kind === "alsa" ? "" : "DSD over PCM needs a sound card picked under Outputs."
                     trailing: ChoiceField {
@@ -117,7 +120,7 @@ ArcPage {
                     }
                 }
             }
-            buttons: [ DButton { variant: "text"; text: "Close"; onClicked: dlg.close() } ]
+            buttons: [ LoomButton { variant: "text"; text: "Close"; onClicked: dlg.close() } ]
         }
     }
 }

@@ -1,4 +1,5 @@
 import QtQuick
+import Loom
 
 // For a ListView or GridView whose header holds a search field: while the focus is in the header, no row is current.
 // A view gives its current row the focus whenever its rows reload, so a row the arrow keys had made current took the

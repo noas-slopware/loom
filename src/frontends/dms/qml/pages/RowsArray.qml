@@ -1,4 +1,5 @@
 import QtQuick
+import Loom
 
 // A small, fully loaded list model as a JS array: filtered by `text` (every word in the title, subtitle or
 // detail), optionally sorted by title, optionally reversed. For pages whose sections Roon filters and sorts

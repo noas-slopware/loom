@@ -1,11 +1,13 @@
 import QtQuick
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's playlist improver overlay: the improvements of one kind ("Missing track found", "Upgrade quality",
 // "Duplicate track will be removed", "Matched to library"), each ticked by default, "Select all" /
 // "Select none", and "Save 1 improvement" / "Save N improvements" (commitImprovements {oid, items}).
 // Data: playlistImproverItems {oid} -> prop playlistImproverItems.
-DDialog {
+LoomDialog {
     id: root
     property string oid: ""
     property string label: ""
@@ -17,9 +19,9 @@ DDialog {
     dialogWidth: 520
     function begin(playlistOid, lbl) { oid = playlistOid; label = lbl || ""; off = ({}); Roon.muse("playlistImproverItems", { oid: playlistOid }); open(); }
     Row {
-        spacing: Ui.spacingS
-        DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Select all"; onClicked: root.off = ({}) }
-        DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Select none"; onClicked: { const o = {}; for (const i of root.items) o[i.id] = true; root.off = o; } }
+        spacing: Style.spacingS
+        LoomButton { variant: "text"; buttonHeight: Style.buttonHeightXS; text: "Select all"; onClicked: root.off = ({}) }
+        LoomButton { variant: "text"; buttonHeight: Style.buttonHeightXS; text: "Select none"; onClicked: { const o = {}; for (const i of root.items) o[i.id] = true; root.off = o; } }
     }
     LoadingState { compact: true; visible: !!root.data.loading; width: parent.width }
     Repeater {
@@ -31,19 +33,19 @@ DDialog {
             onClicked: { const o = Object.assign({}, root.off); if (o[modelData.id]) delete o[modelData.id]; else o[modelData.id] = true; root.off = o; }
             Row {
                 anchors.fill: parent
-                spacing: Ui.spacingM
-                DIcon { name: root.off[modelData.id] ? "check_box_outline_blank" : "check_box"; filled: !root.off[modelData.id]; color: Theme.primary; anchors.verticalCenter: parent.verticalCenter }
+                spacing: Style.spacingM
+                DIcon { size: Style.iconSize; name: root.off[modelData.id] ? "check_box_outline_blank" : "check_box"; filled: !root.off[modelData.id]; color: Style.primary; anchors.verticalCenter: parent.verticalCenter }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
-                    StyledText { text: (modelData.new && modelData.new.title) || (modelData.old && modelData.old.title) || ""; font.weight: Ui.fontWeightMedium }
-                    StyledText { text: modelData.label || ""; color: Theme.primary; font.pixelSize: Ui.fontSizeSmall }
+                    LineText { text: (modelData.new && modelData.new.title) || (modelData.old && modelData.old.title) || ""; font.weight: Style.fontWeightMedium }
+                    LineText { text: modelData.label || ""; color: Style.primary; font.pixelSize: Style.fontSizeSmall }
                 }
             }
         }
     }
     buttons: [
-        DButton { variant: "text"; text: "Cancel"; onClicked: root.close() },
-        DButton {
+        LoomButton { variant: "text"; text: "Cancel"; onClicked: root.close() },
+        LoomButton {
             variant: "filled"
             enabled: root.chosen.length > 0
             text: root.chosen.length === 1 ? "Save 1 improvement" : "Save " + root.chosen.length + " improvements"

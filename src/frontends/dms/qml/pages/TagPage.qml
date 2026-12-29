@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's tag details: the tag's icon, name and what it holds ("4 albums, 2 tracks"), Play
 // (Roon's play_tags: the tag's music, Shuffle, Start radio) and Filter; then one section per
@@ -21,7 +23,7 @@ Item {
     // Roon's tag page rows open their menu with the tag, which adds "Remove from tag".
     function rowHint() { return { context: "tagItem", tagOid: root.info.oid || root.info.id || "" }; }
     readonly property var items: Roon.list("tagItems")
-    readonly property real margin: Ui.spacingXL
+    readonly property real margin: Style.spacingXL
     property bool filtering: false
     // The shell's "/" shortcut: show the Filter field (it takes the focus when it appears).
     function focusFilter() { filtering = true; }
@@ -81,34 +83,31 @@ Item {
         ].filter(s => s.rows.length > 0);
     }
 
-    Flickable {
+    DFlickable {
         id: flick
         anchors.fill: parent
-        contentHeight: body.height + Ui.spacingXXL
+        contentHeight: body.height + (Style.spacingXL + Style.spacingS) + Ui.pageEndInset
         clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
-        SmoothWheel {}
 
         Column {
             id: body
             x: root.margin
             width: flick.width - root.margin * 2
-            spacing: Ui.spacingXL
+            spacing: Style.spacingXL
 
             // Hero: big tag icon, name, what it holds, Play + Filter.
             // Compact windows stack the hero: the tag icon, then the name and the buttons.
             Flow {
                 width: parent.width
-                spacing: Ui.spacingXL
+                spacing: Style.spacingXL
                 Rectangle {
                     id: badge
-                    width: Ui.compact ? 96 : 160; height: width
-                    radius: Theme.radius("xl")
-                    color: Theme.secondaryContainer
+                    width: Ui.compact ? 96 : 184; height: width
+                    radius: Style.cornerRadiusXL
+                    color: Style.secondaryContainer
                     clip: true
                     readonly property var samples: root.info.sampleImages || []
-                    DIcon { visible: badge.samples.length === 0; anchors.centerIn: parent; name: root.info.smart ? "auto_awesome" : "sell"; size: 72; color: Theme.onSecondaryContainer }
+                    DIcon { visible: badge.samples.length === 0; anchors.centerIn: parent; name: root.info.smart ? "auto_awesome" : "sell"; size: 72; color: Style.onSecondaryContainer }
                     // Roon's header mosaic: up to four covers of what the tag holds.
                     Grid {
                         visible: badge.samples.length > 0
@@ -121,9 +120,9 @@ Item {
                     }
                 }
                 Column {
-                    width: Ui.compact ? parent.width : parent.width - badge.width - Ui.spacingXL
+                    width: Ui.compact ? parent.width : parent.width - badge.width - Style.spacingXL
                     topPadding: Ui.compact ? 0 : Math.max(0, (badge.height - childrenRect.height) / 2)
-                    spacing: Ui.spacingL
+                    spacing: Style.spacingL
                     PageHeader {
                         width: parent.width
                         title: root.current && root.info.name ? root.info.name : root.info.state === "notfound" ? "Tag" : ""
@@ -138,13 +137,16 @@ Item {
                         }
                     }
                     Item {
+                        // The filter goes under the buttons where both don't fit on one line.
+                        readonly property bool oneLine: !filterTools.visible || heroButtons.width + Style.spacingL + filterTools.width <= width
                         width: parent.width
-                        height: 40
+                        height: oneLine ? 40 : 40 + Style.spacingS + filterTools.height
                         visible: root.current && root.info.state === "ready"
                         Row {
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: Ui.spacingS
-                            DSplitButton {
+                            id: heroButtons
+                            height: 40
+                            spacing: Style.spacingS
+                            LoomSplitButton {
                                 // Settings > Play actions, "Tags".
                                 readonly property var spec: Ui.playButton("tags")
                                 visible: (root.info.smart || root.info.count > 0) && !spec.empty
@@ -157,7 +159,7 @@ Item {
                                 onMenuTriggered: a => Roon.playTag(a)
                             }
                             // Roon's "View all" (menu_view_all_tag): the browsers with this tag as their Focus.
-                            DButton {
+                            LoomButton {
                                 id: viewAll
                                 readonly property var c: root.info.counts || ({})
                                 readonly property var entries: [["artists", "View all artists", c.artist], ["albums", "View all albums", c.album], ["tracks", "View all tracks", c.track],
@@ -169,7 +171,7 @@ Item {
                                 iconName: "arrow_drop_down"
                                 iconTrailing: true
                                 onClicked: viewAllMenu.open()
-                                DMenu {
+                                ActionMenu {
                                     id: viewAllMenu
                                     y: viewAll.height
                                     items: viewAll.entries.map(e => ({ text: e[1], action: e[0] }))
@@ -181,55 +183,43 @@ Item {
                                     }
                                 }
                             }
-                            DIconButton {
+                            LoomIconButton {
                                 id: tagMore
                                 anchors.verticalCenter: parent.verticalCenter
-                                icon: "more_horiz"
+                                iconName: "more_horiz"
                                 variant: "tonal"
-                                tooltip: "More"
+                                tooltipText: "More"
                                 onClicked: root.itemMenu("tag", root.info.oid || root.info.id || "", tagMore, { title: root.info.name || "", play: false })
                             }
-                            DIconButton {
+                            LoomIconButton {
                                 visible: !root.info.smart && Roon.features.playlistTools
                                 anchors.verticalCenter: parent.verticalCenter
-                                icon: root.info.shared ? "person" : "group"
+                                iconName: root.info.shared ? "person" : "group"
                                 variant: "tonal"
-                                tooltip: root.info.shared ? "Assign to my profile" : "Make shared (all profiles)"
+                                tooltipText: root.info.shared ? "Assign to my profile" : "Make shared (all profiles)"
                                 onClicked: root.toggleShared()
                             }
                         }
                         Row {
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: Ui.spacingXS
+                            id: filterTools
+                            x: parent.oneLine ? parent.width - width : 0
+                            y: parent.oneLine ? Math.round((parent.height - height) / 2) : parent.height - height
+                            spacing: Style.spacingXS
                             visible: (root.info.count || 0) > 0
-                            Rectangle {
+                            FilterInput {
+                                id: filterInput
                                 visible: root.filtering
                                 onVisibleChanged: if (visible) filterInput.forceActiveFocus()
                                 width: 220
-                                height: Ui.buttonHeightXS
-                                radius: height / 2
-                                color: Theme.surfaceContainerHighest
                                 anchors.verticalCenter: parent.verticalCenter
-                                TextInput {
-                                    id: filterInput
-                                    anchors.fill: parent
-                                    anchors.leftMargin: Ui.spacingM
-                                    anchors.rightMargin: Ui.spacingM
-                                    verticalAlignment: TextInput.AlignVCenter
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Ui.fontSizeMedium
-                                    color: Theme.onSurface
-                                    clip: true
-                                    onTextEdited: root.filter = text
-                                    Keys.onEscapePressed: { root.filter = ""; root.filtering = false; }
-                                }
+                                onEdited: root.filter = text
+                                Keys.onEscapePressed: { root.filter = ""; root.filtering = false; }
                             }
-                            DButton {
+                            LoomButton {
                                 variant: root.filtering ? "filled" : "tonal"
                                 text: "Filter"
                                 iconName: "search"
-                                buttonHeight: Ui.buttonHeightXS
+                                buttonHeight: Style.buttonHeightXS
                                 onClicked: {
                                     root.filtering = !root.filtering;
                                     if (root.filtering)
@@ -264,22 +254,22 @@ Item {
                     id: section
                     required property var modelData
                     width: body.width
-                    spacing: Ui.spacingM
+                    spacing: Style.spacingM
                     readonly property bool grid: modelData.kind === "album" || modelData.kind === "artist" || modelData.kind === "composer"
                     Item {
                         width: parent.width
                         height: 40
-                        StyledText {
+                        LineText {
                             anchors.verticalCenter: parent.verticalCenter
                             text: section.modelData.title
-                            font.pixelSize: Ui.fontSizeXLarge
-                            font.weight: Ui.fontWeightMedium
+                            font.pixelSize: Style.fontSizeXLarge
+                            font.weight: Style.fontWeightMedium
                         }
-                        StyledText {
+                        LineText {
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
                             text: section.modelData.rows.length
-                            color: Theme.onSurfaceVariant
+                            color: Style.onSurfaceVariant
                             font.features: { "tnum": 1 }
                         }
                     }
@@ -287,9 +277,9 @@ Item {
                     Flow {
                         visible: section.grid
                         width: parent.width
-                        readonly property int columns: Math.max(2, Math.floor((width + Ui.spacingXL) / (Ui.coverCell + Ui.spacingXL)))
-                        readonly property real cell: (width - (columns - 1) * Ui.spacingXL) / columns
-                        spacing: Ui.spacingXL
+                        readonly property int columns: Math.max(2, Math.floor((width + Style.spacingXL) / (Ui.coverCell + Style.spacingXL)))
+                        readonly property real cell: (width - (columns - 1) * Style.spacingXL) / columns
+                        spacing: Style.spacingXL
                         Repeater {
                             model: section.grid ? section.modelData.rows : []
                             delegate: AlbumCell {
@@ -346,14 +336,14 @@ Item {
                                 Row {
                                     anchors.left: parent.left
                                     anchors.right: rowTrail.left
-                                    anchors.rightMargin: Ui.spacingL
+                                    anchors.rightMargin: Style.spacingL
                                     anchors.verticalCenter: parent.verticalCenter
-                                    spacing: Ui.spacingL
+                                    spacing: Style.spacingL
                                     CoverArt {
                                         visible: row.kind === "track" || row.kind === "playlist"
                                         width: 44; height: 44
                                         anchors.verticalCenter: parent.verticalCenter
-                                        radius: Theme.radius("s")
+                                        radius: Style.cornerRadiusS
                                         requestSize: 88
                                         imageKey: row.modelData.image || ""
                                         placeholderIcon: row.kind === "playlist" ? "queue_music" : "music_note"
@@ -361,24 +351,25 @@ Item {
                                     Rectangle {
                                         visible: !(row.kind === "track" || row.kind === "playlist")
                                         width: 44; height: 44
-                                        radius: Theme.radius("s")
-                                        color: Theme.secondaryContainer
+                                        radius: Style.cornerRadiusS
+                                        color: Style.secondaryContainer
                                         anchors.verticalCenter: parent.verticalCenter
                                         DIcon {
+                                            size: Style.iconSize
                                             anchors.centerIn: parent
                                             name: row.kind === "genre" ? "category" : row.kind === "work" ? "library_music" : "sell"
-                                            color: Theme.onSecondaryContainer
+                                            color: Style.onSecondaryContainer
                                         }
                                     }
                                     Column {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        width: parent.width - 44 - Ui.spacingL
-                                        StyledText { width: parent.width; text: row.modelData.title || ""; font.pixelSize: Ui.fontSizeLarge }
-                                        StyledText {
+                                        width: parent.width - 44 - Style.spacingL
+                                        LineText { width: parent.width; text: row.modelData.title || ""; font.pixelSize: Style.fontSizeLarge }
+                                        LineText {
                                             width: parent.width
                                             visible: text !== ""
                                             text: [row.modelData.subtitle || "", row.modelData.detail || ""].filter(s => s !== "").join(" · ")
-                                            color: Theme.onSurfaceVariant
+                                            color: Style.onSurfaceVariant
                                         }
                                     }
                                 }
@@ -386,18 +377,18 @@ Item {
                                     id: rowTrail
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
-                                    spacing: Ui.spacingS
-                                    StyledText {
+                                    spacing: Style.spacingS
+                                    LineText {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: row.modelData.trailing || ""
-                                        color: Theme.onSurfaceVariant
+                                        color: Style.onSurfaceVariant
                                         font.features: { "tnum": 1 }
                                     }
-                                    DIconButton {
+                                    LoomIconButton {
                                         id: moreButton
                                         visible: row.kind === "track"
-                                        icon: "more_horiz"
-                                        tooltip: "More"
+                                        iconName: "more_horiz"
+                                        tooltipText: "More"
                                         onClicked: root.trackMenu(row.modelData.oid, moreButton, root.rowHint())
                                     }
                                 }

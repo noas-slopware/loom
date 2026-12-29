@@ -1,5 +1,7 @@
 import QtQuick
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's About tab beyond the server card: the "Device info" popup (popup_version_device_info), one card per Roon
 // Bridge (roonBridges, with its update status). Roon's link tiles to its sites and its legal footer are Roon identity: not shown.
@@ -21,15 +23,15 @@ Column {
         default: return "";
         }
     }
-    function showInfo(rows) { info.rows = rows; info.open(); }
+    function showInfo(rows) { info.get().rows = rows; info.get().open(); }
 
     ListRow {
         width: parent.width
         height: 56
         first: true; last: true
         onClicked: root.showInfo(root.coreRows())
-        StyledText { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Device info"; font.pixelSize: Ui.fontSizeLarge }
-        DIcon { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; name: "info"; color: Theme.onSurfaceVariant }
+        LineText { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Device info"; font.pixelSize: Style.fontSizeLarge }
+        DIcon { size: Style.iconSize; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; name: "info"; color: Style.onSurfaceVariant }
     }
     function coreRows() {
         const r = [["Roon Server version", Roon.updates.current || Roon.coreVersion || ""]];
@@ -52,39 +54,42 @@ Column {
             required property int index
             readonly property var up: modelData.updates || ({})
             width: root.width
-            height: brCol.implicitHeight + Ui.spacingM * 2
+            height: brCol.implicitHeight + Style.spacingM * 2
             interactive: false
             first: index === 0
             last: index === root.bridges.length - 1
             Column {
                 id: brCol
-                anchors.left: parent.left; anchors.right: brInfo.left; anchors.rightMargin: Ui.spacingS; anchors.verticalCenter: parent.verticalCenter
-                StyledText { width: parent.width; text: "Roon Bridge"; font.pixelSize: Ui.fontSizeLarge }
-                StyledText { width: parent.width; text: (br.modelData.machineName || "") + (br.modelData.ipAddress ? " (" + br.modelData.ipAddress + ")" : ""); color: Theme.onSurfaceVariant }
-                StyledText { width: parent.width; text: "Version " + ((br.up.currentVersion || ({})).displayValue || ""); color: Theme.onSurfaceVariant }
-                StyledText { width: parent.width; visible: text !== ""; text: root.statusText(br.up); color: br.up.status === "error" ? Theme.error : Theme.onSurfaceVariant }
-                LinkText { visible: !!br.up.installVisible; text: "Click here to install"; color: Theme.primary; onActivated: Roon.muse("roonBridgeUpdate", { uniqueId: br.modelData.uniqueId, action: "install" }) }
-                LinkText { visible: !!br.up.relaunchVisible; text: "Click here to relaunch"; color: Theme.primary; onActivated: Roon.muse("roonBridgeUpdate", { uniqueId: br.modelData.uniqueId, action: "relaunch" }) }
+                anchors.left: parent.left; anchors.right: brInfo.left; anchors.rightMargin: Style.spacingS; anchors.verticalCenter: parent.verticalCenter
+                LineText { width: parent.width; text: "Roon Bridge"; font.pixelSize: Style.fontSizeLarge }
+                LineText { width: parent.width; text: (br.modelData.machineName || "") + (br.modelData.ipAddress ? " (" + br.modelData.ipAddress + ")" : ""); color: Style.onSurfaceVariant }
+                LineText { width: parent.width; text: "Version " + ((br.up.currentVersion || ({})).displayValue || ""); color: Style.onSurfaceVariant }
+                LineText { width: parent.width; visible: text !== ""; text: root.statusText(br.up); color: br.up.status === "error" ? Style.error : Style.onSurfaceVariant }
+                LinkText { visible: !!br.up.installVisible; text: "Click here to install"; color: Style.primary; onActivated: Roon.muse("roonBridgeUpdate", { uniqueId: br.modelData.uniqueId, action: "install" }) }
+                LinkText { visible: !!br.up.relaunchVisible; text: "Click here to relaunch"; color: Style.primary; onActivated: Roon.muse("roonBridgeUpdate", { uniqueId: br.modelData.uniqueId, action: "relaunch" }) }
             }
-            DIconButton {
+            LoomIconButton {
                 id: brInfo
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                icon: "info"; tooltip: "Device info"
+                iconName: "info"; tooltipText: "Device info"
                 onClicked: root.showInfo([["Unique ID", br.modelData.uniqueId || ""], ["IP address", br.modelData.ipAddress || ""], ["OS version", br.modelData.osVersion || ""], ["Machine name", br.modelData.machineName || ""]])
             }
         }
     }
 
     // popup_version_device_info: "<label>  -  <value>" rows.
-    DDialog {
+    Lazy {
         id: info
-        property var rows: []
-        heading: "Device info"
-        bodySpacing: Ui.spacingXS
-        Repeater {
-            model: info.rows
-            delegate: StyledText { required property var modelData; width: parent.width; text: modelData[0] + "  -  " + modelData[1]; wrapMode: Text.WrapAnywhere; elide: Text.ElideNone }
+        LoomDialog {
+            id: info
+            property var rows: []
+            heading: "Device info"
+            bodySpacing: Style.spacingXS
+            Repeater {
+                model: info.rows
+                delegate: LineText { required property var modelData; width: parent.width; text: modelData[0] + "  -  " + modelData[1]; wrapMode: Text.WrapAnywhere; elide: Text.ElideNone }
+            }
+            buttons: [ LoomButton { variant: "text"; text: "Close"; onClicked: info.close() } ]
         }
-        buttons: [ DButton { variant: "text"; text: "Close"; onClicked: info.close() } ]
     }
 }

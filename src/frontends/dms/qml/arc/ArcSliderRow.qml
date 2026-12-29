@@ -1,5 +1,6 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
 
 // A settings row for a number: its name and value over a slider. The value goes out once, on release.
 ListRow {
@@ -18,25 +19,25 @@ ListRow {
     }
     interactive: false
     width: parent ? parent.width : 0
-    height: visible ? col.implicitHeight + Ui.spacingM * 2 : 0
+    height: visible ? col.implicitHeight + Style.spacingM * 2 : 0
     Column {
         id: col
         width: parent.width
         anchors.verticalCenter: parent.verticalCenter
-        spacing: Ui.spacingXS
+        spacing: Style.spacingXS
         Row {
             width: parent.width
-            StyledText { width: parent.width - number.width; text: root.label; font.pixelSize: Ui.fontSizeLarge; wrapMode: Text.WordWrap }
-            StyledText { id: number; text: root.format(slider.dragging ? root.snap(slider.shownValue) : root.value); color: Theme.onSurfaceVariant }
+            LineText { width: parent.width - number.width; text: root.label; font.pixelSize: Style.fontSizeLarge; wrapMode: Text.WordWrap }
+            LineText { id: number; text: root.format(slider.dragging ? root.snap(slider.shownValue) : root.value); color: Style.onSurfaceVariant }
         }
-        DSlider {
+        LoomSlider {
             id: slider
             width: parent.width
             from: root.from
             to: root.to
             value: root.value
             live: false
-            showStop: false
+            showStops: false
             Accessible.name: root.label
             onReleased: v => root.committed(root.snap(v))
         }

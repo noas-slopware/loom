@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // One list for Roon's row browsers (Tracks, Compositions, History, Listen Later,
 // stations, tags...): M3E segmented rows. Rows have roles title, subtitle,
@@ -46,6 +48,7 @@ Item {
     property var headerImages: []
     // Extra header content under the title (a playlist's play buttons...).
     property Component headerExtra: null
+    property bool ownTitle: false   // headerExtra shows the title (a playlist's hero)
     property var rowFilter: null     // page hooks: which rows show, and the line under the title
     property var subtitleOf: null
     // Optional per-row links in the line under the title (History's artist and album): [{text, kind: "artist" | "album", key}].
@@ -85,9 +88,10 @@ Item {
     Shortcut { sequence: "Ctrl+A"; enabled: root.selecting && root.visible; onActivated: listSel.selectAll() }
     Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: listSel.selectNone() }
 
-    readonly property real margin: Ui.spacingXL
+    readonly property real margin: Style.spacingXL
 
-    ListView {
+    DListView {
+        footer: Item { width: 1; height: Ui.pageEndInset }
         id: list
         anchors.fill: parent
         anchors.leftMargin: root.margin
@@ -95,9 +99,6 @@ Item {
         clip: true
         spacing: 2
         model: root.rows
-        boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
-        SmoothWheel {}
         // The header grows while its parts load (the playlist's cover and buttons arrive after the page opens). A view that
         // sat at the top would be left scrolled by the growth and hide the title: keep it at the top.
         property real headerH: 0
@@ -112,48 +113,48 @@ Item {
         }
         header: Column {
             width: list.width
-            bottomPadding: Ui.spacingL
-            spacing: Ui.spacingL
+            bottomPadding: Style.spacingL
+            spacing: Style.spacingL
             Row {
                 visible: root.headerImages.length > 0
                 spacing: 2
                 Repeater {
                     model: root.headerImages.slice(0, 4)
-                    delegate: CoverArt { required property var modelData; width: 56; height: 56; radius: Theme.radius("s"); imageKey: modelData || ""; requestSize: 112 }
+                    delegate: CoverArt { required property var modelData; width: 56; height: 56; radius: Style.cornerRadiusS; imageKey: modelData || ""; requestSize: 112 }
                 }
             }
             PageHeader {
-                visible: root.title !== ""
+                visible: root.title !== "" && !root.ownTitle
                 title: root.title
                 subtitle: root.subtitleText !== "" ? root.subtitleText
                         : root.rows && root.rows.count > 0 ? Ui.countOf(root.rows.count, root.noun)
                         : root.rows && root.rows.loading ? "" : root.emptyTitle !== "" ? "" : root.emptyText
             }
-            LoadingState { visible: root.title !== "" && !!root.rows && !!root.rows.loading && root.rows.count === 0; width: parent.width }
+            LoadingState { visible: root.title !== "" && !root.ownTitle && !!root.rows && !!root.rows.loading && root.rows.count === 0; width: parent.width }
             Loader { sourceComponent: root.headerExtra; active: root.headerExtra !== null }
             Rectangle {
                 readonly property bool empty: !!root.rows && root.rows.count === 0 && !root.rows.loading && root.emptyTitle !== ""
                 visible: empty
                 width: parent.width
-                height: emptyCol.height + Ui.spacingXXL * 2
-                radius: Theme.radius("xl")
-                color: Theme.surfaceContainerLow
+                height: emptyCol.height + (Style.spacingXL + Style.spacingS) * 2
+                radius: Style.cornerRadiusXL
+                color: Style.hostChipSurface
                 Column {
                     id: emptyCol
                     anchors.centerIn: parent
-                    width: parent.width - Ui.spacingXXL * 2
-                    spacing: Ui.spacingS
+                    width: parent.width - (Style.spacingXL + Style.spacingS) * 2
+                    spacing: Style.spacingS
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: 64; height: 64; radius: 32
-                        color: Theme.secondaryContainer
-                        DIcon { anchors.centerIn: parent; name: root.emptyIcon; size: Ui.iconSizeLarge; color: Theme.onSecondaryContainer }
+                        color: Style.secondaryContainer
+                        DIcon { anchors.centerIn: parent; name: root.emptyIcon; size: Style.iconSizeLarge; color: Style.onSecondaryContainer }
                     }
-                    Item { width: 1; height: Ui.spacingXS }
-                    StyledText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: root.emptyTitle; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium }
-                    StyledText { width: parent.width; visible: text !== ""; horizontalAlignment: Text.AlignHCenter; text: root.emptyText; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-                    Item { width: 1; height: Ui.spacingS; visible: root.emptyActionText !== "" }
-                    DButton {
+                    Item { width: 1; height: Style.spacingXS }
+                    LineText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: root.emptyTitle; font.pixelSize: Style.fontSizeXLarge; font.weight: Style.fontWeightMedium }
+                    LineText { width: parent.width; visible: text !== ""; horizontalAlignment: Text.AlignHCenter; text: root.emptyText; color: Style.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                    Item { width: 1; height: Style.spacingS; visible: root.emptyActionText !== "" }
+                    LoomButton {
                         anchors.horizontalCenter: parent.horizontalCenter
                         visible: root.emptyActionText !== ""
                         variant: "tonal"
@@ -169,16 +170,16 @@ Item {
             required property string section
             width: list.width
             height: section === "" ? 0 : sectionText.height
-            StyledText {
+            LineText {
                 id: sectionText
                 visible: parent.section !== ""
                 text: parent.section
-                topPadding: Ui.spacingL
-                bottomPadding: Ui.spacingS
-                leftPadding: Ui.spacingS
-                font.pixelSize: Ui.fontSizeLarge
-                font.weight: Ui.fontWeightMedium
-                color: Theme.primary
+                topPadding: Style.spacingL
+                bottomPadding: Style.spacingS
+                leftPadding: Style.spacingS
+                font.pixelSize: Style.fontSizeLarge
+                font.weight: Style.fontWeightMedium
+                color: Style.primary
             }
         }
         delegate: ListRow {
@@ -216,43 +217,43 @@ Item {
                 anchors.left: parent.left
                 anchors.leftMargin: root.selecting ? 44 : 0
                 anchors.right: trailingText.left
-                anchors.rightMargin: Ui.spacingL
+                anchors.rightMargin: Style.spacingL
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: Ui.spacingL
+                spacing: Style.spacingL
                 // The playing track: bars over its cover (or in its place without art).
                 Item {
                     width: root.showArt ? 44 : 18; height: 44
                     anchors.verticalCenter: parent.verticalCenter
                     visible: row.nowPlaying
-                    Rectangle { anchors.fill: parent; visible: root.showArt; radius: Theme.radius("s"); color: Theme.withAlpha(Theme.secondaryContainer, 0.85); z: 1 }
-                    NowPlayingBars { anchors.centerIn: parent; z: 2; color: Theme.onSecondaryContainer }
+                    Rectangle { anchors.fill: parent; visible: root.showArt; radius: Style.cornerRadiusS; color: Style.withAlpha(Style.secondaryContainer, 0.85); z: 1 }
+                    NowPlayingBars { anchors.centerIn: parent; z: 2; color: Style.onSecondaryContainer }
                 }
                 CoverArt {
                     visible: root.showArt && !row.nowPlaying
                     width: 44; height: 44
                     anchors.verticalCenter: parent.verticalCenter
                     circle: root.circleArt
-                    radius: Theme.radius("s")
+                    radius: Style.cornerRadiusS
                     requestSize: 88
                     imageKey: row.model.image || ""
                     placeholderIcon: root.placeholderIcon
                 }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - (root.showArt ? 44 + Ui.spacingL : 0)
+                    width: parent.width - (root.showArt ? 44 + Style.spacingL : 0)
                     Row {
                         width: parent.width
-                        spacing: Ui.spacingS
+                        spacing: Style.spacingS
                         readonly property var tags: root.tagsOf ? root.tagsOf(row.full) : []
-                        StyledText { width: Math.min(implicitWidth, parent.width - tagRow.width - (tagRow.visible ? Ui.spacingS : 0)); text: row.model.title || ""; font.pixelSize: Ui.fontSizeLarge }
+                        LineText { width: Math.min(implicitWidth, parent.width - tagRow.width - (tagRow.visible ? Style.spacingS : 0)); text: row.model.title || ""; font.pixelSize: Style.fontSizeLarge }
                         Row {
                             id: tagRow
                             visible: parent.tags.length > 0
-                            spacing: Ui.spacingXS
+                            spacing: Style.spacingXS
                             anchors.verticalCenter: parent.verticalCenter
                             Repeater {
                                 model: parent.parent.tags
-                                delegate: StyledText { required property var modelData; text: modelData.text; color: modelData.color || Theme.error; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium }
+                                delegate: LineText { required property var modelData; text: modelData.text; color: modelData.color || Style.error; font.pixelSize: Style.fontSizeSmall; font.weight: Style.fontWeightMedium }
                             }
                         }
                     }
@@ -261,61 +262,61 @@ Item {
                         readonly property var links: root.linksOf ? root.linksOf(row.full) : []
                         visible: links.length > 0
                         width: parent.width
-                        spacing: Ui.spacingXS
+                        spacing: Style.spacingXS
                         Repeater {
                             model: linkLine.links
                             delegate: Row {
                                 id: lk
                                 required property var modelData
                                 required property int index
-                                spacing: Ui.spacingXS
-                                StyledText { id: lkDot; visible: lk.index > 0; text: "\u00b7"; color: Theme.onSurfaceVariant }
+                                spacing: Style.spacingXS
+                                LineText { id: lkDot; visible: lk.index > 0; text: "\u00b7"; color: Style.onSurfaceVariant }
                                 // The line's last link that doesn't fit elides at the row's text edge (a long album title ran
                                 // under the row's buttons on a phone); links past it get no width.
                                 LinkText {
                                     width: Math.max(0, Math.min(implicitWidth, linkLine.width - lk.x - (lkDot.visible ? lkDot.width + lk.spacing : 0)))
                                     visible: width > 0
                                     elide: Text.ElideRight
-                                    text: lk.modelData.text; linkEnabled: !!lk.modelData.key; color: Theme.onSurfaceVariant; onActivated: root.linkActivated(lk.modelData.kind, lk.modelData.key)
+                                    text: lk.modelData.text; linkEnabled: !!lk.modelData.key; color: Style.onSurfaceVariant; onActivated: root.linkActivated(lk.modelData.kind, lk.modelData.key)
                                 }
                             }
                         }
                     }
-                    StyledText {
+                    LineText {
                         width: parent.width
                         visible: text !== "" && !linkLine.visible
                         text: root.subtitleOf ? root.subtitleOf(row.model) : [row.model.subtitle || "", row.model.detail || "", Ui.compact ? (root.trailingOf ? root.trailingOf(row.full) : row.model.trailing || "") : ""].filter(s => s !== "").join(" · ")
-                        color: Theme.onSurfaceVariant
+                        color: Style.onSurfaceVariant
                     }
                 }
             }
-            DIconButton {
+            LoomIconButton {
                 id: playButton
                 visible: !!root.playableOf && root.playableOf(row.full)
-                width: visible ? Ui.buttonHeightS : 0
+                width: visible ? Style.buttonHeightS : 0
                 anchors.right: root.showRemove ? removeButton.left : (root.showMore ? moreButton.left : parent.right)
                 anchors.verticalCenter: parent.verticalCenter
-                icon: "play_arrow"
-                tooltip: "Play now"
+                iconName: "play_arrow"
+                tooltipText: "Play now"
                 onClicked: root.playRequested(root.rows.get(row.index))
             }
-            DIconButton {
+            LoomIconButton {
                 id: moreButton
                 visible: root.showMore
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                icon: "more_horiz"
-                tooltip: "More"
+                iconName: "more_horiz"
+                tooltipText: "More"
                 onClicked: root.moreRequested(root.rows.get(row.index), moreButton)
             }
-            DIconButton {
+            LoomIconButton {
                 id: removeButton
                 visible: root.showRemove
                 anchors.right: root.showMore ? moreButton.left : parent.right
                 anchors.rightMargin: root.showMore ? 2 : 0
                 anchors.verticalCenter: parent.verticalCenter
-                icon: "close"
-                tooltip: "Remove"
+                iconName: "close"
+                tooltipText: "Remove"
                 onClicked: root.removeRequested(root.rows.get(row.index))
             }
             Row {
@@ -325,29 +326,29 @@ Item {
                 anchors.rightMargin: (root.showRemove || root.showMore) ? 2 : 0
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 0
-                DIconButton {
-                    icon: "arrow_upward"
-                    tooltip: "Move up"
+                LoomIconButton {
+                    iconName: "arrow_upward"
+                    tooltipText: "Move up"
                     enabled: row.index > 0
                     onClicked: if (row.index > 0) root.moved(root.rows.get(row.index), root.rows.get(row.index - 1))
                 }
-                DIconButton {
-                    icon: "arrow_downward"
-                    tooltip: "Move down"
+                LoomIconButton {
+                    iconName: "arrow_downward"
+                    tooltipText: "Move down"
                     enabled: row.index < list.count - 1
                     onClicked: if (row.index < list.count - 1) root.moved(root.rows.get(row.index), root.rows.get(row.index + 1))
                 }
             }
-            StyledText {
+            LineText {
                 id: trailingText
                 // Compact windows fold it into the second line, where it has room.
                 visible: !Ui.compact
                 width: visible ? implicitWidth : 0
                 anchors.right: root.reorderable ? reorderButtons.left : playButton.visible ? playButton.left : (root.showRemove ? removeButton.left : (root.showMore ? moreButton.left : parent.right))
-                anchors.rightMargin: (root.reorderable || root.showRemove || root.showMore) ? Ui.spacingS : 0
+                anchors.rightMargin: (root.reorderable || root.showRemove || root.showMore) ? Style.spacingS : 0
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.trailingOf ? root.trailingOf(row.full) : row.model.trailing || ""
-                color: Theme.onSurfaceVariant
+                color: Style.onSurfaceVariant
                 font.features: { "tnum": 1 }
             }
         }

@@ -29,7 +29,7 @@ LinkLine {
             removeMenu.open();
         }
     }
-    DMenu {
+    ActionMenu {
         id: removeMenu
         items: [{ text: "Remove tag", icon: "label_off", action: "remove" }]
         onTriggered: a => {

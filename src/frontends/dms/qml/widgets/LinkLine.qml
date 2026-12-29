@@ -1,5 +1,6 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
 
 // "On <album>", "Composed by A, B": a label and links in ONE text layout, so CJK and Latin
 // runs share a baseline (a label Text next to a link Text sat at different heights once the
@@ -8,14 +9,14 @@ import Loom
 // Qt does not elide rich text (elide and maximumLineCount are ignored and the text runs past its
 // width), so with elide set the line keeps as many whole links as fit in maximumLineCount lines
 // (one line when it doesn't wrap) and ends in "…"; a first link too long on its own is cut.
-StyledText {
+LineText {
     id: root
     property string label
     property var links: []
     property string separator: ", "
-    property real fontSize: Ui.fontSizeSmall
-    property color nameColor: Theme.onSurface
-    property color labelColor: Theme.onSurfaceVariant
+    property real fontSize: Style.fontSizeSmall
+    property color nameColor: Style.onSurface
+    property color labelColor: Style.onSurfaceVariant
     signal activated(string key)
     // "artist" (or another menu kind): right-click / long-press on a link whose part has an `oid` opens that item's menu.
     property string menuKind: ""
@@ -36,7 +37,7 @@ StyledText {
         const verbatim = root.links.some(p => !p.key && !p.oid && !p.nameOnly);
         const names = root.links.slice(0, count).map((p, i) => {
             const lit = hot !== "" && hot === String(p.key);
-            const c = lit ? Theme.primary : root.nameColor;
+            const c = lit ? Style.primary : root.nameColor;
             const shown = cut && i === count - 1 ? Array.from(String(p.name)).slice(0, chars).join("") : p.name;
             const name = (lit ? "<u>" : "") + esc(shown) + (lit ? "</u>" : "");
             return p.key !== undefined && p.key !== "" ? "<a href=\"" + esc(p.key) + "\"><font color=\"" + c + "\">" + name + "</font></a>"

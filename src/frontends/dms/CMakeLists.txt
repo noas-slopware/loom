@@ -4,6 +4,9 @@ qt_add_executable(loom-dms main.cpp)
 
 set_source_files_properties(qml/Ui.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
+# QTP0004's "prefer" qmldir in every QML subdirectory makes Qt 6.8 see the module twice ('"Loom" is ambiguous', nothing
+# loads), as in the Kirigami frontend. Every QML file imports Loom itself, so the redirects aren't needed.
+qt_policy(SET QTP0004 OLD)
 qt_add_qml_module(loom-dms
     URI Loom
     VERSION 1.0
@@ -16,19 +19,19 @@ qt_add_qml_module(loom-dms
     QML_FILES
         qml/Main.qml
         qml/Ui.qml
-        qml/widgets/StyledText.qml
-        qml/widgets/DIcon.qml
-        qml/widgets/StateLayer.qml
-        qml/widgets/DIconButton.qml
-        qml/widgets/DTooltip.qml
-        qml/widgets/PopupSurface.qml
-        qml/widgets/DButton.qml
-        qml/widgets/DSplitButton.qml
-        qml/widgets/DMenu.qml
-        qml/widgets/DToggle.qml
-        qml/widgets/DSlider.qml
+        qml/DuxBackends.qml
+        qml/widgets/LineText.qml
+        qml/widgets/LoomIconButton.qml
+        qml/widgets/LoomTooltip.qml
+        qml/widgets/LoomButton.qml
+        qml/widgets/LoomSplitButton.qml
+        qml/widgets/ActionMenu.qml
+        qml/widgets/LoomMenu.qml
+        qml/widgets/TooltipOnce.qml
+        qml/widgets/TouchArea.qml
+        qml/widgets/LoomSlider.qml
         qml/widgets/DSeekbar.qml
-        qml/widgets/DChip.qml
+        qml/widgets/LoomChip.qml
         qml/widgets/SortButton.qml
         qml/widgets/FocusChip.qml
         qml/widgets/CoverArt.qml
@@ -41,10 +44,11 @@ qt_add_qml_module(loom-dms
         qml/widgets/HeaderFocus.qml
         qml/widgets/Carousel.qml
         qml/widgets/LyricsView.qml
+        qml/widgets/LyricsClock.qml
+        qml/widgets/KaraokeLines.qml
+        qml/widgets/Karaoke.js
         qml/widgets/LyricsLine.qml
         qml/widgets/LyricsModel.js
-        qml/widgets/CircularWavyProgress.qml
-        qml/widgets/SmoothWheel.qml
         qml/widgets/Snackbar.qml
         qml/widgets/CreditLine.qml
         qml/widgets/LinkText.qml
@@ -54,6 +58,7 @@ qt_add_qml_module(loom-dms
         qml/widgets/OptionMenu.qml
         qml/widgets/WorkCard.qml
         qml/widgets/FilterField.qml
+        qml/widgets/FilterInput.qml
         qml/widgets/NowPlayingBars.qml
         qml/widgets/EmptyState.qml
         qml/widgets/LoadingState.qml
@@ -69,17 +74,69 @@ qt_add_qml_module(loom-dms
         qml/widgets/SelectionBar.qml
         qml/widgets/ContextTap.qml
         qml/widgets/ClipboardHelper.qml
-        qml/widgets/DDialog.qml
-        qml/widgets/DTextField.qml
+        qml/widgets/DialogFrame.qml
+        qml/widgets/LoomDialog.qml
+        qml/widgets/Lazy.qml
+        qml/widgets/LoomPopup.qml
+        qml/widgets/Scrim.qml
+        qml/widgets/LoomTextField.qml
         qml/widgets/NumberField.qml
         qml/widgets/ChoiceField.qml
         qml/widgets/DCheck.qml
         qml/widgets/TextPrompt.qml
         qml/widgets/CallResultWatcher.qml
         qml/widgets/ConfirmDialog.qml
+        qml/routes/AlbumRoute.qml
+        qml/routes/AlbumsRoute.qml
+        qml/routes/ArcDownloadsRoute.qml
+        qml/routes/ArcMuseDetailRoute.qml
+        qml/routes/ArcMusePresetsRoute.qml
+        qml/routes/ArcMuseRoute.qml
+        qml/routes/ArcSmartDownloadsRoute.qml
+        qml/routes/ArtistRoute.qml
+        qml/routes/ArtistsRoute.qml
+        qml/routes/BookmarkLoadingRoute.qml
+        qml/routes/ComposersRoute.qml
+        qml/routes/DailyPicksRoute.qml
+        qml/routes/DiscoverRoute.qml
+        qml/routes/ExploreGenreRoute.qml
+        qml/routes/FolderRoute.qml
+        qml/routes/FoldersRoute.qml
+        qml/routes/GenreAlbumsRoute.qml
+        qml/routes/GenreArtistsRoute.qml
+        qml/routes/GenreRoute.qml
+        qml/routes/GenresRoute.qml
+        qml/routes/HistoryRoute.qml
+        qml/routes/HomeMoreRoute.qml
+        qml/routes/HomeRoute.qml
+        qml/routes/ListenLaterRoute.qml
+        qml/routes/MixRoute.qml
+        qml/routes/MyRadioRoute.qml
+        qml/routes/NowPlayingRoute.qml
+        qml/routes/NugsRoute.qml
+        qml/routes/NugsSearchRoute.qml
+        qml/routes/NugsTracksRoute.qml
+        qml/routes/PlaceholderRoute.qml
+        qml/routes/PlaylistRoute.qml
+        qml/routes/PlaylistsRoute.qml
+        qml/routes/RadioAllRoute.qml
+        qml/routes/RadioCategoryRoute.qml
+        qml/routes/RadioRoute.qml
+        qml/routes/RadioStationRoute.qml
+        qml/routes/SearchRoute.qml
+        qml/routes/ServiceGenreRoute.qml
+        qml/routes/ServiceMoreRoute.qml
+        qml/routes/ServiceRoute.qml
+        qml/routes/SettingsRoute.qml
+        qml/routes/TagRoute.qml
+        qml/routes/TagsRoute.qml
+        qml/routes/TracksRoute.qml
+        qml/routes/ViewAllRoute.qml
+        qml/routes/WorkRoute.qml
+        qml/routes/WorksRoute.qml
         qml/shell/NavRail.qml
         qml/shell/RailItem.qml
-        qml/shell/TopBar.qml
+        qml/shell/WindowHeader.qml
         qml/shell/ProfileMenu.qml
         qml/shell/TrackMenu.qml
         qml/shell/TrackSheet.qml
@@ -158,6 +215,9 @@ qt_add_qml_module(loom-dms
         qml/shell/EditorDialog.qml
         qml/shell/ShellA.qml
         qml/shell/TrayIcon.qml
+        qml/shell/KaraokeView.qml
+        qml/shell/MiniPlayer.qml
+        qml/shell/MiniQueue.qml
         qml/shell/RoonOsDialog.qml
         qml/shell/BigImageDialog.qml
         qml/shell/FolderTree.qml
@@ -195,6 +255,13 @@ qt_add_qml_module(loom-dms
         qml/shell/CreateTagDialog.qml
         qml/shell/PlaylistActions.qml
         qml/shell/PlayerBar.qml
+        qml/shell/FullControls.qml
+        qml/shell/PlayerCard.qml
+        qml/shell/PlayerPill.qml
+        qml/shell/PlayButton.qml
+        qml/widgets/TextSlide.qml
+        qml/widgets/TileSurface.qml
+        qml/widgets/TrackHeart.qml
         qml/shell/QueuePane.qml
         qml/shell/RadioFeedbackMenu.qml
         qml/shell/VolumePopup.qml
@@ -255,7 +322,6 @@ qt_target_qml_sources(loom-dms QML_FILES
     qml/widgets/SettingRow.qml
     qml/widgets/ToggleRow.qml
     qml/widgets/ChoiceRow.qml
-    qml/widgets/SettingsSection.qml
     qml/widgets/SettingsNote.qml
 )
 
@@ -312,10 +378,12 @@ qt_target_qml_sources(loom-dms QML_FILES
 find_package(Qt6 REQUIRED COMPONENTS ShaderTools)
 qt_add_shaders(loom-dms "shaders"
     PREFIX "/loom"
-    FILES shaders/wave_progress.frag
-          shaders/lyrics_fill.frag
+    FILES shaders/lyrics_fill.frag
           shaders/circular_wavy_progress.frag
 )
+
+add_subdirectory(quickshell)
+target_link_libraries(loom-dms PRIVATE loom_dux)
 
 # DmsTheme reads the fallback palette from here.
 qt_add_resources(loom-dms "theme_data"
@@ -337,7 +405,7 @@ target_link_libraries(loom-dms PRIVATE loom_core loom_client Qt6::Gui Qt6::Widge
 target_compile_options(loom-dms PRIVATE -Wall -Wextra)
 
 install(TARGETS loom-dms RUNTIME DESTINATION bin)
-install(DIRECTORY ${PROJECT_SOURCE_DIR}/assets/fonts DESTINATION share/loom)
+install(DIRECTORY ${PROJECT_SOURCE_DIR}/third_party/dux-qml-common/DCommon/assets/fonts DESTINATION share/loom)
 install(FILES ${PROJECT_SOURCE_DIR}/codes.noa.Loom.desktop DESTINATION share/applications)
 if(LOOM_BUILD_ARC)
     install(FILES ${PROJECT_SOURCE_DIR}/codes.noa.Loom.Arc.desktop DESTINATION share/applications)

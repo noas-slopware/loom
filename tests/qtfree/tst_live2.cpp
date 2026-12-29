@@ -1979,7 +1979,17 @@ TEST_CASE(loomd2QueueRows)
     using PT = PropType;
     const std::string api = "Sooloos.Broker.Api.";
     auto items = std::make_shared<std::vector<uint64_t>>(std::vector<uint64_t>{2610, 2615, 2620, 2625, 2630});
-    auto extend = [api, items](FakeCore &core) {
+    auto credit = std::make_shared<InlineType>();
+    auto credits = std::make_shared<int>();
+    auto extend = [api, items, credit, credits](FakeCore &core) {
+        credit->members = {{"Performer", PT::Object}, {"Role", PT::String}, {"Type", PT::Int}};
+        credit->id = core.simpleType(api + "QueueCredit", credit->members);
+        *credits = core.dataListType(api + "QueueCredit");
+        core.simpleType(api + "QueueSinger", {{"PerformerId", PT::Long}, {"Name", PT::String}, {"IsVariousArtists", PT::Bool}});
+        core.dataListType(api + "QueueSinger");
+        core.simpleType(api + "QueueCompilation", {{"Title", PT::String}, {"PerformedBy", PT::String}, {"MainPerformers", PT::Object}});
+        core.simpleType(api + "QueueCredited", {{"Title", PT::String}, {"LengthSeconds", PT::Int}, {"Album", PT::Object}, {"Performance", PT::Object},
+                                                {"Credits", PT::Object}});
         core.simpleType(api + "PartWorkLite", {{"Title", PT::String}, {"IsWorkInteresting", PT::Bool}});
         core.simpleType(api + "PartTrackLite", {{"Title", PT::String}, {"LengthSeconds", PT::Int}, {"Album", PT::Object},
                                                 {"Performance", PT::Object}});
@@ -2050,6 +2060,22 @@ TEST_CASE(loomd2QueueRows)
             return core.updateObject(9722, api + "TransportTrack", {{"Track", ObjRef{9723}}})
                  + core.updateObject(9712, api + "TransportTrack", {{"Track", ObjRef{9713}}, {"IsCurrent", true}}) + queue(core, 0, 4);
         }),
+        // A track of a compilation says who sings it, not whose album it is; Various Artists goes once somebody has a name.
+        step("credits", [=](FakeCore &core) {
+            BinaryWriter w;
+            w.flexLong(9801).flexInt(*credits).integer(2)
+             .raw(inlineValue(*credit, {{"Performer", ObjRef{9803}}, {"Role", "Vocals"}, {"Type", 3}}))
+             .raw(inlineValue(*credit, {{"Performer", ObjRef{9804}}, {"Role", "Composer"}, {"Type", 1}}));
+            return core.pushObject(9802, api + "QueueSinger", {{"PerformerId", Value(uint64_t(20))}, {"Name", "Various Artists"}, {"IsVariousArtists", true}})
+                 + core.pushObject(9803, api + "QueueSinger", {{"PerformerId", Value(uint64_t(21))}, {"Name", "Petit Rabbit's"}, {"IsVariousArtists", false}})
+                 + core.pushObject(9804, api + "QueueSinger", {{"PerformerId", Value(uint64_t(22))}, {"Name", "A Composer"}, {"IsVariousArtists", false}})
+                 + core.pushList(9805, api + "DataList<" + api + "QueueSinger>", {9802})
+                 + loom::intern2::encodeRequest(loom::intern2::SrvPushObj, w.data(), std::nullopt)
+                 + core.pushObject(9806, api + "QueueCompilation", {{"Title", "Compilation"}, {"PerformedBy", "[[20|Various Artists]]"}, {"MainPerformers", ObjRef{9805}}})
+                 + core.updateObject(9713, api + "QueueCredited", {{"Title", "Suite in D: I. Prelude"}, {"LengthSeconds", 120}, {"Album", ObjRef{9806}},
+                                                                   {"Performance", ObjRef{9703}}, {"Credits", ObjRef{9801}}})
+                 + queue(core, 0, 4);
+        }),
         step("cleared", [=](FakeCore &core) {
             items->clear();
             return queue(core, 0, 0);
@@ -2107,7 +2133,10 @@ TEST_CASE(loomd2QueueRows)
     CHECK(rows(9) == rows(8));
     CHECK_EQ(column(10, "thumbsUp"), std::string("false | true | true | false"));
     CHECK_EQ(column(11, "currentPart"), std::string("1 | 0 | 0 | 0"));
-    CHECK_EQ(rows(12).size(), size_t(0));
+    CHECK_EQ(jstr(rows(11)[0], "artist"), std::string("Example Artist"));
+    CHECK_EQ(jstr(rows(12)[0], "artist"), std::string("Petit Rabbit's"));
+    CHECK_EQ(jget(rows(12)[0], "artists").dump(), std::string(R"([{"key":"21","name":"Petit Rabbit's"}])"));
+    CHECK_EQ(rows(13).size(), size_t(0));
 }
 
 // ---- loomd2 only: Home keeps the parts whose objects are the same ---------------------------------------------------------

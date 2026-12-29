@@ -146,6 +146,11 @@ if(LOOM_BUILD_TESTS AND _LOOM_NEED_QT)
     add_subdirectory(tests)
 endif()
 
+if(LOOM_BUILD_TESTS AND LOOM_BUILD_DMS_FRONTEND)
+    enable_testing()
+    add_subdirectory(tests/dms)
+endif()
+
 if(LOOM_BUILD_TESTS AND LOOM_BUILD_DAEMON)
     enable_testing()
     add_subdirectory(tests/qtfree)

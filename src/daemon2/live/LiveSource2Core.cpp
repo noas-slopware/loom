@@ -2,6 +2,7 @@
 // LiveRows2.h), the constructor / shutdown, the profile and core lists, the browse prefs, the displays,
 // audio devices and extensions publishers. start() and everything after it are in the other files.
 #include "LiveSource2.h"
+#include "LiveNpEssentials2.h"
 #include "LiveRows2.h"
 #include "RowExtras2.h"
 
@@ -654,6 +655,31 @@ Json workRow(const ObjectGraph &g, const RoonObject &w)
         {"instrumentation", w.str("Instrumentation")},
         {"date", date},
     });
+}
+
+TrackArtists trackArtists(const ObjectGraph &g, const RoonObject &t, bool *complete)
+{
+    TrackArtists out;
+    for (const uint64_t oid : NpEssentialsImpl::trackPerformersSummary(g, t, complete)) {
+        const RoonObject *p = g.object(oid);
+        if (!p || p->str("Name").empty()) {
+            if (complete)
+                *complete = false;
+            continue;
+        }
+        const std::string name = performerName(*p);
+        out.text += (out.text.empty() ? "" : ", ") + name;
+        if (p->field("PerformerId").isValid())
+            out.links.push_back(Json{{"key", std::to_string(p->field("PerformerId").toULongLong())}, {"name", name}});
+    }
+    if (!out.text.empty())
+        return out;
+    const RoonObject *album = g.object(t.ref("Album"));
+    const std::string raw = !t.str("PerformedBy").empty() ? t.str("PerformedBy") : album ? album->str("PerformedBy") : std::string();
+    out.text = plainCredits(raw);
+    for (const CreditLink &m : creditLinks(raw))
+        out.links.push_back(Json{{"key", m.id}, {"name", m.name}});
+    return out;
 }
 
 // A track's credits as clickable people: Credit{Role, Type, Performer}. CreditType order in

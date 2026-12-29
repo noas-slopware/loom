@@ -192,6 +192,7 @@ KColorScheme and KIconThemes for Plasma); GNOME needs GTK4, libadwaita, json-gli
 `arcd` needs libsystemd, nlohmann-json, libsodium, libcurl, FFmpeg, PipeWire, alsa-lib, libsoxr, libbs2b, OpenSSL and zlib.
 
 ```sh
+git submodule update --init     # the DMS frontend's widget library
 cmake -B build -G Ninja -DRAAT_ENDPOINT_DIR=/path/to/raat-endpoint/src
 cmake --build build
 ```
@@ -218,8 +219,12 @@ Want to write your own frontend? The backend's socket protocol is in
 ## License
 
 GPL-3.0-or-later. The app icon is Lucide's Spool (ISC, `assets/icons/LICENSE.lucide`). The Mastodon and Bluesky glyphs are from Simple Icons (CC0).
-`loom-gtk` carries symbolic icons from GNOME's Adwaita icon theme (LGPL 3 or CC BY-SA 3.0, `src/frontends/gtk/icons/adwaita/`). Bundled fonts:
-Material Symbols (Apache 2.0) and DM Serif Display (OFL), licenses next to them in `assets/fonts/`.
+`loom-gtk` carries symbolic icons from GNOME's Adwaita icon theme (LGPL 3 or CC BY-SA 3.0, `src/frontends/gtk/icons/adwaita/`). 
+`loom-dms` is built on Dux Modular Shell's widget library, dux-qml-common (MIT, `third_party/dux-qml-common`, a git submodule),
+with the Quickshell types it needs from dux-qt-runtime (LGPL 3, `src/frontends/dms/quickshell`). The library's fonts come with
+it: Material Symbols (Apache 2.0), Google Sans Flex, DM Serif Display, Notable and Gochi Hand (OFL) and FiraCode Nerd Font, licenses
+next to them in `third_party/dux-qml-common/DCommon/assets/fonts/`. The player, Now Playing, the karaoke view, the mini player
+and the pages' look come from [dux-music](https://github.com/Conava/dux-music) (MIT, `src/frontends/dms/LICENSE.dux-music`).
 
 Loom ARC includes Apple's ALAC decoder (Apache 2.0, `third_party/alac/`). The Android app also includes libFLAC (BSD),
 libusb (LGPL 2.1) and libsoxr (LGPL 2.1), with sources and licenses in `android/app/src/main/cpp/`, and libsodium (ISC)

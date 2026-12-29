@@ -13,7 +13,6 @@ namespace loom {
 
 namespace {
 
-QString s_iconFamily = QStringLiteral("Material Symbols Rounded");
 
 QJsonObject readJson(const QString &path)
 {
@@ -23,22 +22,10 @@ QJsonObject readJson(const QString &path)
     return QJsonDocument::fromJson(f.readAll()).object();
 }
 
-// Shape.js corner table.
-qreal cornerFor(const QString &token)
-{
-    static const QHash<QString, qreal> corners = {
-        {QStringLiteral("xxs"), 2}, {QStringLiteral("xs"), 4}, {QStringLiteral("s"), 8},
-        {QStringLiteral("m"), 12}, {QStringLiteral("l"), 16}, {QStringLiteral("lIncreased"), 20},
-        {QStringLiteral("xl"), 28}, {QStringLiteral("xlIncreased"), 32}, {QStringLiteral("xxl"), 48},
-    };
-    return corners.value(token, 12);
-}
-
 } // namespace
 
 DmsTheme::DmsTheme(QObject *parent)
     : QObject(parent)
-    , m_iconFontFamily(s_iconFamily)
 {
     QString override = qEnvironmentVariable("LOOM_DMS_DIR");
     if (override.isEmpty())
@@ -71,12 +58,6 @@ DmsTheme::DmsTheme(QObject *parent)
 
     reload();
     watch();
-}
-
-void DmsTheme::setIconFontFamily(const QString &family)
-{
-    if (!family.isEmpty())
-        s_iconFamily = family;
 }
 
 void DmsTheme::setForcedMode(const QString &mode)
@@ -157,49 +138,49 @@ void DmsTheme::loadShape()
     m_fixedRadius = s.value(QStringLiteral("fixedRadius")).toDouble(-1);
     const qreal strength = qBound(0.0, s.value(QStringLiteral("radiusStrength")).toDouble(50), 100.0);
     m_shapeScale = m_fixedRadius >= 0 ? m_fixedRadius / 12.0 : qRound(strength) / 50.0;
-    m_popupTransparency = s.value(QStringLiteral("popupTransparency")).toDouble(1.0);
     m_reduceMotion = s.value(QStringLiteral("reduceMotion")).toBool(false) || s.value(QStringLiteral("motionDuration")).toDouble(0) < 0;
+
+    m_shellSettings.clear();
+    for (const char *key : {"enableRippleEffects", "scrollbarsEnabled", "scrollShadowsEnabled", "sectionDividerOpacity", "springBounce",
+                            "switchStateIcons", "textRenderType", "textRenderQuality"})
+        if (const QJsonValue v = s.value(QLatin1String(key)); !v.isUndefined())
+            m_shellSettings.insert(QLatin1String(key), v.toVariant());
+}
+
+void DmsTheme::setTextScale(qreal scale)
+{
+    if (qFuzzyCompare(scale, m_textScale))
+        return;
+    m_textScale = scale;
+    emit typographyChanged();
+}
+
+void DmsTheme::setTooltipDelay(int ms)
+{
+    if (ms == m_tooltipDelay)
+        return;
+    m_tooltipDelay = ms;
+    emit tooltipDelayChanged();
+}
+
+// Style.qml's springSpecs and springDampingScales: a Style with a theme asks the theme for its springs.
+QVariantMap DmsTheme::springPreset(const QString &name) const
+{
+    static const QHash<QString, QPair<qreal, qreal>> specs = {
+        {QStringLiteral("fastSpatial"), {800, 33.9}},   {QStringLiteral("defaultSpatial"), {380, 31.2}},
+        {QStringLiteral("slowSpatial"), {200, 22.6}},   {QStringLiteral("fastEffects"), {3800, 123.3}},
+        {QStringLiteral("defaultEffects"), {1600, 80}}, {QStringLiteral("slowEffects"), {800, 56.6}},
+    };
+    static const qreal scales[] = {1.22, 1.0, 0.82};
+    const auto [stiffness, damping] = specs.value(name, {380, 31.2});
+    const int bounce = m_shellSettings.value(QStringLiteral("springBounce"), 1).toInt();
+    const qreal scale = name.endsWith(QLatin1String("Spatial")) && bounce >= 0 && bounce < 3 ? scales[bounce] : 1.0;
+    return {{QStringLiteral("stiffness"), stiffness}, {QStringLiteral("damping"), damping * scale}, {QStringLiteral("mass"), 1}};
 }
 
 QColor DmsTheme::color(const QString &role) const
 {
     return m_palette.value(role, QColor(Qt::magenta));
-}
-
-qreal DmsTheme::radius(const QString &token) const
-{
-    if (m_fixedRadius >= 0)
-        return m_fixedRadius;
-    return qRound(cornerFor(token) * m_shapeScale);
-}
-
-qreal DmsTheme::fullRadius(qreal width, qreal height) const
-{
-    const qreal half = qMax<qreal>(0, qMin(width, height)) / 2;
-    if (m_fixedRadius >= 0)
-        return qMin(half, m_fixedRadius);
-    return half * qMin<qreal>(1, m_shapeScale);
-}
-
-qreal DmsTheme::buttonRadius(qreal width, qreal height, qreal sizeHeight, bool pressed, bool round) const
-{
-    if (!pressed && round)
-        return fullRadius(width, height);
-    QString token;
-    if (sizeHeight <= 40)
-        token = pressed ? QStringLiteral("s") : QStringLiteral("m");
-    else if (sizeHeight <= 56)
-        token = pressed ? QStringLiteral("m") : QStringLiteral("l");
-    else
-        token = pressed ? QStringLiteral("l") : QStringLiteral("xl");
-    return radius(token);
-}
-
-QColor DmsTheme::withAlpha(const QColor &c, qreal alpha) const
-{
-    QColor out = c;
-    out.setAlphaF(float(qBound(0.0, alpha, 1.0)));
-    return out;
 }
 
 } // namespace loom

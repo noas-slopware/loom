@@ -1,12 +1,14 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Genre page, Roon's sections (genre_browser): 16:7 genre photo with the name, "Subgenre of"
 // link and Play; the description (expandable); Albums / Artists in your library (MORE opens the
 // full grids); New releases for fans of <genre>; Recommended albums and artists; Subgenres.
 // Laid out the DMS/M3E way: hero card, carousels, photo tiles.
-Flickable {
+DFlickable {
     id: root
     property string name
     signal openAlbum(string key)
@@ -17,7 +19,7 @@ Flickable {
     signal openWork(string key)
     signal openMore(string title, var rows)
     readonly property var genre: Roon.genre.name === name ? Roon.genre : ({ name: name, loading: true })
-    readonly property real margin: Ui.spacingXL
+    readonly property real margin: Style.spacingXL
     property bool descriptionOpen: false
     readonly property var subOrder: Roon.subgenreOrder
     readonly property var sortedSubgenres: (genre.subgenres || []).slice().sort((a, b) => {
@@ -42,26 +44,23 @@ Flickable {
     readonly property bool linked: Roon.internalLink === "connected"
     onLinkedChanged: if (shown && linked) load()
 
-    contentHeight: col.height + Ui.spacingXXL
+    contentHeight: col.height + (Style.spacingXL + Style.spacingS) + Ui.pageEndInset
     clip: true
-    boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar {}
-    SmoothWheel {}
 
     Column {
         id: col
         x: root.margin
         width: root.width - root.margin * 2
-        spacing: Ui.spacingXL
+        spacing: Style.spacingXL
 
         Rectangle {
             id: hero
             width: parent.width
             readonly property bool photo: !!root.genre.image
-            height: photo ? Math.min(width * 7 / 16, 440) : heroText.height + Ui.spacingL * 2
-            radius: Theme.radius("xl")
-            color: Theme.surfaceContainerLow
-            clip: true
+            height: photo ? Math.min(width * 7 / 16, 440) : heroText.height
+            radius: Style.cornerRadiusXL
+            color: "transparent"
+            clip: photo
 
             CoverArt {
                 visible: hero.photo
@@ -78,42 +77,42 @@ Flickable {
                 radius: hero.radius
                 gradient: Gradient {
                     GradientStop { position: 0.3; color: "transparent" }
-                    GradientStop { position: 1.0; color: Theme.withAlpha("#000000", 0.66) }
+                    GradientStop { position: 1.0; color: Style.withAlpha("#000000", 0.66) }
                 }
             }
             Column {
                 id: heroText
-                readonly property color fg: hero.photo ? "#ffffff" : Theme.onSurface
-                readonly property color fgDim: hero.photo ? Theme.withAlpha("#ffffff", 0.82) : Theme.onSurfaceVariant
-                x: Ui.spacingXL
-                width: parent.width - Ui.spacingXL * 2
-                y: hero.photo ? hero.height - height - Ui.spacingL : Ui.spacingL
-                spacing: Ui.spacingS
+                readonly property color fg: hero.photo ? "#ffffff" : Style.onSurface
+                readonly property color fgDim: hero.photo ? Style.withAlpha("#ffffff", 0.82) : Style.onSurfaceVariant
+                x: hero.photo ? Style.spacingXL : 0
+                width: parent.width - x * 2
+                y: hero.photo ? hero.height - height - Style.spacingL : 0
+                spacing: Style.spacingS
                 // Roon: "Subgenre of <parent>" above the name, a link to the parent genre.
                 Row {
                     visible: !!root.genre.parent
-                    spacing: Ui.spacingXS
-                    StyledText { text: "Subgenre of"; color: heroText.fgDim }
+                    spacing: Style.spacingXS
+                    LineText { text: "Subgenre of"; color: heroText.fgDim }
                     LinkText {
                         text: root.genre.parent || ""
-                        font.weight: Ui.fontWeightMedium
+                        font.weight: Style.fontWeightMedium
                         color: heroText.fg
                         onActivated: root.openGenre(root.genre.parent)
                     }
                 }
-                StyledText {
+                LineText {
                     width: parent.width
                     text: root.name
                     font.family: Ui.displayFamily(text)
                     font.weight: Ui.displayWeight(text)
-                    font.pixelSize: Ui.fontSizeDisplayLarge
+                    font.pixelSize: hero.photo && !Ui.compact ? Style.fontSizeDisplayLarge : Ui.titleSize
                     color: heroText.fg
                     renderType: Text.QtRendering
                     wrapMode: Text.WordWrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
                 }
-                StyledText {
+                LineText {
                     visible: text !== ""
                     text: root.genre.loading || root.genre.missing ? ""
                         : [root.genre.albumCount ? root.genre.albumCount + (root.genre.albumCount === 1 ? " album" : " albums") : "",
@@ -126,8 +125,8 @@ Flickable {
                 // Shown once the Core has answered for this genre: nothing to play before that.
                 Row {
                     visible: root.linked && !root.genre.loading && !root.genre.missing
-                    spacing: Ui.spacingS
-                    DSplitButton {
+                    spacing: Style.spacingS
+                    LoomSplitButton {
                         objectName: "genrePlay"
                         text: "Play now"
                         iconName: "play_arrow"
@@ -138,13 +137,13 @@ Flickable {
                         onClicked: Roon.playGenre(root.name, "now")
                         onMenuTriggered: a => Roon.playGenre(root.name, a)
                     }
-                    DIconButton {
+                    LoomIconButton {
                         id: genreMore
                         objectName: "genreMore"
                         anchors.verticalCenter: parent.verticalCenter
-                        icon: "more_horiz"
+                        iconName: "more_horiz"
                         variant: "tonal"
-                        tooltip: "More"
+                        tooltipText: "More"
                         onClicked: Ui.itemMenu("genre", root.genre.oid || "", genreMore, { context: "grid", play: false, title: root.name })
                     }
                 }
@@ -155,15 +154,15 @@ Flickable {
         Rectangle {
             visible: !!root.genre.description
             width: parent.width
-            height: descCol.height + Ui.spacingL * 2
-            radius: Theme.radius("xl")
-            color: Theme.surfaceContainerLow
+            height: descCol.height + Style.spacingL * 2
+            radius: Style.cornerRadiusXL
+            color: Style.hostChipSurface
             Column {
                 id: descCol
-                x: Ui.spacingL; y: Ui.spacingL
-                width: parent.width - Ui.spacingL * 2
-                spacing: Ui.spacingXS
-                StyledText {
+                x: Style.spacingL; y: Style.spacingL
+                width: parent.width - Style.spacingL * 2
+                spacing: Style.spacingXS
+                LineText {
                     id: desc
                     width: parent.width
                     text: root.genre.description || ""
@@ -171,24 +170,24 @@ Flickable {
                     wrapMode: Text.WordWrap
                     maximumLineCount: root.descriptionOpen ? 1000 : 3
                     elide: Text.ElideRight
-                    font.pixelSize: Ui.fontSizeLarge
+                    font.pixelSize: Style.fontSizeLarge
                     lineHeight: 1.35
                 }
-                DIconButton {
+                LoomIconButton {
                     visible: desc.truncated || root.descriptionOpen
-                    icon: root.descriptionOpen ? "expand_less" : "expand_more"
-                    tooltip: root.descriptionOpen ? "Show less" : "Show more"
+                    iconName: root.descriptionOpen ? "expand_less" : "expand_more"
+                    tooltipText: root.descriptionOpen ? "Show less" : "Show more"
                     onClicked: root.descriptionOpen = !root.descriptionOpen
                 }
             }
         }
 
-        component MoreButton: DButton {
+        component MoreButton: LoomButton {
             variant: "text"
             text: "More"
             iconName: "chevron_right"
             iconTrailing: true
-            buttonHeight: Ui.buttonHeightXS
+            buttonHeight: Style.buttonHeightXS
         }
         component PeopleShelf: Carousel {
             property var rows: []
@@ -224,55 +223,54 @@ Flickable {
                 required property var modelData
                 width: 360
                 height: 168
-                radius: Theme.radius("l")
-                color: Theme.surfaceContainerLow
-                StateLayer { radius: card.radius; hovered: ca.containsMouse; pressed: ca.pressed }
+                radius: Style.cornerRadiusL
+                color: Style.hostChipSurface
                 CoverArt {
                     id: cardCover
                     anchors.right: parent.right
-                    anchors.rightMargin: Ui.spacingL
+                    anchors.rightMargin: Style.spacingL
                     anchors.verticalCenter: parent.verticalCenter
                     width: 128; height: 128
                     imageKey: card.modelData.image || ""
-                    radius: Theme.radius("m")
+                    radius: Style.cornerRadiusM
                 }
                 Column {
                     anchors.left: parent.left
-                    anchors.leftMargin: Ui.spacingL
+                    anchors.leftMargin: Style.spacingL
                     anchors.right: cardCover.left
-                    anchors.rightMargin: Ui.spacingL
+                    anchors.rightMargin: Style.spacingL
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
-                    StyledText { width: parent.width; text: card.modelData.artist || ""; font.family: Ui.displayFamily(text); font.weight: Ui.displayWeight(text); font.pixelSize: Ui.fontSizeXLarge; renderType: Text.QtRendering }
-                    StyledText { width: parent.width; text: card.modelData.title || ""; font.pixelSize: Ui.fontSizeLarge }
-                    StyledText { width: parent.width; text: card.modelData.date || ""; color: Theme.onSurfaceVariant }
+                    LineText { width: parent.width; text: card.modelData.artist || ""; font.family: Ui.displayFamily(text); font.weight: Ui.displayWeight(text); font.pixelSize: Style.fontSizeXLarge; renderType: Text.QtRendering }
+                    LineText { width: parent.width; text: card.modelData.title || ""; font.pixelSize: Style.fontSizeLarge }
+                    LineText { width: parent.width; text: card.modelData.date || ""; color: Style.onSurfaceVariant }
                     // Roon's source badge (TIDAL / Qobuz) on streaming releases.
                     Rectangle {
                         visible: card.modelData.source === "tidal" || card.modelData.source === "qobuz"
-                        width: badge.implicitWidth + Ui.spacingS * 2
+                        width: badge.implicitWidth + Style.spacingS * 2
                         height: badge.implicitHeight + 4
                         radius: height / 2
-                        color: Theme.secondaryContainer
-                        StyledText {
+                        color: Style.secondaryContainer
+                        LineText {
                             id: badge
                             anchors.centerIn: parent
                             text: card.modelData.source === "qobuz" ? "Qobuz" : "TIDAL"
-                            font.pixelSize: Ui.fontSizeSmall
-                            font.weight: Ui.fontWeightMedium
-                            color: Theme.onSecondaryContainer
+                            font.pixelSize: Style.fontSizeSmall
+                            font.weight: Style.fontWeightMedium
+                            color: Style.onSecondaryContainer
                         }
                     }
-                    StyledText {
+                    LineText {
                         width: parent.width
                         visible: !!card.modelData.review
                         text: card.modelData.review || ""
-                        color: Theme.onSurfaceVariant
-                        font.pixelSize: Ui.fontSizeSmall
+                        color: Style.onSurfaceVariant
+                        font.pixelSize: Style.fontSizeSmall
                         wrapMode: Text.WordWrap
                         maximumLineCount: 2
                     }
                 }
-                MouseArea { id: ca; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openAlbum(card.modelData.key) }
+                StateLayer { id: ca; cornerRadius: card.radius; anchors.fill: parent; onClicked: root.openAlbum(card.modelData.key) }
             }
         }
 
@@ -280,7 +278,7 @@ Flickable {
         Grid {
             width: parent.width
             columns: Ui.compact ? 1 : 2
-            spacing: Ui.spacingM
+            spacing: Style.spacingM
             visible: !root.genre.loading
             Repeater {
                 model: [{ page: "albums", icon: "album", text: "Albums in your library", n: root.genre.albumCount || 0 },
@@ -288,23 +286,23 @@ Flickable {
                 delegate: ListRow {
                     id: tile
                     required property var modelData
-                    width: Ui.compact ? parent.width : (parent.width - Ui.spacingM) / 2
+                    width: Ui.compact ? parent.width : (parent.width - Style.spacingM) / 2
                     height: 72
                     first: true; last: true
-                    restColor: Theme.secondaryContainer
+                    restColor: Style.secondaryContainer
                     onClicked: {
                         const f = [{ column: "genres", id: root.name, text: root.name, exclude: false }];
                         if (tile.modelData.page === "albums") Roon.setAlbumsView(Object.assign({}, Roon.albumsView, { focus: f }));
                         else Roon.setBrowserView("artists", Object.assign({}, (Roon.browserViews || ({})).artists || ({}), { focus: f }));
                         Window.window.navigate(tile.modelData.page, {});
                     }
-                    DIcon { id: tIcon; anchors.verticalCenter: parent.verticalCenter; name: tile.modelData.icon; color: Theme.onSecondaryContainer }
+                    DIcon { id: tIcon; size: Style.iconSize; anchors.verticalCenter: parent.verticalCenter; name: tile.modelData.icon; color: Style.onSecondaryContainer }
                     Column {
-                        anchors.left: tIcon.right; anchors.leftMargin: Ui.spacingM
+                        anchors.left: tIcon.right; anchors.leftMargin: Style.spacingM
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        StyledText { width: parent.width; text: tile.modelData.text; font.weight: Ui.fontWeightMedium; color: Theme.onSecondaryContainer }
-                        StyledText { visible: tile.modelData.n > 0; width: parent.width; text: Ui.countOf(tile.modelData.n, tile.modelData.page); color: Theme.onSecondaryContainer }
+                        LineText { width: parent.width; text: tile.modelData.text; font.weight: Style.fontWeightMedium; color: Style.onSecondaryContainer }
+                        LineText { visible: tile.modelData.n > 0; width: parent.width; text: Ui.countOf(tile.modelData.n, tile.modelData.page); color: Style.onSecondaryContainer }
                     }
                 }
             }
@@ -326,7 +324,7 @@ Flickable {
                 required property string format
                 required property var model
                 width: Ui.coverCell; height: Ui.coverCell + 72
-                AlbumCell { width: parent.width; imageKey: la.image; row: la.model; rating: la.model.rating !== undefined ? la.model.rating : -1; isPick: !!la.model.isPick; title: la.title; subtitle: la.artist; detail: la.format; onClicked: root.openAlbum(la.key); menuKind: "album"; menuOid: la.model.oid || ""; menuHint: ({ title: la.title, subtitle: la.artist, image: la.image, albumKey: la.key }); playable: true; onPlayClicked: Roon.playAlbum(la.key, "now") }
+                AlbumCell { width: parent.width; imageKey: la.image; row: la.model; rating: typeof la.model.rating === "number" ? la.model.rating : -1; isPick: !!la.model.isPick; title: la.title; subtitle: la.artist; detail: la.format; onClicked: root.openAlbum(la.key); menuKind: "album"; menuOid: la.model.oid || ""; menuHint: ({ title: la.title, subtitle: la.artist, image: la.image, albumKey: la.key }); playable: true; onPlayClicked: Roon.playAlbum(la.key, "now") }
             }
         }
         Carousel {
@@ -379,11 +377,11 @@ Flickable {
         Column {
             visible: (root.genre.stations || []).length > 0
             width: parent.width
-            spacing: Ui.spacingM
-            StyledText { text: "Popular stations"; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium }
+            spacing: Style.spacingM
+            LineText { text: "Popular stations"; font.pixelSize: Style.fontSizeXLarge; font.weight: Style.fontWeightMedium }
             Flow {
                 width: parent.width
-                spacing: Ui.spacingM
+                spacing: Style.spacingM
                 Repeater {
                     model: root.genre.stations || []
                     delegate: ListRow {
@@ -393,11 +391,11 @@ Flickable {
                         first: true
                         last: true
                         onClicked: Roon.activateRow(modelData)
-                        CoverArt { id: gsc; width: 64; height: 64; anchors.verticalCenter: parent.verticalCenter; imageKey: modelData.image || ""; radius: Theme.radius("m"); placeholderIcon: "radio"; requestSize: 128 }
+                        CoverArt { id: gsc; width: 64; height: 64; anchors.verticalCenter: parent.verticalCenter; imageKey: modelData.image || ""; radius: Style.cornerRadiusM; placeholderIcon: "radio"; requestSize: 128 }
                         Column {
-                            anchors.left: gsc.right; anchors.leftMargin: Ui.spacingM; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                            StyledText { width: parent.width; text: modelData.title; font.weight: Ui.fontWeightMedium }
-                            StyledText { width: parent.width; text: modelData.subtitle || ""; color: Theme.onSurfaceVariant }
+                            anchors.left: gsc.right; anchors.leftMargin: Style.spacingM; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                            LineText { width: parent.width; text: modelData.title; font.weight: Style.fontWeightMedium }
+                            LineText { width: parent.width; text: modelData.subtitle || ""; color: Style.onSurfaceVariant }
                         }
                     }
                 }
@@ -409,29 +407,29 @@ Flickable {
         Column {
             visible: (root.genre.subgenres || []).length > 0
             width: parent.width
-            spacing: Ui.spacingM
+            spacing: Style.spacingM
             Item {
                 width: parent.width
                 height: sortButton.height
-                StyledText { anchors.verticalCenter: parent.verticalCenter; text: "Subgenres"; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium }
-                DButton {
+                LineText { anchors.verticalCenter: parent.verticalCenter; text: "Subgenres"; font.pixelSize: Style.fontSizeXLarge; font.weight: Style.fontWeightMedium }
+                LoomButton {
                     id: sortButton
                     objectName: "subgenreSort"
                     anchors.right: parent.right
                     variant: "text"
-                    buttonHeight: Ui.buttonHeightXS
+                    buttonHeight: Style.buttonHeightXS
                     text: (root.subOrder.order === "name" ? "By genre name" : "By number of albums")
                     iconName: root.subOrder.ascending ? "arrow_upward" : "arrow_downward"
                     iconTrailing: true
                     onClicked: {
-                        const p = sortButton.mapToItem(root, 0, sortButton.height + Ui.spacingXS);
-                        sortMenu.x = Math.min(p.x, root.width - sortMenu.implicitWidth - Ui.spacingS);
+                        const p = sortButton.mapToItem(root, 0, sortButton.height + Style.spacingXS);
+                        sortMenu.x = Math.min(p.x, root.width - sortMenu.implicitWidth - Style.spacingS);
                         sortMenu.y = p.y;
                         sortMenu.open();
                     }
                 }
                 // Picking the current order again flips its direction (Roon's arrow).
-                DMenu {
+                ActionMenu {
                     id: sortMenu
                     parent: root
                     // The current order shows its direction; the other one a neutral sort icon.
@@ -446,7 +444,7 @@ Flickable {
             Flow {
                 id: tiles
                 width: parent.width
-                spacing: Ui.spacingL
+                spacing: Style.spacingL
                 readonly property int columns: Math.max(2, Math.floor((width + spacing) / (280 + spacing)))
                 readonly property real tileWidth: (width - spacing * (columns - 1)) / columns
                 Repeater {
@@ -456,8 +454,8 @@ Flickable {
                         required property var modelData
                         width: tiles.tileWidth
                         height: width * 7 / 16
-                        radius: Theme.radius("l")
-                        color: Theme.surfaceContainerHigh
+                        radius: Style.cornerRadiusL
+                        color: Style.chipSurfaceNested
                         clip: true
                         CoverArt {
                             anchors.fill: parent
@@ -472,31 +470,30 @@ Flickable {
                             radius: tile.radius
                             gradient: Gradient {
                                 GradientStop { position: 0.25; color: "transparent" }
-                                GradientStop { position: 1.0; color: Theme.withAlpha("#000000", 0.66) }
+                                GradientStop { position: 1.0; color: Style.withAlpha("#000000", 0.66) }
                             }
                         }
-                        StateLayer { radius: tile.radius; hovered: ta.containsMouse; pressed: ta.pressed }
                         Column {
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
-                            anchors.margins: Ui.spacingM
-                            StyledText {
+                            anchors.margins: Style.spacingM
+                            LineText {
                                 width: parent.width
                                 text: tile.modelData.name
                                 font.family: Ui.displayFamily(text)
                                 font.weight: Ui.displayWeight(text)
-                                font.pixelSize: Ui.fontSizeXLarge
+                                font.pixelSize: Style.fontSizeXLarge
                                 renderType: Text.QtRendering
                                 color: "#ffffff"
                             }
-                            StyledText {
+                            LineText {
                                 text: tile.modelData.albums + (tile.modelData.albums === 1 ? " album" : " albums")
-                                font.pixelSize: Ui.fontSizeSmall
-                                color: Theme.withAlpha("#ffffff", 0.82)
+                                font.pixelSize: Style.fontSizeSmall
+                                color: Style.withAlpha("#ffffff", 0.82)
                             }
                         }
-                        MouseArea { id: ta; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { if (!tctx.consumeClick()) root.openGenre(tile.modelData.name); } }
+                        StateLayer { id: ta; cornerRadius: tile.radius; anchors.fill: parent; onClicked: { if (!tctx.consumeClick()) root.openGenre(tile.modelData.name); } }
                         // Right-click / long-press: the subgenre's own menu, by its object id.
                         ContextTap { id: tctx; onRequested: (x, y) => { if (tile.modelData.oid) Ui.contextMenu("genre", String(tile.modelData.oid), tile, x, y, { context: "grid", play: false, title: tile.modelData.name }); } }
                     }
@@ -504,19 +501,19 @@ Flickable {
             }
         }
 
-        StyledText {
+        LineText {
             visible: !!root.genre.missing
             width: parent.width
             wrapMode: Text.WordWrap
             text: "The genre \"" + root.name + "\" was not found in your library."
-            color: Theme.onSurfaceVariant
+            color: Style.onSurfaceVariant
         }
-        StyledText {
+        LineText {
             visible: !!root.genre.missing
             width: parent.width
             wrapMode: Text.WordWrap
             text: "It may have existed in the past, but your library no longer has any " + root.name + "."
-            color: Theme.onSurfaceVariant
+            color: Style.onSurfaceVariant
         }
     }
 

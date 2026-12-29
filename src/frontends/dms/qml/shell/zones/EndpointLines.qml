@@ -1,5 +1,6 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
 
 // One endpoint (zone output) as Roon lists it in the zone picker, the grouping and transfer dialogs:
 // its name ("Unnamed" when it has none; with `renamable` an unnamed one is a field, Enter names it:
@@ -9,58 +10,45 @@ Column {
     id: root
     property var output: ({})
     property bool renamable: false
-    property color nameColor: Theme.onSurface
-    property color lineColor: Theme.onSurfaceVariant
+    property color nameColor: Style.onSurface
+    property color lineColor: Style.onSurfaceVariant
     property bool bold: false
     readonly property string epName: output.endpointName !== undefined ? output.endpointName : (output.name || "")
     spacing: 0
     Row {
-        spacing: Ui.spacingXS
+        spacing: Style.spacingXS
         width: parent.width
-        StyledText {
+        LineText {
             visible: !(root.renamable && root.epName === "")
-            width: Math.min(implicitWidth, root.width - badges.width - Ui.spacingXS)
+            width: Math.min(implicitWidth, root.width - badges.width - Style.spacingXS)
             text: root.epName !== "" ? root.epName : "Unnamed"
             color: root.nameColor
-            font.weight: root.bold ? Ui.fontWeightMedium : Theme.fontWeight
+            font.weight: root.bold ? Style.fontWeightMedium : Style.fontWeight
             anchors.verticalCenter: parent.verticalCenter
         }
-        Rectangle {
+        LoomTextField {
             visible: root.renamable && root.epName === ""
-            width: Math.min(220, root.width - badges.width - Ui.spacingXS)
-            height: 28
-            radius: Theme.radius("xs")
-            color: Theme.surfaceContainerHighest
-            border.width: field.activeFocus ? 2 : 0
-            border.color: Theme.primary
+            width: Math.min(220, root.width - badges.width - Style.spacingXS)
+            fieldHeight: Style.buttonHeightXS
+            topPadding: 0
+            bottomPadding: 0
             anchors.verticalCenter: parent.verticalCenter
-            TextInput {
-                id: field
-                anchors.fill: parent
-                anchors.leftMargin: Ui.spacingS
-                anchors.rightMargin: Ui.spacingS
-                verticalAlignment: TextInput.AlignVCenter
-                clip: true
-                font.family: Theme.fontFamily
-                font.pixelSize: Ui.fontSizeMedium
-                color: Theme.onSurface
-                onAccepted: { if (text.trim() !== "") Roon.muse("outputRename", { output: root.output.id, name: text.trim() }); focus = false; }
-                StyledText { visible: field.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "Unnamed"; color: Theme.onSurfaceVariant }
-            }
+            placeholderText: "Unnamed"
+            onAccepted: { if (text.trim() !== "") Roon.muse("outputRename", { output: root.output.id, name: text.trim() }); setFocus(false); }
         }
         Row {
             id: badges
-            spacing: Ui.spacingXS
+            spacing: Style.spacingXS
             anchors.verticalCenter: parent.verticalCenter
             TipIcon { visible: !!root.output.isPrivate; name: "lock"; tip: "Private audio output" }
-            TipIcon { visible: root.output.available === false; name: "error"; color: Theme.error; tip: "Zone is not available" }
+            TipIcon { visible: root.output.available === false; name: "error"; color: Style.error; tip: "Zone is not available" }
         }
     }
-    StyledText {
+    LineText {
         visible: text !== ""
         width: parent.width
         text: root.output.device || ""
         color: root.lineColor
-        font.pixelSize: Ui.fontSizeSmall
+        font.pixelSize: Style.fontSizeSmall
     }
 }

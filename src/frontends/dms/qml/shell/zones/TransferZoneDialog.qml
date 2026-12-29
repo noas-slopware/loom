@@ -1,12 +1,14 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's "Transfer zone" (dialog_transfer_zone): the source zone (icon, name, its endpoints), then
 // "Transfer to" and every other zone with its now playing and a play / pause. A tap transfers
 // (`transfer {zone, to}`); zoneOp shows "Transferring...", closes on success (the selected zone
 // follows in loomd) and shows the status when it fails.
-DDialog {
+LoomDialog {
     id: root
     heading: "Transfer zone"
     dialogWidth: 440
@@ -26,23 +28,23 @@ DDialog {
 
     Row {
         width: parent.width
-        spacing: Ui.spacingM
+        spacing: Style.spacingM
         Rectangle {
             width: 44; height: 44; radius: 22
-            color: Theme.secondaryContainer
-            DIcon { anchors.centerIn: parent; name: icons.symbol(root.zone.iconKey || "default"); color: Theme.onSecondaryContainer }
+            color: Style.secondaryContainer
+            DIcon { size: Style.iconSize; anchors.centerIn: parent; name: icons.symbol(root.zone.iconKey || "default"); color: Style.onSecondaryContainer }
         }
         Column {
-            width: parent.width - 44 - Ui.spacingM
+            width: parent.width - 44 - Style.spacingM
             anchors.verticalCenter: parent.verticalCenter
-            StyledText { width: parent.width; text: root.zone.name || ""; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+            LineText { width: parent.width; text: root.zone.name || ""; font.pixelSize: Style.fontSizeLarge; font.weight: Style.fontWeightMedium }
             Repeater {
                 model: root.zone.outputs || []
                 delegate: EndpointLines { required property var modelData; width: parent.width; output: modelData }
             }
         }
     }
-    StyledText { text: "Transfer to"; color: Theme.primary; font.weight: Ui.fontWeightMedium; topPadding: Ui.spacingS }
+    LineText { text: "Transfer to"; color: Style.primary; font.weight: Style.fontWeightMedium; topPadding: Style.spacingS }
     Repeater {
         model: root.others
         delegate: Rectangle {
@@ -50,53 +52,50 @@ DDialog {
             required property var modelData
             readonly property var np: modelData.nowPlaying || ({})
             width: parent.width
-            height: Math.max(56, tzCol.implicitHeight + Ui.spacingM * 2)
-            radius: Theme.radius("m")
-            color: Theme.surfaceContainerHighest
+            height: Math.max(56, tzCol.implicitHeight + Style.spacingM * 2)
+            radius: Style.cornerRadiusM
+            color: Style.chipSurfaceNested
             enabled: !root.transferring
-            StateLayer { hovered: tm.containsMouse; pressed: tm.pressed }
-            MouseArea {
+            StateLayer {
                 id: tm
                 anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
                 onClicked: { root.busy = true; Roon.muse("transfer", { zone: root.zoneId, to: tz.modelData.id }); }
             }
             Row {
                 anchors.fill: parent
-                anchors.margins: Ui.spacingM
-                spacing: Ui.spacingM
-                DIcon { name: icons.symbol(tz.modelData.iconKey || "default"); color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+                anchors.margins: Style.spacingM
+                spacing: Style.spacingM
+                DIcon { size: Style.iconSize; name: icons.symbol(tz.modelData.iconKey || "default"); color: Style.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
                 Column {
                     id: tzCol
-                    width: parent.width - 24 - tzPlay.width - Ui.spacingM * 2
+                    width: parent.width - 24 - tzPlay.width - Style.spacingM * 2
                     anchors.verticalCenter: parent.verticalCenter
-                    StyledText { width: parent.width; text: tz.modelData.name; font.weight: Ui.fontWeightMedium }
-                    StyledText { width: parent.width; text: tz.np.title || "Nothing playing"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-                    StyledText { width: parent.width; visible: text !== ""; text: tz.np.title ? tz.np.artist || "" : ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                    LineText { width: parent.width; text: tz.modelData.name; font.weight: Style.fontWeightMedium }
+                    LineText { width: parent.width; text: tz.np.title || "Nothing playing"; color: Style.onSurfaceVariant; font.pixelSize: Style.fontSizeSmall }
+                    LineText { width: parent.width; visible: text !== ""; text: tz.np.title ? tz.np.artist || "" : ""; color: Style.onSurfaceVariant; font.pixelSize: Style.fontSizeSmall }
                 }
-                DIconButton {
+                LoomIconButton {
                     id: tzPlay
                     anchors.verticalCenter: parent.verticalCenter
-                    icon: tz.modelData.state === "playing" ? "pause" : "play_arrow"
+                    iconName: tz.modelData.state === "playing" ? "pause" : "play_arrow"
                     iconFilled: true
-                    tooltip: tz.modelData.state === "playing" ? "Pause" : "Play"
+                    tooltipText: tz.modelData.state === "playing" ? "Pause" : "Play"
                     onClicked: Roon.muse("playpause", { zone: tz.modelData.id })
                 }
             }
         }
     }
-    StyledText {
+    LineText {
         visible: root.failed
         width: parent.width
         text: "Error: " + (root.op.error || "the zone could not be transferred.")
-        color: Theme.error
+        color: Style.error
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
     }
     buttons: [
-        BusyIndicator { visible: root.transferring; running: visible; width: 32; height: 32 },
-        StyledText { visible: root.transferring; text: "Transferring..."; color: Theme.onSurfaceVariant },
-        DButton { variant: "text"; text: "Cancel"; onClicked: root.close() }
+        DLoadingIndicator { visible: root.transferring; running: visible; size: 32; },
+        LineText { visible: root.transferring; text: "Transferring..."; color: Style.onSurfaceVariant },
+        LoomButton { variant: "text"; text: "Cancel"; onClicked: root.close() }
     ]
 }

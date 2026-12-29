@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Effects
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Album/artist art from the Core, rounded, fading in once loaded.
 Item {
@@ -8,7 +10,7 @@ Item {
     property string imageKey
     property int requestSize: 300
     property string aspect: "1by1"   // "16by7" for artist banners
-    property real radius: Theme.radius("m")
+    property real radius: Style.cornerRadiusM
     property bool circle: false
     property string placeholderIcon: "album"
     // Shown instead of the icon when there's no picture (Roon draws artists' initials).
@@ -22,15 +24,15 @@ Item {
         id: placeholder
         anchors.fill: parent
         radius: root.circle ? width / 2 : root.radius
-        color: Theme.surfaceContainerHigh
+        color: Ui.artSurface
         DIcon {
             anchors.centerIn: parent
             name: root.placeholderIcon
             size: parent.width < 96 ? Math.round(parent.width * 0.55) : Math.min(48, parent.width / 3)
-            color: Theme.withAlpha(Theme.onSurfaceVariant, 0.5)
+            color: Style.withAlpha(Style.onSurfaceVariant, 0.5)
             visible: img.status !== Image.Ready && root.placeholderText === ""
         }
-        StyledText {
+        LineText {
             anchors.centerIn: parent
             visible: img.status !== Image.Ready && root.placeholderText !== ""
             text: root.placeholderText
@@ -38,7 +40,7 @@ Item {
             font.weight: Ui.displayWeight(text)
             font.pixelSize: parent.width * 0.32
             renderType: Text.QtRendering
-            color: Theme.onSurfaceVariant
+            color: Style.onSurfaceVariant
         }
     }
     Image {
@@ -71,7 +73,7 @@ Item {
         maskThresholdMin: 0.5
         maskSpreadAtMin: 1.0
         opacity: img.status === Image.Ready ? 1 : 0
-        Behavior on opacity { enabled: root.fade; NumberAnimation { duration: Ui.longDuration } }
+        Behavior on opacity { enabled: root.fade; NumberAnimation { duration: Style.expressiveDurations.expressiveSlowEffects } }
     }
     Item {
         id: mask

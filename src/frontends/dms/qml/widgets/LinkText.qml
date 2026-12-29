@@ -1,12 +1,13 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
 
 // Text that is a link: primary color + underline on hover, pointing hand.
-StyledText {
+LineText {
     id: root
     property bool linkEnabled: true
     signal activated
-    color: area.containsMouse && linkEnabled ? Theme.primary : Theme.onSurface
+    color: area.containsMouse && linkEnabled ? Style.primary : Style.onSurface
     font.underline: area.containsMouse && linkEnabled
     MouseArea {
         id: area

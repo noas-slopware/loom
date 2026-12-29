@@ -1,5 +1,7 @@
 import QtQuick
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // An empty page's card (Roon: a big icon over one line, "You have no tags"): a tonal
 // surface with the icon in a 72 px circle, the line under it, an optional hint and action.
@@ -14,39 +16,39 @@ Rectangle {
     property bool compact: false
     signal action
 
-    implicitHeight: content.implicitHeight + (compact ? Ui.spacingL : Ui.spacingXXL) * 2
-    radius: Theme.radius("xl")
-    color: compact ? "transparent" : Theme.surfaceContainerLow
+    implicitHeight: content.implicitHeight + (compact ? Style.spacingL : (Style.spacingXL + Style.spacingS)) * 2
+    radius: Style.cornerRadiusXL
+    color: compact ? "transparent" : Style.hostChipSurface
 
     Column {
         id: content
         anchors.centerIn: parent
-        width: parent.width - (root.compact ? Ui.spacingL : Ui.spacingXXL) * 2
-        spacing: root.compact ? Ui.spacingS : Ui.spacingM
+        width: parent.width - (root.compact ? Style.spacingL : (Style.spacingXL + Style.spacingS)) * 2
+        spacing: root.compact ? Style.spacingS : Style.spacingM
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             width: root.compact ? 48 : 72
             height: width
             radius: width / 2
-            color: Theme.secondaryContainer
-            DIcon { anchors.centerIn: parent; name: root.icon; size: root.compact ? Ui.iconSize : Ui.iconSizeLarge; color: Theme.onSecondaryContainer }
+            color: Style.secondaryContainer
+            DIcon { anchors.centerIn: parent; name: root.icon; size: root.compact ? Style.iconSize : Style.iconSizeLarge; color: Style.onSecondaryContainer }
         }
-        StyledText {
+        LineText {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             text: root.text
-            font.pixelSize: root.compact ? Ui.fontSizeLarge : Ui.fontSizeXLarge
+            font.pixelSize: root.compact ? Style.fontSizeLarge : Style.fontSizeXLarge
             wrapMode: Text.Wrap
         }
-        StyledText {
+        LineText {
             visible: root.hint !== ""
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             text: root.hint
-            color: Theme.onSurfaceVariant
+            color: Style.onSurfaceVariant
             wrapMode: Text.Wrap
         }
-        DButton {
+        LoomButton {
             visible: root.actionText !== ""
             anchors.horizontalCenter: parent.horizontalCenter
             variant: "tonal"

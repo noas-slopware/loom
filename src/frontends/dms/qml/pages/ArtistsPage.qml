@@ -1,10 +1,12 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import Loom
+import qs.DCommon.Common
+import qs.DCommon.Widgets
 
 Item {
     id: root
-    readonly property real margin: Ui.spacingXL
+    readonly property real margin: Style.spacingXL
     property var artists: Roon.artists
     property string title: "My Artists"
     property string noun: "artists"
@@ -52,7 +54,8 @@ Item {
     function shotApply(c, v) { const b = bar(); if (b) b.shotApply(c, v); }
     function shotMore(c) { const b = bar(); if (b) b.shotMore(c); }
 
-    GridView {
+    DGridView {
+        footer: Item { width: 1; height: Ui.pageEndInset }
         id: grid
         currentIndex: -1   // no current row: new rows would take the focus from the header's search field (see TablePage)
         HeaderFocus { view: grid }
@@ -61,15 +64,12 @@ Item {
         anchors.fill: parent
         anchors.leftMargin: root.margin - gap / 2
         anchors.rightMargin: root.margin - gap / 2
-        readonly property real gap: Ui.spacingXL
+        readonly property real gap: Style.spacingXL
         readonly property int columns: Math.max(2, Math.floor(width / (Ui.coverCell + gap)))
         cellWidth: width / columns
         cellHeight: cellWidth - gap + 48
         clip: true
         model: root.artists
-        boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
-        SmoothWheel {}
         // The header changes height (Focus panel, chips): keep the top in view unless the user scrolled away.
         // "At the top" is read when the header changes, from where the view sits against the old header (the view
         // holds the first row still, or has already moved to the new top), so a wheel, the scroll bar or the keys
@@ -101,12 +101,13 @@ Item {
         header: Column {
             width: grid.width
             leftPadding: grid.gap / 2
-            bottomPadding: Ui.spacingXL
-            spacing: Ui.spacingL
+            bottomPadding: Style.spacingXL
+            spacing: Style.spacingL
             property alias browserBar: bar
-            PageHeader { title: root.title; subtitle: root.toggleText === "" ? root.countText : "" }
+            PageHeader { id: head; width: grid.width - grid.gap; title: root.title; subtitle: root.toggleText === "" ? root.countText : "" }
             BrowserBar {
                 id: bar
+                header: head
                 visible: root.browserPage !== ""
                 page: root.browserPage
                 noun: root.noun
@@ -114,13 +115,13 @@ Item {
                 empty: root.artists.count === 0 && !root.artists.loading
                 tools: Component {
                     Row {
-                        spacing: Ui.spacingS
-                        DButton {
+                        spacing: Style.spacingS
+                        LoomButton {
                             visible: root.selectable
                             variant: root.selecting ? "filled" : "tonal"
                             iconName: "checklist"
                             text: "Select"
-                            buttonHeight: Ui.buttonHeightXS
+                            buttonHeight: Style.buttonHeightXS
                             onClicked: artistSel.toggleMode()
                         }
                         SortButton { visible: root.sortPage !== ""; page: root.sortPage }
@@ -130,20 +131,20 @@ Item {
             Item {
                 visible: (root.browserPage === "" && root.sortPage !== "") || root.toggleText !== ""
                 width: grid.width - grid.gap
-                height: Ui.buttonHeightXS
+                height: Style.buttonHeightXS
                 // Roon: "4 of 879 composers · Show all composers" on one line.
                 // The switch is an inline link (a text button's padding made the gap after "·" wider).
                 Row {
                     visible: root.toggleText !== ""
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: Ui.spacingS
-                    StyledText { text: root.countText; color: Theme.onSurfaceVariant }
-                    StyledText { text: "·"; color: Theme.onSurfaceVariant }
+                    spacing: Style.spacingS
+                    LineText { text: root.countText; color: Style.onSurfaceVariant }
+                    LineText { text: "·"; color: Style.onSurfaceVariant }
                     LinkText {
                         objectName: "composersToggle"
                         text: root.toggleText
-                        color: Theme.primary
-                        font.weight: Ui.fontWeightMedium
+                        color: Style.primary
+                        font.weight: Style.fontWeightMedium
                         onActivated: root.toggled()
                     }
                 }
@@ -152,10 +153,10 @@ Item {
             // Roon's empty card: "You don't have any classical composers" + Show all composers.
             Column {
                 visible: root.emptyText !== "" && root.artists.count === 0 && !root.artists.loading && !bar.narrowed
-                topPadding: Ui.spacingXL
-                spacing: Ui.spacingM
-                StyledText { text: root.emptyText; font.pixelSize: Ui.fontSizeLarge; color: Theme.onSurfaceVariant }
-                DButton { visible: root.toggleText !== ""; variant: "tonal"; text: root.toggleText; onClicked: root.toggled() }
+                topPadding: Style.spacingXL
+                spacing: Style.spacingM
+                LineText { text: root.emptyText; font.pixelSize: Style.fontSizeLarge; color: Style.onSurfaceVariant }
+                LoomButton { visible: root.toggleText !== ""; variant: "tonal"; text: root.toggleText; onClicked: root.toggled() }
             }
         }
         delegate: Item {

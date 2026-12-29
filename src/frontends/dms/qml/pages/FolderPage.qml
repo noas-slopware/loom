@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // One folder, like Roon's folder page: breadcrumbs (All folders › Music › ...), title,
 // counts, Play now (everything under it, subfolders too) + heart, then Roon's folder table:
@@ -17,7 +19,7 @@ Item {
     signal trackMenu(string oid, var anchorItem)
     readonly property var info: Roon.folderInfo
     readonly property var items: Roon.library("folderItems")
-    readonly property real margin: Ui.spacingXL
+    readonly property real margin: Style.spacingXL
     readonly property bool showArt: Roon.prefs.folderArt === true
     property bool filtering: false
     // The shell's "/" shortcut: show the Filter field (it takes the focus when it appears).
@@ -52,7 +54,7 @@ Item {
     // the gear menu still lists all of them.
     readonly property var shownColumns: {
         if (!Ui.compact) return chosenColumns;
-        let room = list.width - Ui.spacingL * 2 - 40 - cellSpacing * 2 - 160;
+        let room = list.width - Style.spacingL * 2 - 40 - cellSpacing * 2 - 160;
         return chosenColumns.filter(c => {
             if (c.id === "Name") return true;
             const w = c.flex ? c.min : c.width;
@@ -65,10 +67,10 @@ Item {
     // run newest/most first, the rest A-Z.
     readonly property bool ascending: view.direction === 1
                                       || (view.direction === 0 && [9, 10, 12, 13].indexOf(view.sort) < 0)
-    readonly property real cellSpacing: Ui.spacingM
+    readonly property real cellSpacing: Style.spacingM
     readonly property real moreWidth: 40
     // ListRow keeps spacingL inside on both sides; header cells line up with the rows'.
-    readonly property real tableWidth: list.width - Ui.spacingL * 2
+    readonly property real tableWidth: list.width - Style.spacingL * 2
     readonly property var widths: {
         const avail = tableWidth - moreWidth - cellSpacing * shownColumns.length;
         let fixed = 0, weights = 0;
@@ -133,7 +135,7 @@ Item {
         const b = list.headerItem ? list.headerItem.gear : null;
         if (!b)
             return;
-        const p = b.mapToItem(root, b.width - columnsMenu.width, b.height + Ui.spacingXS);
+        const p = b.mapToItem(root, b.width - columnsMenu.width, b.height + Style.spacingXS);
         columnsMenu.x = p.x;
         columnsMenu.y = p.y;
         columnsMenu.open();
@@ -149,7 +151,8 @@ Item {
         }
     }
 
-    ListView {
+    DListView {
+        footer: Item { width: 1; height: Ui.pageEndInset }
         id: list
         currentIndex: -1   // no current row: new rows would take the focus from the header's search field (see TablePage)
         HeaderFocus { view: list }
@@ -159,16 +162,13 @@ Item {
         clip: true
         spacing: 2
         model: root.items
-        boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
-        SmoothWheel {}
 
         header: Column {
             id: head
             property alias gear: gearButton
             width: list.width
-            spacing: Ui.spacingL
-            bottomPadding: Ui.spacingS
+            spacing: Style.spacingL
+            bottomPadding: Style.spacingS
 
             // All folders › <storage> › ... › <this folder>. Every crumb is one height and
             // centred, so a CJK name (sans fallback, taller line) sits on the Latin crumbs' line.
@@ -176,11 +176,11 @@ Item {
                 id: crumbs
                 readonly property real crumbHeight: 24
                 width: parent.width
-                spacing: Ui.spacingXS
+                spacing: Style.spacingXS
                 LinkText {
                     height: crumbs.crumbHeight
                     text: "All folders"
-                    color: Theme.onSurfaceVariant
+                    color: Style.onSurfaceVariant
                     onActivated: root.openFolders()
                 }
                 Repeater {
@@ -191,13 +191,13 @@ Item {
                         required property int index
                         readonly property bool current: index === (root.info.crumbs || []).length - 1
                         height: crumbs.crumbHeight
-                        spacing: Ui.spacingXS
-                        DIcon { name: "chevron_right"; size: 18; anchors.verticalCenter: parent.verticalCenter }
+                        spacing: Style.spacingXS
+                        DIcon { color: Style.onSurfaceVariant; name: "chevron_right"; size: 18; anchors.verticalCenter: parent.verticalCenter }
                         LinkText {
                             height: crumbs.crumbHeight
                             text: crumb.modelData.name
                             linkEnabled: !crumb.current
-                            color: crumb.current ? Theme.onSurface : Theme.onSurfaceVariant
+                            color: crumb.current ? Style.onSurface : Style.onSurfaceVariant
                             onActivated: root.openFolder(root.info.location, crumb.modelData.path)
                         }
                     }
@@ -206,11 +206,11 @@ Item {
 
             Row {
                 width: parent.width
-                spacing: Ui.spacingXL
+                spacing: Style.spacingXL
                 CoverArt {
                     id: headerArt
-                    width: 160; height: 160
-                    radius: Theme.radius("l")
+                    width: Ui.compact ? 96 : 160; height: width
+                    radius: Style.cornerRadiusL
                     requestSize: 320
                     imageKey: root.showArt ? root.info.image || "" : ""
                     placeholderIcon: "folder"
@@ -218,25 +218,25 @@ Item {
                 Column {
                     width: parent.width - headerArt.width - parent.spacing
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: Ui.spacingL
+                    spacing: Style.spacingL
                     // Title line probes, never shown: the serif (Latin) and sans (CJK, with its
                     // fallback font) faces at the title size; the header keeps the taller line.
-                    StyledText {
+                    LineText {
                         id: latinTitleProbe
                         visible: false
                         text: "Ag"
                         font.family: Ui.displayFamily(text)
                         font.weight: Ui.displayWeight(text)
-                        font.pixelSize: Ui.fontSizeDisplayLarge
+                        font.pixelSize: Ui.titleSize
                         renderType: Text.QtRendering
                     }
-                    StyledText {
+                    LineText {
                         id: cjkTitleProbe
                         visible: false
                         text: "あ漢한"
                         font.family: Ui.displayFamily(text)
                         font.weight: Ui.displayWeight(text)
-                        font.pixelSize: Ui.fontSizeDisplayLarge
+                        font.pixelSize: Ui.titleSize
                         renderType: Text.QtRendering
                     }
                     PageHeader {
@@ -247,10 +247,11 @@ Item {
                                 : root.info.loading ? ""
                                 : [root.info.countText || "", root.info.subtitle || ""].filter(x => x).join("   ")
                     }
-                    Row {
+                    Flow {
+                        width: parent.width
                         visible: !root.info.error && !root.info.loading
-                        spacing: Ui.spacingS
-                        DSplitButton {
+                        spacing: Style.spacingS
+                        LoomSplitButton {
                             text: "Play now"
                             iconName: "play_arrow"
                             menuItems: [
@@ -262,11 +263,10 @@ Item {
                             onMenuTriggered: a => Roon.playFolder(a)
                         }
                         // Bound to the folder's IsFavorite as the Core reports it: never a local toggle.
-                        DIconButton {
-                            anchors.verticalCenter: parent.verticalCenter
-                            icon: "favorite"
+                        LoomIconButton {
+                            iconName: "favorite"
                             variant: root.info.favorite === true ? "filled" : "tonal"
-                            tooltip: root.info.favorite === true ? "Remove from favorite folders" : "Add to favorite folders"
+                            tooltipText: root.info.favorite === true ? "Remove from favorite folders" : "Add to favorite folders"
                             onClicked: Roon.favoriteFolder(root.info.favorite !== true)
                         }
                     }
@@ -279,47 +279,34 @@ Item {
             // plays) and the gear (which columns the table shows).
             Item {
                 width: parent.width
-                height: Ui.buttonHeightXS
+                height: Style.buttonHeightXS
                 visible: !root.info.error
-                StyledText {
+                LineText {
                     anchors.verticalCenter: parent.verticalCenter
-                    color: Theme.onSurfaceVariant
+                    color: Style.onSurfaceVariant
                     text: root.items.loading && root.items.count === 0 ? ""
                         : root.items.count === 1 ? "1 item" : root.items.count + " items"
                 }
                 Row {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: Ui.spacingXS
-                    Rectangle {
+                    spacing: Style.spacingXS
+                    FilterInput {
+                        id: filterInput
                         visible: root.filtering
                         onVisibleChanged: if (visible) filterInput.forceActiveFocus()
                         width: 220
-                        height: Ui.buttonHeightXS
-                        radius: height / 2
-                        color: Theme.surfaceContainerHighest
                         anchors.verticalCenter: parent.verticalCenter
-                        TextInput {
-                            id: filterInput
-                            anchors.fill: parent
-                            anchors.leftMargin: Ui.spacingM
-                            anchors.rightMargin: Ui.spacingM
-                            verticalAlignment: TextInput.AlignVCenter
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Ui.fontSizeMedium
-                            color: Theme.onSurface
-                            clip: true
-                            text: root.filterText
-                            onTextEdited: filterDelay.restart()
-                            Keys.onEscapePressed: { root.filtering = false; root.applyFilter(""); }
-                        }
+                        text: root.filterText
+                        onEdited: filterDelay.restart()
+                        Keys.onEscapePressed: { root.filtering = false; root.applyFilter(""); }
                         Timer { id: filterDelay; interval: 300; onTriggered: root.applyFilter(filterInput.text) }
                     }
-                    DButton {
+                    LoomButton {
                         variant: root.filtering ? "filled" : "tonal"
                         text: "Filter"
                         iconName: "search"
-                        buttonHeight: Ui.buttonHeightXS
+                        buttonHeight: Style.buttonHeightXS
                         onClicked: {
                             root.filtering = !root.filtering;
                             if (root.filtering)
@@ -328,14 +315,14 @@ Item {
                                 root.applyFilter("");
                         }
                     }
-                    DIconButton {
+                    LoomIconButton {
                         id: gearButton
                         anchors.verticalCenter: parent.verticalCenter
-                        icon: "settings"
+                        iconName: "settings"
                         variant: "tonal"
-                        buttonSize: Ui.buttonHeightXS
-                        iconSize: Ui.iconSizeSmall + 2
-                        tooltip: "Columns"
+                        buttonSize: Style.buttonHeightXS
+                        iconSize: Style.iconSizeSmall + 2
+                        tooltipText: "Columns"
                         onClicked: root.openColumnsMenu()
                     }
                 }
@@ -347,7 +334,7 @@ Item {
                 height: 32
                 visible: !root.info.error
                 Row {
-                    x: Ui.spacingL
+                    x: Style.spacingL
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: root.cellSpacing
                     Repeater {
@@ -363,20 +350,20 @@ Item {
                                 anchors.right: hcell.modelData.right ? parent.right : undefined
                                 spacing: 2
                                 layoutDirection: hcell.modelData.right ? Qt.RightToLeft : Qt.LeftToRight
-                                StyledText {
+                                LineText {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: Math.min(implicitWidth, hcell.width - (hcell.sorted ? 18 : 0))
                                     text: hcell.modelData.label
-                                    font.pixelSize: Ui.fontSizeSmall
-                                    font.weight: Ui.fontWeightMedium
-                                    color: hcell.sorted ? Theme.primary : headMouse.containsMouse ? Theme.onSurface : Theme.onSurfaceVariant
+                                    font.pixelSize: Style.fontSizeSmall
+                                    font.weight: Style.fontWeightMedium
+                                    color: hcell.sorted ? Style.primary : headMouse.containsMouse ? Style.onSurface : Style.onSurfaceVariant
                                 }
                                 DIcon {
                                     visible: hcell.sorted
                                     anchors.verticalCenter: parent.verticalCenter
                                     name: root.ascending ? "arrow_upward" : "arrow_downward"
                                     size: 16
-                                    color: Theme.primary
+                                    color: Style.primary
                                 }
                             }
                             MouseArea {
@@ -421,7 +408,7 @@ Item {
                 else if (isTrack)
                     Roon.trackAction(r.oid, "now");
                 else if (row.isAux && r.auxType === "image")
-                    imageViewer.openAt(r.auxFileId);
+                    imageViewer.get().openAt(r.auxFileId);
             }
             Row {
                 anchors.verticalCenter: parent.verticalCenter
@@ -445,54 +432,54 @@ Item {
                                 CoverArt {
                                     anchors.fill: parent
                                     visible: !row.nowPlaying
-                                    radius: Theme.radius("s")
+                                    radius: Style.cornerRadiusS
                                     requestSize: 88
                                     imageKey: row.isFolder && root.showArt ? row.model.image || "" : ""
                                     placeholderIcon: row.isFolder ? "folder" : row.isTrack ? "music_note" : row.kind === "skipped" ? "block" : "draft"
                                 }
-                                Rectangle { anchors.fill: parent; visible: row.nowPlaying; radius: Theme.radius("s"); color: Theme.withAlpha(Theme.secondaryContainer, 0.85) }
-                                NowPlayingBars { anchors.centerIn: parent; visible: row.nowPlaying; color: Theme.onSecondaryContainer }
+                                Rectangle { anchors.fill: parent; visible: row.nowPlaying; radius: Style.cornerRadiusS; color: Style.withAlpha(Style.secondaryContainer, 0.85) }
+                                NowPlayingBars { anchors.centerIn: parent; visible: row.nowPlaying; color: Style.onSecondaryContainer }
                             }
                             // Roon's favorite / ban heart on a track row (set_favorite:common-track-browser).
-                            DIconButton {
+                            LoomIconButton {
                                 id: rowHeart
                                 visible: row.isTrack && (row.full.favorite !== undefined || row.full.banned !== undefined)
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
-                                buttonSize: 36; iconSize: Ui.iconSizeMedium
-                                icon: row.full.banned ? "block" : "favorite"
+                                buttonSize: 36; iconSize: Style.iconSizeMedium
+                                iconName: row.full.banned ? "block" : "favorite"
                                 iconFilled: !!row.full.favorite
-                                iconColor: row.full.favorite ? Theme.error : Theme.onSurfaceVariant
-                                tooltip: row.full.banned ? "Banned" : row.full.favorite ? "Remove from favorites" : "Add to favorites"
+                                iconColor: row.full.favorite ? Style.error : Style.onSurfaceVariant
+                                tooltipText: row.full.banned ? "Banned" : row.full.favorite ? "Remove from favorites" : "Add to favorites"
                                 onClicked: Roon.trackAction(row.full.oid, row.full.favorite ? "unfavorite" : "favorite")
                             }
                             Column {
                                 anchors.left: lead.right
-                                anchors.leftMargin: Ui.spacingM
+                                anchors.leftMargin: Style.spacingM
                                 anchors.right: rowHeart.visible ? rowHeart.left : parent.right
                                 anchors.verticalCenter: parent.verticalCenter
-                                StyledText {
+                                LineText {
                                     width: parent.width
                                     text: row.model.name || ""
-                                    font.pixelSize: Ui.fontSizeLarge
-                                    color: row.enabled ? Theme.onSurface : Theme.onSurfaceVariant
+                                    font.pixelSize: Style.fontSizeLarge
+                                    color: row.enabled ? Style.onSurface : Style.onSurfaceVariant
                                 }
-                                StyledText {
+                                LineText {
                                     width: parent.width
                                     visible: text !== ""
                                     text: row.isTrack ? "" : row.kind === "skipped" && row.full.reasonText ? row.full.reasonText : row.model.subtitle || ""
-                                    color: row.kind === "skipped" && row.full.reasonText ? Theme.error : Theme.onSurfaceVariant
+                                    color: row.kind === "skipped" && row.full.reasonText ? Style.error : Style.onSurfaceVariant
                                 }
                                 // A track's marks: red "Unavailable" / "Corrupt" / "Live", the lyrics marks and its source.
-                                StyledText {
+                                LineText {
                                     readonly property var marks: [].concat(row.full.available === false ? ["Unavailable"] : [], row.full.corrupt ? ["Corrupt"] : [], row.full.isLive ? ["Live"] : [])
                                     readonly property var info: [].concat(row.full.hasLrc ? ["LRC"] : row.full.hasLyrics ? ["Lyrics"] : [], row.full.service !== undefined ? [row.full.service || "Local"] : [])
                                     visible: row.isTrack && marks.length + info.length > 0
                                     width: parent.width
                                     textFormat: Text.StyledText
-                                    text: marks.map(m => "<font color=\"" + Theme.error + "\">" + m + "</font>").concat(info).join("  ")
-                                    font.pixelSize: Ui.fontSizeSmall
-                                    color: Theme.onSurfaceVariant
+                                    text: marks.map(m => "<font color=\"" + Style.error + "\">" + m + "</font>").concat(info).join("  ")
+                                    font.pixelSize: Style.fontSizeSmall
+                                    color: Style.onSurfaceVariant
                                 }
                                 // Artist and album as links (track_browser_track_artists, the album link).
                                 LinkLine {
@@ -501,16 +488,16 @@ Item {
                                     width: parent.width
                                     links: people
                                     separator: " / "
-                                    fontSize: Ui.fontSizeSmall
+                                    fontSize: Style.fontSizeSmall
                                     elide: Text.ElideRight
                                     onActivated: key => Window.window.openArtist(key, "")
                                 }
                             }
-                            DButton {
+                            LoomButton {
                                 visible: row.isAux && row.full.auxType === "document"
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
-                                variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "open_in_new"
+                                variant: "tonal"; buttonHeight: Style.buttonHeightXS; iconName: "open_in_new"
                                 text: "Open file"
                                 onClicked: Ui.openExternal(Roon.artBase + "/auxfile/" + row.full.auxFileId)
                             }
@@ -525,8 +512,8 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             links: cell.linkList
                             separator: " / "
-                            fontSize: Ui.fontSizeMedium
-                            nameColor: Theme.onSurfaceVariant
+                            fontSize: Style.fontSizeMedium
+                            nameColor: Style.onSurfaceVariant
                             elide: Text.ElideRight
                             onActivated: key => Window.window.openArtist(key, "")
                         }
@@ -535,35 +522,35 @@ Item {
                             width: parent.width
                             anchors.verticalCenter: parent.verticalCenter
                             text: row.model[cell.modelData.role] || ""
-                            color: font.underline ? Theme.primary : Theme.onSurfaceVariant
+                            color: font.underline ? Style.primary : Style.onSurfaceVariant
                             elide: Text.ElideRight
                             onActivated: Window.window.openAlbum(String(row.full[cell.modelData.linkKey]))
                         }
-                        StyledText {
+                        LineText {
                             visible: cell.modelData.id !== "Name" && !cell.hasLinks && !cell.albumLink
                             anchors.fill: parent
                             horizontalAlignment: cell.modelData.right ? Text.AlignRight : Text.AlignLeft
                             text: cell.modelData.id === "Name" ? "" : row.model[cell.modelData.role] || ""
-                            color: Theme.onSurfaceVariant
+                            color: Style.onSurfaceVariant
                             font.features: { "tnum": 1 }
                         }
                     }
                 }
             }
-            DIconButton {
+            LoomIconButton {
                 id: moreButton
                 visible: row.isTrack
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                icon: "more_horiz"
-                tooltip: "More"
+                iconName: "more_horiz"
+                tooltipText: "More"
                 onClicked: root.trackMenu(root.items.get(row.index).oid, moreButton)
             }
         }
     }
 
     // The gear: Roon's folderbrowser_spreadsheet_menu, one toggle per column + Restore defaults.
-    DMenu {
+    ActionMenu {
         id: columnsMenu
         items: root.allColumns.map(c => ({
             text: c.menu,
@@ -579,36 +566,39 @@ Item {
         }
     }
     // Roon's image viewer (dialog_image_viewer): the folder's images over a dark scrim, previous / next, close.
-    Popup {
+    Lazy {
         id: imageViewer
-        property var images: []
-        property int at: 0
-        function openAt(id) {
-            const out = [];
-            for (let i = 0; i < root.items.count; i++) { const r = root.items.get(i); if (r.auxFileId && r.auxType === "image") out.push(r.auxFileId); }
-            images = out;
-            at = Math.max(0, out.indexOf(id));
-            open();
+        Popup {
+            id: imageViewer
+            property var images: []
+            property int at: 0
+            function openAt(id) {
+                const out = [];
+                for (let i = 0; i < root.items.count; i++) { const r = root.items.get(i); if (r.auxFileId && r.auxType === "image") out.push(r.auxFileId); }
+                images = out;
+                at = Math.max(0, out.indexOf(id));
+                open();
+            }
+            parent: Overlay.overlay
+            anchors.centerIn: Overlay.overlay
+            width: parent ? parent.width : 800
+            height: parent ? parent.height : 600
+            modal: true
+            padding: 0
+            background: Rectangle { color: Style.withAlpha("#000000", 0.85) }
+            Image {
+                anchors.fill: parent
+                anchors.margins: (Style.spacingXL + Style.spacingS) * 2
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                source: imageViewer.images.length ? Roon.artBase + "/auxfile/" + imageViewer.images[imageViewer.at] : ""
+            }
+            MouseArea { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: parent.width / 3; enabled: imageViewer.at > 0; onClicked: imageViewer.at-- }
+            MouseArea { anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; width: parent.width / 3; enabled: imageViewer.at < imageViewer.images.length - 1; onClicked: imageViewer.at++ }
+            LoomIconButton { anchors.left: parent.left; anchors.leftMargin: Style.spacingL; anchors.verticalCenter: parent.verticalCenter; visible: imageViewer.at > 0; iconName: "arrow_back"; iconColor: "#ffffff"; tooltipText: "Previous"; onClicked: imageViewer.at-- }
+            LoomIconButton { anchors.right: parent.right; anchors.rightMargin: Style.spacingL; anchors.verticalCenter: parent.verticalCenter; visible: imageViewer.at < imageViewer.images.length - 1; iconName: "arrow_forward"; iconColor: "#ffffff"; tooltipText: "Next"; onClicked: imageViewer.at++ }
+            LoomIconButton { anchors.right: parent.right; anchors.top: parent.top; anchors.margins: Style.spacingL; iconName: "close"; variant: "tonal"; tooltipText: "Close"; onClicked: imageViewer.close() }
         }
-        parent: Overlay.overlay
-        anchors.centerIn: Overlay.overlay
-        width: parent ? parent.width : 800
-        height: parent ? parent.height : 600
-        modal: true
-        padding: 0
-        background: Rectangle { color: Theme.withAlpha("#000000", 0.85) }
-        Image {
-            anchors.fill: parent
-            anchors.margins: Ui.spacingXXL * 2
-            fillMode: Image.PreserveAspectFit
-            asynchronous: true
-            source: imageViewer.images.length ? Roon.artBase + "/auxfile/" + imageViewer.images[imageViewer.at] : ""
-        }
-        MouseArea { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: parent.width / 3; enabled: imageViewer.at > 0; onClicked: imageViewer.at-- }
-        MouseArea { anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; width: parent.width / 3; enabled: imageViewer.at < imageViewer.images.length - 1; onClicked: imageViewer.at++ }
-        DIconButton { anchors.left: parent.left; anchors.leftMargin: Ui.spacingL; anchors.verticalCenter: parent.verticalCenter; visible: imageViewer.at > 0; icon: "arrow_back"; iconColor: "#ffffff"; tooltip: "Previous"; onClicked: imageViewer.at-- }
-        DIconButton { anchors.right: parent.right; anchors.rightMargin: Ui.spacingL; anchors.verticalCenter: parent.verticalCenter; visible: imageViewer.at < imageViewer.images.length - 1; icon: "arrow_forward"; iconColor: "#ffffff"; tooltip: "Next"; onClicked: imageViewer.at++ }
-        DIconButton { anchors.right: parent.right; anchors.top: parent.top; anchors.margins: Ui.spacingL; icon: "close"; variant: "tonal"; tooltip: "Close"; onClicked: imageViewer.close() }
     }
     SelectionBar { sel: folderSel; visible: folderSel.active }
 }

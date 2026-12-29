@@ -1,5 +1,7 @@
 import QtQuick
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's pinned title bar on the detail pages: once the page's header has scrolled away, its name slides in
 // at the top of the page (small caps `overline` first, as the mix page's "Daily Mix"); a tap smooth-scrolls
@@ -18,19 +20,18 @@ Rectangle {
     height: 48
     y: shown ? 0 : -height
     opacity: shown ? 1 : 0
-    Behavior on y { NumberAnimation { duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultEffects } }
-    Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects } }
-    color: Theme.surfaceContainer
+    Behavior on y { NumberAnimation { duration: Style.expressiveDurations.expressiveEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.expressiveCurves.expressiveEffects } }
+    Behavior on opacity { NumberAnimation { duration: Style.expressiveDurations.expressiveEffects } }
+    color: Ui.paneSurface
     Row {
         anchors.verticalCenter: parent.verticalCenter
-        x: Ui.spacingXL
-        spacing: Ui.spacingS
-        StyledText { visible: root.overline !== ""; text: root.overline.toUpperCase(); font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; color: Theme.primary; anchors.verticalCenter: parent.verticalCenter }
-        StyledText { text: root.title; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium; anchors.verticalCenter: parent.verticalCenter }
+        x: Style.spacingXL
+        spacing: Style.spacingS
+        LineText { visible: root.overline !== ""; text: root.overline.toUpperCase(); font.pixelSize: Style.fontSizeSmall; font.weight: Style.fontWeightMedium; color: Style.primary; anchors.verticalCenter: parent.verticalCenter }
+        LineText { text: root.title; font.pixelSize: Style.fontSizeLarge; font.weight: Style.fontWeightMedium; anchors.verticalCenter: parent.verticalCenter }
     }
-    StateLayer { hovered: tap.containsMouse; pressed: tap.pressed }
-    NumberAnimation { id: up; target: root.flick; property: "contentY"; to: 0; duration: Ui.defaultSpatial; easing.type: Easing.OutCubic }
-    MouseArea { id: tap; anchors.fill: parent; enabled: root.shown; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: up.start() }
+    NumberAnimation { id: up; target: root.flick; property: "contentY"; to: 0; duration: Style.expressiveDurations.expressiveDefaultSpatial; easing.type: Easing.OutCubic }
+    StateLayer { id: tap; anchors.fill: parent; enabled: root.shown; onClicked: up.start() }
     Accessible.role: Accessible.Button
     Accessible.name: "Scroll to top: " + title
 }

@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import qs.DCommon.Widgets
 import Loom
+import qs.DCommon.Common
 
 // Roon's Tags browser: "My Tags" title; a scope menu (My Tags / <profile>'s Tags, the Shared
 // Tags switch, + New Tag…), sort (Name / Date created / Date modified) and Filter; then the
@@ -9,7 +11,7 @@ Item {
     id: root
     signal openTag(string id)
     signal newTag
-    readonly property real margin: Ui.spacingXL
+    readonly property real margin: Style.spacingXL
     readonly property var view: Roon.tagsView
     readonly property var rows: Roon.list("tags")
     property bool filtering: (view.filter || "") !== ""
@@ -40,17 +42,18 @@ Item {
     // The buttons live in the list's header: they hand themselves over for the menus' anchors.
     property Item scopeAnchor
     property Item sortAnchor
-    function openScopeMenu() { const p = scopeAnchor.mapToItem(root, 0, scopeAnchor.height + Ui.spacingXS); scopeMenu.x = p.x; scopeMenu.y = p.y; scopeMenu.open(); }
+    function openScopeMenu() { const p = scopeAnchor.mapToItem(root, 0, scopeAnchor.height + Style.spacingXS); scopeMenu.x = p.x; scopeMenu.y = p.y; scopeMenu.open(); }
     function openSortMenu() {
-        const p = sortAnchor.mapToItem(root, 0, sortAnchor.height + Ui.spacingXS);
-        sortMenu.x = Math.min(p.x, root.width - sortMenu.width - Ui.spacingS);
+        const p = sortAnchor.mapToItem(root, 0, sortAnchor.height + Style.spacingXS);
+        sortMenu.x = Math.min(p.x, root.width - sortMenu.width - Style.spacingS);
         sortMenu.y = p.y;
         sortMenu.open();
     }
 
     Component.onCompleted: Roon.loadList("tags", Roon.tagsView)
 
-    ListView {
+    DListView {
+        footer: Item { width: 1; height: Ui.pageEndInset }
         id: list
         currentIndex: -1   // no current row: new rows would take the focus from the header's search field (see TablePage)
         HeaderFocus { view: list }
@@ -60,21 +63,18 @@ Item {
         clip: true
         spacing: 2
         model: root.rows
-        boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
-        SmoothWheel {}
         header: Column {
             width: list.width
-            bottomPadding: Ui.spacingL
-            spacing: Ui.spacingL
+            bottomPadding: Style.spacingL
+            spacing: Style.spacingL
             PageHeader {
                 title: root.scopeTitle
                 subtitle: root.rows.count === 1 ? "1 tag" : root.rows.count > 0 ? root.rows.count + " tags" : ""
             }
             Item {
                 width: parent.width
-                height: Ui.compact ? Ui.buttonHeightXS * 2 + Ui.spacingS : Ui.buttonHeightXS
-                DButton {
+                height: Ui.compact ? Style.buttonHeightXS * 2 + Style.spacingS : Style.buttonHeightXS
+                LoomButton {
                     id: scopeButton
                     Component.onCompleted: root.scopeAnchor = scopeButton
                     anchors.verticalCenter: Ui.compact ? undefined : parent.verticalCenter
@@ -84,7 +84,7 @@ Item {
                     text: root.scopeTitle
                     iconName: "arrow_drop_down"
                     iconTrailing: true
-                    buttonHeight: Ui.buttonHeightXS
+                    buttonHeight: Style.buttonHeightXS
                     onClicked: root.openScopeMenu()
                 }
                 Row {
@@ -94,54 +94,41 @@ Item {
                     anchors.left: Ui.compact ? parent.left : undefined
                     anchors.verticalCenter: Ui.compact ? undefined : parent.verticalCenter
                     anchors.top: Ui.compact ? parent.top : undefined
-                    anchors.topMargin: Ui.compact ? Ui.buttonHeightXS + Ui.spacingS : 0
-                    spacing: Ui.spacingXS
-                    Rectangle {
+                    anchors.topMargin: Ui.compact ? Style.buttonHeightXS + Style.spacingS : 0
+                    spacing: Style.spacingXS
+                    FilterInput {
+                        id: filterInput
                         visible: root.filtering
                         onVisibleChanged: if (visible) filterInput.forceActiveFocus()
                         width: 220
-                        height: Ui.buttonHeightXS
-                        radius: height / 2
-                        color: Theme.surfaceContainerHighest
                         anchors.verticalCenter: parent.verticalCenter
-                        TextInput {
-                            id: filterInput
-                            anchors.fill: parent
-                            anchors.leftMargin: Ui.spacingM
-                            anchors.rightMargin: Ui.spacingM
-                            verticalAlignment: TextInput.AlignVCenter
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Ui.fontSizeMedium
-                            color: Theme.onSurface
-                            clip: true
-                            text: root.view.filter || ""
-                            onTextEdited: filterDelay.restart()
-                            Keys.onEscapePressed: { text = ""; root.filtering = false; Roon.setTagsView({ filter: "" }); }
-                        }
+                        text: root.view.filter || ""
+                        onEdited: filterDelay.restart()
+                        Keys.onEscapePressed: { text = ""; root.filtering = false; Roon.setTagsView({ filter: "" }); }
                         Timer { id: filterDelay; interval: 300; onTriggered: Roon.setTagsView({ filter: filterInput.text }) }
                     }
-                    DButton {
+                    LoomButton {
                         id: sortButton
                         Component.onCompleted: root.sortAnchor = sortButton
                         variant: "tonal"
                         text: "By " + root.sortText.toLowerCase()
                         iconName: "arrow_drop_down"
                         iconTrailing: true
-                        buttonHeight: Ui.buttonHeightXS
+                        buttonHeight: Style.buttonHeightXS
                         onClicked: root.openSortMenu()
                     }
-                    DButton {
+                    LoomButton {
                         variant: root.selecting ? "filled" : "tonal"
                         text: "Select"
                         iconName: "checklist"
-                        buttonHeight: Ui.buttonHeightXS
+                        buttonHeight: Style.buttonHeightXS
                         onClicked: tagSel.toggleMode()
                     }
-                    DButton {
+                    LoomButton {
                         variant: root.filtering ? "filled" : "tonal"
                         text: "Filter"
                         iconName: "search"
-                        buttonHeight: Ui.buttonHeightXS
+                        buttonHeight: Style.buttonHeightXS
                         onClicked: {
                             root.filtering = !root.filtering;
                             if (root.filtering)
@@ -199,36 +186,36 @@ Item {
                 anchors.left: parent.left
                 anchors.leftMargin: root.selecting ? 44 : 0
                 anchors.right: trailingText.left
-                anchors.rightMargin: Ui.spacingL
+                anchors.rightMargin: Style.spacingL
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: Ui.spacingL
+                spacing: Style.spacingL
                 Rectangle {
                     width: 44; height: 44
-                    radius: Theme.radius("s")
-                    color: Theme.secondaryContainer
+                    radius: Style.cornerRadiusS
+                    color: Style.secondaryContainer
                     anchors.verticalCenter: parent.verticalCenter
-                    DIcon { anchors.centerIn: parent; name: (row.model.subtitle || "").indexOf("Smart") === 0 ? "auto_awesome" : "sell"; color: Theme.onSecondaryContainer }
+                    DIcon { size: Style.iconSize; anchors.centerIn: parent; name: (row.model.subtitle || "").indexOf("Smart") === 0 ? "auto_awesome" : "sell"; color: Style.onSecondaryContainer }
                 }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - 44 - Ui.spacingL
-                    StyledText { width: parent.width; text: row.model.title || ""; font.pixelSize: Ui.fontSizeLarge }
-                    StyledText { width: parent.width; visible: text !== ""; text: row.model.subtitle || ""; color: Theme.onSurfaceVariant }
+                    width: parent.width - 44 - Style.spacingL
+                    LineText { width: parent.width; text: row.model.title || ""; font.pixelSize: Style.fontSizeLarge }
+                    LineText { width: parent.width; visible: text !== ""; text: row.model.subtitle || ""; color: Style.onSurfaceVariant }
                 }
             }
-            StyledText {
+            LineText {
                 id: trailingText
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 text: row.model.trailing || ""
-                color: Theme.onSurfaceVariant
+                color: Style.onSurfaceVariant
                 font.features: { "tnum": 1 }
             }
         }
     }
 
     SelectionBar { sel: tagSel; visible: tagSel.active }
-    DMenu {
+    ActionMenu {
         id: scopeMenu
         items: {
             const out = [{ text: "My Tags", icon: !root.view.profile ? "check" : "", action: "profile:" }];
@@ -248,7 +235,7 @@ Item {
                 Roon.setTagsView({ profile: action.substring(8) });
         }
     }
-    DMenu {
+    ActionMenu {
         id: sortMenu
         // Roon marks the chosen order with its direction: Name A to Z, the dates newest first.
         items: root.sortOptions.map(o => ({ text: o.text, action: o.key,

@@ -1,9 +1,10 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
 
 // Roon's dialog_revert_*_edits: "Revert edits", "Select all" and a checkbox per field (the editor's `revert` rows, in
 // Roon's order), "Revert" asks Roon's confirm, then reverted(keys).
-DDialog {
+LoomDialog {
     id: root
     property var rows: []          // [{key, label}]
     property var picked: []
@@ -28,16 +29,18 @@ DDialog {
             onToggled: on => root.picked = on ? root.picked.concat([modelData.key]) : root.picked.filter(k => k !== modelData.key)
         }
     }
-    StyledText { visible: root.warning !== ""; width: parent.width; text: root.warning; color: Theme.error; wrapMode: Text.WordWrap; elide: Text.ElideNone; topPadding: Ui.spacingS }
+    LineText { visible: root.warning !== ""; width: parent.width; text: root.warning; color: Style.error; wrapMode: Text.WordWrap; elide: Text.ElideNone; topPadding: Style.spacingS }
     buttons: [
-        DButton { variant: "text"; text: "Cancel"; onClicked: root.close() },
-        DButton { variant: "filled"; text: "Revert"; enabled: root.picked.length > 0; onClicked: confirm.open() }
+        LoomButton { variant: "text"; text: "Cancel"; onClicked: root.close() },
+        LoomButton { variant: "filled"; text: "Revert"; enabled: root.picked.length > 0; onClicked: confirm.get().open() }
     ]
-    ConfirmDialog {
+    Lazy {
         id: confirm
-        heading: "Revert edits"
-        message: "Are you sure you want to revert this metadata back to its original state? Be careful -- this can permanently undo the edits you've made in Loom."
-        confirmText: "Yes"; cancelText: "No"
-        onConfirmed: { root.close(); root.reverted(root.picked); }
+        ConfirmDialog {
+            heading: "Revert edits"
+            message: "Are you sure you want to revert this metadata back to its original state? Be careful -- this can permanently undo the edits you've made in Loom."
+            confirmText: "Yes"; cancelText: "No"
+            onConfirmed: { root.close(); root.reverted(root.picked); }
+        }
     }
 }

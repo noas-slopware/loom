@@ -1,5 +1,6 @@
 import QtQuick
 import Loom
+import qs.DCommon.Common
 
 // The recap's music (prop yearOnRecordSound, call yearOnRecordSoundtrack; loomd plays it): mute, a volume slider that opens to
 // the left of it, and a small equalizer that pauses and plays. There only while loomd has something to play.
@@ -32,12 +33,12 @@ Rectangle {
     function hold_() { held = true; hold.restart(); }
 
     // The width the slider has, growing as it opens.
-    property real room: open ? volumeKeys.width + Ui.spacingM + Ui.spacingXS : 0
-    Behavior on room { enabled: !Theme.reduceMotion; NumberAnimation { duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveEmphasizedDecel } }
+    property real room: open ? volumeKeys.width + Style.spacingM + Style.spacingXS : 0
+    Behavior on room { enabled: !Style.reduceMotion; NumberAnimation { duration: Style.expressiveDurations.expressiveFastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.expressiveCurves.expressiveDefaultSpatial } }
 
     visible: there
     implicitWidth: mute.width + eq.width + room
-    implicitHeight: Ui.buttonHeightS
+    implicitHeight: Style.buttonHeightS
     radius: height / 2
     color: c.fill
 
@@ -51,19 +52,19 @@ Rectangle {
     // The pointer anywhere but on the equalizer opens the slider.
     HoverHandler { id: hover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus }
     // In the tab order: mute, the slider it opened, the equalizer.
-    DIconButton {
+    LoomIconButton {
         id: mute
         anchors.right: eq.left
-        icon: root.silent ? "volume_off" : root.volume < 0.5 ? "volume_down" : "volume_up"
+        iconName: root.silent ? "volume_off" : root.volume < 0.5 ? "volume_down" : "volume_up"
         iconColor: root.c.fg
-        focusColor: root.c.accent
-        tooltip: root.silent ? "Unmute music" : "Mute music"
+        focusRingColor: root.c.accent
+        tooltipText: root.silent ? "Unmute music" : "Mute music"
         onClicked: if (!press.consumeClick()) root.toggleMuted()
         ContextTap { id: press; onRequested: root.hold_() }
     }
     Item {
         id: volumeKeys
-        x: Ui.spacingM
+        x: Style.spacingM
         width: root.narrow ? 84 : 120
         height: root.height
         // In the tab order as soon as it opens, on the screen once there is room for it.
@@ -80,7 +81,7 @@ Rectangle {
             if (v !== undefined) root.setVolume(v);
             ev.accepted = true;
         }
-        DSlider {
+        LoomSlider {
             id: slider
             anchors.fill: parent
             enabled: volumeKeys.opacity > 0   // until it shows, a press belongs to the button
@@ -88,22 +89,21 @@ Rectangle {
             value: root.volume
             trackHeight: 12
             handleHeight: 24
-            showStop: false
-            keepDrag: true
-            accent: root.c.accent
-            track: Theme.withAlpha(root.c.accent, 0.25)
+            showStops: false
+            fillColor: root.c.accent
+            trackColor: Style.withAlpha(root.c.accent, 0.25)
             Accessible.ignored: true
             onMoved: v => root.setVolume(v)
             onReleased: settle.restart()
         }
         Rectangle { visible: volumeKeys.activeFocus; anchors.fill: parent; anchors.margins: -2; anchors.leftMargin: -6; anchors.rightMargin: -6; radius: height / 2; color: "transparent"; border.width: 2; border.color: root.c.accent }
     }
-    DIconButton {
+    LoomIconButton {
         id: eq
         anchors.right: parent.right
         iconColor: root.c.fg
-        focusColor: root.c.accent
-        tooltip: (root.playing ? "Pause music" : "Play music") + "\tSpace"
+        focusRingColor: root.c.accent
+        tooltipText: (root.playing ? "Pause music" : "Play music") + " (Space)"
         onClicked: root.toggle()
         // Four bars, stepped a few times a second while it plays; at rest they lie low.
         Item {
@@ -128,7 +128,7 @@ Rectangle {
             Timer {
                 interval: 150
                 repeat: true
-                running: root.playing && root.visible && !Theme.reduceMotion && !!bars.Window.window && bars.Window.window.visibility !== Window.Minimized
+                running: root.playing && root.visible && !Style.reduceMotion && !!bars.Window.window && bars.Window.window.visibility !== Window.Minimized
                 onTriggered: bars.beat = (bars.beat + 1) % 8
             }
         }
