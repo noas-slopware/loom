@@ -545,11 +545,11 @@ std::vector<Block> NowPlayingWindow::blocks() const
         Block head{.kind = Block::Kind::Head, .id = "artist", .image = jstr(artist, "image"), .name = jstr(artist, "name"), .icon = Icon::Artist};
         const bool group = jbool(artist, "isGroup"), dead = !jstr(artist, "died").empty();
         if (const std::string born = jstr(artist, "born"); !born.empty())
-            head.lines.push_back(plain((group ? "Formed " : "Born ") + born + (dead || jstr(artist, "agedText").empty() ? "" : " " + jstr(artist, "agedText"))));
+            head.lines.push_back(plain((group ? "Formed " : "Born ") + (dead ? born : withAge(born, jstr(artist, "agedText")))));
         if (!jstr(artist, "from").empty())
             head.lines.push_back(plain("From " + jstr(artist, "from")));
         if (dead)
-            head.lines.push_back(plain((group ? "Disbanded " : "Died ") + jstr(artist, "died") + (jstr(artist, "agedText").empty() ? "" : " " + jstr(artist, "agedText")) + (jstr(artist, "diedPlace").empty() ? "" : ", " + jstr(artist, "diedPlace"))));
+            head.lines.push_back(plain((group ? "Disbanded " : "Died ") + withAge(jstr(artist, "died"), jstr(artist, "agedText")) + (jstr(artist, "diedPlace").empty() ? "" : ", " + jstr(artist, "diedPlace"))));
         if (!jstr(artist, "aka").empty())
             head.lines.push_back(plain("Also known as " + jstr(artist, "aka")));
         if (const std::string image = head.image; !image.empty())

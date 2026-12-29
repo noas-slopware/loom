@@ -251,6 +251,9 @@ Rich plain(std::string s) { return {{std::move(s)}}; }
 
 } // namespace
 
+// `died` comes with an age counted by calendar years; Roon's own count is in `agedText`, " (aged 25)".
+std::string withAge(const std::string &date, const std::string &aged) { return date.empty() || aged.empty() ? date : date.substr(0, date.find(" (aged ")) + aged; }
+
 // "Review (TiVo, English)" where there is more than one to choose from.
 std::string reviewTitle(const std::string &title, const Json &all, size_t i)
 {
@@ -1413,7 +1416,7 @@ Pages::Blocks Pages::artist()
     }
     // "1 March 2001 (aged 25)": the age goes with the later of the two dates.
     const std::string aged = jstr(a, "agedText"), died = jstr(a, "died");
-    const auto dated = [&](const std::string &date, bool last) { return date.empty() || aged.empty() || !last ? date : date + " " + aged; };
+    const auto dated = [&](const std::string &date, bool last) { return last ? withAge(date, aged) : date; };
     std::vector<std::pair<std::string, Rich>> f = {
         {group ? "Formed" : "Born", plain(joined({dated(jstr(a, "born"), died.empty()), jstr(a, "from")}))},
         {group ? "Disbanded" : "Died", plain(joined({dated(died, true), jstr(a, "diedPlace")}))},
