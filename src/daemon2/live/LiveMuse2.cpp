@@ -1775,7 +1775,12 @@ bool LiveSource2::handleMuseCommand(const std::string &command, const Json &args
         m_roon.setDspHeadphoneDb(db);
     } else if (command == "dspHeadphoneLoad") {
         if (const RoonObject *o = target("oid"))
-            m_session->call(o->oid, "HeadphoneEqItem", "Load", {cb}, {}, done("load the headphone database"), 30000);
+            m_session->call(o->oid, "HeadphoneEqItem", "Load", {cb}, {}, [this, life, oid = o->oid, done = done("load the headphone database")](const CallResult &r) {
+                done(r);
+                // The editor opens on the manufacturers, unless something was looked for in the meantime.
+                if (life && r.success && loom::base::jstr(m_roon.dspHeadphoneDb(), "query").empty() && !loom::base::juint64(m_roon.dspHeadphoneDb(), "vendor"))
+                    handleMuseCommand("dspHeadphoneBrowse", Json{{"oid", oidStr(oid)}});
+            }, 30000);
     } else if (command == "dspHeadphoneSetPreset") {
         // preset null / absent = "Clear" (SetPreset(null), the selected card's Clear link).
         const RoonObject *o = target("oid");

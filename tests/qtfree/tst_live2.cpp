@@ -1642,6 +1642,58 @@ TEST_CASE(loomd2PageCalls)
     CHECK(jget(again, "reviews").is_array() && !jget(again, "reviews").empty());
 }
 
+// Headphone EQ opens on the manufacturers: loading the database sends them, before anything is looked for.
+TEST_CASE(loomd2HeadphoneDatabase)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    using PT = PropType;
+    const std::string api = "Sooloos.Broker.Api.";
+    auto extend = [api](FakeCore &core) {
+        core.simpleType(api + "LoadedDsp.DspConfig", {{"IsEnabled", PT::Bool}, {"Items", PT::Object}});
+        core.simpleType(api + "DspConfigItem", {{"OpenHeadphoneDatabase", PT::Object}});
+        core.dataListType(api + "DspConfigItem");
+        core.simpleType(api + "HeadphoneEqItem", {{"LoadStatus", PT::String}, {"Vendors", PT::Object}});
+        core.simpleType(api + "OHDVendor", {{"Name", PT::String}, {"Products", PT::Object}});
+        core.dataListType(api + "OHDVendor");
+        core.simpleType(api + "OHDProduct", {{"Name", PT::String}});
+        core.dataListType(api + "OHDProduct");
+        core.onFirst("AudioDeviceCommonConfig::GetDspConfig(", [&core, api](const FakeCore::Call &) {
+            FakeCore::Reply r;
+            r.before = core.pushObject(600003, api + "HeadphoneEqItem", {{"LoadStatus", "IsLoading"}}) + core.pushObject(600002, api + "DspConfigItem", {{"OpenHeadphoneDatabase", ObjRef{600003}}})
+                + core.pushList(600001, api + "DataList<" + api + "DspConfigItem>", {600002})
+                + core.pushObject(600000, api + "LoadedDsp.DspConfig", {{"IsEnabled", true}, {"Items", ObjRef{600001}}}) + FakeCore::flush();
+            r.payload = BinaryWriter().flexLong(600000).data();
+            return r;
+        });
+        core.onFirst("HeadphoneEqItem::Load(", [&core, api](const FakeCore::Call &) {
+            FakeCore::Reply r;
+            r.before = core.pushObject(600012, api + "OHDProduct", {{"Name", "HD650"}}) + core.pushList(600011, api + "DataList<" + api + "OHDProduct>", {600012})
+                + core.pushObject(600010, api + "OHDVendor", {{"Name", "Sennheiser"}, {"Products", ObjRef{600011}}}) + core.pushList(600004, api + "DataList<" + api + "OHDVendor>", {600010})
+                + core.updateObject(600003, api + "HeadphoneEqItem", {{"LoadStatus", "Success"}, {"Vendors", ObjRef{600004}}}) + FakeCore::flush();
+            return r;
+        });
+    };
+    const std::vector<Step> steps = {{"connected", nullptr},
+                                     {"open MUSE", Json{{"cmd", "call"}, {"method", "loadZoneDsp"}, {"args", Json::object()}}},
+                                     {"open Headphone EQ", Json{{"cmd", "call"}, {"method", "dspHeadphoneLoad"}, {"args", Json{{"oid", "600003"}}}}}};
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps, extend);
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    CHECK(g_cleanExit);
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    const Json &vendors = jget(jget(jget(jget(rec[2], "state"), "props"), "dspHeadphoneDb"), "vendors");
+    REQUIRE(vendors.is_array());
+    REQUIRE(vendors.size() == 1);
+    CHECK_EQ(jstr(vendors[0], "name"), std::string("Sennheiser"));
+    CHECK_EQ(jint(vendors[0], "count"), 1);
+}
+
 // The Core keeps a list's query up to date (an artist comes with an import, a play is added): the pages that are held come
 // again and Count changes, in either order. Clients see the new length and the new rows without asking for the list again.
 TEST_CASE(loomd2ListGrowsAndShrinks)
