@@ -415,10 +415,10 @@ void discEditor(const std::string &album, const Json &disc, int count);
 void discList(const std::string &album)
 {
     const ListDialog l = listDialog("Discs", 520, 300, {{"", 40, [](const Json &r) { return std::to_string(jint(r, "mediaNumber")); }, {}, teFlushRight},
-                                                        {"Title", 180, [](const Json &r) { return jstr(r, "displayTitle").empty() ? "Disc " + std::to_string(jint(r, "mediaNumber")) : jstr(r, "displayTitle"); }},
+                                                        {"Title", 166, [](const Json &r) { return jstr(r, "displayTitle").empty() ? "Disc " + std::to_string(jint(r, "mediaNumber")) : jstr(r, "displayTitle"); }},
                                                         {"Tracks", 46, [](const Json &r) { return std::to_string(jint(r, "trackCount")); }, {}, teFlushRight},
                                                         {"Year", 44, [](const Json &r) { return jstr(r, "releaseDate").substr(0, 4); }},
-                                                        {"Length", 50, [](const Json &r) { return clock(jint(r, "lengthSeconds")); }, {}, teFlushRight},
+                                                        {"Length", 64, [](const Json &r) { return clock(jint(r, "lengthSeconds")); }, {}, teFlushRight},
                                                         {"Identified As", 110, [](const Json &r) { return !jbool(r, "identified") ? "" : jstr(r, "memberAlbumTitle").empty() ? "An album in Roon" : jstr(r, "memberAlbumTitle"); }}}, true);
     const auto fill = [l] {
         const Json &info = prop("editInfo");
@@ -1125,7 +1125,7 @@ void groupTracks(const Json &start)
     auto *discs = raw->add<Table>(std::vector<Column>{{"Disc", 130, [](const Json &r) { return jstr(r, "title"); }}, {"Tracks", 46, [](const Json &r) { return std::to_string(jint(r, "trackCount")); }, {}, teFlushRight}});
     auto *tracks = raw->add<Table>(std::vector<Column>{{"No.", 40, [](const Json &r) { return std::to_string(jint(r, "trackNumber")); }, {}, teFlushRight},
                                                        {"Title", 160, [](const Json &r) { return jstr(r, "title") + (jbool(r, "duplicate") ? " (duplicate)" : ""); }},
-                                                       {"Artist", 96, [](const Json &r) { return jstr(r, "artist"); }}, {"Time", 44, [](const Json &r) { return jstr(r, "duration"); }, {}, teFlushRight}});
+                                                       {"Artist", 82, [](const Json &r) { return jstr(r, "artist"); }}, {"Time", 58, [](const Json &r) { return jstr(r, "duration"); }, {}, teFlushRight}});
     discs->bold = [](const Json &r) { return jint(r, "mediaNumber") == jint(prop("albumizer"), "currentDisc"); };
     // Questions of the Core are asked once each.
     auto asked = std::make_shared<std::string>();
