@@ -206,23 +206,26 @@ int Page::perRow() const { return std::max(1, (m_width - 2 * kMargin + coverCell
 
 void Page::arrange()
 {
-    m_width = widthOf(inner());
-    m_laid.assign(m_blocks.size(), {});
-    int y = 10;
-    if (m_width > 2 * kMargin) {
-        const Port port(window.port());
-        for (size_t i = 0; i < m_blocks.size(); ++i) {
-            const Block &b = m_blocks[i];
-            Laid &l = m_laid[i];
-            l.top = y;
-            l.body = b.title.empty() ? 0 : kHeading;
-            if (isOpen(b))
-                lay(b, l, m_width - 2 * kMargin);
-            l.height += l.body;
-            y += l.height + (l.height ? 12 : 0);
+    // Where the scroll bar comes and goes with the content, the new height can change the width.
+    for (int pass = 0; pass < 3 && (!pass || widthOf(inner()) != m_width); ++pass) {
+        m_width = widthOf(inner());
+        m_laid.assign(m_blocks.size(), {});
+        int y = 10;
+        if (m_width > 2 * kMargin) {
+            const Port port(window.port());
+            for (size_t i = 0; i < m_blocks.size(); ++i) {
+                const Block &b = m_blocks[i];
+                Laid &l = m_laid[i];
+                l.top = y;
+                l.body = b.title.empty() ? 0 : kHeading;
+                if (isOpen(b))
+                    lay(b, l, m_width - 2 * kMargin);
+                l.height += l.body;
+                y += l.height + (l.height ? 12 : 0);
+            }
         }
+        m_height = y;
     }
-    m_height = y;
     contentChanged();
     scrolled();
 }

@@ -61,11 +61,10 @@ Rich people(const Json &rows)
 // Roon's texts with who wrote them, and whom they mention.
 void addTexts(std::vector<Block> &out, const Json &texts, const std::string &title)
 {
-    int n = 0;
-    for (const Json &t : asArray(texts)) {
-        Block b{.kind = Block::Kind::Text, .id = title + std::to_string(n++), .title = title + (jstr(t, "language").empty() || asArray(texts).size() < 2 ? "" : " (" + jstr(t, "language") + ")"), .text = plain(jstr(t, "text"))};
-        if (!jstr(t, "author").empty() || !jstr(t, "source").empty())
-            b.text.push_back({"\n\n" + (jstr(t, "author").empty() ? jstr(t, "source") : jstr(t, "author") + (jstr(t, "source").empty() ? "" : ", " + jstr(t, "source")))});
+    const Json &all = asArray(texts);
+    for (size_t i = 0; i < all.size(); ++i) {
+        const Json &t = all[i];
+        Block b{.kind = Block::Kind::Text, .id = title + std::to_string(i), .title = reviewTitle(title, all, i), .text = editorial(t)};
         bool first = true;
         for (const Json &m : asArray(jget(t, "mentions"))) {
             b.text.push_back({std::exchange(first, false) ? "\n\nMentioned: " : ", "});
@@ -578,7 +577,7 @@ std::vector<Block> NowPlayingWindow::blocks() const
             if (const Json &sources = jget(artist, "bioSources"); !asArray(sources).empty())
                 addTexts(out, sources, "Biography");
             else if (!jstr(artist, "bio").empty())
-                out.push_back({.kind = Block::Kind::Text, .id = "bio", .title = "Biography", .text = plain(jstr(artist, "bio"))});
+                out.push_back({.kind = Block::Kind::Text, .id = "bio", .title = "Biography", .text = editorial(Json{{"text", jstr(artist, "bio")}})});
             else
                 nothing("No biography for this artist.");
         } else {

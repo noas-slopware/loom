@@ -166,74 +166,6 @@ std::string lengthText(int s)
 
 std::string stars(int halves) { return halves % 2 ? std::to_string(halves / 2) + ".5 stars" : count(halves / 2, "star", "stars"); }
 
-// Roon's texts are in a kind of Markdown: its words, with the links that lead to something here.
-// "Review (TiVo, English)" where there is more than one to choose from.
-std::string reviewTitle(const std::string &title, const Json &all, size_t i)
-{
-    if (all.size() < 2)
-        return title;
-    static const std::map<std::string, std::string> names = {{"en", "English"}, {"de", "German"}, {"fr", "French"}, {"es", "Spanish"}, {"it", "Italian"}, {"ja", "Japanese"}, {"ko", "Korean"}, {"nl", "Dutch"}, {"pt", "Portuguese"}, {"zh", "Chinese"}, {"ru", "Russian"}, {"pl", "Polish"}, {"sv", "Swedish"}};
-    const std::string code = base::toLowerAscii(jstr(all[i], "language"));
-    const auto n = names.find(code.substr(0, 2));
-    const std::string from = joined({jstr(all[i], "source"), n == names.end() ? code : n->second}, ", ");
-    return from.empty() ? title : title + " (" + from + ")";
-}
-
-Rich editorial(const Json &source)
-{
-    const std::string md = jstr(source, "text");
-    const auto target = [&](const std::string &name) -> std::function<void(bool)> {
-        for (const char *list : {"links", "mentions"})
-            for (const Json &l : asArray(jget(source, list)))
-                if (jstr(l, "name") == name && !jstr(l, "key").empty())
-                    return [kind = jstr(l, "kind"), key = jstr(l, "key")](bool apart) { openItem(Json{{"key", key}, {"kind", kind.empty() ? "artist" : kind}}, "", apart); };
-        return {};
-    };
-    Rich out = {{""}};
-    const auto say = [&](std::string_view s) {
-        if (out.back().run)
-            out.push_back({""});
-        out.back().text += s;
-    };
-    for (size_t i = 0; i < md.size();) {
-        const char c = md[i];
-        const bool begins = i == 0 || md[i - 1] == '\n';
-        if (c == '\r') {
-            ++i;
-        } else if (begins && c == '#') {
-            while (i < md.size() && (md[i] == '#' || md[i] == ' '))
-                ++i;
-        } else if (c == '*' || (c == '_' && i + 1 < md.size() && md[i + 1] == '_') || c == '`') {
-            i += c == '_' ? 2 : 1;
-        } else if (c == '[' || (c == '!' && i + 1 < md.size() && md[i + 1] == '[')) {
-            const size_t from = md.find('[', i) + 1, mid = md.find("](", from), nl = md.find('\n', i);
-            if (mid == std::string::npos || mid > nl) {
-                say(md.substr(i++, 1));
-                continue;
-            }
-            size_t end = mid + 2;
-            for (int depth = 1; end < md.size() && depth; ++end)
-                depth += md[end] == '(' ? 1 : md[end] == ')' ? -1 : 0;
-            if (const std::string label = md.substr(from, mid - from); c == '[') {
-                if (auto run = target(label))
-                    out.push_back({label, std::move(run)});
-                else
-                    say(label);
-            }
-            i = end;
-        } else {
-            size_t end = md.find_first_of("\r\n*_`[!#", i + 1);
-            end = std::min(end, md.size());
-            say(std::string_view(md).substr(i, end - i));
-            i = end;
-        }
-    }
-    std::string by = joined({jstr(source, "author"), jstr(source, "source")}, ", ");
-    if (!by.empty())
-        say("\n" + by);
-    return out;
-}
-
 const std::function<bool(const std::string &)> *g_whole = nullptr;   // of the page that is being made
 
 Block covers(std::string id, std::string title, const Json &rows, std::string kind, Icon icon = Icon::Album, int show = 1)
@@ -318,6 +250,74 @@ Block facts(std::string id, std::string title, std::vector<std::pair<std::string
 Rich plain(std::string s) { return {{std::move(s)}}; }
 
 } // namespace
+
+// "Review (TiVo, English)" where there is more than one to choose from.
+std::string reviewTitle(const std::string &title, const Json &all, size_t i)
+{
+    if (all.size() < 2)
+        return title;
+    static const std::map<std::string, std::string> names = {{"en", "English"}, {"de", "German"}, {"fr", "French"}, {"es", "Spanish"}, {"it", "Italian"}, {"ja", "Japanese"}, {"ko", "Korean"}, {"nl", "Dutch"}, {"pt", "Portuguese"}, {"zh", "Chinese"}, {"ru", "Russian"}, {"pl", "Polish"}, {"sv", "Swedish"}};
+    const std::string code = base::toLowerAscii(jstr(all[i], "language"));
+    const auto n = names.find(code.substr(0, 2));
+    const std::string from = joined({jstr(all[i], "source"), n == names.end() ? code : n->second}, ", ");
+    return from.empty() ? title : title + " (" + from + ")";
+}
+
+// Roon's texts are in a kind of Markdown: its words, with the links that lead to something here.
+Rich editorial(const Json &source)
+{
+    const std::string md = jstr(source, "text");
+    const auto target = [&](const std::string &name) -> std::function<void(bool)> {
+        for (const char *list : {"links", "mentions"})
+            for (const Json &l : asArray(jget(source, list)))
+                if (jstr(l, "name") == name && !jstr(l, "key").empty())
+                    return [kind = jstr(l, "kind"), key = jstr(l, "key")](bool apart) { openItem(Json{{"key", key}, {"kind", kind.empty() ? "artist" : kind}}, "", apart); };
+        return {};
+    };
+    Rich out = {{""}};
+    const auto say = [&](std::string_view s) {
+        if (out.back().run)
+            out.push_back({""});
+        out.back().text += s;
+    };
+    for (size_t i = 0; i < md.size();) {
+        const char c = md[i];
+        const bool begins = i == 0 || md[i - 1] == '\n';
+        if (c == '\r') {
+            ++i;
+        } else if (begins && c == '#') {
+            while (i < md.size() && (md[i] == '#' || md[i] == ' '))
+                ++i;
+        } else if (c == '*' || (c == '_' && i + 1 < md.size() && md[i + 1] == '_') || c == '`') {
+            i += c == '_' ? 2 : 1;
+        } else if (c == '[' || (c == '!' && i + 1 < md.size() && md[i + 1] == '[')) {
+            const size_t from = md.find('[', i) + 1, mid = md.find("](", from), nl = md.find('\n', i);
+            if (mid == std::string::npos || mid > nl) {
+                say(md.substr(i++, 1));
+                continue;
+            }
+            size_t end = mid + 2;
+            for (int depth = 1; end < md.size() && depth; ++end)
+                depth += md[end] == '(' ? 1 : md[end] == ')' ? -1 : 0;
+            if (const std::string label = md.substr(from, mid - from); c == '[') {
+                if (auto run = target(label))
+                    out.push_back({label, std::move(run)});
+                else
+                    say(label);
+            }
+            i = end;
+        } else {
+            size_t end = md.find_first_of("\r\n*_`[!#", i + 1);
+            end = std::min(end, md.size());
+            say(std::string_view(md).substr(i, end - i));
+            i = end;
+        }
+    }
+    std::string by = joined({jstr(source, "author"), jstr(source, "source")}, ", ");
+    if (!by.empty())
+        say("\n" + by);
+    return out;
+}
 
 void openItem(const Json &row, const std::string &kind, bool apart)
 {

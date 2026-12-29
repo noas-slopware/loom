@@ -21,6 +21,8 @@ std::string playlistKind(const Json &row);   // smart, shared, or whose it is
 CellText cellOf(const Json &row);
 std::string albumNote(const Json &row, bool inLibrary = true);   // what Customize Album Display asks for; `inLibrary`: that as well
 std::vector<std::pair<std::string, Rich>> albumFacts(const Json &album, const std::string &source);
+Rich editorial(const Json &source);   // {text, author, source, links, mentions}, as Rich text
+std::string reviewTitle(const std::string &title, const Json &all, size_t i);
 std::string clock(int seconds);   // 3:07, empty for none
 std::string queueTime();          // " (3:07)", how long until something queued plays; empty for right away
 std::string firstOf(const Json &row, std::initializer_list<const char *> keys);
