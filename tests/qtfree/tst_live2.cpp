@@ -1723,6 +1723,44 @@ TEST_CASE(loomd2MappingsClearKeepsSupported)
         CHECK(jget(jget(jget(jget(rec[size_t(at)], "state"), "props"), "libraryMappings"), "supported").is_object());
 }
 
+// A person's death date has their age; the date a band split up doesn't.
+TEST_CASE(loomd2ArtistAge)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    const Step open{"open artist", Json{{"cmd", "call"}, {"method", "openArtist"}, {"args", Json{{"key", "11"}}}}};
+    const auto artist = [&](const std::function<void(FakeCore &)> &extend) {
+        const std::vector<Step> steps = {{"connected", nullptr}, open};
+        std::string log;
+        const Json rec = record(LOOMD2_PATH, &log, steps, extend);
+        if (!rec.is_array() || rec.size() < steps.size()) {
+            std::fprintf(stderr, "%s\n", log.c_str());
+            return Json();
+        }
+        return jget(jget(jget(rec[1], "state"), "props"), "artist");
+    };
+    const Json person = artist([](FakeCore &) {});
+    CHECK_EQ(jstr(person, "died"), std::string("17 July 1967 (aged 40)"));
+    CHECK_EQ(jstr(person, "agedText"), std::string(" (aged 40)"));
+    const Json band = artist([](FakeCore &core) {
+        core.onFirst("Library::GetPerformer(", [&core](const FakeCore::Call &) {
+            const auto date = [](int64_t y, int64_t m, int64_t d) { return Value(Bytes(BinaryWriter().flexInt((y << 16) | (m << 8) | d).data())); };
+            FakeCore::Reply r;
+            r.before = core.pushObject(600100, "Sooloos.Broker.Api.Performer", {{"PerformerId", Value(uint64_t(11))}, {"Name", "The Example Band"}, {"Type", 2},
+                                                                                {"BirthDate", date(1960, 3, 27)}, {"DeathDate", date(1970, 4, 10)}})
+                + FakeCore::flush();
+            r.payload = BinaryWriter().flexLong(600100).data();
+            return r;
+        });
+    });
+    CHECK(jbool(band, "isGroup"));
+    CHECK_EQ(jstr(band, "died"), std::string("10 April 1970"));
+    CHECK_EQ(jstr(band, "agedText"), std::string());
+}
+
 // Audeze's Mix is 0..100 on the Core and Radiance's 0..1; clients see and set 0..1 for both.
 TEST_CASE(loomd2MuseMix)
 {

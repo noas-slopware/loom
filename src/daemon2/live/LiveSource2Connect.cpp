@@ -829,29 +829,17 @@ void LiveSource2::fetchArtistHead(const std::string &key, std::function<bool()> 
                     }
                     head["born"] = born;
                 }
-                // Roon's composer facts: "Died 14 April 1759 (aged 74)" + place.
-                {
-                    std::string died;
-                    const Ymd d = ymdOf(p->field("DeathDate"));
-                    if (d.y > 0) {
-                        const Ymd b = ymdOf(p->field("BirthDate"));
-                        died = monthYear(d);
-                        if (b.y > 0) {
-                            int age = d.y - b.y;
-                            if (b.m > 0 && d.m > 0 && (d.m < b.m || (d.m == b.m && d.d > 0 && b.d > 0 && d.d < b.d)))
-                                --age;
-                            died += std::format(" (aged {})", age);
-                        }
-                    }
-                    head["died"] = died;
-                }
-                head["diedPlace"] = p->str("DeathPlace");
-                // artistdetails.broo:2864 `agedtext`: " (aged N)" after Born / Died, for an Individual with a birth date.
+                // artistdetails.broo:2864 `agedtext`: " (aged N)" after Born / Died, for an Individual with a birth date (a band
+                // that split up has no age).
                 {
                     const int age = performerAge(*p);
+                    const std::string aged = age >= 0 ? std::format(" (aged {})", age) : std::string();
+                    const Ymd d = ymdOf(p->field("DeathDate"));
+                    head["died"] = d.y > 0 ? monthYear(d) + aged : std::string();
                     head["age"] = age;
-                    head["agedText"] = age >= 0 ? std::format(" (aged {})", age) : std::string();
+                    head["agedText"] = aged;
                 }
+                head["diedPlace"] = p->str("DeathPlace");
                 // artist_detail.tag_genre_row: the performer's tags (PerformerLite.PerformerTags; ComposerTags for the composer
                 // page), and roon_performer_id.
                 head["tags"] = tagChips(g, p->ref("PerformerTags"));

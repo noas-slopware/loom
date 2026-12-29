@@ -446,7 +446,8 @@ void defineBrowseTypes(Br &b)
                         {"BirthPlace", PT::String}, {"BirthDate", PT::ByteArray}, {"DeathDate", PT::ByteArray}, {"DeathPlace", PT::String},
                         {"ExternalPerformerId", PT::Sooid}, {"Genres", PT::Object}, {"AlsoPerformedAs", PT::Object}, {"MemberOf", PT::Object},
                         {"RelatedUrls", PT::Object}, {"Members", PT::Object}, {"Ensembleness", PT::Double}, {"AvatarCount", PT::Int},
-                        {"PhotoCount", PT::Int}, {"IsClassicalComposer", PT::Bool}, {"Classicalness", PT::Double}, {"LocalizedName", PT::Object}});
+                        {"PhotoCount", PT::Int}, {"IsClassicalComposer", PT::Bool}, {"Classicalness", PT::Double}, {"LocalizedName", PT::Object},
+                        {"Type", PT::Enum}});
     b.def("PerformerAlbumsBrowser", {{"Groups", PT::Object}});
     b.def("PerformerAlbumsGroup", {{"Type", PT::String}, {"Items", PT::Object}, {"CollaboratorName", PT::String}});
     b.def("AlbumBrowserItem", {{"Album", PT::Object}, {"LoadState", PT::Enum}});
@@ -976,7 +977,7 @@ static void addBrowse(FakeCore &core)
         o += b->strings(5305, {"https://example.invalid/coltrane", "not a link"});
         o += b->obj(5306, "PerformerLite", {{"PerformerId", Value(uint64_t(14))}, {"Name", "Trane"}});
         o += b->refs(5307, "PerformerLite", {5306});
-        o += b->obj(5301, "Performer", {{"PerformerId", Value(uint64_t(11))}, {"Name", "John Coltrane"}, {"Photo", ObjRef{5302}}, {"Avatar", ObjRef{5303}},
+        o += b->obj(5301, "Performer", {{"PerformerId", Value(uint64_t(11))}, {"Name", "John Coltrane"}, {"Type", 1}, {"Photo", ObjRef{5302}}, {"Avatar", ObjRef{5303}},
                                         {"AvatarCount", 1}, {"PhotoCount", 1}, {"Country", "United States"}, {"BirthPlace", "Hamlet, North Carolina"},
                                         {"BirthDate", dateBlob(1926, 9, 23)}, {"DeathDate", dateBlob(1967, 7, 17)}, {"DeathPlace", "Huntington, New York"},
                                         {"ExternalPerformerId", Value(sooid16(0x80))}, {"Genres", ObjRef{5304}}, {"RelatedUrls", ObjRef{5305}},
