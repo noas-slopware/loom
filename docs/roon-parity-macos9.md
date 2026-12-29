@@ -41,7 +41,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-29 | Sidebar keys 1 to 9, 0, - and ? | Menu bar keys, type to select | different App.cpp (Command-digit is for windows; sources are in the Go menu and source list.) |
 | SH-30 | Keyboard shortcuts help | Menu bar keys, type to select | done App.cpp:292 (Keyboard Shortcuts dialog) |
 | SH-31 | Page filter key / and Focus key (listed in tooltips) | Menu bar keys, type to select | done App.cpp:730 (Filter This Page Shift-Cmd-F, Focus Cmd-J (:678)) |
-| SH-103 | Tooltips with key hints | Menu bar keys, type to select | in the code Player.cpp (Balloon Help replaces tooltips (Window.cpp:14); key equivalents show in the menus) |
+| SH-103 | Tooltips with key hints | Menu bar keys, type to select | done Window.cpp:13 (Balloon Help replaces tooltips (Window.cpp:14); key equivalents show in the menus) |
 | SH-32 | Top bar title: click scrolls the page to the top | Browser header | different Scroller.cpp (Home key replaces header click to top.) |
 | SH-33 | Search icon and search popup with autocomplete | Browser header | different Browser.cpp (Suggestions only on the Search page.) |
 | SH-34 | Back button | Browser header | done Browser.cpp:222 (Back button, enabled by history (:276)) |
@@ -62,7 +62,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-49 | Sidebar header (logo) and "Back to app" | Source list | n/a (Roon logo header and "Back to app" (branding / launched-from-app); not on OS 9) |
 | SH-50 | Browse section: Home, Genres, streaming services, Live Radio, Listen Later, Tags, History | Source list | done Browser.cpp:628 (Home, Genres, services, Live Radio, Listen Later, Tags, History) |
 | SH-51 | My Library section | Source list | done Browser.cpp:636 (My Library section Albums to Folders) |
-| SH-52 | Playlists in the sidebar: header link, list, sort menu, "New playlist..." | Source list | in the code Preferences.cpp |
+| SH-52 | Playlists in the sidebar: header link, list, sort menu, "New playlist..." | Source list | done Browser.cpp:676 |
 | SH-53 | Sidebar bottom bar: background work, bookmarks, notifications, settings, profile, "..." menu | Source list | different App.cpp (Menus and windows instead of the sidebar bottom bar.) |
 | SH-54 | Sidebar "More" menu | Source list | done Browser.cpp:88 (full screen is the zoom box, as macos9-ui.md says) |
 | SH-55 | "New playlist" menu | Source list | done App.cpp:685 (Import is in the File menu.) |
@@ -99,7 +99,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-86 | Import location picker | Import dialog (drop on a window or the icon) | not exercised Transfer.cpp:113 (Import dialog shows location, free space, offline reason and Storage….) |
 | SH-87 | Systray / taskbar labels | none | n/a (Mac OS 9 has no tray) |
 | SH-88 | Other host labels | Apple menu, menu bar | not exercised Devices.cpp:343 ("This Mac" for the local host) |
-| SH-89 | App menu entries "About" and "Help" (init.broo:338-348) | Apple menu, menu bar | in the code App.cpp (About in the Apple menu; Roon's Help link excluded) |
+| SH-89 | App menu entries "About" and "Help" (init.broo:338-348) | Apple menu, menu bar | done App.cpp:641 (About in the Apple menu; Roon's Help link excluded) |
 | SH-90 | Album documents picker | Apple menu, menu bar | in the code AlbumParts.cpp (album documents menu (used at Pages.cpp:614) opens each in the browser) |
 | SH-91 | Matter menu shells | none | n/a (system menus) |
 | SH-92 | Connection and startup help links | none | excluded (Roon identity: marketing / legal) |
@@ -573,7 +573,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 |---|---|---|---|
 | NP-01 | Now-playing block: cover, title, artists | Player window | done Player.cpp:102 (Player shows now playing.) |
 | NP-02 | Footer variants for internet-radio channel and audio input | Player window | in the code Player.cpp (Player shows radio and audio input lines filled by the backend.) |
-| NP-03 | "No audio devices found" panel | Player window | in the code Player.cpp (Empty texts in Player and Zones.) |
+| NP-03 | "No audio devices found" panel | Player window | not exercised Player.cpp:1 (Empty texts in Player and Zones.) |
 | NP-04 | Previous | Player window | done Player.cpp:214 (Previous button, Cmd-Left) |
 | NP-05 | Play / Pause | Player window | done Player.cpp:232 (Play/Pause button, Space; Stop is Cmd-.) |
 | NP-06 | Stop button | Player window | in the code Player.cpp (Stop is the Player button for streams, and in Controls.) |
@@ -598,7 +598,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-25 | Page list, filtering and page switching | Now Playing window | done Info.cpp:88 (Left and Right keys change pages.) |
 | NP-26 | Page icon bar and Customize button | Now Playing window | done Info.cpp:370 (page popup and Customize… button instead of the icon bar) |
 | NP-27 | Now playing page: cover art | Now Playing window | done Info.cpp:592 (Lyrics page is there.) |
-| NP-28 | Title, performers, "More..." | Now Playing window | in the code Info.cpp (Credits page is there.) |
+| NP-28 | Title, performers, "More..." | Now Playing window | done Info.cpp:517 (Credits page is there.) |
 | NP-29 | Album line, show date and location | Now Playing window | done Info.cpp:592 (album link and show date/location) |
 | NP-30 | Favorite heart | Now Playing window | in the code App.cpp |
 | NP-31 | "Add album to library" link | Now Playing window | in the code Info.cpp (Add Album to Library when it isn't in it) |
@@ -607,7 +607,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-34 | Format and quality line | Now Playing window | done Info.cpp:735 (Format fact, following the "Show the track's format" setting) |
 | NP-35 | Dynamic range and the loudness menu | Now Playing window | done Info.cpp:736 (Dynamic range with Learn more) |
 | NP-36 | Internet radio channel on Now Playing | Now Playing window | in the code Info.cpp (Station facts, Add/Remove My Live Radio and link.) |
-| NP-37 | Audio input on Now Playing (Roon Connect, line input) | Now Playing window | in the code Info.cpp (Audio input source and Stop.) |
+| NP-37 | Audio input on Now Playing (Roon Connect, line input) | Now Playing window | not exercised Info.cpp:376 (Audio input source and Stop.) |
 | NP-38 | Disc page | Now Playing window | in the code Info.cpp (Disc art page.) |
 | NP-39 | "Artist photo" page (type Clean) | Now Playing window | done Info.cpp:36 |
 | NP-40 | Gallery strip and PDFs | Now Playing window | in the code Info.cpp (Pictures and PDF buttons.) |
@@ -622,8 +622,8 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-49 | Background and blur options per page | Now Playing window | different (No blurred backgrounds on Mac OS 9.) |
 | NP-50 | Rotating album art ("Album art: Cycle through gallery") | Now Playing window | in the code Info.cpp (Pictures rotate.) |
 | NP-51 | Customize dialog | Now Playing window | done Info.cpp:513 (Customize pages dialog.) |
-| NP-52 | Track ⋮ menu on Now Playing | Now Playing window | in the code Info.cpp (the track's item and contextual menu) |
-| NP-53 | Close button | Now Playing window | in the code Info.cpp (window close box; "Nothing is playing." when empty) |
+| NP-52 | Track ⋮ menu on Now Playing | Now Playing window | done Info.cpp:380 (the track's item and contextual menu) |
+| NP-53 | Close button | Now Playing window | done Info.cpp:376 (window close box; "Nothing is playing." when empty) |
 | NP-54 | Phone Now Playing page | none | n/a (no phone layout) |
 | NP-55 | Lyrics window | Now Playing window, lyrics | done Sheets.cpp:32 |
 | NP-56 | "View lyrics" button on queue rows | Now Playing window, lyrics | in the code Queue.cpp (View lyrics in item menu and queue Lyrics column.) |
@@ -642,7 +642,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-69 | Remove selected | Queue window | done Queue.cpp:372 (Add to Playlist, Tag and Export.) |
 | NP-70 | Drag to reorder | Queue window | done Queue.cpp:160 (drag to reorder, multiple rows) |
 | NP-71 | Queue parts window | Queue window | different Queue.cpp (Parts dialog without cover; credits as text.) |
-| NP-72 | Performers list | Queue window | in the code Info.cpp ("Performed by" lists every performer with links) |
+| NP-72 | Performers list | Queue window | done Info.cpp:696 ("Performed by" lists every performer with links) |
 | NP-73 | Undo play | Queue window | done App.cpp:714 (status line text and Edit > Undo) |
 | NP-74 | Radio panel, idle: the Yes/No switch | Queue window, Roon Radio | not exercised Queue.cpp:248 (Roon Radio checkbox, "Paused when loop is on") |
 | NP-75 | Radio panel, running: seed and status | Queue window, Roon Radio | not exercised Queue.cpp:92 |
@@ -659,17 +659,17 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-86 | Level slider | Player and Zones windows, volume | done Player.cpp:64 |
 | NP-87 | + and - buttons | Player and Zones windows, volume | done App.cpp:131 (Limits respected.) |
 | NP-88 | Incremental volume (no level) | Player and Zones windows, volume | in the code App.cpp (Volume feedback in the status line.) |
-| NP-89 | Mute per endpoint | Player and Zones windows, volume | in the code Zones.cpp (Mute checkbox per output) |
+| NP-89 | Mute per endpoint | Player and Zones windows, volume | done Zones.cpp:27 (Mute checkbox per output) |
 | NP-90 | Mute all / UnMute all | Player and Zones windows, volume | done App.cpp:590 (Controls > Mute mutes/unmutes every output of the zone) |
 | NP-91 | Fixed and unavailable controls | Player and Zones windows, volume | done Zones.cpp:26 (Level column says Fixed, Unavailable or Not available.) |
 | NP-92 | Standby and zone buttons row | Player and Zones windows, volume | in the code App.cpp (Zone menu entries are there.) |
-| NP-93 | Volume limits nag | Player and Zones windows, volume | in the code Zones.cpp (Volume limits strip with Set Limits….) |
+| NP-93 | Volume limits nag | Player and Zones windows, volume | done Zones.cpp:62 (Volume limits strip with Set Limits….) |
 | NP-94 | Volume limits tip | Player and Zones windows, volume | different (One-time tip left out.) |
 | NP-95 | Volume OSD | Player and Zones windows, volume | different App.cpp (Volume feedback in the status line.) |
 | NP-96 | Signal path window: endpoints and quality | Signal Path window | different Info.cpp (Endpoints as window sections with quality in words; settings are in Zones and menus.) |
 | NP-97 | Stage chain and bubbles | Signal Path window | done Info.cpp:173 |
 | NP-98 | Stage titles and explanations (Roon core stages) | Signal Path window | done Info.cpp:173 (stage titles and Learn more from the backend) |
-| NP-99 | Device and vendor DSP stages | Signal Path window | in the code Info.cpp (vendor stage titles and texts from the backend) |
+| NP-99 | Device and vendor DSP stages | Signal Path window | not exercised Info.cpp:730 (vendor stage titles and texts from the backend) |
 | NP-100 | Stage explanation popup | Signal Path window | done Info.cpp:187 (explanation alert) |
 | NP-101 | Sleep timer dialog: duration and Set / Cancel | Sleep Timer dialog | done Devices.cpp:647 (Sleep Timer form with a popup of durations and Cancel) |
 | NP-102 | Sleep timer status line and badge | Sleep Timer dialog | done Player.cpp:35 (Sleep and stop-after-track state shown.) |
@@ -682,15 +682,15 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ZN-01 | Open the zone picker | Zone menu, Zones window | done Player.cpp:91 (zone pop-up in the Player; also Zone menu and Zones window) |
 | ZN-02 | Zone rows: icon, zone name, one line per endpoint | Zone menu, Zones window | different Zones.cpp (Zone icon art is product art; names in pop-up and menu, Zones window lists zones with outputs and playing state.) |
 | ZN-03 | Device detail line under each endpoint | Zone menu, Zones window | done Devices.cpp:628 (Kind column shows the type; Zone Settings has Type, Device and Address.) |
-| ZN-04 | Private audio output badge | Zone menu, Zones window | in the code Zones.cpp (Kind column appends "(Private)".) |
-| ZN-05 | Zone not available marker | Zone menu, Zones window | in the code Zones.cpp (Volume column and Group dialog say "Not available".) |
-| ZN-06 | Rename an endpoint inline | Zone menu, Zones window | in the code Devices.cpp (Zone Settings names the zone and each output of a group.) |
+| ZN-04 | Private audio output badge | Zone menu, Zones window | not exercised Zones.cpp:43 (Kind column appends "(Private)".) |
+| ZN-05 | Zone not available marker | Zone menu, Zones window | not exercised Zones.cpp:24 (Volume column and Group dialog say "Not available".) |
+| ZN-06 | Rename an endpoint inline | Zone menu, Zones window | not exercised Devices.cpp:307 (Zone Settings names the zone and each output of a group.) |
 | ZN-07 | Select a zone | Zone menu, Zones window | done App.cpp:822 (Zone menu; also Player pop-up and double-click in Zones window) |
-| ZN-08 | Per-zone play / pause button | Zone menu, Zones window | in the code Zones.cpp (one button acting on the selected row, not one per row) |
+| ZN-08 | Per-zone play / pause button | Zone menu, Zones window | done Zones.cpp:58 (one button acting on the selected row, not one per row) |
 | ZN-09 | Now playing text on a zone row | Zone menu, Zones window | done Zones.cpp:39 (Playing column shows title and artist, "Paused:" or "Nothing playing".) |
-| ZN-10 | Pause all | Zone menu, Zones window | in the code Zones.cpp (also Zone menu; button always shown) |
-| ZN-11 | Group button | Zone menu, Zones window | in the code App.cpp (Group Zones item is enabled only when there is something to group.) |
-| ZN-12 | No zones message | Zone menu, Zones window | in the code Zones.cpp (Empty Zones window says so and points to Audio in Preferences.) |
+| ZN-10 | Pause all | Zone menu, Zones window | not exercised Zones.cpp:58 (also Zone menu; button always shown) |
+| ZN-11 | Group button | Zone menu, Zones window | not exercised App.cpp:833 (Group Zones item is enabled only when there is something to group.) |
+| ZN-12 | No zones message | Zone menu, Zones window | not exercised Zones.cpp:45 (Empty Zones window says so and points to Audio in Preferences.) |
 | ZN-13 | Footer empty state | Zone menu, Zones window | different Player.cpp (Player says "No zone selected"; the Zones window points to Audio preferences instead of a footer link.) |
 | ZN-14 | Minimal zone list | none | n/a (nothing in Roon 2.75 opens it) |
 | ZN-15 | "Transfer zone" menu item | Zone menu | done App.cpp:834 (Transfer item is enabled only with more than one zone.) |
@@ -699,16 +699,16 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ZN-18 | "MUSE" menu item | Window menu, Zone menu | done App.cpp:837 (MUSE is in the Zone menu.) |
 | ZN-19 | Choose the endpoint to set up | Device Setup dialog | different Devices.cpp (Per-output Device Setup buttons in Zone Settings replace the endpoint picker dialog.) |
 | ZN-20 | Dialog frame | Group Zones dialog | done Devices.cpp:454 (Dialog says the zone is not available and disables Save.) |
-| ZN-21 | Ungroup link | Group Zones dialog | in the code Devices.cpp (side button) |
+| ZN-21 | Ungroup link | Group Zones dialog | not exercised Devices.cpp:524 (side button) |
 | ZN-22 | "Currently in zone" list | Group Zones dialog | done Devices.cpp:478 (Currently in zone rows with type, private and unavailable text.) |
 | ZN-23 | "Add to zone" list | Group Zones dialog | done Devices.cpp:485 (Candidates show what they play; play and pause are in the Zones window.) |
 | ZN-24 | Zones that cannot join, with "Why?" | Group Zones dialog | done Devices.cpp:507 (Count of zones that can't be grouped, with a Why? button.) |
 | ZN-25 | "Why?" popup | Group Zones dialog | done Devices.cpp:507 (Why? lists the zones and the reason.) |
-| ZN-26 | Zone info popup | Group Zones dialog | in the code Devices.cpp (Zone Settings carries grouped name and per-output facts.) |
-| ZN-27 | Save the grouping | Group Zones dialog | in the code Devices.cpp (Linking… is shown and failures are said in the dialog.) |
+| ZN-26 | Zone info popup | Group Zones dialog | done Devices.cpp:632 (Zone Settings carries grouped name and per-output facts.) |
+| ZN-27 | Save the grouping | Group Zones dialog | not exercised Devices.cpp:465 (Linking… is shown and failures are said in the dialog.) |
 | ZN-28 | Cancel grouping | Group Zones dialog | done Devices.cpp:454 |
 | ZN-29 | Transfer dialog layout | Transfer dialog | different Devices.cpp (Pop-up of target zones instead of a list with headers and play buttons.) |
-| ZN-30 | Transfer action and errors | Transfer dialog | in the code Devices.cpp (Transferring… and the error are shown.) |
+| ZN-30 | Transfer action and errors | Transfer dialog | not exercised Devices.cpp:555 (Transferring… and the error are shown.) |
 | ZN-31 | Open Zone settings | Zone Settings dialog | done Devices.cpp:581 |
 | ZN-32 | Zone name | Zone Settings dialog | done Devices.cpp:581 (Name field is filled with the current name.) |
 | ZN-33 | Zone icon row | Zone Settings dialog | different Devices.cpp (Zone icons are product art; the icon is chosen by name.) |
@@ -723,7 +723,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ZN-42 | Auto Standby button | Zone Settings dialog | in the code Devices.cpp |
 | ZN-43 | Volume Limits button | Zone Settings dialog | done Devices.cpp:163 (Volume Limits disabled for Fixed or None.) |
 | ZN-44 | Device Setup button | Zone Settings dialog | done Devices.cpp:163 |
-| ZN-45 | Volume limits tip | Zone Settings dialog | in the code Zones.cpp (Set Limits button in the Zones window suggests and opens the limits.) |
+| ZN-45 | Volume limits tip | Zone Settings dialog | done Zones.cpp:62 (Set Limits button in the Zones window suggests and opens the limits.) |
 | ZN-46 | Auto standby popup | Device Setup dialog | different Devices.cpp (Pop-up menu instead of slider; no device art.) |
 | ZN-47 | Standby delay choices | Device Setup dialog | in the code Devices.cpp |
 | ZN-48 | Volume limits popup frame | Device Setup dialog | different Devices.cpp (Typed number fields instead of a slider; no device art.) |
@@ -732,84 +732,84 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ZN-51 | Device limits (read-only) | Device Setup dialog | done Devices.cpp:120 (Device limits of the endpoint being set up.) |
 | ZN-52 | Reset, Save, Cancel | Device Setup dialog | done Devices.cpp:154 (Save enabled only with unsaved changes; Reset gated.) |
 | ZN-53 | Dialog frame | Device Setup dialog | done Devices.cpp:163 (Restore Defaults; Save gated on changes.) |
-| ZN-54 | Product header and "Identify this device" | Device Setup dialog | in the code Devices.cpp (Identify This Device or Not Your Device; art is product art.) |
-| ZN-55 | Bridged product | Device Setup dialog | in the code Devices.cpp (Bridged product can be identified.) |
-| ZN-56 | Private zone | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-57 | Exclusive mode | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-58 | DSD playback strategy | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-54 | Product header and "Identify this device" | Device Setup dialog | not exercised Devices.cpp:136 (Identify This Device or Not Your Device; art is product art.) |
+| ZN-55 | Bridged product | Device Setup dialog | not exercised Devices.cpp:33 (Bridged product can be identified.) |
+| ZN-56 | Private zone | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-57 | Exclusive mode | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-58 | DSD playback strategy | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
 | ZN-59 | MQA capabilities | Device Setup dialog | done Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
 | ZN-60 | Volume control | Device Setup dialog | done Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
 | ZN-61 | Resync Delay | Device Setup dialog | done Devices.cpp:150 (choice field) |
-| ZN-62 | External source controls | Device Setup dialog | in the code Devices.cpp |
+| ZN-62 | External source controls | Device Setup dialog | not exercised Devices.cpp:150 |
 | ZN-63 | Show advanced | Device Setup dialog | done Devices.cpp:150 |
-| ZN-64 | AirPlay compatibility mode | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-65 | Squeezebox: Now playing display | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-66 | Squeezebox: Now playing display (Second Screen) | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-67 | Squeezebox: Standby display | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-68 | Squeezebox: Display brightness | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-69 | Squeezebox: Time zone | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-70 | Squeezebox: 24 hour clock | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-64 | AirPlay compatibility mode | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-65 | Squeezebox: Now playing display | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-66 | Squeezebox: Now playing display (Second Screen) | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-67 | Squeezebox: Standby display | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-68 | Squeezebox: Display brightness | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-69 | Squeezebox: Time zone | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-70 | Squeezebox: 24 hour clock | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
 | ZN-71 | Squeezebox: FLAC compression | Device Setup dialog | done Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-72 | Max sample rate (PCM) | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-73 | Max bits per sample (PCM) | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-74 | Max sample rate (DSD) | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-75 | RAAT: Zone grouping delay | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-76 | RAAT: Clock master priority | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-77 | Enable MQA core decoder | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-78 | RAAT: Disable MQA USB HID protocol | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-79 | RAAT: Enable event mode | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-80 | RAAT: Enable integer mode | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-81 | RAAT: Force max volume | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-82 | RAAT: Use maximum buffer size | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-83 | RAAT: Use power-of-2 buffer sizes | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-84 | RAAT: misreporting workaround | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-85 | RAAT: Buffer size | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-86 | Devialet: Buffer size | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-87 | Channel layout | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-88 | Send stereo/mono content as the layout | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-89 | Swap rear and surround channels | Device Setup dialog | in the code Devices.cpp (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-72 | Max sample rate (PCM) | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-73 | Max bits per sample (PCM) | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-74 | Max sample rate (DSD) | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-75 | RAAT: Zone grouping delay | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-76 | RAAT: Clock master priority | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-77 | Enable MQA core decoder | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-78 | RAAT: Disable MQA USB HID protocol | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-79 | RAAT: Enable event mode | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-80 | RAAT: Enable integer mode | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-81 | RAAT: Force max volume | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-82 | RAAT: Use maximum buffer size | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-83 | RAAT: Use power-of-2 buffer sizes | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-84 | RAAT: misreporting workaround | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-85 | RAAT: Buffer size | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-86 | Devialet: Buffer size | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-87 | Channel layout | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-88 | Send stereo/mono content as the layout | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
+| ZN-89 | Swap rear and surround channels | Device Setup dialog | not exercised Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
 | ZN-90 | Multichannel mixing | Device Setup dialog | done Devices.cpp:150 (generic field list; backend LiveDeviceSetup2.cpp) |
-| ZN-91 | Add external source control menu | Device Setup dialog | in the code Devices.cpp |
+| ZN-91 | Add external source control menu | Device Setup dialog | not exercised Devices.cpp:150 |
 | ZN-92 | Find your device | Device Setup dialog | different Devices.cpp (Find Your Device with pop-ups, no product art.) |
 | ZN-93 | Endpoint setting help texts | none | n/a (no text of its own) |
 | ZN-94 | "This PC" group | Preferences: Audio | n/a (local RAAT output on this Mac is a later stage (heading exists at Devices.cpp:308)) |
-| ZN-95 | "Connected to Roon Server" group | Preferences: Audio | in the code Devices.cpp |
+| ZN-95 | "Connected to Roon Server" group | Preferences: Audio | done Devices.cpp:343 |
 | ZN-133 | Scan for devices | Preferences: Audio | not exercised Devices.cpp:379 |
 | ZN-96 | Device tile | Preferences: Audio | done Devices.cpp:379 (Tile shows zone name when enabled, with IP and details.) |
-| ZN-97 | Enable button | Preferences: Audio | in the code Devices.cpp |
-| ZN-98 | Identify the product while enabling (naming flow) | Preferences: Audio | in the code Devices.cpp |
+| ZN-97 | Enable button | Preferences: Audio | not exercised Devices.cpp:249 |
+| ZN-98 | Identify the product while enabling (naming flow) | Preferences: Audio | not exercised Devices.cpp:213 |
 | ZN-99 | Status line | Preferences: Audio | done Devices.cpp:379 |
-| ZN-100 | Rename the zone of a device | Preferences: Audio | in the code Devices.cpp (Rename Zone... in the More menu) |
+| ZN-100 | Rename the zone of a device | Preferences: Audio | not exercised Devices.cpp:307 (Rename Zone... in the More menu) |
 | ZN-101 | HDMI display badge | Preferences: Audio | in the code Devices.cpp (text, no badge) |
-| ZN-102 | Output name and system output text | Preferences: Audio | in the code Devices.cpp |
-| ZN-103 | Connection caption | Preferences: Audio | in the code Devices.cpp |
-| ZN-104 | Uncertified Roon Ready device | Preferences: Audio | in the code Devices.cpp ("(Uncertified)" suffix; explanation in Device Info) |
-| ZN-105 | Uncertified Roon Ready dialog | Preferences: Audio | in the code Devices.cpp (Uncertified alert gives name and IP.) |
-| ZN-106 | Device settings menu | Preferences: Audio | in the code Devices.cpp ("More" button menu) |
-| ZN-107 | Menu: Retry | Preferences: Audio | in the code Devices.cpp |
+| ZN-102 | Output name and system output text | Preferences: Audio | done Devices.cpp:314 |
+| ZN-103 | Connection caption | Preferences: Audio | done Devices.cpp:343 |
+| ZN-104 | Uncertified Roon Ready device | Preferences: Audio | not exercised Devices.cpp:375 ("(Uncertified)" suffix; explanation in Device Info) |
+| ZN-105 | Uncertified Roon Ready dialog | Preferences: Audio | not exercised Devices.cpp:266 (Uncertified alert gives name and IP.) |
+| ZN-106 | Device settings menu | Preferences: Audio | done Devices.cpp:307 ("More" button menu) |
+| ZN-107 | Menu: Retry | Preferences: Audio | not exercised Devices.cpp:310 |
 | ZN-108 | Menu: Remove (HQPlayer) | Preferences: Audio | not exercised Devices.cpp |
-| ZN-109 | Menu: Force Exit | Preferences: Audio | in the code Devices.cpp |
-| ZN-110 | Menu: Disable | Preferences: Audio | in the code Devices.cpp |
-| ZN-111 | Device info popup | Preferences: Audio | in the code Devices.cpp (Device Info lists version, serial, vendor, model, firmware, network and Configure Device.) |
-| ZN-112 | Show or hide uncommon devices | Preferences: Audio | in the code Devices.cpp |
-| ZN-113 | Device sections by kind | Preferences: Audio | in the code Devices.cpp (text section labels, no images) |
-| ZN-114 | Squeezebox section | Preferences: Audio | in the code Devices.cpp (Squeezebox section with LMS warning and Enable button.) |
+| ZN-109 | Menu: Force Exit | Preferences: Audio | not exercised Devices.cpp:312 |
+| ZN-110 | Menu: Disable | Preferences: Audio | not exercised Devices.cpp:313 |
+| ZN-111 | Device info popup | Preferences: Audio | done Devices.cpp:314 (Device Info lists version, serial, vendor, model, firmware, network and Configure Device.) |
+| ZN-112 | Show or hide uncommon devices | Preferences: Audio | done Devices.cpp:354 |
+| ZN-113 | Device sections by kind | Preferences: Audio | done Devices.cpp:361 (text section labels, no images) |
+| ZN-114 | Squeezebox section | Preferences: Audio | not exercised Devices.cpp:393 (Squeezebox section with LMS warning and Enable button.) |
 | ZN-115 | HQPlayer section | Preferences: Audio | not exercised Devices.cpp (HQPlayer section with Add HQPlayer.) |
 | ZN-116 | Add HQPlayer dialog | Preferences: Audio | not exercised Preferences.cpp (Explanation and "localhost" default.) |
 | ZN-117 | HQPlayer added | Preferences: Audio | not exercised App.cpp ("HQPlayer added!" dialog.) |
 | ZN-118 | Enable an AirPlay device | Preferences: Audio | not exercised Devices.cpp (Asks for password or PIN as the device needs.) |
-| ZN-119 | Older software warning | Preferences: Audio | in the code Devices.cpp |
+| ZN-119 | Older software warning | Preferences: Audio | not exercised Devices.cpp:50 |
 | ZN-120 | Find Roon OS devices | Preferences: Audio | in the code Preferences.cpp (Version and serial shown, Open button, Searching state.) |
 | ZN-121 | Endpoint settings menu | none | n/a (its entries are the Zone menu's) |
 | ZN-122 | Open the Displays dialog | Displays dialog | done Devices.cpp:430 (Displays dialog for the current zone.) |
-| ZN-123 | Display now / Stop display | Displays dialog | in the code Devices.cpp ("Show this zone now" check box) |
-| ZN-124 | Start on playback | Displays dialog | in the code Devices.cpp |
-| ZN-125 | No displays | Displays dialog | in the code Devices.cpp |
+| ZN-123 | Display now / Stop display | Displays dialog | done Devices.cpp:412 ("Show this zone now" check box) |
+| ZN-124 | Start on playback | Displays dialog | done Devices.cpp:413 |
+| ZN-125 | No displays | Displays dialog | not exercised Devices.cpp:402 |
 | ZN-126 | Settings > Displays list | Displays dialog | done Devices.cpp:423 |
-| ZN-127 | Display menu: Rename display | Displays dialog | in the code Devices.cpp (inline Name field) |
-| ZN-128 | Display menu: Disable display / Enable display | Displays dialog | in the code Devices.cpp |
-| ZN-129 | Display menu: Enable lyrics | Displays dialog | in the code Devices.cpp |
-| ZN-130 | Rename display dialog | Displays dialog | in the code Devices.cpp (inline field instead of dialog) |
+| ZN-127 | Display menu: Rename display | Displays dialog | not exercised Devices.cpp:412 (inline Name field) |
+| ZN-128 | Display menu: Disable display / Enable display | Displays dialog | not exercised Devices.cpp:417 |
+| ZN-129 | Display menu: Enable lyrics | Displays dialog | done Devices.cpp:415 |
+| ZN-130 | Rename display dialog | Displays dialog | not exercised Devices.cpp:412 (inline field instead of dialog) |
 | ZN-131 | Web display block | Displays dialog | done Devices.cpp:423 (Web display text, Open and Copy Address with a confirmation.) |
 | ZN-132 | Mute all / UnMute all | Zones window | in the code App.cpp (Controls > Mute mutes every output of the zone (no Mute all wording)) |
 
@@ -946,23 +946,23 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-47 | Album version | Preferences: album display | in the code Pages.cpp (Version in the cover note.) |
 | ST-50 | Folders list | Preferences: Storage | done Preferences.cpp:201 |
 | ST-51 | Row status lines | Preferences: Storage | done Preferences.cpp:227 (Status, counts and offline sentences; Edit button.) |
-| ST-52 | iTunes Libraries (legacy) section | Preferences: Storage | in the code Preferences.cpp |
+| ST-52 | iTunes Libraries (legacy) section | Preferences: Storage | not exercised Preferences.cpp:238 |
 | ST-53 | Location menu | Preferences: Storage | in the code Preferences.cpp |
-| ST-54 | Remove folder confirmation | Preferences: Storage | in the code Preferences.cpp |
+| ST-54 | Remove folder confirmation | Preferences: Storage | not exercised Preferences.cpp:230 |
 | ST-55 | Add folder | Preferences: Storage | not exercised Preferences.cpp:201 |
-| ST-56 | dialog_edit_location (Add / Edit storage location) | Preferences: Storage | in the code Library.cpp (Choose button changes the folder when editing.) |
-| ST-57 | Ignored paths | Preferences: Storage | in the code Library.cpp (Several patterns separated by semicolons.) |
+| ST-56 | dialog_edit_location (Add / Edit storage location) | Preferences: Storage | done Library.cpp:185 (Choose button changes the folder when editing.) |
+| ST-57 | Ignored paths | Preferences: Storage | done Library.cpp:185 (Several patterns separated by semicolons.) |
 | ST-58 | Automatic rescan interval and Schedule | Preferences: Storage | in the code Library.cpp (Rescan interval and schedule for network shares only.) |
 | ST-59 | Folder chooser | Preferences: Storage | different Library.cpp (Folders-only list with Up button and path; Add Network Share is in Storage.) |
 | ST-60 | New folder | Preferences: Storage | in the code Library.cpp (errors come as backend messages) |
 | ST-61 | win_confirm_legacy_itunes_remove | Preferences: Storage | not exercised Preferences.cpp ("I understand" check box.) |
-| ST-62 | Add network share | Preferences: Storage | in the code Library.cpp |
+| ST-62 | Add network share | Preferences: Storage | done Library.cpp:223 |
 | ST-63 | dialog_settings_folders (Folders dialog from the importer) | Preferences: Storage | in the code Transfer.cpp (Open Preferences goes to Storage.) |
 | ST-64 | Add music dialog | Preferences: Storage | in the code Transfer.cpp (Storage button adds a folder.) |
 | ST-65 | Import location picker | Preferences: Storage | in the code Transfer.cpp (Storage button adds a location.) |
 | ST-66 | popup_filesystementry | none | n/a (nothing in Roon 2.75 opens it) |
 | ST-70 | Service status lists | Preferences: Services | done Preferences.cpp:286 |
-| ST-71 | Sign in / sign out / edit account of a service | Preferences: Services | in the code Library.cpp |
+| ST-71 | Sign in / sign out / edit account of a service | Preferences: Services | not exercised Library.cpp:752 |
 | ST-72 | Streaming quality and "Sync library now" (inside the account dialog) | Preferences: Services | not exercised Preferences.cpp:287 |
 | ST-73 | Scrobble tracks from Live Radio | Preferences: Services | in the code Preferences.cpp |
 | ST-80 | Accept connections from remotes | Preferences: Setup | not exercised Preferences.cpp:329 |
@@ -1012,7 +1012,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-142 | Background Work row and schedule dialog | Preferences: Library | not exercised Preferences.cpp:587 (Disable switch, four hour check, Defaults and stale warning.) |
 | ST-150 | Audio tab | Preferences: Audio | done Preferences.cpp:840 |
 | ST-160 | Display cards | Preferences: Displays | done Devices.cpp:423 |
-| ST-161 | Display menu | Preferences: Displays | in the code Devices.cpp |
+| ST-161 | Display menu | Preferences: Displays | not exercised Devices.cpp:412 |
 | ST-162 | Web display | Preferences: Displays | done Devices.cpp:423 (Explanation and "address is on the Clipboard" message.) |
 | ST-170 | Backups pane and warning | Preferences: Backups | done Preferences.cpp:709 |
 | ST-171 | Scheduled backups dialog | Preferences: Backups | done Preferences.cpp:580 (Schedules show status and explanation.) |

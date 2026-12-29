@@ -375,6 +375,10 @@ NowPlayingWindow::NowPlayingWindow(const Rect &where) : Window(Kind::Document, "
     m_page = add<Page>();
     m_page->empty = "Nothing is playing.";
     m_page->barWhenNeeded = true;
+    m_page->menu = [this](Point p) {
+        if (const Chosen c = chosen(); !c.oids.empty())
+            App::get().item.contextual(c, p);
+    };
     focus(m_page);
     m_lyrics = add<LyricsView>();
     m_lyrics->show(false);
