@@ -75,8 +75,15 @@ void Rows::setModel(const std::string &id)
 
 void Rows::setList(Json list)
 {
+    if (!list.is_array())
+        list = Json::array();
+    if (m_id.empty() && list == m_list) {   // something else about them may differ
+        changed.emit(0, -1);
+        return;
+    }
+    replacing.emit();
     m_id.clear();
-    m_list = list.is_array() ? std::move(list) : Json::array();
+    m_list = std::move(list);
     watch(nullptr);
     reset.emit();
 }

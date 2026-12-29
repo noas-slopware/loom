@@ -4,6 +4,7 @@
 #include "Text.h"
 
 #include <algorithm>
+#include <map>
 #include <numeric>
 
 namespace loom::macos9 {
@@ -62,6 +63,15 @@ Table::Table(Window &w, std::vector<Column> columns) : ControlView(w), m_columns
     SetDataBrowserListViewHeaderBtnHeight(c, kHeader);
     SetDataBrowserHasScrollBars(c, false, true);
     SetDataBrowserSelectionFlags(c, kDataBrowserDragSelect | kDataBrowserCmdTogglesSelection);
+    rows.replacing.connect(m_life, [this] {
+        if (!selected())
+            return;
+        m_kept.clear();
+        const std::vector<std::string> which = whichRows();
+        for (const int i : selection())
+            if (i >= 0 && i < int(which.size()))
+                m_kept.insert(which[size_t(i)]);
+    });
     rows.reset.connect(m_life, [this] {
         m_pictures.clear();
         refill();
@@ -176,6 +186,25 @@ void Table::setLayout(const std::string &text)
     redraw();
 }
 
+std::vector<std::string> Table::whichRows() const
+{
+    std::vector<std::string> out;
+    std::map<std::string, int> seen;
+    for (int i = 0; i < rows.count(); ++i) {
+        const Json r = rows.row(i);
+        std::string what;
+        for (const char *key : {"oid", "key", "id", "track", "mediaNumber", "title", "name"})
+            if (const Json &v = base::jget(r, key); v.is_string() || v.is_number()) {
+                what = v.is_string() ? v.get<std::string>() : v.dump();
+                if (!what.empty())
+                    break;
+            }
+        const int n = seen[what]++;
+        out.push_back(n ? what + "\n" + std::to_string(n) : what);
+    }
+    return out;
+}
+
 void Table::refill()
 {
     // Items are places, so only the number of them changes.
@@ -208,6 +237,16 @@ void Table::refill()
         AddDataBrowserItems(m_ref, kDataBrowserNoItem, UInt32(ids.size()), ids.data(), kDataBrowserItemNoProperty);
     else if (m_count < was)
         RemoveDataBrowserItems(m_ref, kDataBrowserNoItem, UInt32(ids.size()), ids.data(), kDataBrowserItemNoProperty);
+    // What was selected in a list stays so when it comes again.
+    if (const std::set<std::string> kept = std::exchange(m_kept, {}); !kept.empty()) {
+        std::vector<int> again;
+        const std::vector<std::string> which = whichRows();
+        for (size_t i = 0; i < which.size(); ++i)
+            if (kept.contains(which[i]))
+                again.push_back(int(i));
+        if (!again.empty())
+            selectAll(again);
+    }
     m_quiet = false;
     m_selected = -1;
     later();

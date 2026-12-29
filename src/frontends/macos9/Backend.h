@@ -76,6 +76,7 @@ public:
     int place(int i) const { return m_words.empty() ? i : m_found[size_t(i)]; }   // among all of them
     void want(int from, int n);
 
+    base::Signal<> replacing;          // a list is about to be another one
     base::Signal<> reset;              // everything may differ
     base::Signal<int, int> changed;    // first, last
 

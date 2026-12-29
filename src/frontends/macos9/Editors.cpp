@@ -1245,7 +1245,7 @@ void groupTracks(const Json &start)
         const Json &w = jget(prop("albumizer"), "renumberWarning");
         const auto save = [] { call("albumizerSave"); };
         if (w.is_object())
-            ask(jstr(w, "title"), jstr(w, "text"), {{jstr(w, "renumberAndSave").empty() ? "Re-number and Save" : jstr(w, "renumberAndSave"), [] { call("albumizerSave", Json{{"renumber", true}}); }}, {"Save", save}, {"Cancel"}});
+            ask(jstr(w, "title"), base::replaceAll(jstr(w, "text"), "Re-number and save", "Re-number and Save"), {{"Re-number and Save", [] { call("albumizerSave", Json{{"renumber", true}}); }}, {"Save", save}, {"Cancel"}});
         else
             save();
         return false;

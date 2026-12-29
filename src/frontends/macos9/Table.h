@@ -7,6 +7,7 @@
 #include "Images.h"
 
 #include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -79,6 +80,7 @@ private:
     static pascal void dragged(ControlRef, DragReference, OSStatus);
     void addColumn(size_t i, UInt32 at);
     void refill();
+    std::vector<std::string> whichRows() const;   // what each row is about, a second time with a number
     void later();
     int rowAt(Point p) const;
     bool turned() const;
@@ -94,6 +96,7 @@ private:
     bool m_pending = false, m_quiet = false;
     std::vector<ImageKey> m_pictures;   // the ones drawn last that hadn't come
     std::string m_sort, m_typed;
+    std::set<std::string> m_kept;       // selected in a list that is being replaced
     bool m_ascending = true;
     UInt32 m_typedTick = 0;
     base::Lifetime m_life;
