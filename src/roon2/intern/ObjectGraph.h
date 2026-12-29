@@ -14,6 +14,7 @@
 
 #include "base/Signal.h"
 
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -140,7 +141,8 @@ public:
     void forget(const std::vector<uint64_t> &oids);
 
     // Every object reachable from roots through refs in fields, items and inline values.
-    std::unordered_set<uint64_t> reachableFrom(const std::vector<uint64_t> &roots) const;
+    // The ones that are a `leaf` are among them, what only they refer to isn't.
+    std::unordered_set<uint64_t> reachableFrom(const std::vector<uint64_t> &roots, const std::function<bool(const RoonObject &)> &leaf = {}) const;
     std::vector<uint64_t> allOids() const;
 
     std::string eventName(int eventId) const;

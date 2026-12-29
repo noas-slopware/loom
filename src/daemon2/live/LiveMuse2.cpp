@@ -1198,7 +1198,9 @@ void LiveSource2::publishZoneDsp()
         return;
     }
     {
-        const std::unordered_set<uint64_t> reach = g.reachableFrom({m_dspConfigOid});
+        // Not into Headphone EQ's database: thousands of products, and from there on to nearly everything the Core
+        // has sent, so that any change at all made this run again.
+        const std::unordered_set<uint64_t> reach = g.reachableFrom({m_dspConfigOid}, [](const RoonObject &o) { return loom::base::contains(o.typeName.str(), ".OHD"); });
         m_dspSubtree = std::set<uint64_t>(reach.begin(), reach.end());
     }
 

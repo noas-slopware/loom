@@ -492,7 +492,7 @@ Value ObjectGraph::decodeReturnValue(const Bytes &payload) const
     return readValue(r, PropType::Object);
 }
 
-std::unordered_set<uint64_t> ObjectGraph::reachableFrom(const std::vector<uint64_t> &roots) const
+std::unordered_set<uint64_t> ObjectGraph::reachableFrom(const std::vector<uint64_t> &roots, const std::function<bool(const RoonObject &)> &leaf) const
 {
     std::unordered_set<uint64_t> seen;
     std::vector<uint64_t> stack = roots;
@@ -516,7 +516,7 @@ std::unordered_set<uint64_t> ObjectGraph::reachableFrom(const std::vector<uint64
             continue;
         seen.insert(oid);
         const RoonObject *o = object(oid);
-        if (!o)
+        if (!o || (leaf && leaf(*o)))
             continue;
         for (const auto &[k, v] : o->fields)
             visitValue(v);

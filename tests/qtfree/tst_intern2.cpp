@@ -242,6 +242,7 @@ TEST_CASE(markingInSlices)
     REQUIRE(dead.size() == 1);
     CHECK_EQ(dead.begin()->second.size(), size_t(5));
     CHECK_EQ(g.reachableFrom({1}).size(), size_t(1000));
+    CHECK_EQ(g.reachableFrom({1}, [](const RoonObject &o) { return o.oid == 10; }).size(), size_t(10));   // the leaf is in, what follows isn't
 
     // While it runs: 1, already passed, is pushed again and refers to 2001 now; somebody keeps 2003; 2006 is new.
     g.startMarking({1});
