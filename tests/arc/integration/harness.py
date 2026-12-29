@@ -267,7 +267,12 @@ class Client:
 
     def start(self, method, args=None, rid=None):
         """Sends a call without waiting for its result."""
-        self.send({"cmd": "call", "method": method if self.loom else self.PREFIX + method, "args": args or {}, "id": rid})
+        self.start_all((method, args, rid))
+
+    def start_all(self, *calls):
+        """Several calls in one write: the daemon reads them together."""
+        self.sock.sendall("".join(json.dumps({"cmd": "call", "method": method if self.loom else self.PREFIX + method, "args": args or {}, "id": rid}) + "\n"
+                                  for method, args, rid in calls).encode())
 
     def rows(self, model):
         """Every row of a model, also one too big to come inline (fetchRows, 250 at a time as the frontends do)."""

@@ -935,6 +935,7 @@ def test_languages():
         assert "[ja]" not in json.dumps([c.props["artist"], c.props["nowPlayingArtist"]])
 
         asked = lambda: e.mock.requests().count("POST /mobile/1/api/pages/home HTTP")
+        c.wait_prop(lambda p: p["home"].get("newAlbums"))   # the first one is in, and counted
         homes = asked()
         langs = [dict(l, enabled=l["tag"] in ("ja", "en")) for l in c.props["nameLanguages"]]
         langs.sort(key=lambda l: l["tag"] != "ja")
@@ -949,7 +950,7 @@ def test_languages():
         while not all(r["name"].endswith(" [ja]") for r in fetch(c, "artists", 0, 5)):
             assert time.monotonic() < until, fetch(c, "artists", 0, 5)[0]
             c._read(until - time.monotonic())
-        assert asked() == homes + 1
+        assert e.mock.wait_log(lambda log: log.count("POST /mobile/1/api/pages/home HTTP") > homes) and asked() == homes + 1
 
         # The text sources alone.
         have = [dict(s, enabled=s["source"].lower() in ("wikipedia:ja", "rovi-artists:en")) for s in c.props["editorialList"]]

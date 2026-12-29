@@ -933,9 +933,8 @@ def test_apk_constants_fallback():
     with Env(ARCD, apk=True) as e:
         c = e.c
         c.wait_prop(lambda p: p.get("constants", {}).get("state") == "candidates", 30)
-        # Asked again and cancelled at once (both lines reach arcd before any answer can).
-        c.start("fetchConstants", {}, 701)
-        c.start("cancelConstants", {}, 702)
+        # Asked again and cancelled at once: both lines in one write, or a busy machine has the file before the second.
+        c.start_all(("fetchConstants", {}, 701), ("cancelConstants", {}, 702))
         r = c.wait_event(lambda ev: ev.get("event") == "result" and ev.get("id") == 702, 10, consume=False)
         assert r["ok"] and r["result"] == {"cancelled": True}, r
         c.wait_prop(lambda p: p["constants"]["state"] == "candidates")
