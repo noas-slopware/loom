@@ -736,6 +736,31 @@ Json historyRow(const ObjectGraph &g, const RoonObject &play)
         return Json::object({{"_incomplete", true}});
     Json row = trackRow(g, *track);
     row["playOid"] = std::to_string(play.oid);   // historyDelete / historyMove take these
+    // historybrowser_row_artist: the track's own performers (track_performers_summary), not the album artist, so a
+    // compilation's play names its singer. The library's track list keeps the album artist.
+    bool people = true;
+    if (const TrackArtists who = trackArtists(g, *track, &people); !who.text.empty()) {
+        // Parts with the separators between them, as albumArtistParts writes them.
+        Json parts = Json::array();
+        std::string joined;
+        for (const Json &link : who.links) {
+            if (!parts.empty()) {
+                parts.push_back(Json{{"name", ", "}});
+                joined += ", ";
+            }
+            joined += jstr(link, "name");
+            parts.push_back(link);
+        }
+        if (joined != who.text)   // someone has no page of their own
+            parts = Json::array({Json{{"name", who.text}}});
+        row["subtitle"] = who.text;
+        row["artists"] = std::move(parts);
+        row.erase("artistKey");
+        if (!who.links.empty())
+            row["artistKey"] = jstr(who.links.front(), "key");
+    }
+    if (!people)
+        row["_incomplete"] = true;
     // .NET ticks with the DateTimeKind bits on top.
     const int64_t ticks = play.field("Time").toLongLong() & ((int64_t(1) << 62) - 1);
     const DateTime at = DateTime::fromMSecsSinceEpoch((ticks - 621355968000000000LL) / 10000);

@@ -1470,4 +1470,50 @@ TEST_CASE(sortSurvivesSettingsWatch)
     CHECK_EQ(jstr(state.props.get("sorts")["albums"]["key"]), std::string("title"));
 }
 
+// A compilation's play names who sings (Roon's track_performers_summary), not "Various Artists", with a link for each.
+TEST_CASE(historyNamesThePerformers)
+{
+    using namespace loom::intern2;
+    ObjectGraph g;
+    const auto feed = [&g](const Bytes &bytes) {
+        FrameParser p;
+        for (const Frame &f : p.push(bytes))
+            g.ingest(f);
+    };
+    const auto type = [&](int id, const std::string &name, const std::vector<std::pair<std::string, PropType>> &members) {
+        BinaryWriter w;
+        w.flexInt(id).string(name).flexInt(int64_t(members.size()));
+        for (const auto &[member, kind] : members)
+            w.string(name + "::" + member).flexInt(int(kind));
+        feed(encodeRequest(SrvDefType, w.data(), std::nullopt));
+    };
+    const auto push = [&](const BinaryWriter &w) { feed(encodeRequest(SrvPushObj, w.data(), std::nullopt)); };
+    const auto singer = [&](int oid, const std::string &name, bool various) {
+        BinaryWriter w;
+        w.flexLong(oid).flexInt(23).flexInt(1).flexLong(oid + 100).flexInt(2).string(name);
+        if (various)
+            w.flexInt(3).boolean(true);
+        push(w.flexInt(0));
+    };
+    type(20, "HistoryPlay", {{"Track", PropType::Object}, {"SecondsPlayed", PropType::Int}});
+    type(21, "TrackLite", {{"Title", PropType::String}, {"PerformedBy", PropType::String}, {"Album", PropType::Object}});
+    type(22, "AlbumLite", {{"Title", PropType::String}, {"PerformedBy", PropType::String}, {"MainPerformers", PropType::Object}});
+    type(23, "PerformerLite", {{"PerformerId", PropType::Long}, {"Name", PropType::String}, {"IsVariousArtists", PropType::Bool}});
+    type(24, "Sooloos.Broker.Api.DataList<PerformerLite>", {});
+    push(BinaryWriter().flexLong(3).flexInt(22).flexInt(1).string("Compilation").flexInt(2).string("[[111|Various Artists]]").flexInt(3).flexLong(4).flexInt(0));
+    push(BinaryWriter().flexLong(2).flexInt(21).flexInt(1).string("A Song").flexInt(2).string("[[112|One]]").flexInt(3).flexLong(3).flexInt(0));
+    push(BinaryWriter().flexLong(1).flexInt(20).flexInt(1).flexLong(2).flexInt(0));
+    Json row = live::historyRow(g, *g.object(1));
+    CHECK(jbool(row, "_incomplete"));   // the album's people aren't here yet
+    push(BinaryWriter().flexLong(4).flexInt(24).integer(3).flexLong(11).flexLong(12).flexLong(13));
+    singer(11, "Various Artists", true);
+    singer(12, "One", false);
+    singer(13, "Two", false);
+    row = live::historyRow(g, *g.object(1));
+    CHECK(!jbool(row, "_incomplete"));
+    CHECK_EQ(jstr(row, "subtitle"), std::string("One, Two"));
+    CHECK_EQ(jstr(row, "artistKey"), std::string("112"));
+    CHECK_EQ(jget(row, "artists").dump(), std::string(R"([{"key":"112","name":"One"},{"name":", "},{"key":"113","name":"Two"}])"));
+}
+
 HARNESS_MAIN()
