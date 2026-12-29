@@ -655,7 +655,8 @@ void LiveSource2::endZoneSetup(bool commit)
         if (!alive || !m_session)
             return;
         m_session->release(oid);
-        if (!r.success)
+        // A Squeezebox device puts its old settings back and never answers (SqueezeboxDevice.AbortImp): no answer to Abort isn't a failure.
+        if (!r.success && (commit || !r.transportError))
             m_roon.notify(commit ? std::format("Roon couldn't save the device settings ({}).", r.status)
                                  : std::format("Roon couldn't close the device settings ({}).", r.status));
     }, 20000);

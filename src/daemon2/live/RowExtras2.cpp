@@ -215,7 +215,8 @@ void addAuthorizationDetails(Json &row, const ObjectGraph &g, const RoonObject &
         ms = ticks > epoch ? (ticks - epoch) / 10000 : 0;
     }
     row["lastConnectedMs"] = ms;
-    row["lastSeenText"] = "Last seen: " + formatLastSeen(ms, loom::base::currentMSecsSinceEpoch()) + " at " + a.str("LastIPAddress");
+    const std::string when = formatLastSeen(ms, loom::base::currentMSecsSinceEpoch());   // empty after half a year
+    row["lastSeenText"] = (when.empty() ? "Last seen at " : "Last seen: " + when + " at ") + a.str("LastIPAddress");
 }
 
 std::string dotnetDateTimeText(const Value &binary)
