@@ -548,28 +548,27 @@ void cleanUp()
         {"disabled", "1 file of a disabled storage location", "{} files of disabled storage locations", "The storage location or account they belong to is disabled."},
     };
     call("maintenanceLoad");
-    auto off = std::make_shared<std::set<std::string>>();
+    auto ticked = std::make_shared<std::set<std::string>>();   // none at first, as in Roon
     const auto counted = [](const char *key) { return jint(jget(prop("libraryMaintenance"), "counts"), key); };
-    showForm("Clean Up Library", 440, 260, {"libraryMaintenance"}, [off, counted](FormDialog &) {
+    showForm("Clean Up Library", 440, 260, {"libraryMaintenance"}, [ticked, counted](FormDialog &) {
         Rows_ rows = {note("Roon forgets these files, with their edits and history. If the files come back, they are new to it.")};
         for (const Kind &k : kinds)
             if (const int n = counted(k.key); n > 0)
-                rows.push_back(check(n == 1 ? std::string(k.one) : std::vformat(k.more, std::make_format_args(n)), !off->contains(k.key), [off, key = k.key](bool on) { on ? void(off->erase(key)) : void(off->insert(key)); }, k.help));
+                rows.push_back(check(n == 1 ? std::string(k.one) : std::vformat(k.more, std::make_format_args(n)), ticked->contains(k.key), [ticked, key = k.key](bool on) { on ? void(ticked->insert(key)) : void(ticked->erase(key)); }, k.help));
         if (rows.size() == 1)
             rows = {note(jget(prop("libraryMaintenance"), "counts").is_object() ? "Nothing to clean up." : "One moment…")};
         return rows;
-    }, [off, counted](FormDialog &d) {
+    }, [ticked, counted](FormDialog &d) {
         d.button("Cancel", [] { return true; });   // Return does no harm
-        d.sideButton("Clean Up", [off, counted] {
+        d.sideButton("Clean Up", [ticked, counted] {
             Json a = Json::object();
             bool any = false;
             for (const Kind &k : kinds) {
-                const bool on = counted(k.key) > 0 && !off->contains(k.key);
+                const bool on = counted(k.key) > 0 && ticked->contains(k.key);
                 a[k.key] = on;   // all three: a call that names none cleans up everything
                 any |= on;
             }
-            if (any)
-                call("libraryCleanUp", a);
+            any ? call("libraryCleanUp", a) : SysBeep(1);
             return any;
         });
     });
@@ -626,7 +625,9 @@ void workSchedule()
 Rows_ library(State &, FormDialog &)
 {
     const Json &maps = prop("libraryMappings"), &status = prop("libraryStatus"), &analysis = jget(prop("libraryMaintenance"), "analysis"), &can = jget(maps, "supported");
-    const auto supported = [&](const char *what) { return !can.is_object() || can.empty() || jbool(can, what); };
+    if (!can.is_object() || can.empty())   // rows that come and go would move the others under the mouse
+        return {head("Library"), note("One moment…")};
+    const auto supported = [&](const char *what) { return jbool(can, what); };
     Rows_ rows = {head("Library", jint(status, "hiddenTrackCount") || jint(status, "hiddenAlbumCount") ? std::format("Hidden albums: {}, hidden tracks: {}", jint(status, "hiddenAlbumCount"), jint(status, "hiddenTrackCount")) : "")};
     rows.push_back(buttons({{"Import Settings…", [] { importSettings(); }}}, "", "Settings relating to how your music files are imported into Roon."));
     if (supported("genres"))
@@ -860,11 +861,14 @@ void preferences(const std::string &panel)
     for (size_t i = 0; i < panels().size(); ++i)
         if (panel == panels()[i].title)
             shown = i;
-    call("coreLoad");
-    for (const char *what : panels()[shown].load)
-        call(what);
+    const auto load = [] {
+        call("coreLoad");
+        for (const char *what : panels()[shown].load)
+            call(what);
+    };
+    load();
     auto state = std::make_shared<State>();
-    showForm("Preferences", 600, 350, {}, [state](FormDialog &d) { return panels()[shown].rows(*state, d); }, [](FormDialog &d) {
+    showForm("Preferences", 600, 350, {}, [state](FormDialog &d) { return panels()[shown].rows(*state, d); }, [load](FormDialog &d) {
         auto *list = d.add<CheckList>();
         std::vector<CheckList::Line> lines;
         for (const Panel &p : panels())
@@ -883,6 +887,11 @@ void preferences(const std::string &panel)
         };
         d.framed = {list};
         d.button("Done", {});
+        // What was asked for without a connection was lost.
+        d.watch({"internalLink"}, [load, there = text("internalLink") == "connected"]() mutable {
+            if (const bool now = text("internalLink") == "connected"; std::exchange(there, now) != now && now)
+                load();
+        });
         d.watch([](const std::set<std::string> &names) { return std::any_of(names.begin(), names.end(), [](const std::string &n) { return panels()[shown].props.contains(n); }); }, [&d] { d.redo(); });
         d.arrange = [&d, list](Rect r) {
             list->place(rect(r.left, r.top, r.left + 120, r.bottom));

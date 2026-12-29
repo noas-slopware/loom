@@ -53,7 +53,7 @@ std::string rowKey(const std::vector<FormRow> &rows, size_t at)
 {
     std::string head;
     int nth = 0;
-    const auto name = [](const FormRow &r) { return std::to_string(int(r.kind)) + "|" + (r.id.empty() ? "l" + r.label : "i" + r.id); };
+    const auto name = [](const FormRow &r) { return std::to_string(int(r.kind)) + "|" + (!r.id.empty() ? "i" + r.id : !r.label.empty() || r.actions.empty() ? "l" + r.label : "b" + r.actions[0].title); };
     const std::string mine = name(rows[at]);
     for (size_t i = 0; i < at; ++i) {
         if (rows[i].kind == FormRow::Kind::Head)
@@ -116,6 +116,7 @@ void Form::set(std::vector<FormRow> rows)
     const std::string open = m_editing >= 0 ? m_rows[size_t(m_editing)].id : std::string();
     const std::string at = m_at >= 0 && m_at < int(m_rows.size()) ? rowKey(m_rows, size_t(m_at)) : std::string();
     m_rows = std::move(rows);
+    ++m_made;
     m_at = -1;   // Space must not press another row's button
     for (size_t i = 0; i < m_rows.size() && !at.empty() && m_at < 0; ++i)
         if (rowKey(m_rows, i) == at)
@@ -134,6 +135,14 @@ void Form::set(std::vector<FormRow> rows)
             scrolled();
     }
     contentChanged();
+}
+
+void Form::act(const std::function<void()> &run)
+{
+    const unsigned made = m_made;
+    run();
+    if (made == m_made && changed)
+        changed();
 }
 
 void Form::restart()
@@ -446,15 +455,15 @@ bool Form::clickContent(const EventRecord &e, Point p)
         switch (row.kind) {
         case Kind::Check:
             if (const auto run = row.toggled)
-                run(!row.on);
+                act([&run, on = !row.on] { run(on); });
             break;
         case Kind::Choice: {
             const auto run = row.chosen;
             Entries entries;
             for (size_t k = 0; k < row.options.size(); ++k)
-                entries.push_back({.text = row.options[k].starts_with('\t') ? row.options[k].substr(1) : row.options[k], .run = [run, k] {
+                entries.push_back({.text = row.options[k].starts_with('\t') ? row.options[k].substr(1) : row.options[k], .run = [this, run, k] {
                                        if (run)
-                                           run(int(k));
+                                           act([&] { run(int(k)); });
                                    }, .enabled = !row.options[k].starts_with('\t'), .checked = int(k) == row.current});
             Point at = {short(inner().top + c.top - offset()), short(inner().left + c.left)};
             const Port port(window.port());
@@ -618,7 +627,7 @@ bool Form::key(const EventRecord &e, char c)
     const FormRow row = m_rows[size_t(m_at)];
     if (c == ' ') {
         if (row.kind == Kind::Check && row.toggled)
-            row.toggled(!row.on);
+            act([&row] { row.toggled(!row.on); });
         else if (row.kind == Kind::Buttons && row.actions.size() && row.actions[0].enabled && row.actions[0].run)
             row.actions[0].run();
         else if (row.kind == Kind::Text || row.kind == Kind::Number)
@@ -632,7 +641,7 @@ bool Form::key(const EventRecord &e, char c)
             while (to >= 0 && to < int(row.options.size()) && row.options[size_t(to)].starts_with('\t'))
                 to += by;
             if (row.chosen && to >= 0 && to < int(row.options.size()))
-                row.chosen(to);
+                act([&row, to] { row.chosen(to); });
         }
         else if (row.kind == Kind::Slide && row.set) {
             const double v = std::clamp(row.value + by * row.step, row.least, row.most);

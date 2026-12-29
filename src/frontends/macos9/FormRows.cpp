@@ -35,6 +35,7 @@ FormDialog::FormDialog(const std::string &title, int width, int height, std::set
     : Dialog(title, width, height), form(add<Form>()), m_rows(std::move(rows))
 {
     beforePress = [this] { form->commit(); };
+    form->changed = [this] { redo(); };
     arrange = [this](Rect r) { form->place(rect(0, 1, size().right, r.bottom)); };
     if (!props.empty())
         watch(std::move(props), [this] { redo(); });

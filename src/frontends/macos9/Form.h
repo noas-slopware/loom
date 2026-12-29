@@ -47,6 +47,7 @@ public:
     void commit();   // what is being typed
     bool start();    // with typing, when a text comes first; false: nothing to go by yet
     bool empty() const { return m_rows.empty(); }
+    std::function<void()> changed = {};   // after a check box or a pop-up menu was used and the rows are still the old ones
 
     void placed() override;
     bool key(const EventRecord &e, char c) override;
@@ -82,6 +83,8 @@ private:
     std::vector<Laid> m_laid;
     int m_width = 0, m_height = 0, m_left = 90;   // m_left: where the controls begin
     int m_at = -1;        // the row the keyboard is at
+    unsigned m_made = 0;  // how often the rows were made
+    void act(const std::function<void()> &run);
     int m_editing = -1;
     int m_down = -1;      // the button that is pressed
     TextField *m_field;

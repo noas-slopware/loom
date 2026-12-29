@@ -774,7 +774,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ZN-93 | Endpoint setting help texts | none | n/a (no text of its own) |
 | ZN-94 | "This PC" group | Preferences: Audio | n/a (local RAAT output on this Mac is a later stage (heading exists at Devices.cpp:308)) |
 | ZN-95 | "Connected to Roon Server" group | Preferences: Audio | in the code Devices.cpp |
-| ZN-133 | Scan for devices | Preferences: Audio | in the code Devices.cpp |
+| ZN-133 | Scan for devices | Preferences: Audio | not exercised Devices.cpp:379 |
 | ZN-96 | Device tile | Preferences: Audio | done Devices.cpp:379 (Tile shows zone name when enabled, with IP and details.) |
 | ZN-97 | Enable button | Preferences: Audio | in the code Devices.cpp |
 | ZN-98 | Identify the product while enabling (naming flow) | Preferences: Audio | in the code Devices.cpp |
@@ -1001,15 +1001,15 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-131 | Import settings page | Preferences: Library | done Library.cpp:277 |
 | ST-132 | Un-merge artists | Preferences: Library | different Preferences.cpp (Filterable two-column list without pictures.) |
 | ST-133 | Un-merge compositions | Preferences: Library | different Preferences.cpp (Filterable two-column list without covers.) |
-| ST-134 | Genre mappings page | Preferences: Library | in the code Library.cpp |
+| ST-134 | Genre mappings page | Preferences: Library | not exercised Library.cpp:361 |
 | ST-135 | Edit genre mapping | Preferences: Library | in the code Library.cpp |
 | ST-136 | Skipped files page | Preferences: Library | done Library.cpp:409 (Explanation of skipped and unlisted files.) |
 | ST-137 | Skipped path location popup | Preferences: Library | in the code Library.cpp (alert with storage, path and reason) |
-| ST-138 | Library maintenance | Preferences: Library | in the code Preferences.cpp (Three checked kinds with counts.) |
+| ST-138 | Library maintenance | Preferences: Library | not exercised Preferences.cpp:553 (Three checked kinds with counts.) |
 | ST-139 | Background audio analysis speed | Preferences: Library | done Preferences.cpp:654 |
-| ST-140 | Background Audio Analysis mode dialog | Preferences: Library | in the code Preferences.cpp (one pop-up with Scheduled among the speeds) |
+| ST-140 | Background Audio Analysis mode dialog | Preferences: Library | not exercised Preferences.cpp:658 (one pop-up with Scheduled among the speeds) |
 | ST-141 | On-demand audio analysis speed | Preferences: Library | done Preferences.cpp:669 |
-| ST-142 | Background Work row and schedule dialog | Preferences: Library | in the code Preferences.cpp (Disable switch, four hour check, Defaults and stale warning.) |
+| ST-142 | Background Work row and schedule dialog | Preferences: Library | not exercised Preferences.cpp:587 (Disable switch, four hour check, Defaults and stale warning.) |
 | ST-150 | Audio tab | Preferences: Audio | done Preferences.cpp:840 |
 | ST-160 | Display cards | Preferences: Displays | done Devices.cpp:423 |
 | ST-161 | Display menu | Preferences: Displays | in the code Devices.cpp |
@@ -1018,7 +1018,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-171 | Scheduled backups dialog | Preferences: Backups | done Preferences.cpp:580 (Schedules show status and explanation.) |
 | ST-172 | Schedule menu | Preferences: Backups | in the code Preferences.cpp (Restore or Clean for a schedule.) |
 | ST-173 | Backup status | Preferences: Backups | done Preferences.cpp:700 (Friendly state, failure and last success lines.) |
-| ST-174 | Backup now (manual) | Preferences: Backups | in the code Preferences.cpp (Warns that playback stops.) |
+| ST-174 | Backup now (manual) | Preferences: Backups | not exercised Preferences.cpp:727 (Warns that playback stops.) |
 | ST-175 | Add or edit a schedule | Preferences: Backups | done Library.cpp:487 (Remove is on the list instead of a Delete button) |
 | ST-176 | Remove schedule | Preferences: Backups | not exercised Preferences.cpp |
 | ST-177 | Find backups: list, restore, delete | Preferences: Backups | in the code Library.cpp (Server, date and description columns.) |
