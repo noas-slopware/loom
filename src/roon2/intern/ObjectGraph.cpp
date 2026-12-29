@@ -51,6 +51,12 @@ std::optional<std::string> dataListElement(const std::string &name)
     return std::nullopt;
 }
 
+// "System.Collections.Generic.IList<Sooloos.Broker.Api.ChannelStream> Sooloos.Broker.Api.Channel::Streams"
+bool isListOfObjects(const std::string &declaration)
+{
+    return declaration.starts_with("System.Collections.Generic.IList<Sooloos.");
+}
+
 // (^|\.)(Query|VirtualQuery)<|\.Query$
 bool isQueryType(const std::string &name)
 {
@@ -117,6 +123,8 @@ void ObjectGraph::defineType(BinaryReader &r)
         def.memberNames.push_back(shortMemberName(full));
         def.memberKeys.emplace_back(def.memberNames.back());
         def.memberTypes.push_back(PropType(r.integer()));
+        if (def.memberTypes.back() == PropType::LengthPrefixed && isListOfObjects(full))
+            def.packedLists.push_back(def.memberNames.back());
         switch (def.memberTypes.back()) {
         case PropType::Bool: def.defaults[def.memberNames.back()] = Value(false); break;
         case PropType::Int:
@@ -520,6 +528,10 @@ std::unordered_set<uint64_t> ObjectGraph::reachableFrom(const std::vector<uint64
             continue;
         for (const auto &[k, v] : o->fields)
             visitValue(v);
+        if (o->type)
+            for (const std::string &name : o->type->packedLists)
+                for (const Value &v : decodeInlineList(o->field(name).toByteArray()))
+                    visitValue(v);
         for (const Value &v : o->items)
             visitValue(v);
     }
@@ -565,6 +577,10 @@ bool ObjectGraph::mark(uint64_t untilUsec)
         it->second.mark = m_mark;
         for (const auto &[k, v] : it->second.fields)
             visit(v);
+        if (it->second.type)
+            for (const std::string &name : it->second.type->packedLists)
+                for (const Value &v : decodeInlineList(it->second.field(name).toByteArray()))
+                    visit(v);
         for (const Value &v : it->second.items)
             visit(v);
     }

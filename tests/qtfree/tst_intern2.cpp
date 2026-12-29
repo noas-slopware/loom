@@ -268,6 +268,27 @@ TEST_CASE(markingInSlices)
     CHECK(!g.object(2005) && g.object(2004));
 }
 
+TEST_CASE(packedListsKeepTheirObjects)   // Channel.Streams: the references are inside the bytes of an IList<T> member
+{
+    ObjectGraph g;
+    feed(g, defType(22, "Node", {{"Node::Next", PropType::Object}}));
+    feed(g, defType(23, "Channel", {{"System.Collections.Generic.IList<string> Channel::Keywords", PropType::LengthPrefixed},
+                                    {"System.Collections.Generic.IList<Sooloos.Broker.Api.ChannelStream> Channel::Streams", PropType::LengthPrefixed}}));
+    const Bytes words = BinaryWriter().flexInt(1).string("jazz").data(), streams = BinaryWriter().flexInt(2).flexLong(11).flexLong(12).data();
+    feed(g, encodeRequest(SrvPushObj, BinaryWriter().flexLong(10).flexInt(23).flexInt(1).integer(int64_t(words.size())).raw(words)
+                                          .flexInt(2).integer(int64_t(streams.size())).raw(streams).flexInt(0).data(), std::nullopt));
+    pushNode(g, 11, 13);
+    for (uint64_t i : {12, 13, 14})
+        pushNode(g, i, 0);
+    CHECK_EQ(g.reachableFrom({10}).size(), size_t(4));
+    g.startMarking({10});
+    CHECK(g.mark(UINT64_MAX));
+    const auto dead = g.unmarked();
+    REQUIRE(dead.size() == 1);
+    REQUIRE(dead.begin()->second.size() == 1);
+    CHECK_EQ(dead.begin()->second[0].oid, 14ull);
+}
+
 TEST_CASE(readLog)
 {
     ObjectGraph g;
