@@ -2780,7 +2780,13 @@ TEST_CASE(loomd2Zones)
                        + update(core, 20, {{"Mode", 1}, {"Channel", ObjRef{29}}, {"NowPlaying", ObjRef{0}}}) + FakeCore::flush());
          }},
         keep("live radio"),
-        {"drop", Json{{"fake", "dropBroker"}}},                                                // 24
+        {"details", callArgs("nowPlayingDetails", Json{{"on", true}})},                        // 24
+        {"a track", nullptr, zone({{"Mode", 0}, {"NowPlaying", ObjRef{2620}}})},               // 25
+        keep("a track"),
+        // The station again. The Core goes on naming the queue's track, which isn't what plays.
+        {"live radio over a queue", nullptr, zone({{"Mode", 1}})},                             // 27
+        keep("live radio over a queue"),
+        {"drop", Json{{"fake", "dropBroker"}}},                                                // 29
     };
     std::string log;
     const Json rec = record(LOOMD2_PATH, &log, steps, extend);
@@ -2837,9 +2843,16 @@ TEST_CASE(loomd2Zones)
     CHECK_EQ(jstr(radio, "artist"), std::string("Slow Tide"));
     CHECK_EQ(jstr(radio, "album"), std::string("Ana Reed"));
     CHECK_EQ(jint(radio, "length"), 200);
+    const View &track = (*seen)["a track"], &over = (*seen)["live radio over a queue"];
+    CHECK_EQ(jstr(jget(track.props, "nowPlayingInfo"), "oid"), std::string("2623"));
+    CHECK(!jstr(jget(track.props, "nowPlayingFile"), "trackKey").empty());
+    CHECK_EQ(jstr(jget(zone0(over), "nowPlaying"), "title"), std::string("Harbor FM"));
+    CHECK(jget(over.props, "nowPlayingInfo").empty());
+    CHECK(jget(over.props, "nowPlayingFile").empty());
+    CHECK(jget(over.props, "nowPlayingArtist").empty());
 
     // The link drops and comes back: so do the zones, and the selected one is the same.
-    const Json &back = jget(step(24), "props");
+    const Json &back = jget(step(29), "props");
     CHECK_EQ(jget(back, "zones").size(), size_t(1));
     CHECK_EQ(jstr(back, "currentZoneId"), kZoneIdHex);
 }

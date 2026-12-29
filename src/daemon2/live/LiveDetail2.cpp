@@ -1158,7 +1158,7 @@ void LiveSource2::loadNowPlayingFile()
 {
     DetailState &d = detail();
     const uint64_t track = m_npDetailsTrack;
-    if (!m_session || !track || track == d.npFileTrack)
+    if (!m_session || track == d.npFileTrack)
         return;
     d.npFileTrack = track;
     const int seq = ++d.npFileSeq;
