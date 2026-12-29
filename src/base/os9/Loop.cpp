@@ -135,6 +135,9 @@ bool Loop::runReady()
         any = true;
         if (d.fn && !(d.guarded && !d.guard)) {
             const Step step{"queued call"};
+#ifdef LOOM_STEP_TRACE
+            g_what = d.fn.target_type().name();
+#endif
             d.fn();
         }
         d.fn = nullptr;
@@ -161,6 +164,9 @@ bool Loop::runReady()
         any = true;
         const auto fn = s->fn;
         const Step step{"network"};
+#ifdef LOOM_STEP_TRACE
+        g_what = fn.target_type().name();
+#endif
         fn();
     }
     return any;

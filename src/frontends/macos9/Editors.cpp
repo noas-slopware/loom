@@ -316,27 +316,28 @@ void addField(Rows_ &rows, const std::string &key, const Json &u, const Pending 
             order[i] = i;
         static bool byRole = false;
         if (kind == "credits" && values.size() > 1) {
-            std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
-                const auto of = [&](size_t i) { return base::toLowerAscii(byRole ? jstr(values[i], "role") + " " + nameOf(values[i]) : nameOf(values[i]) + " " + jstr(values[i], "role")); };
-                return of(a) < of(b);
-            });
+            std::vector<std::string> by;
+            for (const Json &v : values)
+                by.push_back(base::toLowerAscii(byRole ? jstr(v, "role") + " " + nameOf(v) : nameOf(v) + " " + jstr(v, "role")));
+            std::stable_sort(order.begin(), order.end(), [&by](size_t a, size_t b) { return by[a] < by[b]; });
             rows.push_back(choice(key + "Order", "Sort by", {{"Name", false}, {"Role", true}}, byRole, [&d](const Json &v) {
                 byRole = v.get<bool>();
                 d.redo();
             }));
         }
-        for (const size_t i : order) {
-            const Json &v = values[i];
-            Json rest = values;
-            rest.erase(i);
-            rows.push_back(buttons({{"Remove", [all, rest] { all(rest); }}}, nameOf(v), jstr(v, "role")));
-        }
+        const auto shared = std::make_shared<const Json>(values);   // one for all the buttons: an album has hundreds of credits
+        for (const size_t i : order)
+            rows.push_back(buttons({{"Remove", [all, shared, i] {
+                                         Json rest = *shared;
+                                         rest.erase(i);
+                                         all(rest);
+                                     }}}, nameOf(values[i]), jstr(values[i], "role")));
         // What was taken out can come back.
         if (change.contains("values"))
             for (const Json &v : asArray(jget(u, "values")).empty() ? asArray(jget(u, "base")) : asArray(jget(u, "values")))
                 if (std::find(values.begin(), values.end(), v) == values.end())
-                    rows.push_back(buttons({{"Restore", [all, values, v] {
-                                                 Json next = values;
+                    rows.push_back(buttons({{"Restore", [all, shared, v] {
+                                                 Json next = *shared;
                                                  next.push_back(v);
                                                  all(next);
                                              }}}, nameOf(v), (jstr(v, "role").empty() ? "" : jstr(v, "role") + ", ") + std::string("removed")));
