@@ -350,7 +350,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-17 | Genre and tag chips | Album page | done Pages.cpp:125 |
 | DT-18 | Tabs | Album page | done Pages.cpp:767 (sections of one long page instead of tabs) |
 | DT-19 | Track filter | Album page | done Pages.cpp:610 (Filter This Page filters the tracks, with a no-match line.) |
-| DT-20 | Focus panel (^G) | Album page | in the code Pages.cpp |
+| DT-20 | Focus panel (^G) | Album page | done Pages.cpp:927 |
 | DT-21 | Disc header and disc actions | Album page | done Pages.cpp:1158 (Disc heads with Play disc; Disc Covers and Other Versions of Disc are in the Album menu.) |
 | DT-22 | Track row: number, title, state marks | Album page | done Pages.cpp:1176 |
 | DT-23 | Track credit info lines and playlists/tags | Album page | done Pages.cpp:1176 (Credit, playlist and tag lines under tracks.) |
@@ -372,10 +372,10 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-39 | Disc cover dialog | Album page | in the code Pages.cpp (Disc Covers submenu opens each disc's cover.) |
 | DT-40 | Big image dialog | Album page | done AlbumParts.cpp:130 |
 | DT-41 | Disc versions dialog | Album page | in the code AlbumParts.cpp (Other versions of a disc with tracks, format and source.) |
-| DT-42 | Track credits window | Album page | in the code Sheets.cpp (Album link, performers, sort by name or role.) |
+| DT-42 | Track credits window | Album page | done Sheets.cpp:61 (Album link, performers, sort by name or role.) |
 | DT-43 | Track credits menu | Album page | different Sheets.cpp (Menus and windows instead of pop-overs: Go to entries and the Credits window.) |
 | DT-44 | Credited-on listing dialog | Album page | done Pages.cpp:1206 (The "N tracks" link on a credit filters the album to that person's tracks.) |
-| DT-45 | Rating menu | Album page | in the code Pages.cpp (Rating menu shows the editorial rating.) |
+| DT-45 | Rating menu | Album page | done Pages.cpp:1064 (Rating menu shows the editorial rating.) |
 | DT-46 | Track info dialog | Album page | done Sheets.cpp:63 |
 | DT-47 | Lyrics window | Album page | done Sheets.cpp:66 |
 | DT-48 | Load, loading, error and deleted states | Artist page | done Pages.cpp:1382 (backend statusText) |
@@ -388,8 +388,8 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-55 | Genre and tag chips | Artist page | done Pages.cpp:125 |
 | DT-56 | Overview: albums in my library | Artist page | done Pages.cpp:1500 |
 | DT-57 | Top tracks strip | Artist page | done Pages.cpp:1445 |
-| DT-58 | Top tracks "view all" page | Artist page | in the code Pages.cpp |
-| DT-59 | menu_artist_view_all | Artist page | in the code Pages.cpp (View All Tracks and View All Albums.) |
+| DT-58 | Top tracks "view all" page | Artist page | done Pages.cpp:1463 |
+| DT-59 | menu_artist_view_all | Artist page | done Pages.cpp:1413 (View All Tracks and View All Albums.) |
 | DT-60 | Recommended / latest / appearances albums | Artist page | done Pages.cpp:1232 |
 | DT-61 | Featured collaboration and "Performing the music of" strips | Artist page | in the code Pages.cpp |
 | DT-62 | People strips | Artist page | done Pages.cpp:1572 |
@@ -399,7 +399,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-66 | Concerts | Artist page | done Pages.cpp:1549 (Concerts list with "No upcoming concerts.") |
 | DT-67 | Shows tab (nugs releases) | Artist page | in the code Pages.cpp (Loading and empty texts for nugs shows.) |
 | DT-68 | Discography tab: albums view | Artist page | done Pages.cpp:1275 |
-| DT-69 | Discography tab: recordings view | Artist page | in the code Pages.cpp |
+| DT-69 | Discography tab: recordings view | Artist page | done Pages.cpp:1311 |
 | DT-70 | Compositions tab | Artist page | done Pages.cpp:1331 |
 | DT-71 | All albums page | Artist page | in the code Pages.cpp (Groups expand in place, View menu filters and focuses, badges as text.) |
 | DT-72 | All album versions page | none | n/a (nothing in Roon 2.75 opens it) |

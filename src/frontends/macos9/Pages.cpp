@@ -948,7 +948,7 @@ void Pages::albumFocus()
             line("pick", "Picks", "");
         for (const Json &c : asArray(jget(prop(), "credited")))
             if (std::find(ids->begin(), ids->end(), jstr(c, "oid")) == ids->end())
-                line(jstr(c, "oid"), jstr(c, "name"), joined({jstr(c, "role"), std::to_string(jint(c, "trackCount"))}));
+                line(jstr(c, "oid"), jstr(c, "name"), joined({count(jint(c, "trackCount"), "track", "tracks"), jstr(c, "role")}));
         list->set(std::move(lines));
     };
     list->toggle = [this, ids, fill](int i) {
@@ -1493,7 +1493,7 @@ Pages::Blocks Pages::artist()
         const std::string sort = jstr(order, "sort").empty() ? "Popularity" : jstr(order, "sort");
         const bool up = jbool(order, "ascending");
         const auto by = [](const std::string &s, bool ascending) { return [=] { call("artistLibrarySort", Json{{"sort", s}, {"ascending", ascending}}); }; };
-        const auto entry = [&](const char *id, const char *text) { return Entry{.text = text, .run = by(id, std::string_view(id) != "Popularity"), .checked = sort == id}; };
+        const auto entry = [=](const char *id, const char *text) { return Entry{.text = text, .run = by(id, std::string_view(id) != "Popularity"), .checked = sort == id}; };
         return Action{.title = "View", .run = {}, .menu = [=] {
             return Entries{entry("Popularity", "Popularity"), entry("ReleaseDate", "Release date"), entry("Title", "Title"), {.text = "-"}, {.text = "Ascending", .run = by(sort, !up), .checked = up}};
         }};
