@@ -95,6 +95,9 @@ TEST_CASE(loomd2RoundG)
     // Roon's Drops create page is Roon identity: loomd2 has no dropsCreate prop.
     CHECK(!props(8).contains("dropsCreate"));
 
+    // Now Playing's gallery asks for the pictures of this album.
+    CHECK(!jstr(jget(jget(props(11), "nowPlayingFile"), "album"), "oid").empty());
+
     // np.bioperformers: both interesting people (Roon has a biography for each), the first one shown; picking the second
     // keeps it by performer and points nowPlayingArtist at it.
     std::string all;

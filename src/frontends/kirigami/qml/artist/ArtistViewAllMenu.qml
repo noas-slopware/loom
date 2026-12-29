@@ -5,7 +5,7 @@ import LoomKirigami
 
 // Roon's menu_artist_view_all: "View all tracks" opens the track browser and "View all albums" the album browser, both
 // with this performer as the Focus value (the same view the item menu's "View tracks in library" opens).
-// performerOid is the artist's PerformerLite oid; the page finds it from the artist's own track rows. Without one the
+// performerOid is the artist's PerformerLite oid; without one the
 // button opens the artist's item menu instead, which carries the same two entries.
 Controls.ToolButton {
     id: root

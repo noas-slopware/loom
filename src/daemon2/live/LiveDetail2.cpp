@@ -1246,6 +1246,7 @@ void LiveSource2::loadNowPlayingFile()
         // NP-38 / NP-40 / NP-45: the full Album's disc image, documents, metadata block and "Release information".
         if (const RoonObject *al = gr.object(detail().npAlbum)) {
             Json album = Json::object();
+            album["oid"] = std::to_string(al->oid);   // for its pictures
             albumDetailExtras(*al, {}, album);
             const int disc = std::max(1, tr->field("MediaNumber").toInt());
             out["discNumber"] = disc;

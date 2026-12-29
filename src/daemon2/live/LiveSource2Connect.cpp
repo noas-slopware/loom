@@ -583,6 +583,7 @@ void LiveSource2::openArtist(const std::string &key)
     };
     fetchArtistHead(key, wanted, [this, alive, key](uint64_t lite) {
         m_artistOid = lite;   // retained by fetchArtistHead, released on the next openArtist
+        m_roon.props().merge("artist", Json{{"oid", std::to_string(lite)}});   // for the menus, Focus, bookmarks and share cards
         // COMPOSITIONS tab, and the composer overview for classical composers (the Core's own test
         // for composer facets: IsClassicalComposer || Classicalness > 0.8, WorkTracksBrowser.Compute).
         loadArtistWorks();

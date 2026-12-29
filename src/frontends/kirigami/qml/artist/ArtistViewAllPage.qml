@@ -108,15 +108,7 @@ Kirigami.ScrollablePage {
     readonly property bool selectable: spec.items === "tracks" || spec.items === "albums"
     readonly property bool empty: spec.items === "related" ? (spec.rows || []).length === 0 : rows.length === 0
 
-    // The artist's PerformerLite oid, read off the artist's own track rows (artist.oid is not in the prop).
-    readonly property string performerOid: {
-        const key = String(ar.key || "");
-        for (const t of (ar.popularTracks || []).concat(ar.libraryTracks || []))
-            for (const p of (t.artists || []))
-                if (String(p.key) === key && p.oid)
-                    return String(p.oid);
-        return "";
-    }
+    readonly property string performerOid: String(ar.oid || "")
 
     // ---------------------------------------------------------------- selection (Ctrl+A / Ctrl+D)
     SelectionState {

@@ -199,6 +199,7 @@ TEST_CASE(loomd2AgentF)
     // The Discography: Roon's group header and "view all" title; the scenario's artist is a classical composer only, so
     // the View menu has no Recordings.
     const Json &artist1 = jget(props(1), "artist");
+    CHECK(!jstr(artist1, "oid").empty());   // Focus, bookmarks and share cards ask for it
     const Json &groups = jget(artist1, "discography");
     REQUIRE(groups.is_array() && !groups.empty());
     CHECK_EQ(jstr(groups[0], "title"), std::string("Main albums"));
