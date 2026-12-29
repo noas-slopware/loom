@@ -43,7 +43,7 @@ ZonesWindow::ZonesWindow(Rect where) : Window(Kind::Document, "Zones", where)
              return jstr(o, "typeText") + (jbool(o, "isPrivate") ? " (Private)" : "");
          }}});
     m_table->empty = "You don't have any zones! Go to Audio in Preferences and configure your audio devices.";
-    m_table->bold = [](const Json &r) { return !r.contains("output"); };
+    m_table->bold = [](const Json &r) { return jbool(r, "group"); };
     m_table->open = [this](int i, bool) { App::get().backend.selectZone(jstr(m_table->rows.row(i), "zone")); };
     m_table->selectionChanged = [this] { showControls(); };
     m_play = add<BevelButton>(Glyph::Play, [this] { App::get().backend.call("playpause", Json{{"zone", jstr(m_row, "zone")}}); });
@@ -88,6 +88,7 @@ void ZonesWindow::refresh()
             const bool one = outputs.is_array() && outputs.size() == 1;
             if (one)
                 row["volume"] = outputs[0], row["level"] = level(outputs[0]);
+            row["group"] = !one && outputs.is_array() && !outputs.empty();
             rows.push_back(row);
             if (!one && outputs.is_array())
                 for (const Json &o : outputs) {

@@ -85,8 +85,8 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-72 | Need help finding your Roon Server | Connect dialog, browser page while connecting | in the code Library.cpp (Enter Address with validation, Look Again and Help.) |
 | SH-73 | Starting the local server | none | n/a (Loom never starts a server) |
 | SH-74 | Waiting for the local server | Connect dialog, browser page while connecting | not exercised Browser.cpp:1057 (strip "Waiting for your Roon Server" with Choose a Roon Server… (own body text)) |
-| SH-75 | Waiting for a remote server | Connect dialog, browser page while connecting | in the code Library.cpp (update/legacy/upgrade/incompatible form with Core, Update Now/Relaunch, Retry Now, Choose a Server) |
-| SH-76 | Connection lost overlay | Connect dialog, browser page while connecting | in the code Browser.cpp (strip under the header, "Uh oh" after 30 s, Choose a Roon Server…) |
+| SH-75 | Waiting for a remote server | Connect dialog, browser page while connecting | done Browser.cpp:1057 (update/legacy/upgrade/incompatible form with Core, Update Now/Relaunch, Retry Now, Choose a Server) |
+| SH-76 | Connection lost overlay | Connect dialog, browser page while connecting | done Browser.cpp:1057 (strip under the header, "Uh oh" after 30 s, Choose a Roon Server…) |
 | SH-77 | Library loading, database update and load failures | Connect dialog, browser page while connecting | not exercised Browser.cpp:1065 (database update/optimizing/load-failed/incompatible page with the backend's title and lines) |
 | SH-78 | Corrupt database | Connect dialog, browser page while connecting | not exercised Browser.cpp:1074 (corrupt-database page with Backups…) |
 | SH-79 | Database storage unavailable | Connect dialog, browser page while connecting | not exercised Browser.cpp:1065 (storage-unavailable page from the backend title and lines) |
@@ -548,13 +548,13 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SV-79 | Search run and heading | Search page | done Browser.cpp:232 (Terms stay in the search field; loading and result states shown.) |
 | SV-80 | Top result | Search page | done Pages.cpp:1925 |
 | SV-81 | Result sections | Search page | done Pages.cpp:1925 (Sections with Show all; album results carry service badges.) |
-| SV-82 | Labels section | Search page | in the code Pages.cpp |
+| SV-82 | Labels section | Search page | not exercised Pages.cpp:1944 |
 | SV-83 | Classical layout | Search page | done Pages.cpp:1936 |
 | SV-84 | Live Radio first | Search page | done Browser.cpp:230 (Live Radio first only when searched from a radio page.) |
-| SV-85 | Section "More" view-all pages | Search page | in the code Pages.cpp (Show all expands in place and the page filter applies.) |
+| SV-85 | Section "More" view-all pages | Search page | done Page.cpp:391 (Show all expands in place and the page filter applies.) |
 | SV-86 | Filter on the results | Search page | done Pages.cpp:1290 (Filter This Page filters results.) |
 | SV-87 | Library-only toggle | Search page | done Pages.cpp:1290 (Everything or Only My Library, with Try Again after a timeout.) |
-| SV-88 | Remote timeout and error banners | Search page | in the code Pages.cpp (Banner and Try Again.) |
+| SV-88 | Remote timeout and error banners | Search page | not exercised Pages.cpp:1980 (Banner and Try Again.) |
 | SV-89 | Empty results | Search page | done Pages.cpp:595 (Terms and spelling hint.) |
 | SV-90 | nugs shows: Venues / Songs carousel | Search page | not exercised Pages.cpp |
 | SV-91 | Result selection and keys | Search page | in the code Page.cpp (Select All, Select None and filter.) |
@@ -564,7 +564,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SV-96 | Autocomplete as you type | Search field, list under it | different Browser.cpp (Suggestions only on the Search page.) |
 | SV-97 | "See all results" | Search field, list under it | done Pages.cpp:1884 (Return in the field runs the full search.) |
 | SV-98 | Searching and empty states | Search field, list under it | in the code Pages.cpp |
-| SV-99 | Remote timeout and error in the popup | Search field, list under it | in the code Pages.cpp |
+| SV-99 | Remote timeout and error in the popup | Search field, list under it | not exercised Pages.cpp:1980 |
 | SV-95 | Keyboard and dismissal | Search field, list under it | in the code Browser.cpp (Return runs, down arrow enters the list, Escape empties the field.) |
 
 ## Now playing, footer, queue, Roon Radio, volume, signal path, sleep timer
