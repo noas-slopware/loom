@@ -18,7 +18,7 @@ using Kind = FormRow::Kind;
 
 namespace {
 
-const int kEdge = 14, kGap = 6;
+const int kEdge = 14, kGap = 6, kLabelLine = 15;
 const RGBColor kGrey = {0x7777, 0x7777, 0x7777}, kHelp = {0x5555, 0x5555, 0x5555};
 
 void themeButton(const Rect &r, ThemeButtonKind kind, bool enabled, bool active, ThemeButtonValue value, bool pressed = false)
@@ -28,6 +28,17 @@ void themeButton(const Rect &r, ThemeButtonKind kind, bool enabled, bool active,
 }
 
 bool wideHelp(const FormRow &row) { return row.kind == Kind::Head || row.kind == Kind::Note || (row.kind == Kind::Buttons && row.label.empty()); }
+
+// Where a label too long for its column goes on to a second line, 0 when it fits.
+size_t labelBreak(const std::string &label, int room)
+{
+    if (textWidth(label, kThemeSystemFont) <= room)
+        return 0;
+    size_t at = 0;
+    for (size_t i = label.find(' '); i != std::string::npos && textWidth(label.substr(0, i), kThemeSystemFont) <= room; i = label.find(' ', i + 1))
+        at = i;
+    return at;
+}
 
 int buttonWidth(const std::string &title) { return std::max(58, textWidth(title, kThemeSystemFont) + 20); }
 
@@ -189,6 +200,8 @@ void Form::lay()
             l.helpTop = y + l.height + 2;
             l.height += 2 + wrapText({{row.help}}, wide ? m_width - 2 * kEdge : room, 0, l.help, l.helpScript, cut) * kTextLine;
         }
+        if (row.kind != Kind::Head && row.kind != Kind::Check && labelBreak(row.label + ":", left - 10))
+            l.height = std::max(l.height, 2 * kLabelLine + 4);
         y += l.height + (row.kind == Kind::Check ? 4 : kGap);
         m_laid.push_back(std::move(l));
     }
@@ -345,7 +358,12 @@ void Form::drawRow(size_t i, const Rect &r)
             RGBForeColor(&kGrey);
         else
             ForeColor(blackColor);
-        drawText(row.label + ":", rect(r.left + 4, y + 2, r.left + controlLeft() - 6, y + 20), kThemeSystemFont, teFlushRight);
+        const std::string label = row.label + ":";
+        const size_t cut = labelBreak(label, controlLeft() - 10);
+        const auto line = [&](const std::string &text, int top) { drawText(text, rect(r.left + 4, top, r.left + controlLeft() - 6, top + 18), kThemeSystemFont, teFlushRight); };
+        line(cut ? label.substr(0, cut) : label, y + 2);
+        if (cut)
+            line(label.substr(cut + 1), y + 2 + kLabelLine);
     }
     if (row.more) {
         const Rect m = on(moreBox(i)), arrow = box(m.left + 7, m.top + 8, 7, 4);

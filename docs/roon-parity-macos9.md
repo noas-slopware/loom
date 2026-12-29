@@ -636,7 +636,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-63 | Queue rows: layout and texts | Queue window | different Queue.cpp (Columns instead of covers; artist links via the item menu.) |
 | NP-64 | Queue groups: played, now playing, upcoming | Queue window | done Queue.cpp:160 (played and skipped dimmed, current bold with a mark, Show What Plays) |
 | NP-65 | Skipped items group | Queue window | different Queue.cpp (Flat queue list; Select > Skipped then Remove covers the group.) |
-| NP-66 | Queue row menu | Queue window | in the code Queue.cpp (Play This Now / From Here / Remove / View Parts in the Queue menu) |
+| NP-66 | Queue row menu | Queue window | done Queue.cpp:276 (Play This Now / From Here / Remove / View Parts in the Queue menu) |
 | NP-67 | Select, selection bar and selection menu | Queue window | in the code Queue.cpp (Select submenu; Select All/None in Edit) |
 | NP-68 | Move menu | Queue window | in the code Queue.cpp (Move to Next / Move to End) |
 | NP-69 | Remove selected | Queue window | done Queue.cpp:372 (Add to Playlist, Tag and Export.) |
@@ -671,7 +671,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-98 | Stage titles and explanations (Roon core stages) | Signal Path window | done Info.cpp:173 (stage titles and Learn more from the backend) |
 | NP-99 | Device and vendor DSP stages | Signal Path window | in the code Info.cpp (vendor stage titles and texts from the backend) |
 | NP-100 | Stage explanation popup | Signal Path window | in the code Info.cpp (explanation alert) |
-| NP-101 | Sleep timer dialog: duration and Set / Cancel | Sleep Timer dialog | in the code Devices.cpp (Sleep Timer form with a popup of durations and Cancel) |
+| NP-101 | Sleep timer dialog: duration and Set / Cancel | Sleep Timer dialog | done Devices.cpp:647 (Sleep Timer form with a popup of durations and Cancel) |
 | NP-102 | Sleep timer status line and badge | Sleep Timer dialog | in the code Player.cpp (Sleep and stop-after-track state shown.) |
 | NP-103 | Phone queue page | none | n/a (no phone layout) |
 
@@ -709,12 +709,12 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ZN-28 | Cancel grouping | Group Zones dialog | in the code Devices.cpp |
 | ZN-29 | Transfer dialog layout | Transfer dialog | different Devices.cpp (Pop-up of target zones instead of a list with headers and play buttons.) |
 | ZN-30 | Transfer action and errors | Transfer dialog | in the code Devices.cpp (Transferring… and the error are shown.) |
-| ZN-31 | Open Zone settings | Zone Settings dialog | in the code Devices.cpp |
-| ZN-32 | Zone name | Zone Settings dialog | in the code Devices.cpp (Name field is filled with the current name.) |
+| ZN-31 | Open Zone settings | Zone Settings dialog | done Devices.cpp:581 |
+| ZN-32 | Zone name | Zone Settings dialog | done Devices.cpp:581 (Name field is filled with the current name.) |
 | ZN-33 | Zone icon row | Zone Settings dialog | different Devices.cpp (Zone icons are product art; the icon is chosen by name.) |
 | ZN-34 | Zone icon picker | Zone Settings dialog | different Devices.cpp (Pop-up menu of names instead of an icon art grid.) |
-| ZN-35 | "Zone options" header | Zone Settings dialog | in the code Devices.cpp ("Zone options" head.) |
-| ZN-36 | Crossfade time | Zone Settings dialog | in the code Devices.cpp (backend turns analysis on) |
+| ZN-35 | "Zone options" header | Zone Settings dialog | done Devices.cpp:581 ("Zone options" head.) |
+| ZN-36 | Crossfade time | Zone Settings dialog | done Devices.cpp:581 (backend turns analysis on) |
 | ZN-37 | Volume leveling | Zone Settings dialog | in the code Devices.cpp |
 | ZN-38 | Target volume level | Zone Settings dialog | in the code Devices.cpp |
 | ZN-39 | Volume adjustment when loudness is unknown | Zone Settings dialog | in the code Devices.cpp |
@@ -833,30 +833,30 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | MU-14 | Manage presets dialog_manage_dsp_presets | MUSE window | in the code Muse.cpp (Rename/Delete submenus cover it) |
 | MU-15 | Apply changes | MUSE window | in the code Muse.cpp |
 | MU-16 | Settings menu menu_dsp_settings | MUSE window | in the code Muse.cpp (in the general pane, no gear menu) |
-| MU-17 | Automatically apply settings | MUSE window | in the code Muse.cpp |
+| MU-17 | Automatically apply settings | MUSE window | done Muse.cpp:541 |
 | MU-18 | Reset to default | MUSE window | in the code Muse.cpp |
 | MU-19 | Bypass all filters / restore | MUSE window | in the code Muse.cpp |
 | MU-20 | Filter list rows | MUSE window | different Muse.cpp (Names with check boxes instead of badge icons.) |
 | MU-21 | Drag a filter row to reorder | MUSE window | different Muse.cpp (Move Up and Move Down instead of drag.) |
-| MU-22 | Row menu menu_dsp_item: Move up / Move down | MUSE window | in the code Muse.cpp |
+| MU-22 | Row menu menu_dsp_item: Move up / Move down | MUSE window | done Muse.cpp:665 |
 | MU-23 | Enable/disable a whole filter | MUSE window | done Muse.cpp:663 |
-| MU-24 | "Remove filter" | MUSE window | in the code Muse.cpp |
+| MU-24 | "Remove filter" | MUSE window | done Muse.cpp:665 |
 | MU-25 | "Add filter" button and dialog_dsp_add_item | MUSE window | done Muse.cpp:486 (pop-up menu, no icons) |
-| MU-26 | Add-filter type keys and labels | MUSE window | in the code Muse.cpp (labels come from the backend) |
+| MU-26 | Add-filter type keys and labels | MUSE window | done Muse.cpp:530 (labels come from the backend) |
 | MU-27 | Editor pane when a kind has no panel | MUSE window | in the code Muse.cpp (Intro shown for kinds without a panel.) |
-| MU-30 | Explanation text | MUSE window: headroom | in the code Muse.cpp |
-| MU-31 | Headroom adjustment (dB) | MUSE window: headroom | in the code Muse.cpp |
-| MU-32 | Show clipping indicator | MUSE window: headroom | in the code Muse.cpp |
-| MU-33 | Mode dropdown | MUSE window: sample rate | in the code Muse.cpp |
+| MU-30 | Explanation text | MUSE window: headroom | done Muse.cpp:665 |
+| MU-31 | Headroom adjustment (dB) | MUSE window: headroom | done Muse.cpp:302 |
+| MU-32 | Show clipping indicator | MUSE window: headroom | done Muse.cpp:302 |
+| MU-33 | Mode dropdown | MUSE window: sample rate | done Muse.cpp:302 |
 | MU-34 | DSD sample rate | MUSE window: sample rate | in the code Muse.cpp |
 | MU-35 | Per-input-rate output table | MUSE window: sample rate | in the code Muse.cpp |
-| MU-36 | Conversion filter | MUSE window: sample rate | in the code Muse.cpp |
+| MU-36 | Conversion filter | MUSE window: sample rate | done Muse.cpp:302 |
 | MU-37 | Sigma-Delta modulator and SDM gain | MUSE window: sample rate | in the code Muse.cpp |
 | MU-38 | Parallelize modulator, native DSD processing | MUSE window: sample rate | in the code Muse.cpp |
-| MU-39 | DSD to PCM filter and gain | MUSE window: sample rate | in the code Muse.cpp |
-| MU-40 | Explanation and link | MUSE window: crossfeed | in the code Muse.cpp |
-| MU-41 | Preset | MUSE window: crossfeed | in the code Muse.cpp |
-| MU-42 | Cut frequency and feed level | MUSE window: crossfeed | in the code Muse.cpp |
+| MU-39 | DSD to PCM filter and gain | MUSE window: sample rate | done Muse.cpp:302 |
+| MU-40 | Explanation and link | MUSE window: crossfeed | done Muse.cpp:665 |
+| MU-41 | Preset | MUSE window: crossfeed | done Muse.cpp:302 |
+| MU-42 | Cut frequency and feed level | MUSE window: crossfeed | done Muse.cpp:302 |
 | MU-43 | Description | MUSE window: speakers | in the code Muse.cpp |
 | MU-44 | Per-speaker rows | MUSE window: speakers | in the code Muse.cpp (Invert phase only when supported.) |
 | MU-45 | Invert phase for all channels | MUSE window: speakers | in the code Muse.cpp |
@@ -875,18 +875,18 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | MU-58 | Band parameters | MUSE window: parametric EQ | different Muse.cpp (Number fields instead of sliders.) |
 | MU-59 | "Save/load EQ" menu menu_parametric_equalizer | MUSE window: parametric EQ | in the code Muse.cpp (Save/load menu; saving an existing name asks.) |
 | MU-60 | Expand/collapse the editor and Esc | MUSE window: parametric EQ | different Muse.cpp (The window resizes and zooms instead of an expand mode.) |
-| MU-61 | Operation list and empty state | MUSE window: procedural EQ | in the code Muse.cpp (different empty text) |
-| MU-62 | Add operation new_menu_peq_add_filter | MUSE window: procedural EQ | in the code Muse.cpp |
+| MU-61 | Operation list and empty state | MUSE window: procedural EQ | done Muse.cpp:380 (different empty text) |
+| MU-62 | Add operation new_menu_peq_add_filter | MUSE window: procedural EQ | done Muse.cpp:380 |
 | MU-63 | Operation menu new_menu_peq_filter: Enable / Disable / Remove | MUSE window: procedural EQ | in the code Muse.cpp |
 | MU-64 | Drag an operation to reorder | MUSE window: procedural EQ | different Muse.cpp (Move Up and Move Down instead of drag.) |
 | MU-65 | Parametric equalizer operation | MUSE window: procedural EQ | in the code Muse.cpp |
 | MU-66 | Generic IIR filter (sos) | MUSE window: procedural EQ | in the code Muse.cpp |
-| MU-67 | Mix (remix) rules | MUSE window: procedural EQ | in the code Muse.cpp |
+| MU-67 | Mix (remix) rules | MUSE window: procedural EQ | done Muse.cpp:380 |
 | MU-68 | Add mixing rule dialog_dsp_peq_add_mixing_rule | MUSE window: procedural EQ | in the code Muse.cpp (Add Mixing Rule dialog.) |
 | MU-69 | Delay operation | MUSE window: procedural EQ | in the code Muse.cpp (Hidden delay channels follow Show all channels.) |
 | MU-70 | Volume operation | MUSE window: procedural EQ | in the code Muse.cpp |
 | MU-71 | Invert phase and Mute channels operations, "Apply to channels:" | MUSE window: procedural EQ | in the code Muse.cpp |
-| MU-72 | Show all channels | MUSE window: procedural EQ | in the code Muse.cpp (Show all channels applies to delay rows and channel boxes.) |
+| MU-72 | Show all channels | MUSE window: procedural EQ | done Muse.cpp:380 (Show all channels applies to delay rows and channel boxes.) |
 | MU-73 | Load the database when the editor opens | MUSE window: headphone EQ | different Muse.cpp (The logo is brand art; own line names the open headphone database.) |
 | MU-74 | Browse vendors, products, presets | MUSE window: headphone EQ | different Muse.cpp (Manufacturer and Model pop-ups with preset rows and All Manufacturers.) |
 | MU-75 | Search | MUSE window: headphone EQ | in the code Muse.cpp (Search field with "No matches" text; clearing the field resets.) |

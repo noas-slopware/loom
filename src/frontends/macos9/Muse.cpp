@@ -318,6 +318,8 @@ void addControl(std::vector<FormRow> &rows, const Json &c)
         row.most = jdouble(c, "max") * by;
         row.step = by > 1 ? 1 : jdouble(c, "step");
         row.unit = by > 1 ? "%" : jstr(c, "unit");
+        if (const std::string twice = " (" + row.unit + ")"; row.label.ends_with(twice))
+            row.label.resize(row.label.size() - twice.size());   // it is behind the field
         if (const std::string range = jstr(c, "rangeHint"); !range.empty())
             row.help += (row.help.empty() ? "" : "\n") + range;
         if (!jstr(c, "minLabel").empty())

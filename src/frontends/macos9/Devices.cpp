@@ -646,7 +646,7 @@ void zoneSettings()
 
 void sleepTimer()
 {
-    showForm("Sleep Timer", 340, 110, {"zoneSettings", "currentZone"}, [](FormDialog &) {
+    showForm("Sleep Timer", 340, 140, {"zoneSettings", "currentZone"}, [](FormDialog &) {
         const Json &s = prop("zoneSettings");
         const bool ending = jbool(s, "sleepPendingAtTrackEnd") || jbool(App::get().zone(), "sleepPendingAtTrackEnd"), on = jbool(s, "sleepOn");
         std::vector<Option> times = {{"Off", 0}, {"15 minutes", 15}, {"30 minutes", 30}, {"45 minutes", 45}, {"1 hour", 60}, {"2 hours", 120}};
