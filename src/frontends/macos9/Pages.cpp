@@ -924,6 +924,17 @@ std::map<std::string, bool> partsOf(const std::string &chosen)
 
 } // namespace
 
+// Whose tracks the album page shows. Opened from the albums an artist made with somebody else: that artist's.
+std::string Pages::whosePart() const
+{
+    std::string theirs;
+    if (const std::string who = jstr(m_args, "with"); !who.empty())
+        for (const Json &c : asArray(jget(prop(), "credited")))
+            if (jstr(c, "key") == who)
+                theirs = jstr(c, "oid");
+    return chosen("part", theirs);
+}
+
 void Pages::albumFocus()
 {
     auto d = std::make_unique<Dialog>("Focus on This Album", 400, 300);
@@ -933,7 +944,7 @@ void Pages::albumFocus()
     auto *list = raw->add<CheckList>();
     const auto ids = std::make_shared<std::vector<std::string>>();
     const auto fill = [this, list, ids] {
-        const auto now = partsOf(chosen("part", ""));
+        const auto now = partsOf(whosePart());
         std::vector<CheckList::Line> lines;
         ids->clear();
         const auto line = [&](const std::string &id, const std::string &text, const std::string &note) {
@@ -952,7 +963,7 @@ void Pages::albumFocus()
         list->set(std::move(lines));
     };
     list->toggle = [this, ids, fill](int i) {
-        auto now = partsOf(chosen("part", ""));
+        auto now = partsOf(whosePart());
         const std::string &id = (*ids)[size_t(i)];
         if (const auto at = now.find(id); at == now.end())
             now[id] = true;
@@ -1038,7 +1049,7 @@ Pages::Blocks Pages::album()
                              some.sub.push_back({.text = "All Tracks", .run = [this] {
                                                      m_chosen["disc"] = "";
                                                      choose("part", "");
-                                                 }, .checked = chosen("disc", "").empty() && chosen("part", "").empty()});
+                                                 }, .checked = chosen("disc", "").empty() && whosePart().empty()});
                              const Json &songs = jget(prop(), "tracks");
                              std::set<int> discs;
                              for (const Json &r : asArray(songs))
@@ -1124,7 +1135,7 @@ Pages::Blocks Pages::album()
     const Json &list = jget(a, "tracks");
     const int only = std::atoi(chosen("disc", "0").c_str());
     // One person's tracks, or the live ones or picks.
-    const auto parts = partsOf(chosen("part", ""));
+    const auto parts = partsOf(whosePart());
     std::map<std::string, std::set<std::string>> theirTracks;
     std::map<std::string, std::string> partNames = {{"live", "live music"}, {"pick", "a pick"}};
     for (const Json &c : asArray(jget(a, "credited")))
@@ -1181,7 +1192,7 @@ Pages::Blocks Pages::album()
     if (std::any_of(t.rows.begin(), t.rows.end(), [](const Json &r) { return !jstr(r, "artist").empty(); }))
         t.columns.push_back({"", 150, field("artist")});
     if (mixed)
-        t.columns.push_back({"", 64, field("format")});
+        t.columns.push_back({"", 84, field("format")});
     if (std::any_of(t.rows.begin(), t.rows.end(), [](const Json &r) { return jbool(r, "hasLyrics") || jbool(r, "hasLrc"); }))
         t.columns.push_back({"", 48, [](const Json &r) { return std::string(jbool(r, "hasLyrics") || jbool(r, "hasLrc") ? "Lyrics" : ""); }});
     t.columns.push_back({"", 32, [](const Json &r) { return std::string(jbool(r, "favorite") ? "♥" : ""); }, {}, teCenter});
@@ -1515,6 +1526,8 @@ Pages::Blocks Pages::artist()
         Block b = covers(id, jstr(g, "title"), jget(g, "albums"), "album");
         const int have = int(asArray(jget(g, "albums")).size());
         b.total = size_t(jint(g, "total"));
+        if (!jstr(g, "collaborator").empty())   // their part in it, as Roon opens it
+            b.open = [with = jstr(a, "key")](const Json &row, bool apart) { App::get().open("album", Json{{"key", jstr(row, "key")}, {"with", with}}, apart); };
         add(out, std::move(b));
         if (!jbool(g, "more") || !whole || !whole(id))
             continue;

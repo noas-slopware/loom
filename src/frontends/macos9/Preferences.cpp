@@ -3,6 +3,7 @@
 #include "App.h"
 #include "Dates.h"
 #include "Devices.h"
+#include "Editors.h"
 #include "Files.h"
 #include "FormRows.h"
 #include "Library.h"
@@ -400,8 +401,8 @@ void profileDialog(const Json &p)
     const std::string born = jstr(p, "birthDate");
     auto st = std::make_shared<Draft>(Draft{jstr(p, "name"), born.size() == 8 ? born.substr(0, 4) + "-" + born.substr(4, 2) + "-" + born.substr(6) : born});
     const std::string oid = jstr(p, "oid").empty() ? jstr(p, "id") : jstr(p, "oid");
-    const bool had = !jstr(p, "image").empty();
-    showForm(oid.empty() ? "New Profile" : "Edit Profile", 420, oid.empty() ? 160 : 220, {}, [st, oid, had](FormDialog &d) {
+    const std::string was = jstr(p, "image");
+    showForm(oid.empty() ? "New Profile" : "Edit Profile", 420, oid.empty() ? 160 : 326, {}, [st, oid, was](FormDialog &d) {
         d.enableDefault(!base::trimmed(st->name).empty());
         FormRow birth = field("birth", "Birth date", st->birth, [st](const std::string &t) { st->birth = base::trimmed(t); });
         birth.help = "YYYY-MM-DD, or empty. Your age and birthday are used to improve and personalize music recommendations. Roon never shares your age with anyone.";
@@ -409,7 +410,10 @@ void profileDialog(const Json &p)
                           st->name = t;
                           d.enableDefault(!base::trimmed(t).empty());
                       }), birth};
-        if (!oid.empty())
+        if (!oid.empty()) {
+            const std::string shown = !st->picture.empty() ? "file:" + st->picture : st->noPicture ? "" : was;
+            if (!shown.empty())
+                addPicture(rows, shown, "Picture", d);
             rows.push_back(buttons({{"Choose Picture…", [st, &d] {
                                          if (const auto files = chooseFiles("Choose a picture (PNG or JPEG).", {"png", "jpg", "jpeg"}, false); !files.empty())
                                              st->picture = files[0], st->noPicture = false;
@@ -418,7 +422,8 @@ void profileDialog(const Json &p)
                                          st->picture.clear();
                                          st->noPicture = true;
                                          d.redo();
-                                     }, !st->picture.empty() || (had && !st->noPicture)}}, "Picture", st->picture.empty() ? st->noPicture ? "It will be removed." : "" : st->picture.substr(st->picture.find_last_of(":/") + 1)));
+                                     }, !shown.empty()}}, shown.empty() ? "Picture" : "", st->picture.empty() ? st->noPicture && !was.empty() ? "It will be removed." : "" : macPath(st->picture)));
+        }
         return rows;
     }, [st, oid, born](FormDialog &d) {
         d.button(oid.empty() ? "Create" : "Save", [st, oid, born] {

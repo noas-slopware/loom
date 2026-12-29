@@ -18,7 +18,7 @@
 
 namespace loom::macos9 {
 
-using ImageKey = std::pair<std::string, int>;   // key, side in pixels
+using ImageKey = std::pair<std::string, int>;   // key (or a web address, or "file:" and a path), side in pixels
 
 class Images {
 public:

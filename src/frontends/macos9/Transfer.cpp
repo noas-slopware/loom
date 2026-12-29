@@ -43,7 +43,7 @@ void exportToFolder()
         const size_t n = asArray(jget(info, "tracks")).size();
         d.enableDefault(!st->dest.empty() && n > 0);
         return Rows_{note(jbool(info, "loading") ? "Loading…" : std::format("{} {} will be exported. Streaming content will not be exported.", n, words("track", n))),
-                     fact("Folder", st->dest.empty() ? "None chosen" : st->dest),
+                     fact("Folder", st->dest.empty() ? "None chosen" : macPath(st->dest)),
                      buttons({{"Choose Folder…", [st, &d] {
                                    if (const std::string to = chooseFolder("Select destination folder for export"); !to.empty())
                                        st->dest = to;

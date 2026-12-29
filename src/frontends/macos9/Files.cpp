@@ -32,6 +32,12 @@ pascal Boolean wanted(AEDesc *item, void *info, void *, NavFilterModes)
     if (g_extensions.empty() || (item->descriptorType == typeFSS && static_cast<NavFileOrFolderInfo *>(info)->isFolder))
         return true;
     FSSpec spec;
+    if (item->descriptorType == typeFSS) {   // a Mac's own files say what they are and may have no extension
+        const OSType type = static_cast<NavFileOrFolderInfo *>(info)->fileAndFolder.fileInfo.finderInfo.fdType;
+        const char *means = type == 'JPEG' ? "jpg" : type == 'PNGf' ? "png" : "";
+        if (std::find(g_extensions.begin(), g_extensions.end(), means) != g_extensions.end())
+            return true;
+    }
     if (item->descriptorType != typeFSS || AEGetDescData(item, &spec, sizeof spec) != noErr)
         return true;
     const std::string name = base::toLowerAscii(std::string(reinterpret_cast<const char *>(spec.name) + 1, spec.name[0]));
@@ -122,6 +128,13 @@ bool saveFile(const std::string &message, const std::string &name, const std::st
     if (err != noErr)
         ask("The file couldn't be saved.", err == dskFulErr ? "The disk is full." : err == wPrErr || err == vLckdErr ? "The disk is locked." : "Error " + std::to_string(err) + ".", {{"OK"}});
     return err == noErr;
+}
+
+std::string macPath(std::string path)
+{
+    for (char &c : path)
+        c = c == '/' ? ':' : c == ':' ? '/' : c;
+    return path.starts_with(':') ? path.substr(1) : path;
 }
 
 std::string chooseFolder(const std::string &message)

@@ -3,6 +3,7 @@
 #include "Backend.h"
 
 #include "base/Job.h"
+#include "base/System.h"
 #include "daemon2/live/ExportCover2.h"
 #include "daemon2/live/HttpFetch2.h"
 
@@ -13,6 +14,7 @@ namespace loom::macos9 {
 namespace {
 Images *g_images;
 const size_t kAtOnce = 4;
+const std::string_view kFile = "file:";
 
 // A picture from the web is any format in any size: on white, and no larger than it is shown (an average of the pixels).
 Cover fit(const daemon2::media::Bitmap &b, int side)
@@ -77,11 +79,36 @@ void Images::next()
                 return;
             if (key.first.empty() || m_images.contains(key) || m_loading.contains(key))
                 continue;
+            // A picture that didn't come from the Core: read or decoded apart from the loop.
+            const auto decode = [this, key, g = m_life.guard()](std::string body) {
+                auto made = std::make_shared<Cover>();
+                const auto finish = [this, key, g, made] {
+                    base::Loop::instance().post([this, key, g, made] {
+                        if (!g)
+                            return;
+                        m_loading.erase(key);
+                        done(key, std::move(*made));
+                    });
+                };
+                base::startJob([key, body = std::make_shared<std::string>(std::move(body)), made, finish] {
+                    if (key.first.starts_with(kFile))
+                        if (auto file = base::readFile(key.first.substr(kFile.size())))
+                            *body = std::move(*file);
+                    if (const auto b = daemon2::media::decodeImage(*body))
+                        *made = fit(*b, key.second);
+                    finish();
+                }, [finish](const std::string &) { finish(); });
+            };
+            if (key.first.starts_with(kFile)) {
+                m_loading.insert(key);
+                decode({});
+                continue;
+            }
             const std::string url = Backend::get().state.artUrl(key.first, key.second);
             if (url.empty())
                 continue;
             m_loading.insert(key);
-            daemon2::net::httpFetchAsync(base::Loop::instance(), {.url = url, .timeoutMs = 20000}, [this, key, g = m_life.guard()](std::optional<daemon2::net::HttpResponse> r) {
+            daemon2::net::httpFetchAsync(base::Loop::instance(), {.url = url, .timeoutMs = 20000}, [this, key, decode, g = m_life.guard()](std::optional<daemon2::net::HttpResponse> r) {
                 if (!g)
                     return;
                 if (!r || r->status != 200) {
@@ -92,20 +119,7 @@ void Images::next()
                     return;
                 }
                 if (key.first.starts_with("http")) {
-                    auto made = std::make_shared<Cover>();
-                    const auto finish = [this, key, g, made] {
-                        base::Loop::instance().post([this, key, g, made] {
-                            if (!g)
-                                return;
-                            m_loading.erase(key);
-                            done(key, std::move(*made));
-                        });
-                    };
-                    base::startJob([body = std::make_shared<std::string>(std::move(r->body)), made, side = key.second, finish] {
-                        if (const auto b = daemon2::media::decodeImage(*body))
-                            *made = fit(*b, side);
-                        finish();
-                    }, [finish](const std::string &) { finish(); });
+                    decode(std::move(r->body));
                     return;
                 }
                 m_decoder.decode(base::Bytes(r->body), [this, key](Cover c) {

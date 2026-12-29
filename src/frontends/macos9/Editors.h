@@ -16,6 +16,8 @@ void movePlaylists(const std::vector<std::string> &oids);
 // A new playlist's name and folder ("": the top level).
 void askPlaylist(const std::string &title, const std::string &button, const std::string &name, const std::string &folder, std::function<void(const std::string &name, const std::string &folder)> done);
 void addStation();
+// A picture as a row: the Server's by its key, or what was chosen ("file:" and a path, or a web address). It comes when it has been fetched.
+void addPicture(std::vector<FormRow> &rows, const std::string &key, const std::string &label, FormDialog &d);
 void identifyAlbum(const std::string &oid);
 void groupTracks(const Json &start);   // {albums: [...]} or {tracks: [...]}
 

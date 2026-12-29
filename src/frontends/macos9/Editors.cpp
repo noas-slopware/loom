@@ -237,7 +237,8 @@ void addSources(FormRow &row, const std::string &key, const Json &u, const Pendi
         row.help = jstr((*pending)[key], "pref") == "meta" ? "Will be Roon's." : jstr((*pending)[key], "pref") == "file" ? "Will be the file's." : jstr((*pending)[key], "pref") == "base" ? "Will be the best one." : "Changed.";
 }
 
-// A picture of the Server's as a row; it comes when it has been fetched.
+} // namespace
+
 void addPicture(Rows_ &rows, const std::string &key, const std::string &label, FormDialog &d)
 {
     struct Preview {
@@ -257,6 +258,8 @@ void addPicture(Rows_ &rows, const std::string &key, const std::string &label, F
                             showPicture(key, label);
                     }});
 }
+
+namespace {
 
 // A menu's entry for choosing a country, before what is there.
 void addCountries(FormRow &row, std::function<void(const std::string &)> put)
@@ -379,8 +382,9 @@ void addField(Rows_ &rows, const std::string &key, const Json &u, const Pending 
         const Json &v = jget(u, "value").is_object() ? jget(u, "value") : jget(u, "base");
         const Json &file = jget(change, "upload");
         const std::string upload = jstr(file, jget(file, "path").is_string() ? "path" : "from"), picture = jstr(v, "key");
-        if (upload.empty() && !picture.empty())
-            addPicture(rows, picture, label, d);
+        const std::string preview = upload.empty() ? picture : jget(file, "path").is_string() ? "file:" + upload : upload;
+        if (!preview.empty())
+            addPicture(rows, preview, label, d);
         FormRow r = buttons({{"Choose Picture…", [put] {
                                   if (const std::string path = pictureFile(); !path.empty())
                                       put(Json{{"pref", "edit"}, {"upload", Json{{"path", path}}}});
@@ -399,10 +403,10 @@ void addField(Rows_ &rows, const std::string &key, const Json &u, const Pending 
                                               put(Json{{"pref", "edit"}, {"upload", Json{{"data", base::base64Encode(r->body)}, {"from", url}}}});
                                       });
                                   });
-                              }}}, upload.empty() && !picture.empty() ? "" : label);
+                              }}}, preview.empty() ? label : "");
         addSources(r, key, u, pending, d);
         if (!upload.empty())
-            r.help = upload;
+            r.help = jget(file, "path").is_string() ? macPath(upload) : upload;
         else if (r.help.empty() && jint(v, "width"))
             r.help = std::format("{} x {} pixels", jint(v, "width"), jint(v, "height"));
         else if (r.help.empty() && picture.empty())
@@ -850,13 +854,15 @@ void discEditor(const std::string &album, const Json &disc, int count)
                       choice("art", "Disc artwork", {{"Prefer Best", "base"}, {"Prefer Roon", "meta"}, {"Prefer File", "file"}, {"My Picture", "edit"}}, st->art, [st, &d](const Json &v) {
                           st->art = v.get<std::string>();
                           d.redo();
-                      }),
-                      buttons({{"Choose Picture…", [st, &d] {
-                                    if (const std::string path = pictureFile(); !path.empty())
-                                        st->upload = path, st->art = "edit";
-                                    d.redo();
-                                }}}, "", st->upload),
-                      head("Revert edits", jbool(disc, "identified") && !link.empty() ? "Reverting the title also removes the link to " + link + ", and the year and artwork that came from it." : "")};
+                      })};
+        if (st->art == "edit" && !st->upload.empty())
+            addPicture(rows, "file:" + st->upload, "", d);
+        rows.push_back(buttons({{"Choose Picture…", [st, &d] {
+                                     if (const std::string path = pictureFile(); !path.empty())
+                                         st->upload = path, st->art = "edit";
+                                     d.redo();
+                                 }}}, "", st->art == "edit" ? macPath(st->upload) : ""));
+        rows.push_back(head("Revert edits", jbool(disc, "identified") && !link.empty() ? "Reverting the title also removes the link to " + link + ", and the year and artwork that came from it." : ""));
         for (const char *key : {"Title", "Year", "Artwork"})
             rows.push_back(check(key, st->revert.contains(key), [st, key, &d](bool on) {
                 on ? void(st->revert.insert(key)) : void(st->revert.erase(key));
@@ -1161,7 +1167,7 @@ void groupTracks(const Json &start)
             return;
         *asked = now;
         if (now == "fix")
-            ask(jstr(fix, "text"), jstr(fix, "text2"), {{jstr(fix, "organize"), [] { call("albumizerOrganize"); }}, {jstr(fix, "skip"), back}});
+            ask(jstr(fix, "text"), jstr(fix, "text2"), {{capitals(jstr(fix, "organize")), [] { call("albumizerOrganize"); }}, {jstr(fix, "skip"), back}});
         else if (now == "save")
             ask(jstr(sure, "title"), jstr(sure, "text"), {{"Save", [] { call("albumizerSave", Json{{"confirmDuplicates", true}}); }}, {"Cancel", back}});
     };
@@ -1441,9 +1447,9 @@ void stationEditor(const std::string &key)
         list("languages", "Languages", "Language:");
         list("urls", "Stream URLs", "Stream URL:");
         const bool gone = st->changed.contains("removeImage");
-        if (const std::string image = jstr(st->was, "image"); !gone && !st->changed.contains("image") && !image.empty())
+        if (const std::string image = st->changed.contains("image") ? "file:" + jstr(st->changed, "image") : jstr(st->was, "image"); !gone && !image.empty())
             addPicture(rows, image, "", d);
-        rows.push_back(head("Image", gone ? "It will be removed." : st->changed.contains("image") ? jstr(st->changed, "image") : ""));
+        rows.push_back(head("Image", gone ? "It will be removed." : st->changed.contains("image") ? macPath(jstr(st->changed, "image")) : ""));
         rows.push_back(buttons({{"Choose Image…", [st, &d] {
                                      if (const std::string path = pictureFile(); !path.empty()) {
                                          st->changed.erase("removeImage");

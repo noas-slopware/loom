@@ -755,7 +755,7 @@ void Browser::changed(const std::set<std::string> &names)
         if (m_table)
             m_table->showSort(jstr(now, "key"), jbool(now, "asc"));
     }
-    if ((names.contains("browserViews") || names.contains("albumsView")) && focus() != m_filter)
+    if ((names.contains("browserViews") || names.contains("albumsView")) && focus() != m_filter && library() != "playlists")
         m_filter->set(jstr(viewOf(m_spec->sorts), "filter"));
     if (names.contains("browserViews") || names.contains("albumsView"))
         status();
@@ -767,7 +767,7 @@ void Browser::filter(const std::string &text)
         Backend::get().setTagsView(Json{{"filter", text}});
     else if (m_place.page == "folder")
         Backend::get().call("openFolder", Json{{"location", jstr(m_place.args, "location")}, {"path", jstr(m_place.args, "path")}, {"filter", text}});
-    else if (!library().empty())
+    else if (!library().empty() && library() != "playlists")   // those are all here and nothing narrows them on the way
         changeView(library(), "filter", text);
     else if (!m_spec)
         m_pages.filter(base::trimmed(text));

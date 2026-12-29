@@ -69,6 +69,7 @@ private:
     void shelf(const std::string &service, const std::string &method, int count, const Json &more = Json::object());
     void list(const std::string &name, Json args);
     void choose(const std::string &what, const std::string &id);
+    std::string whosePart() const;
     std::string chosen(const std::string &what, const std::string &otherwise) const;
     Action choice(const std::string &what, const std::string &otherwise, std::vector<std::pair<std::string, std::string>> options);
     std::vector<Action> playActions(const std::string &category, std::function<void(const std::string &how)> play) const;

@@ -18,7 +18,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-06 | Back / forward history with Ctrl+Left / Ctrl+Right | Browser: Back and Forward, saved windows | done App.cpp:762 (Back/Forward on Cmd-[ / Cmd-] (Cmd-arrows are previous/next here)) |
 | SH-07 | Page restore from a saved bookmark | Browser: Back and Forward, saved windows | not exercised Bookmarks.cpp:176 |
 | SH-08 | Loading / failed saved page | Browser: Back and Forward, saved windows | not exercised Bookmarks.cpp:176 ("Looking for…" on the status line, then the page or "Error loading saved page") |
-| SH-09 | Navigation stack survives restarts (per Core) | Browser: Back and Forward, saved windows | in the code App.cpp |
+| SH-09 | Navigation stack survives restarts (per Core) | Browser: Back and Forward, saved windows | done Browser.cpp:416 |
 | SH-10 | Dialog / popup stack | Movable modal dialogs, one above another | done App.cpp:531 (movable modal dialog stack, native popup menus) |
 | SH-11 | Generic confirmation window | Browser: Back and Forward, saved windows | done Dialog.cpp:24 (StandardAlert-style ask()) |
 | SH-12 | Busy spinner window | Browser: Back and Forward, saved windows | different Pages.cpp (No animation: status texts replace Roon's spinner window.) |
@@ -182,7 +182,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-62 | Page menu: Clear all played | Listen Later page | not exercised PageBar.cpp:345 (Clear All Played) |
 | HM-63 | Page menu test entries | none | n/a (dev/test) |
 | HM-64 | Played section marker and jumps | Listen Later page | not exercised PageBar.cpp:347 (Jump to Played and Back; played rows are dimmed.) |
-| HM-65 | Filter box | Listen Later page | in the code Browser.cpp (filter field (Shift-Cmd-F)) |
+| HM-65 | Filter box | Listen Later page | done Browser.cpp:764 (filter field (Shift-Cmd-F)) |
 | HM-66 | Listen Later preferences dialog | Listen Later page | done Preferences.cpp:178 (duration and percentage thresholds as choices) |
 | HM-67 | Settings rows for Listen Later | Listen Later page | done Preferences.cpp:171 (Show on Home plus the thresholds) |
 | HM-68 | Select items and bulk actions | Listen Later page | not exercised ItemMenu.cpp:267 (multi-selection with item menu (context listenLater)) |
@@ -211,7 +211,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-07 | Empty results while narrowed | Browser header, second row | done Browser.cpp:865 (Filtering and counts are there.) |
 | LB-08 | Select all and none | Browser header, second row | done Table.cpp:465 (Select All / Select None; Shift/Cmd click) |
 | LB-09 | Type to jump (alpha navigation) | Browser header, second row | done Browser.cpp:320 |
-| LB-10 | Play everything in view (Loom addition) | Browser header, second row | in the code App.cpp (Play Everything in View; a Loom addition, not in Roon.) |
+| LB-10 | Play everything in view (Loom addition) | Browser header, second row | done App.cpp:809 (Play Everything in View; a Loom addition, not in Roon.) |
 | LB-11 | Column header menu | Focus dialog | done Focus.cpp:306 (Match All/Any popup for columns that have a mode) |
 | LB-12 | Pin a column | Focus dialog | different Focus.cpp (Focus window lists one category at a time; there are no columns to pin.) |
 | LB-13 | Panel paging and loading | Focus dialog | done Focus.cpp:486 (column list plus value list instead of paged columns) |
@@ -287,7 +287,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-83 | Stations | Genre page | done Pages.cpp:361 (stations block) |
 | LB-84 | Subgenres header and sort | Genre page | in the code Preferences.cpp (Sort setting is in Preferences.) |
 | LB-85 | Genre not found | Genre page | not exercised Pages.cpp:1759 (Genre not-found text is there.) |
-| LB-86 | Play genre (Loom addition) | Genre page | in the code Pages.cpp (play actions on the genre head) |
+| LB-86 | Play genre (Loom addition) | Genre page | done Pages.cpp:1775 (play actions on the genre head) |
 | LB-87 | Title and owner dropdown | Tags grid | done PageBar.cpp:242 (Whose popup and New Tag.) |
 | LB-88 | Sort | Tags grid | not exercised Browser.cpp:1278 (View > Sort By: picking the current sort again flips it (menu only; the pop-up ignores a re-pick)) |
 | LB-89 | Filter and "/" | Tags grid | not exercised Browser.cpp:106 (filter field (Shift-Cmd-F)) |
@@ -297,7 +297,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-93 | Title, folder name and counts | Playlists grid and table | different Browser.cpp (Folder name is the title; counts are in the Folders menu.) |
 | LB-94 | Folder tiles and navigation | Playlists grid and table | different PageBar.cpp (Folders popup with hierarchy and counts instead of tiles.) |
 | LB-95 | Sort options | Playlists grid and table | done Browser.cpp:1278 (View > Sort By: picking the current sort again flips it (menu only; the pop-up ignores a re-pick)) |
-| LB-96 | Filter | Playlists grid and table | in the code Browser.cpp (Filter narrows playlists; no-match text.) |
+| LB-96 | Filter | Playlists grid and table | done Browser.cpp:764 (Filter narrows playlists; no-match text.) |
 | LB-97 | New menu | Playlists grid and table | done PageBar.cpp:313 |
 | LB-98 | Folder menu | Playlists grid and table | done PageBar.cpp:295 (Rename / Move / Delete Folder) |
 | LB-99 | New or rename folder dialog | Playlists grid and table | not exercised PageBar.cpp:284 (Folder name errors are shown.) |
@@ -311,12 +311,12 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-107 | Pick the kind | New Smart Playlist dialog | done App.cpp:685 (File > New Smart Playlist.) |
 | LB-108 | Name and create | New Smart Playlist dialog | done Focus.cpp:541 (Name dialog with focus summary and error.) |
 | LB-109 | Edit an existing smart playlist's focus | New Smart Playlist dialog | in the code PageBar.cpp (Edit Focus… opens the browser with Save Focus / Cancel (:276); focus summary in the status note) |
-| LB-110 | Details-page columns menu | New Smart Playlist dialog | in the code Browser.cpp |
+| LB-110 | Details-page columns menu | New Smart Playlist dialog | done Browser.cpp:934 |
 | LB-111 | Top level: title and sections | Folders table | done Browser.cpp:150 (Favorites popup menu.) |
 | LB-112 | Folder page header and breadcrumbs | Folders table | done PageBar.cpp:198 (Path menu as breadcrumbs, More: Favorite / Ban This Folder) |
 | LB-113 | Counts line | Folders table | done PageBar.cpp:198 (counts in the status line, sizes in the Size column) |
 | LB-114 | Filter | Folders table | done Browser.cpp:282 (folder filter) |
-| LB-115 | Sort options (list header / phone dropdown) | Folders table | in the code Browser.cpp (Folder columns are there and sortable.) |
+| LB-115 | Sort options (list header / phone dropdown) | Folders table | done Browser.cpp:180 (Folder columns are there and sortable.) |
 | LB-116 | Column chooser | Folders table | done Focus.cpp:618 (Columns are there.) |
 | LB-117 | Row kinds | Folders table | done Browser.cpp:150 |
 | LB-118 | Skipped-file reasons | Folders table | not exercised Browser.cpp:185 (skipped-file reason in the Artist column) |
@@ -406,7 +406,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-73 | Generic view-all page | Artist page | in the code Browser.cpp |
 | DT-74 | Other view-all pages | Artist page | in the code Pages.cpp (All these strips are on the page; their missing filter is counted at DT-73.) |
 | DT-75 | Essentials strip (Drops) | Artist page | done Pages.cpp:1411 |
-| DT-76 | Hide / show Essentials | Artist page | in the code Pages.cpp (Hide link at Pages.cpp:947; setting at Preferences.cpp:109) |
+| DT-76 | Hide / show Essentials | Artist page | not exercised Pages.cpp:1423 (Hide link at Pages.cpp:947; setting at Preferences.cpp:109) |
 | DT-77 | Essentials deck player | Artist page | different Extras.cpp (Menus and windows instead of the card deck: a table with Play, Stop and Listen Later.) |
 | DT-78 | Card menu | Artist page | done Extras.cpp:152 (Album button; Contribute is excluded) |
 | DT-79 | Muted and retry overlays | Artist page | different Extras.cpp (Failure is an alert; no card overlays in a table.) |
@@ -565,7 +565,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SV-97 | "See all results" | Search field, list under it | done Pages.cpp:1884 (Return in the field runs the full search.) |
 | SV-98 | Searching and empty states | Search field, list under it | in the code Pages.cpp |
 | SV-99 | Remote timeout and error in the popup | Search field, list under it | not exercised Pages.cpp:1980 |
-| SV-95 | Keyboard and dismissal | Search field, list under it | in the code Browser.cpp (Return runs, down arrow enters the list, Escape empties the field.) |
+| SV-95 | Keyboard and dismissal | Search field, list under it | done Browser.cpp:235 (Return runs, down arrow enters the list, Escape empties the field.) |
 
 ## Now playing, footer, queue, Roon Radio, volume, signal path, sleep timer
 
@@ -914,12 +914,12 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-10 | Server card and Disconnect | Preferences: General | done Preferences.cpp:116 (Server name and Disconnect; IP in About. Server picture is product art.) |
 | ST-11 | "Signed in as", My Roon account link, log out | Preferences: General | done Preferences.cpp:317 |
 | ST-12 | Language dropdown and "Help translate Roon" | none | n/a (Loom has one language; nothing to switch) |
-| ST-13 | Always show the sidebar | Preferences: General | in the code Browser.cpp |
+| ST-13 | Always show the sidebar | Preferences: General | done App.cpp:756 |
 | ST-14 | Show playlists in the sidebar | Preferences: General | done Preferences.cpp:167 ("Show playlists in the list at the left".) |
 | ST-15 | Customize album display (entry) | Preferences: General | done Preferences.cpp:143 |
-| ST-16 | Allow for more covers and photos | Preferences: General | in the code Browser.cpp |
+| ST-16 | Allow for more covers and photos | Preferences: General | done Preferences.cpp:134 |
 | ST-17 | Show hidden tracks and albums, with help popup | Preferences: General | done Preferences.cpp:118 (Switch with explanation of duplicates and hidden items.) |
-| ST-18 | Folder browser shows cover art when available | Preferences: General | in the code Browser.cpp |
+| ST-18 | Folder browser shows cover art when available | Preferences: General | done Browser.cpp:181 |
 | ST-19 | Show composer credits | Preferences: General | in the code Pages.cpp (Composer credits level is applied to track lines.) |
 | ST-20 | Show Essentials for all artists | Preferences: General | done Preferences.cpp:124 (Count of hidden artists shown with the button.) |
 | ST-21 | Languages for artist and album names | Preferences: General | done Preferences.cpp:131 (Move Up/Down instead of drag) |
@@ -928,7 +928,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-24 | dialog_metadata_content_preferences | Preferences: General | different Preferences.cpp (Move Up and Move Down instead of drag.) |
 | ST-25 | Album page preferences: track numbers, playlist links, track tag links | Preferences: General | in the code Pages.cpp (Track numbers, playlist and tag lines on the album page.) |
 | ST-26 | Show library counts for recordings | Preferences: General | done Pages.cpp:794 (Recording counts follow the setting.) |
-| ST-27 | Artist page preferences: Essentials | Preferences: General | in the code Preferences.cpp |
+| ST-27 | Artist page preferences: Essentials | Preferences: General | done Preferences.cpp:122 |
 | ST-28 | Show Drops creation suggestions | Preferences: General | done Preferences.cpp:155 |
 | ST-29 | Browser sort preferences | Preferences: General | done Preferences.cpp:160 |
 | ST-30 | Listen Later preferences: Show Listen Later on Home | Preferences: General | done Preferences.cpp:171 |
@@ -991,7 +991,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-106 | dialog_roon_mobile_confirm_deauthorize | none | n/a (nothing in Roon 2.75 opens it) |
 | ST-110 | Profile list and select | Preferences: Profiles | done Preferences.cpp:459 |
 | ST-111 | New profile | Preferences: Profiles | in the code Preferences.cpp (Birth date explanation and validation.) |
-| ST-112 | Edit profile | Preferences: Profiles | in the code Preferences.cpp (Picture add and remove; Last.fm and ListenBrainz are under Services.) |
+| ST-112 | Edit profile | Preferences: Profiles | done Preferences.cpp:405 (Picture add and remove; Last.fm and ListenBrainz are under Services.) |
 | ST-113 | Delete profile | Preferences: Profiles | not exercised Preferences.cpp (Full warning, cannot be undone.) |
 | ST-120 | Play actions pane | Preferences: Play Actions | done Preferences.cpp:468 |
 | ST-121 | Customize popup: toggle, reorder, one-click | Preferences: Play Actions | different Preferences.cpp (Move Up and Move Down; help says which is in the menu.) |
@@ -1053,66 +1053,66 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 |---|---|---|---|
 | ED-001 | Header and heart | Item menu, contextual menu | different ItemMenu.cpp (Menus instead of pop-overs: no cover or title header; Favorite is a menu item.) |
 | ED-002 | Menu for several items (selection) | Item menu, contextual menu | done ItemMenu.cpp:216 |
-| ED-003 | Quick tile: Add to library / Remove from library | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-004 | Quick tile: Add to playlist | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-005 | Quick tile: Add to / Remove from Listen Later (or Add to tag) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-006 | Entry addTag "Add to tag" (#1 and #33) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-007 | Entry shareLink "Share..." (#2) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-008 | Entry removeFromTag "Remove from tag" (#3) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-009 | Entry removeFromPlaylist "Remove from playlist" (#4) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-010 | Entry lyrics "View lyrics..." (#5) | Item menu, contextual menu | in the code ItemMenu.cpp (backend call, sheet at Sheets.cpp:57) |
-| ED-011 | Entry credits "View credits..." (#6) | Item menu, contextual menu | in the code ItemMenu.cpp (backend call, sheet at Sheets.cpp:72) |
+| ED-003 | Quick tile: Add to library / Remove from library | Item menu, contextual menu | not exercised ItemMenu.cpp:272 |
+| ED-004 | Quick tile: Add to playlist | Item menu, contextual menu | done ItemMenu.cpp:283 |
+| ED-005 | Quick tile: Add to / Remove from Listen Later (or Add to tag) | Item menu, contextual menu | not exercised ItemMenu.cpp:272 |
+| ED-006 | Entry addTag "Add to tag" (#1 and #33) | Item menu, contextual menu | done ItemMenu.cpp:76 |
+| ED-007 | Entry shareLink "Share..." (#2) | Item menu, contextual menu | done ItemMenu.cpp:110 |
+| ED-008 | Entry removeFromTag "Remove from tag" (#3) | Item menu, contextual menu | not exercised ItemMenu.cpp:70 |
+| ED-009 | Entry removeFromPlaylist "Remove from playlist" (#4) | Item menu, contextual menu | not exercised ItemMenu.cpp:70 |
+| ED-010 | Entry lyrics "View lyrics..." (#5) | Item menu, contextual menu | done ItemMenu.cpp:70 (backend call, sheet at Sheets.cpp:57) |
+| ED-011 | Entry credits "View credits..." (#6) | Item menu, contextual menu | done ItemMenu.cpp:70 (backend call, sheet at Sheets.cpp:72) |
 | ED-012 | Entry goAlbum "Go to album" / "Go to show" (#7) | Item menu, contextual menu | done ItemMenu.cpp:83 |
 | ED-013 | Entry goArtist "Go to <name>" (#8) | Item menu, contextual menu | done ItemMenu.cpp:289 |
-| ED-014 | Entry goComposer "Go to composer" (#9) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-015 | Entry goPerformer "Go to performer" (#10) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-016 | Entry goWork "Go to composition" (#11) | Item menu, contextual menu | in the code ItemMenu.cpp |
+| ED-014 | Entry goComposer "Go to composer" (#9) | Item menu, contextual menu | not exercised ItemMenu.cpp:85 |
+| ED-015 | Entry goPerformer "Go to performer" (#10) | Item menu, contextual menu | not exercised ItemMenu.cpp:85 |
+| ED-016 | Entry goWork "Go to composition" (#11) | Item menu, contextual menu | done ItemMenu.cpp:87 |
 | ED-017 | Entry fileInfo "View file info..." / TIDAL / Qobuz / KKBOX (#12) | Item menu, contextual menu | done Sheets.cpp:93 (sheet at Sheets.cpp:61) |
 | ED-018 | Entry share "Share..." (#13) | Item menu, contextual menu | not exercised ItemMenu.cpp:110 |
 | ED-019 | Entry contributeEssentials "Contribute Essentials" (#14) | none | excluded (Roon identity: Drops contribution) |
 | ED-020 | Entry export "Export..." (#15) | Item menu, contextual menu | not exercised Transfer.cpp:76 |
 | ED-021 | Entry goFolder "Go to folder..." (#16) | Item menu, contextual menu | done ItemMenu.cpp:116 |
-| ED-022 | Entry viewTracks "View tracks in library" (#17) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-023 | Entry viewAlbums "View albums in library" (#18) | Item menu, contextual menu | in the code ItemMenu.cpp |
+| ED-022 | Entry viewTracks "View tracks in library" (#17) | Item menu, contextual menu | done ItemMenu.cpp:89 |
+| ED-023 | Entry viewAlbums "View albums in library" (#18) | Item menu, contextual menu | done ItemMenu.cpp:89 |
 | ED-024 | Entry edit "Edit..." (#19) | Item menu, contextual menu | done ItemMenu.cpp:91 |
 | ED-025 | Entry improveImage "Improve this artist image..." (#20) | none | excluded (Roon identity: Art Director, a Roon service) |
-| ED-026 | Entry hideEssentials "Hide Essentials for this artist" (#21) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-027 | Entry showEssentials "Show Essentials for this artist" (#22) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-028 | Entry deleteTag "Delete tag" (#23) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-029 | Entry reportJunk "Report Junk Content" (#24) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-030 | Entry move "Move..." (#25) | Item menu, contextual menu | in the code ItemMenu.cpp (Move… works.) |
-| ED-031 | Entry copy "Copy..." (#26) | Item menu, contextual menu | in the code ItemMenu.cpp (Copy asks name and folder.) |
-| ED-032 | Entry saveLocal "Save a local copy" (#27) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-033 | Entry saveMix "Save daily mix" (#28) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-034 | Entry deletePlaylist "Delete playlist" (#29) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-035 | Entry removeQueue "Remove from queue" (#30) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-036 | Entry dismiss "Dismiss from this list" (#31) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-037 | Entries ban / unban "Ban this track" / "Unban this ..." (#32) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-038 | Queue header ⋮ entries (queue picker, tag, export) | Item menu, contextual menu | in the code Queue.cpp (Add to Playlist, Add to Tag and Export for upcoming or played.) |
+| ED-026 | Entry hideEssentials "Hide Essentials for this artist" (#21) | Item menu, contextual menu | not exercised ItemMenu.cpp:70 |
+| ED-027 | Entry showEssentials "Show Essentials for this artist" (#22) | Item menu, contextual menu | not exercised ItemMenu.cpp:70 |
+| ED-028 | Entry deleteTag "Delete tag" (#23) | Item menu, contextual menu | not exercised ItemMenu.cpp:70 |
+| ED-029 | Entry reportJunk "Report Junk Content" (#24) | Item menu, contextual menu | not exercised ItemMenu.cpp:70 |
+| ED-030 | Entry move "Move..." (#25) | Item menu, contextual menu | done Editors.cpp:1584 (Move… works.) |
+| ED-031 | Entry copy "Copy..." (#26) | Item menu, contextual menu | done Editors.cpp:1522 (Copy asks name and folder.) |
+| ED-032 | Entry saveLocal "Save a local copy" (#27) | Item menu, contextual menu | not exercised ItemMenu.cpp:70 |
+| ED-033 | Entry saveMix "Save daily mix" (#28) | Item menu, contextual menu | not exercised ItemMenu.cpp:70 |
+| ED-034 | Entry deletePlaylist "Delete playlist" (#29) | Item menu, contextual menu | not exercised ItemMenu.cpp:70 |
+| ED-035 | Entry removeQueue "Remove from queue" (#30) | Item menu, contextual menu | done ItemMenu.cpp:70 |
+| ED-036 | Entry dismiss "Dismiss from this list" (#31) | Item menu, contextual menu | not exercised ItemMenu.cpp:70 |
+| ED-037 | Entries ban / unban "Ban this track" / "Unban this ..." (#32) | Item menu, contextual menu | not exercised ItemMenu.cpp:70 |
+| ED-038 | Queue header ⋮ entries (queue picker, tag, export) | Item menu, contextual menu | done Queue.cpp:346 (Add to Playlist, Add to Tag and Export for upcoming or played.) |
 | ED-039 | Queue ⋮ radio switches and debug id (phone layout) | Item menu, contextual menu | in the code Queue.cpp (in the desktop Roon Radio submenu) |
-| ED-040 | Bar shell: count, clear, Escape | Item menu, status line | in the code App.cpp (Count in status line; Select None is Shift-Command-A.) |
+| ED-040 | Bar shell: count, clear, Escape | Item menu, status line | done App.cpp:731 (Count in status line; Select None is Shift-Command-A.) |
 | ED-041 | Count drop-down "Select all" / "Select none" | Item menu, status line | done Grid.cpp:76 (also Grid.cpp:326 and Browser.cpp:774 (whole query)) |
-| ED-042 | Play split button and its menu | Item menu, status line | in the code ItemMenu.cpp |
-| ED-043 | Bar ⋯ button | Item menu, status line | in the code ItemMenu.cpp |
+| ED-042 | Play split button and its menu | Item menu, status line | done ItemMenu.cpp:244 |
+| ED-043 | Bar ⋯ button | Item menu, status line | done ItemMenu.cpp:272 |
 | ED-044 | Surface: My Albums | Item menu, status line | done ItemMenu.cpp:302 |
-| ED-045 | Surface: My Tracks | Item menu, status line | in the code Browser.cpp |
-| ED-046 | Surface: album track list | Item menu, status line | in the code Browser.cpp (Selection menu offers the track actions; Select All works on the album.) |
-| ED-047 | Surfaces: Artists / Composers / Compositions / Playlists / Tags browsers | Item menu, status line | in the code Browser.cpp |
-| ED-048 | Merge button text and visibility | Item menu, status line | in the code ItemMenu.cpp |
-| ED-049 | Merge on a composer page's compositions | Item menu, status line | in the code AlbumParts.cpp |
-| ED-050 | Surface: playlist page Remove button | Item menu, status line | in the code PageBar.cpp |
-| ED-051 | Surface: Playlists browser Delete button | Item menu, status line | in the code ItemMenu.cpp |
-| ED-052 | Surface: Tags browser Delete button | Item menu, status line | in the code ItemMenu.cpp |
-| ED-053 | Surface: History (Edit button, kind of items) | Item menu, status line | in the code PageBar.cpp |
-| ED-054 | Library folder browser: selection bar | Item menu, status line | in the code Browser.cpp (Counts tracks inside chosen folders.) |
+| ED-045 | Surface: My Tracks | Item menu, status line | done Browser.cpp:1106 |
+| ED-046 | Surface: album track list | Item menu, status line | done Browser.cpp:1106 (Selection menu offers the track actions; Select All works on the album.) |
+| ED-047 | Surfaces: Artists / Composers / Compositions / Playlists / Tags browsers | Item menu, status line | done Browser.cpp:1106 |
+| ED-048 | Merge button text and visibility | Item menu, status line | done AlbumParts.cpp:333 |
+| ED-049 | Merge on a composer page's compositions | Item menu, status line | done AlbumParts.cpp:335 |
+| ED-050 | Surface: playlist page Remove button | Item menu, status line | not exercised PageBar.cpp:510 |
+| ED-051 | Surface: Playlists browser Delete button | Item menu, status line | not exercised ItemMenu.cpp:70 |
+| ED-052 | Surface: Tags browser Delete button | Item menu, status line | not exercised ItemMenu.cpp:70 |
+| ED-053 | Surface: History (Edit button, kind of items) | Item menu, status line | done PageBar.cpp:457 |
+| ED-054 | Library folder browser: selection bar | Item menu, status line | done Browser.cpp:1106 (Counts tracks inside chosen folders.) |
 | ED-055 | Queue and bookmarks bars | none | n/a (the Queue and Bookmarks windows) |
-| ED-056 | Delete summary | Delete alert | in the code Sheets.cpp |
-| ED-057 | "View items" | Delete alert | in the code Sheets.cpp (Select All and None, kind and source; file information is in the Item menu.) |
-| ED-058 | Confirmation | Delete alert | in the code Sheets.cpp (Per-kind sections with their own ticks.) |
-| ED-059 | Result | Delete alert | in the code Sheets.cpp (iTunes message and failed list.) |
-| ED-060 | Delete entry points | Delete alert | in the code Editors.cpp |
-| ED-061 | Confirm: delete playlists | Delete alert | in the code ItemMenu.cpp (Cannot be undone text.) |
-| ED-062 | Confirm: delete tags | Delete alert | in the code ItemMenu.cpp |
+| ED-056 | Delete summary | Delete alert | not exercised Sheets.cpp:196 |
+| ED-057 | "View items" | Delete alert | not exercised Sheets.cpp:239 (Select All and None, kind and source; file information is in the Item menu.) |
+| ED-058 | Confirmation | Delete alert | not exercised Sheets.cpp:239 (Per-kind sections with their own ticks.) |
+| ED-059 | Result | Delete alert | not exercised Sheets.cpp:306 (iTunes message and failed list.) |
+| ED-060 | Delete entry points | Delete alert | not exercised Editors.cpp:461 |
+| ED-061 | Confirm: delete playlists | Delete alert | not exercised ItemMenu.cpp:70 (Cannot be undone text.) |
+| ED-062 | Confirm: delete tags | Delete alert | not exercised ItemMenu.cpp:70 |
 | ED-063 | Album editor shell: tabs, Save, Cancel, leave guard | Album editor | done Editors.cpp:795 (Unsaved changes ask before closing.) |
 | ED-064 | Options: identify album | Album editor | not exercised Editors.cpp:467 |
 | ED-065 | Options: "Missing or extra tracks" | Album editor | not exercised Editors.cpp:468 |
@@ -1157,20 +1157,20 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-104 | Revert tracks dialog | Track editor | done Editors.cpp:514 (Confirms before reverting.) |
 | ED-105 | Multi track editor | Editors | done Editors.cpp:600 (Credits add and remove, file dates, differing values marked.) |
 | ED-106 | Multi album editor | Editors | done Editors.cpp:589 (Adds and removes of genres, labels, credits and links.) |
-| ED-107 | "Many" mode (1000 or more) | Editors | in the code Editors.cpp |
+| ED-107 | "Many" mode (1000 or more) | Editors | done Editors.cpp:681 |
 | ED-108 | Performer / artist editor | Editors | done Editors.cpp:275 |
-| ED-109 | Performer photo | Editors | in the code Editors.cpp (Photo preview.) |
-| ED-110 | Revert artist edits | Editors | in the code Editors.cpp (Confirms before reverting.) |
+| ED-109 | Performer photo | Editors | done Editors.cpp:241 (Photo preview.) |
+| ED-110 | Revert artist edits | Editors | done Editors.cpp:514 (Confirms before reverting.) |
 | ED-111 | Composition editor | Editors | done Editors.cpp:275 (Multi composition editor adds and removes composers.) |
-| ED-112 | Revert composition edits | Editors | in the code Editors.cpp (Confirms before reverting.) |
-| ED-113 | Genre editor | Editors | in the code Editors.cpp |
-| ED-114 | Parent genre picker | Editors | in the code Editors.cpp |
-| ED-115 | Edit image dialog | Editors | in the code Editors.cpp (File chooser or From an Address…; no drag-in.) |
-| ED-116 | History editor | Editors | in the code Editors.cpp |
+| ED-112 | Revert composition edits | Editors | done Editors.cpp:514 (Confirms before reverting.) |
+| ED-113 | Genre editor | Editors | done Editors.cpp:1289 |
+| ED-114 | Parent genre picker | Editors | done Editors.cpp:155 |
+| ED-115 | Edit image dialog | Editors | done Editors.cpp:49 (File chooser or From an Address…; no drag-in.) |
+| ED-116 | History editor | Editors | done Editors.cpp:1693 |
 | ED-117 | Merge artists / composers | Editors | done AlbumParts.cpp:334 |
 | ED-118 | Merge compositions | Editors | done AlbumParts.cpp:334 |
 | ED-119 | File tags dialog | Editors | done Editors.cpp:32 (File tags window.) |
-| ED-120 | Text editor dialog | Editors | in the code Editors.cpp |
+| ED-120 | Text editor dialog | Editors | done Editors.cpp:275 |
 | ED-121 | Edit credits popup | Editors | done Editors.cpp:307 |
 | ED-122 | Role picker | Editors | done Editors.cpp:148 |
 | ED-123 | Create artist popup | Editors | done Editors.cpp:116 |
@@ -1180,33 +1180,33 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-127 | Identify disc | Editors | done Editors.cpp:833 |
 | ED-128 | Tag picker | Tag and playlist pickers | done ItemMenu.cpp:76 (Profile and shared choice, filter; ticks apply at once.) |
 | ED-129 | Create tag popup | Tag and playlist pickers | done ItemMenu.cpp:332 |
-| ED-130 | Remove tag popup | Tag and playlist pickers | in the code Pages.cpp (Remove Tag menu on album and composition tags.) |
-| ED-131 | Playlist picker v1 | Tag and playlist pickers | in the code ItemMenu.cpp |
+| ED-130 | Remove tag popup | Tag and playlist pickers | not exercised Pages.cpp:1075 (Remove Tag menu on album and composition tags.) |
+| ED-131 | Playlist picker v1 | Tag and playlist pickers | done ItemMenu.cpp:514 |
 | ED-132 | Playlist picker v2 | Tag and playlist pickers | done ItemMenu.cpp:445 |
-| ED-133 | Create playlist popup | Tag and playlist pickers | in the code ItemMenu.cpp |
+| ED-133 | Create playlist popup | Tag and playlist pickers | done Editors.cpp:1552 |
 | ED-134 | Duplicate tracks dialog (addmenu.broo:3816, dialog_playlist_duplicate_warning, slice D) | none | n/a (nothing in Roon 2.75 opens it) |
 | ED-135 | Filter type picker | Tag and playlist pickers | in the code Muse.cpp |
 | ED-136 | Export card "Folder" | Export dialog, Activity window | done Transfer.cpp:76 |
 | ED-137 | Export card "Soundiiz" | Export dialog, Activity window | n/a (another service's promotion) |
 | ED-138 | Export card "Excel" | Export dialog, Activity window | done Transfer.cpp:88 |
-| ED-139 | Export to folder | Export dialog, Activity window | in the code Transfer.cpp |
-| ED-140 | Exports list | Export dialog, Activity window | in the code Info.cpp (No current exports text.) |
-| ED-141 | Share-to popup | Share dialog | in the code Sheets.cpp (Copy Link and Email.) |
-| ED-142 | Share link dialog | Share dialog | in the code Sheets.cpp (Share window with Copy Link and Email.) |
+| ED-139 | Export to folder | Export dialog, Activity window | done Transfer.cpp:68 |
+| ED-140 | Exports list | Export dialog, Activity window | done Info.cpp:262 (No current exports text.) |
+| ED-141 | Share-to popup | Share dialog | not exercised Sheets.cpp:383 (Copy Link and Email.) |
+| ED-142 | Share link dialog | Share dialog | not exercised Sheets.cpp:383 (Share window with Copy Link and Email.) |
 | ED-143 | Share error | Share dialog | not exercised App.cpp (No-access and region states shown.) |
 | ED-144 | Share album card | none | excluded (Imgur upload under Roon's Imgur client id) |
 | ED-145 | Share track card | none | excluded (Imgur upload under Roon's Imgur client id) |
 | ED-146 | Share artist card | none | excluded (Imgur upload under Roon's Imgur client id) |
 | ED-147 | Lyrics line picker | Share dialog | not exercised Extras.cpp:400 |
-| ED-148 | Share rating popup | Share dialog | in the code Extras.cpp |
-| ED-149 | Artist share pickers | Share dialog | in the code Extras.cpp |
+| ED-148 | Share rating popup | Share dialog | not exercised Extras.cpp:315 |
+| ED-149 | Artist share pickers | Share dialog | done Extras.cpp:396 |
 | ED-150 | Metadata wizard (identify album) | Identify dialog | done Editors.cpp:1024 |
 | ED-151 | Track grouping editor | Identify dialog | not exercised Editors.cpp:1109 |
-| ED-152 | Albumizer: add tracks | Identify dialog | in the code Editors.cpp |
+| ED-152 | Albumizer: add tracks | Identify dialog | not exercised Editors.cpp:952 |
 | ED-153 | Albumizer: find missing tracks | Identify dialog | not exercised Editors.cpp:952 |
 | ED-154 | Albumizer: merge discs | Identify dialog | in the code Editors.cpp |
 | ED-155 | Albumizer: move tracks | Identify dialog | done Editors.cpp:1228 |
-| ED-156 | Albumizer: confirm fix duplicates | Identify dialog | in the code Editors.cpp |
+| ED-156 | Albumizer: confirm fix duplicates | Identify dialog | done Editors.cpp:1163 |
 | ED-157 | Albumizer: renumber warning | Identify dialog | done Editors.cpp:1248 |
 
 ## Loom's own
