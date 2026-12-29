@@ -74,7 +74,7 @@ uint32_t Remoting::sendRequest(uint8_t cmd, const Bytes &body, Callback cb, int 
         Pending dead = std::move(it->second);
         m_pending.erase(it);
         CallResult r;
-        r.transportError = true;
+        r.transportError = r.unanswered = true;
         r.status = std::format("request {} (cmd {}) timed out", rid, cmd);
         if (dead.cb)
             dead.cb(r);

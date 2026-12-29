@@ -24,6 +24,7 @@ struct CallResult {
     bool success = false;
     Bytes payload;             // the return value, after the status string
     bool transportError = false;
+    bool unanswered = false;   // the time ran out: whether the Core did it is not known
 };
 
 struct TypeMemberDecl {

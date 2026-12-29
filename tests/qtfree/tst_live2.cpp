@@ -2813,6 +2813,7 @@ TEST_CASE(loomd2DeviceSetupAndSettings)
 
     // The setters as they go out, a wrong kind refused without a call.
     CHECK(contains(calls(3), "AudioDeviceSetup::RAAT_SetIntegerMode(bool, Base.ResultCallback)"));
+    CHECK_MSG(contains(jget(state(3), "messages").dump(), "Roon couldn't change the device setting (NotFound)."), jget(state(3), "messages").dump());
     CHECK(!contains(calls(4), "AudioDeviceSetup::"));
     CHECK(contains(calls(5), "AudioDeviceSetup::RestoreDefaults(Base.ResultCallback)"));
     CHECK(contains(calls(6), "AudioDeviceSetup::SetVolumeLimits(double?, double?, double?, Base.ResultCallback)"));

@@ -18,6 +18,7 @@
 #include "roon2/intern/Wire.h"
 #include "roon2/Sood.h"
 
+#include "base/Loop.h"
 #include "base/Strings.h"
 
 #include <filesystem>
@@ -338,6 +339,25 @@ TEST_CASE(newCallSignatures)
     CHECK_EQ(s.at(0), char(1));   // an inline value struct
     CHECK(loom::base::contains(loom::base::toHex(s), "0502abcd"));
     CHECK(loom::base::contains(loom::base::toHex(s), "070201"));
+}
+
+// A call the Core never answers says so: that is not the same as a refusal or a lost connection.
+TEST_CASE(unansweredCall)
+{
+    Connection idle;
+    Remoting rem(idle);
+    CallResult got;
+    bool done = false;
+    rem.call(7, "Sooloos.Broker.Api.AudioDeviceSetup::SetResyncDelay(double, Base.ResultCallback)", {}, [&](const CallResult &r) {
+        got = r;
+        done = true;
+    }, 10);
+    const int64_t end = loom::base::Loop::nowMs() + 3000;
+    while (!done && loom::base::Loop::nowMs() < end)
+        loom::base::Loop::instance().processEvents(50);
+    REQUIRE(done);
+    CHECK(got.unanswered && !got.success);
+    CHECK(!CallResult{}.unanswered);
 }
 
 HARNESS_MAIN()

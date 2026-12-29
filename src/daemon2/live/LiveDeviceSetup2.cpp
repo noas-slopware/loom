@@ -528,7 +528,17 @@ bool LiveSource2::handleDeviceSetupCommand(const std::string &command, const Jso
             m_roon.notify(std::format("Device setup: {} needs another kind of value.", f->key));
             return true;
         }
-        send(m_setupOid, calls::setupSet(*f, *bytes), "Roon couldn't change the device setting (%1).");
+        // The Core never answers some of these although it makes the change, as SqueezeboxDevice's and RaatAudioDevice's SetResyncDelay
+        // and SetMaxSampleRateMultiplier. What it refuses it does answer, so silence is no failure.
+        const Call c = calls::setupSet(*f, *bytes);
+        m_session->call(m_setupOid, c.service, c.method, c.types, c.args, [this, alive](const CallResult &r) {
+            if (!alive)
+                return;
+            if (!r.success && !r.unanswered)
+                m_roon.notify(std::format("Roon couldn't change the device setting ({}).", r.status));
+            m_coreSettingsTimer.start();
+            m_audioDevicesTimer.start();
+        }, 30000);
     } else if (command == "zoneSetupRestoreDefaults") {
         // "Load defaults" (device_setup.load_defaults).
         if (m_setupOid && m_setupKind == "device")
