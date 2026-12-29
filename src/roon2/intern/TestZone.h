@@ -14,10 +14,13 @@ struct TestZone {
     std::string name;          // empty: no test zone, nothing is allowed
     uint64_t dspConfig = 0;    // what GetDspConfig answered for its device
     uint64_t dspDevice = 0;    // the AudioDeviceCommonConfig that was asked
+    uint64_t setup = 0;        // the copy of its device's settings that BeginSetup answered with
 
     // The one zone with that name and a single output, 0 when there is none, more than one, or it is grouped.
     uint64_t zone(const ObjectGraph &g) const;
-    // The AudioDeviceCommonConfig of its output, 0 without one.
+    // The device of its output, 0 without one.
+    uint64_t device(const ObjectGraph &g) const;
+    // The AudioDeviceCommonConfig of that device.
     uint64_t deviceConfig(const ObjectGraph &g) const;
     // `profile`: the profile the calls are made for; plays go out only for one named "Loom ..." (history belongs to a profile).
     bool allows(const ObjectGraph &g, const Bytes &profile, uint64_t oid, const std::string &service, const std::string &method,

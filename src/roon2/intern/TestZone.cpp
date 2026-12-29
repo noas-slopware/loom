@@ -45,12 +45,17 @@ uint64_t TestZone::zone(const ObjectGraph &g) const
     return found;
 }
 
-uint64_t TestZone::deviceConfig(const ObjectGraph &g) const
+uint64_t TestZone::device(const ObjectGraph &g) const
 {
     const RoonObject *z = g.object(zone(g));
     const RoonObject *ep = z ? onlyEndpoint(g, *z) : nullptr;
-    const RoonObject *device = ep ? g.object(ep->ref("Device")) : nullptr;
-    return device ? device->ref("CommonConfig") : 0;
+    return ep ? ep->ref("Device") : 0;
+}
+
+uint64_t TestZone::deviceConfig(const ObjectGraph &g) const
+{
+    const RoonObject *d = g.object(device(g));
+    return d ? d->ref("CommonConfig") : 0;
 }
 
 bool TestZone::allows(const ObjectGraph &g, const Bytes &profile, uint64_t oid, const std::string &service, const std::string &method,
@@ -86,6 +91,11 @@ bool TestZone::allows(const ObjectGraph &g, const Bytes &profile, uint64_t oid, 
             return p->field("ProfileId").toByteArray() == profile && p->str("Name").starts_with("Loom ");
         });
     }
+    // Looking at its device's settings: the Core makes a copy, which is thrown away again. Changing and saving it stay closed.
+    if (method == "BeginSetup")
+        return oid == device(g);
+    if (method == "Abort")
+        return oid == setup;
     if (!dspConfig || !dspDevice || dspDevice != deviceConfig(g))
         return false;
     if (service == "DspConfig") {

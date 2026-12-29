@@ -849,6 +849,16 @@ TEST_CASE(testZoneGuard)
     t.dspDevice = 212;
     CHECK(!t.allows(g, mine, 120, "DspConfig", "SetEnabled", {"bool"}, {}));
     t.dspDevice = 112;
+    // The settings of its device can be opened and closed, not changed or saved.
+    const Call open = calls::beginSetupPlain("AudioDevice"), save = calls::setupCommit(), close = calls::setupAbort();
+    CHECK(ok(111, open, mine));
+    CHECK(!ok(211, open, mine));
+    CHECK(!ok(130, close, mine));
+    t.setup = 130;
+    CHECK(ok(130, close, mine));
+    CHECK(!ok(230, close, mine));
+    CHECK(!ok(130, save, mine));
+    CHECK(!t.allows(g, mine, 130, "AudioDeviceSetup", "SetPrivate", {"bool"}, {}));
     // Grouped with another output: nothing goes out. The same for two zones of that name.
     zone(100, "", {110, 210});
     CHECK(!ok(100, calls::zonePlayPause(), mine));

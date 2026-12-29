@@ -397,6 +397,15 @@ void Session::call(uint64_t oid, const std::string &service, const std::string &
             cb(r);
         };
     }
+    if (dryRun() && method == "BeginSetup" && !testZone().name.empty() && oid == testZone().device(m_graph)) {
+        cb = [this, g = m_life.guard(), cb = std::move(cb)](const CallResult &r) {
+            if (g && r.success) {
+                const Value v = m_graph.decodeReturnValue(r.payload);
+                testZone().setup = v.isRef() ? v.refOid() : 0;
+            }
+            cb(r);
+        };
+    }
     if (dryRun() && !isReadOnlyMethod(method) && !testZone().allows(m_graph, profileId(), oid, service, method, paramTypes, args)) {
         logWarning("loom: dry-run: not sent {}::{} @{} args {}", service, method, oid, loggedArgs(method, args));
         m_loop.invokeLater([cb = std::move(cb)] {
