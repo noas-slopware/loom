@@ -995,7 +995,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-113 | Delete profile | Preferences: Profiles | not exercised Preferences.cpp (Full warning, cannot be undone.) |
 | ST-120 | Play actions pane | Preferences: Play Actions | done Preferences.cpp:468 |
 | ST-121 | Customize popup: toggle, reorder, one-click | Preferences: Play Actions | different Preferences.cpp (Move Up and Move Down; help says which is in the menu.) |
-| ST-122 | Reset to default | Preferences: Play Actions | in the code Preferences.cpp (Defaults button) |
+| ST-122 | Reset to default | Preferences: Play Actions | done Preferences.cpp:86 (Defaults button) |
 | ST-123 | Where the saved list is used | Preferences: Play Actions | in the code Pages.cpp |
 | ST-130 | Library pane rows | Preferences: Library | done Preferences.cpp:629 (Genre Mappings hint when file genres are off.) |
 | ST-131 | Import settings page | Preferences: Library | done Library.cpp:277 |
@@ -1016,12 +1016,12 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-162 | Web display | Preferences: Displays | done Devices.cpp:423 (Explanation and "address is on the Clipboard" message.) |
 | ST-170 | Backups pane and warning | Preferences: Backups | done Preferences.cpp:709 |
 | ST-171 | Scheduled backups dialog | Preferences: Backups | done Preferences.cpp:580 (Schedules show status and explanation.) |
-| ST-172 | Schedule menu | Preferences: Backups | in the code Preferences.cpp (Restore or Clean for a schedule.) |
+| ST-172 | Schedule menu | Preferences: Backups | not exercised Preferences.cpp:728 (Restore or Clean for a schedule.) |
 | ST-173 | Backup status | Preferences: Backups | done Preferences.cpp:700 (Friendly state, failure and last success lines.) |
 | ST-174 | Backup now (manual) | Preferences: Backups | not exercised Preferences.cpp:727 (Warns that playback stops.) |
 | ST-175 | Add or edit a schedule | Preferences: Backups | done Library.cpp:487 (Remove is on the list instead of a Delete button) |
 | ST-176 | Remove schedule | Preferences: Backups | not exercised Preferences.cpp |
-| ST-177 | Find backups: list, restore, delete | Preferences: Backups | in the code Library.cpp (Server, date and description columns.) |
+| ST-177 | Find backups: list, restore, delete | Preferences: Backups | not exercised Library.cpp:575 (Server, date and description columns.) |
 | ST-178 | Delete backup progress | Preferences: Backups | not exercised Library.cpp |
 | ST-179 | Restore progress window | Preferences: Backups | not exercised Library.cpp (dialog, not full screen) |
 | ST-180 | Backup in progress window | Preferences: Backups | different Preferences.cpp (Snapshotting text is a status line in the panel, not a window.) |

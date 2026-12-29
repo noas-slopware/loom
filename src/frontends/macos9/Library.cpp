@@ -574,8 +574,8 @@ static void restoring()
 
 void backupList(const std::string &location)
 {
-    const ListDialog l = listDialog("Backups", 540, 280, {{"Server", 140, [](const Json &r) { return jstr(r, "machineName"); }}, {"Date", 170, [](const Json &r) { return jdouble(r, "dateMs") > 0 ? dayAndTime(jdouble(r, "dateMs")) : std::string(); }},
-                                                             {"Backup", 180, [](const Json &r) { return jstr(r, "description").empty() ? jstr(r, "backupName") : jstr(r, "description"); }}}, false);
+    const ListDialog l = listDialog("Backups", 610, 280, {{"Server", 150, [](const Json &r) { return jstr(r, "machineName"); }}, {"Date", 185, [](const Json &r) { return jdouble(r, "dateMs") > 0 ? dayAndTime(jdouble(r, "dateMs")) : std::string(); }},
+                                                             {"Backup", 215, [](const Json &r) { return jstr(r, "description").empty() ? jstr(r, "backupName") : jstr(r, "description"); }}}, false);
     const auto fill = [l] {
         const Json items = asArray(jget(prop("backups"), "items"));
         l.note->set(!items.empty() ? std::format("{} backup{}", items.size(), items.size() == 1 ? "" : "s") : jstr(prop("backups"), "itemsState") == "loading" ? "Loading…" : jstr(prop("backups"), "itemsText"));
@@ -584,10 +584,6 @@ void backupList(const std::string &location)
     const auto act = [l, location](const char *title, const char *question, const char *more, const char *method) {
         l.dialog->sideButton(title, [=] {
             const Json b = chosenRow(l.table);
-            if (b.empty()) {
-                SysBeep(1);
-                return false;
-            }
             const bool deletes = method == std::string("backupDelete");
             ask(question, more, {{"Cancel"}, {deletes ? "Delete" : "Restore", [=] {
                                                   deletes ? deleting() : restoring();
@@ -595,6 +591,7 @@ void backupList(const std::string &location)
                                               }}});
             return false;
         });
+        l.dialog->needs(l.table);
     };
     l.dialog->button("Done", [] {
         releaseFolders();

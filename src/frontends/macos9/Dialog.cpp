@@ -175,6 +175,16 @@ void CheckList::set(std::vector<Line> lines)
     if (lines == m_lines && (empty == m_said || !lines.empty()))
         return;
     m_said = empty;
+    // The keyboard stays at its line when that went elsewhere, to the nearest one of the same name.
+    if (m_at >= 0 && m_at < int(m_lines.size())) {
+        const Line &was = m_lines[size_t(m_at)];
+        int to = -1;
+        for (int i = 0; i < int(lines.size()); ++i)
+            if (lines[size_t(i)].text == was.text && lines[size_t(i)].depth == was.depth && (to < 0 || std::abs(i - m_at) < std::abs(to - m_at)))
+                to = i;
+        if (to >= 0)
+            m_at = to;
+    }
     m_lines = std::move(lines);
     m_folds = std::any_of(m_lines.begin(), m_lines.end(), [](const Line &l) { return l.fold >= 0; });
     m_at = std::clamp(m_at, 0, std::max(0, int(m_lines.size()) - 1));

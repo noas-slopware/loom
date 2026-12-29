@@ -100,6 +100,7 @@ void customize()
         lines.push_back({"Show the album’s pictures in turn", "", jbool(Backend::get().prop("prefs"), "nowPlayingRotateArt") ? 1 : 0});
         list->set(std::move(lines));
     };
+    list->picked = [](int) {};   // a line is chosen to be moved without turning it off
     list->toggle = [](int i) {
         Json pages = allPages();
         if (size_t(i) < pages.size()) {
@@ -121,7 +122,6 @@ void customize()
             const int at = list->current(), to = at + by;
             if (at < int(pages.size()) && to >= 0 && to < int(pages.size())) {
                 std::swap(pages[size_t(at)], pages[size_t(to)]);
-                list->setCurrent(to);
                 call("setSetting", Json{{"key", "nowPlayingPages"}, {"value", pages}});
             }
             return false;

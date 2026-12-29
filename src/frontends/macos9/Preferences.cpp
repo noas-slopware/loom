@@ -59,6 +59,7 @@ void orderedList(const std::string &title, const std::string &help, std::set<std
             lines.push_back({name(x), "", jbool(x, "enabled") ? 1 : 0});
         list->set(std::move(lines));
     };
+    list->picked = [](int) {};   // a line is chosen to be moved without turning it off
     list->toggle = [get, set](int i) {
         Json all = get();
         if (size_t(i) < all.size()) {
@@ -72,8 +73,7 @@ void orderedList(const std::string &title, const std::string &help, std::set<std
             const int at = list->current(), to = at + by;
             if (at < int(all.size()) && to >= 0 && to < int(all.size())) {
                 std::swap(all[size_t(at)], all[size_t(to)]);
-                list->setCurrent(to);
-                set(all);
+                set(all);   // the list stays at the line, if it moved: those that are off have no order
             }
             return false;
         };
