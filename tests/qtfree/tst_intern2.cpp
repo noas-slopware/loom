@@ -778,6 +778,7 @@ TEST_CASE(testZoneGuard)
     type(14, "DspConfig", {{"Item", PropType::Object}, {"Presets", PropType::Object}});
     type(15, "CrossfeedItem", {{"Next", PropType::Object}});
     type(16, "DspPresets", {{"Item", PropType::Object}});
+    type(18, "SpeakerSetupRule", {{"DistanceCm", PropType::Double}});
     feed(g, defType(17, "Sooloos.Broker.DataList<Sooloos.Broker.Api.Endpoint>", {}));
     auto push = [&](const BinaryWriter &w) { feed(g, encodeRequest(SrvPushObj, w.data(), std::nullopt)); };
     const Bytes mine = fromHex("0104f8f025da53d0498315a4c56ec489e8"), hers = fromHex("0104f8f025da53d0498315a4c56ec489e9");
@@ -800,7 +801,9 @@ TEST_CASE(testZoneGuard)
     push(BinaryWriter().flexLong(5).flexInt(13).flexInt(1).sooid(mine).flexInt(2).string("Loom Test Profile").flexInt(0));
     push(BinaryWriter().flexLong(6).flexInt(13).flexInt(1).sooid(hers).flexInt(2).string("Home").flexInt(0));
     push(BinaryWriter().flexLong(120).flexInt(14).flexInt(1).flexLong(121).flexInt(2).flexLong(122).flexInt(0));
-    push(BinaryWriter().flexLong(121).flexInt(15).flexInt(0));
+    push(BinaryWriter().flexLong(121).flexInt(15).flexInt(1).flexLong(123).flexInt(0));
+    push(BinaryWriter().flexLong(123).flexInt(18).flexInt(0));
+    push(BinaryWriter().flexLong(223).flexInt(18).flexInt(0));
     push(BinaryWriter().flexLong(122).flexInt(16).flexInt(1).flexLong(221).flexInt(0));
     push(BinaryWriter().flexLong(221).flexInt(15).flexInt(0));
     REQUIRE(g.resolveItems(g.object(101)).size() == 1);
@@ -846,6 +849,8 @@ TEST_CASE(testZoneGuard)
     CHECK(t.allows(g, mine, 121, "CrossfeedItem", "SetLevel", {"int"}, {}));
     CHECK(!t.allows(g, mine, 221, "CrossfeedItem", "SetLevel", {"int"}, {}));   // only the presets lead there
     CHECK(!t.allows(g, mine, 122, "DspPresets", "Save", {}, {}));
+    CHECK(t.allows(g, mine, 123, "SpeakerSetupRule", "SetDistanceCm", {"double"}, {}));
+    CHECK(!t.allows(g, mine, 223, "SpeakerSetupRule", "SetDistanceCm", {"double"}, {}));   // another zone's speaker
     t.dspDevice = 212;
     CHECK(!t.allows(g, mine, 120, "DspConfig", "SetEnabled", {"bool"}, {}));
     t.dspDevice = 112;

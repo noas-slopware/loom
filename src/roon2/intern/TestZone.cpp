@@ -107,7 +107,7 @@ bool TestZone::allows(const ObjectGraph &g, const Bytes &profile, uint64_t oid, 
     if (!o || shortType(*o) != service || !filterMethod(method))
         return false;
     if (!service.ends_with("Item") && !service.ends_with("Config") && service != "PEQFilter" && service != "PEQRemix" && service != "PEQRemixRule"
-        && !service.starts_with("PEQ"))
+        && !service.starts_with("PEQ") && service != "SpeakerSetupRule")
         return false;
     return g.reachableFrom({dspConfig}, [&](const RoonObject &x) {
         const std::string t = shortType(x);
