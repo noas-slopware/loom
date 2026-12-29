@@ -271,6 +271,7 @@ private:
     uint64_t m_dspEndpointOid = 0;
     bool m_dspLoading = false;
     int m_dspLoadSeq = 0;
+    uint64_t m_headphoneOid = 0;       // the HeadphoneEqItem whose database was loaded last
     std::set<uint64_t> m_dspSubtree;   // everything reachable from the retained DspConfig
     Timer m_museTimer;                 // coalesces graph updates into one publish
     // Signal-path objects change all through playback; they only need the signalPath prop, not a

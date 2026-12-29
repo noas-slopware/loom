@@ -1298,6 +1298,12 @@ void LiveSource2::publishZoneDsp()
     out["activePreset"] = ap ? s(ap, "Name") : std::string();
     out["presets"] = presets;
     m_roon.setZoneDsp(out);
+    // The Core answers Load before it has sent the manufacturers: the list on show gets them when they are here.
+    const RoonObject *hp = m_headphoneOid && m_dspSubtree.contains(m_headphoneOid) ? g.object(m_headphoneOid) : nullptr;
+    const Json &db = m_roon.dspHeadphoneDb();
+    if (hp && loom::base::jstr(db, "query").empty() && !loom::base::juint64(db, "vendor")
+        && refList(g, hp->ref("Vendors")).size() != loom::base::jget(db, "vendors").size())
+        handleMuseCommand("dspHeadphoneBrowse", Json{{"oid", oidStr(m_headphoneOid)}});
 }
 
 void LiveSource2::loadZoneDsp()
@@ -1777,13 +1783,15 @@ bool LiveSource2::handleMuseCommand(const std::string &command, const Json &args
         db["products"] = products;
         m_roon.setDspHeadphoneDb(db);
     } else if (command == "dspHeadphoneLoad") {
-        if (const RoonObject *o = target("oid"))
+        if (const RoonObject *o = target("oid")) {
+            m_headphoneOid = o->oid;
             m_session->call(o->oid, "HeadphoneEqItem", "Load", {cb}, {}, [this, life, oid = o->oid, done = done("load the headphone database")](const CallResult &r) {
                 done(r);
                 // The editor opens on the manufacturers, unless something was looked for in the meantime.
                 if (life && r.success && loom::base::jstr(m_roon.dspHeadphoneDb(), "query").empty() && !loom::base::juint64(m_roon.dspHeadphoneDb(), "vendor"))
                     handleMuseCommand("dspHeadphoneBrowse", Json{{"oid", oidStr(oid)}});
             }, 30000);
+        }
     } else if (command == "dspHeadphoneSetPreset") {
         // preset null / absent = "Clear" (SetPreset(null), the selected card's Clear link).
         const RoonObject *o = target("oid");

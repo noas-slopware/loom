@@ -1643,7 +1643,8 @@ TEST_CASE(loomd2PageCalls)
 }
 
 // Headphone EQ opens on the manufacturers: loading the database sends them, before anything is looked for.
-TEST_CASE(loomd2HeadphoneDatabase)
+// `late`: they come after the answer to that, as from a real Core.
+void headphoneDatabase(bool late)
 {
     if (!privateNetwork()) {
         CHECK(!std::getenv("LOOM_NETNS"));
@@ -1652,7 +1653,7 @@ TEST_CASE(loomd2HeadphoneDatabase)
     }
     using PT = PropType;
     const std::string api = "Sooloos.Broker.Api.";
-    auto extend = [api](FakeCore &core) {
+    auto extend = [api, late](FakeCore &core) {
         core.simpleType(api + "LoadedDsp.DspConfig", {{"IsEnabled", PT::Bool}, {"Items", PT::Object}});
         core.simpleType(api + "DspConfigItem", {{"OpenHeadphoneDatabase", PT::Object}});
         core.dataListType(api + "DspConfigItem");
@@ -1669,9 +1670,9 @@ TEST_CASE(loomd2HeadphoneDatabase)
             r.payload = BinaryWriter().flexLong(600000).data();
             return r;
         });
-        core.onFirst("HeadphoneEqItem::Load(", [&core, api](const FakeCore::Call &) {
+        core.onFirst("HeadphoneEqItem::Load(", [&core, api, late](const FakeCore::Call &) {
             FakeCore::Reply r;
-            r.before = core.pushObject(600012, api + "OHDProduct", {{"Name", "HD650"}}) + core.pushList(600011, api + "DataList<" + api + "OHDProduct>", {600012})
+            (late ? r.after : r.before) = core.pushObject(600012, api + "OHDProduct", {{"Name", "HD650"}}) + core.pushList(600011, api + "DataList<" + api + "OHDProduct>", {600012})
                 + core.pushObject(600010, api + "OHDVendor", {{"Name", "Sennheiser"}, {"Products", ObjRef{600011}}}) + core.pushList(600004, api + "DataList<" + api + "OHDVendor>", {600010})
                 + core.updateObject(600003, api + "HeadphoneEqItem", {{"LoadStatus", "Success"}, {"Vendors", ObjRef{600004}}}) + FakeCore::flush();
             return r;
@@ -1692,6 +1693,12 @@ TEST_CASE(loomd2HeadphoneDatabase)
     REQUIRE(vendors.size() == 1);
     CHECK_EQ(jstr(vendors[0], "name"), std::string("Sennheiser"));
     CHECK_EQ(jint(vendors[0], "count"), 1);
+}
+
+TEST_CASE(loomd2HeadphoneDatabase)
+{
+    for (const bool late : {false, true})
+        headphoneDatabase(late);
 }
 
 // Audeze's Mix is 0..100 on the Core and Radiance's 0..1; clients see and set 0..1 for both.
