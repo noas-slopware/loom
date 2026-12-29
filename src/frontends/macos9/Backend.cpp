@@ -142,7 +142,7 @@ Json Rows::row(int i) const
 {
     if (i < 0 || i >= count())
         return Json::object();
-    return at(m_words.empty() ? i : m_found[size_t(i)]);
+    return at(place(i));
 }
 void Rows::want(int from, int n)
 {

@@ -73,6 +73,7 @@ public:
     bool loading() const;
     std::string message(const std::string &empty) const;   // in place of rows; none before there is a server to ask
     Json row(int i) const;   // {} until it has come
+    int place(int i) const { return m_words.empty() ? i : m_found[size_t(i)]; }   // among all of them
     void want(int from, int n);
 
     base::Signal<> reset;              // everything may differ

@@ -392,7 +392,7 @@ pascal void Table::cell(ControlRef c, DataBrowserItemID item, DataBrowserPropert
             }
             at.left += 20;
         }
-        drawText(col.place ? std::to_string(i + 1) : col.text(row), at, strong ? kThemeSmallEmphasizedSystemFont : kThemeViewsFont, col.just);
+        drawText(col.place ? std::to_string(self->rows.place(i) + 1) : col.text(row), at, strong ? kThemeSmallEmphasizedSystemFont : kThemeViewsFont, col.just);
         TextFace(face);
     }
     RGBBackColor(&back);

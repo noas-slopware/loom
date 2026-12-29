@@ -1217,7 +1217,7 @@ Pages::Blocks Pages::album()
 
     if (const Json &v = jget(a, "versions"); v.is_array() && v.size() > 1) {
         Block b{.kind = Block::Kind::Tracks, .id = "versions", .title = "Versions", .closed = true, .rows = v, .rowKind = "album"};
-        b.columns = {{"", 200, field("title")}, {"", 100, field("version")}, {"", 130, [](const Json &r) { return firstOf(r, {"formatText", "format"}); }}, {"", 62, field("tracksText"), {}, teFlushRight}};
+        b.columns = {{"", 200, field("title")}, {"", 100, field("version")}, {"", 130, [](const Json &r) { return firstOf(r, {"formatText", "format"}); }}, {"", 76, field("tracksText"), {}, teFlushRight}};
         b.bold = [](const Json &r) { return jbool(r, "current"); };
         b.open = [](const Json &r, bool apart) { openItem(r, "album", apart); };
         add(out, std::move(b));

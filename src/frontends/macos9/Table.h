@@ -18,7 +18,7 @@ struct Column {
     std::string sort = {};   // the backend's name for this order; empty: not sortable
     SInt16 just = teFlushLeft;
     bool shown = true;
-    bool place = false;   // the number of the row instead of `text`
+    bool place = false;   // the row's place in the whole list instead of `text`
     std::function<std::string(const Json &)> picture = {};   // a small one before the text; empty: none for this row
 };
 

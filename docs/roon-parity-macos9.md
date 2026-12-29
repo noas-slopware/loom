@@ -341,11 +341,11 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-08 | Listen later toggle | Album page | in the code Pages.cpp |
 | DT-09 | "More" menu button | Album page | done Pages.cpp:1076 (Album menu plus the Item menu of the page) |
 | DT-10 | Metadata block: Length, Type, Format, Dynamic range, Version, Released, Recorded, Added | Album page | done Pages.cpp:799 |
-| DT-11 | Rating stars and Pick badge | Album page | in the code Pages.cpp (rating line, Album pick in the meta line) |
+| DT-11 | Rating stars and Pick badge | Album page | done Pages.cpp:1015 (rating line, Album pick in the meta line) |
 | DT-12 | Unidentified and Duplicate flags | Album page | in the code Pages.cpp (Unidentified links to the editor; Duplicate shown.) |
 | DT-13 | Images and PDFs links | Album page | different Pages.cpp (Menus instead of badges: Images… and Documents are in the Album menu, without counts.) |
 | DT-14 | Review / show notes text | Album page | done Pages.cpp:1108 |
-| DT-15 | Review source selector | Album page | in the code Pages.cpp (Each review is its own block titled with source and language.) |
+| DT-15 | Review source selector | Album page | done Pages.cpp:1115 (Each review is its own block titled with source and language.) |
 | DT-16 | "Mentioned in this review" | Album page | done Pages.cpp:1110 (Mentioned in this review list.) |
 | DT-17 | Genre and tag chips | Album page | done Pages.cpp:125 |
 | DT-18 | Tabs | Album page | done Pages.cpp:767 (sections of one long page instead of tabs) |
@@ -355,11 +355,11 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-22 | Track row: number, title, state marks | Album page | done Pages.cpp:1176 |
 | DT-23 | Track credit info lines and playlists/tags | Album page | done Pages.cpp:1176 (Credit, playlist and tag lines under tracks.) |
 | DT-24 | Track row right side | Album page | done Pages.cpp:1114 (Heart, ban, plays, length and recording counts shown; favoriting is in the Item menu.) |
-| DT-25 | Track click, play from here, selection | Album page | in the code Page.cpp (Click plays from here; Edit menu Select All and Select None cover the track list.) |
+| DT-25 | Track click, play from here, selection | Album page | done Page.cpp:169 (Click plays from here; Edit menu Select All and Select None cover the track list.) |
 | DT-26 | Scroll ruler and disc flag | Album page | different Pages.cpp (No drag rails on Mac OS 9; Show Only Disc N jumps to a disc.) |
 | DT-27 | Credits tab | Album page | done Pages.cpp:1204 |
 | DT-28 | Credit role click goes to the label browser | Album page | in the code Pages.cpp (Label links open albums of the label, track credits included.) |
-| DT-29 | Versions tab | Album page | in the code AlbumParts.cpp (Versions lists version, format and tracks; dynamic range and storage show on the opened version.) |
+| DT-29 | Versions tab | Album page | done AlbumParts.cpp:221 (Versions lists version, format and tracks; dynamic range and storage show on the opened version.) |
 | DT-30 | Library version row menu | Album page | in the code AlbumParts.cpp (Make Primary / Remove from Group in the Versions… dialog) |
 | DT-31 | "View complete album on" banners | Album page | in the code Pages.cpp (View complete album links, as text.) |
 | DT-32 | Sections under the track list | Album page | done Pages.cpp:1221 (All strips are under the tracks, one below another instead of tabs.) |

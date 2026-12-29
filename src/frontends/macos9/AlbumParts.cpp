@@ -220,8 +220,8 @@ static std::string wherefrom(const Json &r)
 
 void albumVersions()
 {
-    const ListDialog l = listDialog("Versions", 520, 280, {{"", 32, [](const Json &r) { return std::string(jbool(r, "current") ? "✓" : ""); }, {}, teCenter},
-                                                           {"Album", 150, [](const Json &r) { return jstr(r, "title"); }},
+    const ListDialog l = listDialog("Versions", 590, 280, {{"", 32, [](const Json &r) { return std::string(jbool(r, "current") ? "✓" : ""); }, {}, teCenter},
+                                                           {"Album", 220, [](const Json &r) { return jstr(r, "title"); }},
                                                            {"Version", 80, [](const Json &r) { return jstr(r, "version"); }},
                                                            {"Format", 124, [](const Json &r) { return jstr(r, "formatText").empty() ? jstr(r, "format") : jstr(r, "formatText"); }},
                                                            {"Group", 78, [](const Json &r) { return std::string(jbool(r, "grouped") ? "Grouped" : jbool(r, "library") ? "" : sourceName(jstr(r, "source"))); }}}, false);
