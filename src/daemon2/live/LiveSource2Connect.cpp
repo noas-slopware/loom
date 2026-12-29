@@ -1021,6 +1021,8 @@ void LiveSource2::loadNowPlayingDetails(uint64_t track, const std::string &artis
         const std::string title = work->str("Title");
         full("GetWork", "WorkBase", "ResultCallback<Work>", work->oid, [this, put, title](uint64_t oid) {
             const RoonObject *w = m_session->graph().object(oid);
+            if (w && w->field("WorkId").isValid())
+                put("workKey", std::to_string(w->field("WorkId").toULongLong()));
             const Bytes external = w ? w->field("ExternalWorkId").toByteArray() : Bytes();
             if (external.empty())
                 return false;

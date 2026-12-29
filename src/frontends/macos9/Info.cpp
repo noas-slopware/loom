@@ -608,7 +608,7 @@ std::vector<Block> NowPlayingWindow::blocks() const
             who.insert(who.begin(), Span{"Composed by "});
             head.lines.push_back(std::move(who));
         }
-        if (const std::string key = jstr(album, "workKey"); !key.empty())
+        if (const std::string key = jstr(info, "workKey"); !key.empty())
             head.actions.push_back({"Open Composition", [key] { App::get().open("work", Json{{"key", key}}); }});
         out.push_back(std::move(head));
         addTexts(out, jget(work, "texts"), "About this composition");
@@ -617,7 +617,7 @@ std::vector<Block> NowPlayingWindow::blocks() const
     if (m_shown == "Review") {
         Block head{.kind = Block::Kind::Head, .id = "album", .image = jstr(playing, "image"), .name = jstr(playing, "album")};
         out.push_back(std::move(head));
-        addTexts(out, jget(album, "reviews"), "About this album");
+        addTexts(out, jget(info, "review"), "About this album");
         if (out.size() == 1)
             nothing("No review for this album.");
         Block about{.kind = Block::Kind::Facts, .id = "about", .title = "Information"};

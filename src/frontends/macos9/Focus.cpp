@@ -296,8 +296,8 @@ struct FocusPanel {
         list->empty = all && jbool(more, "loading") ? "Loading…" : jstr(c, "empty").empty() ? "Nothing to show" : jstr(c, "empty");
         list->set(std::move(lines));
         const std::string mode = jstr(jget(viewOf(page), "modes"), column);
-        const bool modes = c.contains("mode") && !jstr(c, "mode").empty();
-        match->set({"All", "Any"}, (mode.empty() ? jstr(c, "mode") : mode) == "any" ? 1 : 0);
+        const bool modes = jbool(c, "multi"), any = detail(page) || column == "labels";   // what counts until one is chosen
+        match->set({"All", "Any"}, (mode.empty() ? any : mode == "any") ? 1 : 0);
         match->show(modes);
         matchLabel->show(modes);
         find->show(searched());
