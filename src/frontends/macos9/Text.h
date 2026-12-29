@@ -31,6 +31,14 @@ void drawText(std::string_view utf8, const Rect &box, ThemeFontID font = kThemeV
 
 int textWidth(std::string_view utf8, ThemeFontID font = kThemeViewsFont, ScriptCode first = kAnyScript);
 
+// Until the end of the block text is drawn and measured one size larger: 14 instead of 12, which every font here has as a bitmap.
+struct Larger {
+    Larger();
+    ~Larger();
+    Larger(const Larger &) = delete;
+    Larger &operator=(const Larger &) = delete;
+};
+
 inline std::string counted(int n, const std::string &one) { return std::to_string(n) + " " + one + (n == 1 ? "" : "s"); }
 
 } // namespace loom::macos9

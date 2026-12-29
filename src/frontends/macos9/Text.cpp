@@ -99,6 +99,8 @@ std::string withoutAccent(UniChar c)
     return first >= 'A' && first <= 'z' ? std::string(1, char(first)) : std::string();
 }
 
+int g_larger = 0;
+
 void useFont(ThemeFontID font, ScriptCode script)
 {
     Str255 name;
@@ -112,11 +114,14 @@ void useFont(ThemeFontID font, ScriptCode script)
         size = SInt16(fondSize & 0xffff);
     }
     TextFont(id);
-    TextSize(size);
+    TextSize(short(size + (g_larger ? 2 : 0)));
     TextFace(style);
 }
 
 } // namespace
+
+Larger::Larger() { ++g_larger; }
+Larger::~Larger() { --g_larger; }
 
 std::vector<TextRun> textRuns(std::string_view utf8, ScriptCode first)
 {

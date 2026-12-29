@@ -25,6 +25,7 @@ src/frontends/macos9/Images.cpp
 src/frontends/macos9/Info.cpp
 src/frontends/macos9/ItemMenu.cpp
 src/frontends/macos9/Library.cpp
+src/frontends/macos9/Lyrics.cpp
 src/frontends/macos9/Menu.cpp
 src/frontends/macos9/Player.cpp
 src/frontends/macos9/Preferences.cpp

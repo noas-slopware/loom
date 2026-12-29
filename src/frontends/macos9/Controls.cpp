@@ -126,17 +126,19 @@ void Button::pressed(ControlPartCode)
 
 namespace {
 
-void drawGlyph(Glyph g, int x, int y)   // 12 by 12
+void drawGlyph(Glyph g, int x, int y, int size)   // `size` by `size`, 12 or 18
 {
+    const int rows = size * 10 / 12, half = (rows + 1) / 2;
+    const auto scaled = [size](int v) { return v * size / 12; };
     const auto bar = [&](int left, int width) {
-        const Rect b = box(x + left, y + 1, width, 10);
+        const Rect b = box(x + scaled(left), y + scaled(1), scaled(width), rows);
         PaintRect(&b);
     };
     const auto triangle = [&](int left, int width, bool right) {
         // Line by line: a polygon of this size comes out uneven.
-        for (int i = 0; i < 10; ++i) {
-            const int n = std::max(1, (i < 5 ? i + 1 : 10 - i) * width / 5);
-            MoveTo(short(x + (right ? left : left + width - n)), short(y + i + 1));
+        for (int i = 0; i < rows; ++i) {
+            const int n = std::max(1, (i < half ? i + 1 : rows - i) * scaled(width) / half);
+            MoveTo(short(x + scaled(left) + (right ? 0 : scaled(width) - n)), short(y + i + scaled(1)));
             Line(short(n - 1), 0);
         }
     };
@@ -186,10 +188,11 @@ void BevelButton::paint()
     const bool live = m_enabled && window.active();
     const ThemeDrawState state = !live ? kThemeStateInactive : m_down ? kThemeStatePressed : kThemeStateActive;
     const ThemeButtonDrawInfo info = {state, ThemeButtonValue(m_on ? kThemeButtonOn : kThemeButtonOff), kThemeAdornmentNone};
-    DrawThemeButton(&frame, kThemeSmallBevelButton, &info, nullptr, nullptr, nullptr, 0);
+    const bool large = heightOf(frame) >= 28;
+    DrawThemeButton(&frame, large ? kThemeMediumBevelButton : kThemeSmallBevelButton, &info, nullptr, nullptr, nullptr, 0);
     SetThemeTextColor(!live ? kThemeTextColorBevelButtonInactive : m_down ? kThemeTextColorBevelButtonPressed : kThemeTextColorBevelButtonActive, 32, true);
     if (m_title.empty())
-        drawGlyph(m_glyph, frame.left + (widthOf(frame) - 12) / 2, frame.top + (heightOf(frame) - 12) / 2);
+        drawGlyph(m_glyph, frame.left + (widthOf(frame) - (large ? 18 : 12)) / 2, frame.top + (heightOf(frame) - (large ? 18 : 12)) / 2, large ? 18 : 12);
     else
         drawText(m_title, inset(frame, 4, 2), kThemeSmallSystemFont, teCenter);
 }

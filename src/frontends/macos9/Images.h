@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Covers.h"
+#include "Icons.h"
 #include "Ui.h"
 #include "Window.h"
 
@@ -29,7 +30,7 @@ public:
     void want(const void *who, std::vector<ImageKey> keys);
     void forget(const void *who) { want(who, {}); }
     // Centred in `r`, in its own shape. False: not there yet, nothing was drawn.
-    bool draw(const ImageKey &key, const Rect &r);
+    bool draw(const ImageKey &key, const Rect &r, Rect *where = nullptr);   // `where`: the part of `r` it took
     bool copy(const ImageKey &key);   // to the clipboard, as large as it was fetched
 
     base::Signal<const ImageKey &> arrived;   // also when there is no such picture
@@ -53,6 +54,9 @@ private:
     CoverDecoder m_decoder;
     base::Lifetime m_life;
 };
+
+// A cover or photo in a thin frame with a shadow, `icon`'s own drawing until it is there. Up to 3 pixels outside `r`.
+void drawCover(const ImageKey &key, const Rect &r, Icon icon = Icon::Album);
 
 // One of them on white, fetched when it is wanted.
 class PictureView : public View {

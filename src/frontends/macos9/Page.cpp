@@ -11,7 +11,7 @@ using base::jstr;
 
 namespace {
 
-const int kMargin = 12, kHeading = 22, kLine = kTextLine, kRow = 18, kArt = 160;
+const int kMargin = 12, kHeading = 22, kLine = kTextLine, kRow = 18;
 const int kLabels = 120;
 const RGBColor kBlue = {0x0000, 0x0000, 0xCCCC}, kGrey = {0x6666, 0x6666, 0x6666}, kPale = {0xDDDD, 0xDDDD, 0xDDDD};
 
@@ -152,8 +152,8 @@ Page::Page(Window &w) : Scroller(w)
             const Laid &l = m_laid[i];
             if (l.top + l.height < offset() || l.top > offset() + heightOf(frame) || !isOpen(b))
                 continue;
-            if (b.kind == Block::Kind::Head && key == ImageKey{b.image, kArt})
-                redrawContent(l.top + l.body, l.top + l.body + kArt);
+            if (b.kind == Block::Kind::Head && key == ImageKey{b.image, b.side})
+                redrawContent(l.top + l.body, l.top + l.body + b.side);
             if (b.kind == Block::Kind::Covers && key.second == coverSide())
                 for (int k = 0; k < l.shown; ++k)
                     if (b.cell(b.rows[size_t(k)]).image == key.first) {
@@ -254,11 +254,11 @@ void Page::lay(const Block &b, Laid &l, int width) const
     };
     switch (b.kind) {
     case Block::Kind::Head: {
-        const int left = kArt + 16;
+        const int left = b.side + 16;
         int y = 20;
         for (const Rich &r : b.lines)
             y += addText(r, width - left, 0, y) + 2;
-        l.height = std::max(kArt + 2, addButtons(left, y + 6, width));
+        l.height = std::max(b.side + 2, addButtons(left, y + 6, width));
         break;
     }
     case Block::Kind::Buttons:
@@ -320,7 +320,7 @@ void Page::scrolled()
             if (l.top + l.height < offset() || l.top > offset() + heightOf(frame) || !isOpen(b))
                 continue;
             if (b.kind == Block::Kind::Head)
-                keys.emplace_back(b.image, kArt);
+                keys.emplace_back(b.image, b.side);
             else if (b.kind == Block::Kind::Covers)
                 for (int k = 0; k < l.shown; ++k)
                     if (const Rect c = itemBox({int(i), k}); c.bottom > offset() && c.top < offset() + heightOf(frame))
@@ -389,14 +389,9 @@ void Page::paintBlock(size_t i, const Rect &r, int from, int to)
         return;
     switch (b.kind) {
     case Block::Kind::Head: {
-        const Rect art = box(left, body, kArt, kArt);
-        if (b.image.empty() || !Images::get().draw({b.image, kArt}, art)) {
-            RGBForeColor(&kPale);
-            PaintRect(&art);
-            ForeColor(blackColor);
-            drawIcon(b.icon, art.left + (kArt - 16) / 2, art.top + (kArt - 16) / 2);
-        }
-        drawText(b.name, rect(left + kArt + 16, body, right, body + 18), kThemeEmphasizedSystemFont);
+        const Rect art = box(left, body, b.side, b.side);
+        drawCover({b.image, b.side}, art, b.icon);
+        drawText(b.name, rect(left + b.side + 16, body, right, body + 18), kThemeEmphasizedSystemFont);
         break;
     }
     case Block::Kind::Text:
@@ -460,7 +455,7 @@ void Page::paintBlock(size_t i, const Rect &r, int from, int to)
     }
     for (size_t k = 0; k < l.texts.size(); ++k) {
         const Rich &text = b.kind == Block::Kind::Head ? b.lines[k] : b.kind == Block::Kind::Facts ? b.facts[k].second : b.text;
-        const int x = b.kind == Block::Kind::Head ? kArt + 16 : b.kind == Block::Kind::Facts ? kLabels + 8 : 0;
+        const int x = b.kind == Block::Kind::Head ? b.side + 16 : b.kind == Block::Kind::Facts ? kLabels + 8 : 0;
         paintRich(b, l.texts[k], text, l.scripts[k], left + x, body + l.tops[k], from, to);
     }
     if (!EmptyRect(&l.more)) {
@@ -496,7 +491,7 @@ const Span *Page::linkAt(size_t i, Point p) const
 {
     const Block &b = m_blocks[i];
     const Laid &l = m_laid[i];
-    const int x0 = kMargin + (b.kind == Block::Kind::Head ? kArt + 16 : b.kind == Block::Kind::Facts ? kLabels + 8 : 0);
+    const int x0 = kMargin + (b.kind == Block::Kind::Head ? b.side + 16 : b.kind == Block::Kind::Facts ? kLabels + 8 : 0);
     for (size_t k = 0; k < l.texts.size(); ++k) {
         const Rich &text = b.kind == Block::Kind::Head ? b.lines[k] : b.kind == Block::Kind::Facts ? b.facts[k].second : b.text;
         for (const Piece &piece : l.texts[k]) {
@@ -556,7 +551,7 @@ bool Page::clickContent(const EventRecord &e, Point p)
             return true;
         }
         const Point in = {short(y - l.body), short(p.h - kMargin)};
-        if (b.kind == Block::Kind::Head && b.press && in.h < kArt && in.v < kArt) {
+        if (b.kind == Block::Kind::Head && b.press && in.h < b.side && in.v < b.side) {
             const auto run = b.press;
             run();
             return true;

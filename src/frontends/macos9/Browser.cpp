@@ -896,7 +896,7 @@ void Browser::layout()
     m_back->place(box(8, 5, 24, 24));
     m_forward->place(box(34, 5, 24, 24));
     const int search = std::min(170, widthOf(r) / 3);
-    m_heading->place(rect(68, 8, r.right - search - 20, 26));
+    m_heading->place(rect(68, 8, r.right - search - 36, 26));
     m_search->place(rect(r.right - search - 8, 6, r.right - 8, 28));
     const bool pop = m_spec && icons() && !m_sortKeys.empty() && !m_spec->sorts.empty(), second = pop || hasFilter() || !m_actions.empty();
     const int left = m_showSources ? kSources : 0, top = head + (second ? kSecond : 0), bottom = r.bottom - kStatus;
@@ -967,6 +967,17 @@ void Browser::background()
     const Rect header = rect(-1, -1, r.right + 1, kHeader + 1), foot = rect(-1, r.bottom - kStatus, r.right + 1, r.bottom + 1);
     DrawThemeWindowHeader(&header, state);
     DrawThemePlacard(&foot, state);
+    // A magnifying glass says what the field is for.
+    const RGBColor lens = active() ? RGBColor{0x4444, 0x4444, 0x4444} : RGBColor{0x9999, 0x9999, 0x9999};
+    const int x = m_search->frame.left - 20, y = 10;
+    RGBForeColor(&lens);
+    PenSize(2, 2);
+    const Rect glass = box(x, y, 10, 10);
+    FrameOval(&glass);
+    MoveTo(short(x + 8), short(y + 8));
+    LineTo(short(x + 11), short(y + 11));
+    PenNormal();
+    ForeColor(blackColor);
     const int head = kHeader + (m_away ? kStrip : 0);
     if (m_away) {
         const Rect strip = rect(-1, kHeader, r.right + 1, head + 1);

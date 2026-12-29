@@ -13,6 +13,7 @@ public:
     int offset() const { return m_offset; }
     void scrollTo(int offset);
     void reveal(int top, int bottom);   // in the contents
+    bool barWhenNeeded = false;         // no scroll bar while everything fits
 
     void paint() override;
     void placed() override;

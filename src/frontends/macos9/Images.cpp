@@ -195,7 +195,7 @@ bool Images::copy(const ImageKey &key)
     return err == noErr;
 }
 
-bool Images::draw(const ImageKey &key, const Rect &r)
+bool Images::draw(const ImageKey &key, const Rect &r, Rect *where)
 {
     const auto at = m_images.find(key);
     if (at == m_images.end() || !at->second.world)
@@ -213,6 +213,8 @@ bool Images::draw(const ImageKey &key, const Rect &r)
         dw = std::max(1, w * dh / h);
     }
     const Rect from = box(0, 0, w, h), to = box(r.left + (widthOf(r) - dw) / 2, r.top + (heightOf(r) - dh) / 2, dw, dh);
+    if (where)
+        *where = to;
     CGrafPtr port;
     GDHandle device;
     GetGWorld(&port, &device);
@@ -225,6 +227,62 @@ bool Images::draw(const ImageKey &key, const Rect &r)
     RGBForeColor(&fore);
     RGBBackColor(&back);
     return true;
+}
+
+namespace {
+
+// A record without a sleeve, a person, or the small icon: in soft greys, so that a page without pictures still looks tidy.
+void drawNothing(const Rect &r, Icon icon)
+{
+    const RGBColor ground = {0xEEEE, 0xEEEE, 0xEEEE}, dark = {0xCCCC, 0xCCCC, 0xCCCC}, middle = {0xDDDD, 0xDDDD, 0xDDDD};
+    const int side = std::min(widthOf(r), heightOf(r)), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+    RGBForeColor(&ground);
+    PaintRect(&r);
+    const auto disc = [&](int cx, int cy, int radius, const RGBColor &c) {
+        const Rect o = rect(cx - radius, cy - radius, cx + radius, cy + radius);
+        RGBForeColor(&c);
+        PaintOval(&o);
+    };
+    if (icon == Icon::Album || icon == Icon::Track) {
+        disc(x, y, side * 38 / 100, dark);
+        RGBForeColor(&middle);
+        for (int k = 32; k > 14; k -= 6) {
+            const int o = side * k / 100;
+            const Rect groove = rect(x - o, y - o, x + o, y + o);
+            FrameOval(&groove);
+        }
+        disc(x, y, side * 13 / 100, ground);
+        disc(x, y, std::max(1, side * 3 / 100), dark);
+    } else if (icon == Icon::Artist || icon == Icon::Composer) {
+        const Clip clip(r);
+        disc(x, r.top + side * 40 / 100, side * 17 / 100, dark);
+        const Rect body = rect(x - side * 32 / 100, r.top + side * 62 / 100, x + side * 32 / 100, r.top + side * 130 / 100);
+        PaintOval(&body);
+    } else {
+        ForeColor(blackColor);
+        drawIcon(icon, x - 8, y - 8);
+    }
+    ForeColor(blackColor);
+}
+
+} // namespace
+
+void drawCover(const ImageKey &key, const Rect &r, Icon icon)
+{
+    Rect at = r;
+    if (key.first.empty() || !Images::get().draw(key, r, &at))
+        drawNothing(at = r, icon);
+    const RGBColor edge = {0x6666, 0x6666, 0x6666}, near = {0xAAAA, 0xAAAA, 0xAAAA}, far = {0xDDDD, 0xDDDD, 0xDDDD};
+    const Rect frame = inset(at, -1, -1);
+    RGBForeColor(&edge);
+    FrameRect(&frame);
+    for (int k = 0; k < 2; ++k) {
+        RGBForeColor(k ? &far : &near);
+        MoveTo(short(frame.left + 2 + k), short(frame.bottom + k));
+        LineTo(short(frame.right + k), short(frame.bottom + k));
+        LineTo(short(frame.right + k), short(frame.top + 2 + k));
+    }
+    ForeColor(blackColor);
 }
 
 PictureView::PictureView(Window &w, std::string key, int side) : View(w), m_key(std::move(key), side)

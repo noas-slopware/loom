@@ -21,6 +21,8 @@ Scroller::~Scroller()
 Rect Scroller::inner() const
 {
     Rect r = frame;
+    if (barWhenNeeded && contentHeight() <= heightOf(frame))
+        return r;
     r.right = short(r.right - metric(kThemeMetricScrollBarWidth));
     return r;
 }
@@ -35,7 +37,7 @@ void Scroller::placed()
     const Rect r = box(frame.right - w, frame.top, w, heightOf(frame));
     SetControlBounds(m_bar, &r);
     updateBar();
-    if (!dialogGround)
+    if (!dialogGround && !barWhenNeeded)
         ShowControl(m_bar);
 }
 
@@ -50,7 +52,7 @@ void Scroller::updateBar()
     SetControl32BitMaximum(m_bar, most);
     SetControl32BitValue(m_bar, m_offset);
     // A window has its scroll bar at all times, a dialog only when there is something to scroll.
-    if (dialogGround && shown() && (most > 0) != bool(IsControlVisible(m_bar)))
+    if ((dialogGround || barWhenNeeded) && shown() && (most > 0) != bool(IsControlVisible(m_bar)))
         most > 0 ? ShowControl(m_bar) : HideControl(m_bar);
 }
 

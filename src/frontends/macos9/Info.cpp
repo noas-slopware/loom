@@ -326,6 +326,7 @@ public:
     void paint() override
     {
         const int w = widthOf(frame), h = heightOf(frame) - 4;
+        NormalizeThemeDrawingState();   // on white, not on the window's background
         EraseRect(&frame);
         const RGBColor played = {0x3333, 0x3333, 0x9999}, rest = {0x9999, 0x9999, 0x9999};
         for (int x = 0; x + 1 < w && any(); x += 3) {
@@ -374,16 +375,16 @@ NowPlayingWindow::NowPlayingWindow(const Rect &where) : Window(Kind::Document, "
     m_wave->show(false);
     m_page = add<Page>();
     m_page->empty = "Nothing is playing.";
+    m_page->barWhenNeeded = true;
     focus(m_page);
+    m_lyrics = add<LyricsView>();
+    m_lyrics->show(false);
+    m_lyrics->changed.connect(m_life, [this] { arrange(); });
     Backend &b = Backend::get();
     call("nowPlayingDetails", Json{{"on", true}});
-    b.state.lyricsDataChanged.connect(m_life, [this](const std::string &, const std::string &, const std::string &) {
-        readLyrics();
-        refresh();
-    });
     b.state.positionChanged.connect(m_life, [this] { tick(); });
     b.changed.connect(m_life, [this](const std::set<std::string> &names) {
-        for (const char *p : {"nowPlaying", "currentZone", "zones", "nowPlayingPages", "nowPlayingInfo", "nowPlayingFile", "nowPlayingBio", "nowPlayingArtist", "lyricsCredit", "waveform", "albumImages", "prefs"})
+        for (const char *p : {"nowPlaying", "currentZone", "zones", "nowPlayingPages", "nowPlayingInfo", "nowPlayingFile", "nowPlayingBio", "nowPlayingArtist", "waveform", "albumImages", "prefs"})
             if (names.contains(p)) {
                 refresh();
                 break;
@@ -395,7 +396,6 @@ NowPlayingWindow::NowPlayingWindow(const Rect &where) : Window(Kind::Document, "
         if (const int now = jint(Backend::get().prop("queueInfo"), "currentIndex"); from <= now && now <= to)
             refresh();
     });
-    readLyrics();
     refresh();
 }
 
@@ -413,9 +413,8 @@ void NowPlayingWindow::choose(int page)
         return;
     m_shown = m_pages[size_t(page)];
     m_page->restart();
-    m_line = -1;
     refresh();
-    tick();
+    arrange();
 }
 
 bool NowPlayingWindow::otherKey(char c)
@@ -448,16 +447,12 @@ void NowPlayingWindow::cycle()
         m_turn.start(std::max(3000, jint(prefs, "nowPlayingRotateArtSpeed") > 0 ? jint(prefs, "nowPlayingRotateArtSpeed") : 22000));
 }
 
-void NowPlayingWindow::readLyrics()
+// Something came or went: the wave, the lyrics.
+void NowPlayingWindow::arrange()
 {
-    const daemon2::DaemonState &s = Backend::get().state;
-    m_lines = client2::parseLrc(s.lastLyricsLrc());
-    if (m_lines.empty())
-        for (const std::string &l : base::split(s.lastLyricsPlain(), '\n'))
-            m_lines.push_back({-1, base::trimmed(l)});
-    while (!m_lines.empty() && m_lines.back().text.empty())
-        m_lines.pop_back();
-    m_line = -1;
+    layout();
+    const Rect all = size();
+    InvalWindowRect(ref(), &all);
 }
 
 void NowPlayingWindow::refresh()
@@ -490,27 +485,13 @@ void NowPlayingWindow::refresh()
     m_wave->set(Backend::get().prop("waveform"), int(jdouble(playing, "length")));
     if (was != m_wave->any()) {
         m_wave->show(m_wave->any());
-        layout();
-        const Rect all = size();
-        InvalWindowRect(ref(), &all);
+        arrange();
     }
     m_page->set(blocks());
     tick();
 }
 
-void NowPlayingWindow::tick()
-{
-    const double at = Backend::get().state.position();
-    m_wave->tick(at);
-    if (m_shown != "Lyrics" || m_lines.empty() || m_lines.front().time < 0)
-        return;
-    if (const int line = client2::lyricIndexAt(m_lines, at); line != m_line) {
-        m_line = line;
-        m_page->set(blocks());
-        if (line >= 0)
-            m_page->revealRow("lyrics", std::to_string(line), false);
-    }
-}
+void NowPlayingWindow::tick() { m_wave->tick(Backend::get().state.position()); }
 
 Chosen NowPlayingWindow::chosen() const
 {
@@ -530,27 +511,6 @@ std::vector<Block> NowPlayingWindow::blocks() const
     if (jstr(playing, "title").empty())
         return out;
     const auto nothing = [&](const char *text) { out.push_back({.kind = Block::Kind::Text, .id = "none", .text = plain(text)}); };
-    if (m_shown == "Lyrics") {
-        if (m_lines.empty()) {
-            nothing("No lyrics for this track.");
-            return out;
-        }
-        Block l{.kind = Block::Kind::Tracks, .id = "lyrics"};
-        for (size_t i = 0; i < m_lines.size(); ++i)
-            l.rows.push_back(Json{{"oid", std::to_string(i)}, {"text", m_lines[i].text}, {"now", int(i) == m_line}});
-        l.columns = {{"", 200, [](const Json &r) { return jstr(r, "text"); }, {}, teCenter}};
-        l.bold = [](const Json &r) { return jbool(r, "now"); };
-        l.open = [this](const Json &r, bool) {
-            const auto i = base::parseInt32(jstr(r, "oid"));
-            if (i && size_t(*i) < m_lines.size() && m_lines[size_t(*i)].time >= 0)
-                call("seek", Json{{"seconds", int(m_lines[size_t(*i)].time)}, {"zone", jstr(App::get().zone(), "id")}});
-        };
-        out.push_back(std::move(l));
-        const Json &by = b.prop("lyricsCredit");
-        if (const std::string who = jstr(by, "author"); !who.empty())
-            out.push_back({.kind = Block::Kind::Text, .id = "by", .text = plain("Written by " + who + (jstr(by, "publisher").empty() ? "" : " (" + jstr(by, "publisher") + ")") + "\nLyrics Licensed & Provided by LyricFind")});
-        return out;
-    }
     if (m_shown == "Credits") {
         std::vector<std::pair<std::string, Block>> sections;
         for (const Json &c : asArray(jget(file, "credits"))) {
@@ -676,7 +636,7 @@ std::vector<Block> NowPlayingWindow::blocks() const
         return out;
     }
     // Now Playing itself
-    Block head{.kind = Block::Kind::Head, .id = "track", .image = jstr(playing, "image"), .name = jstr(playing, "title")};
+    Block head{.kind = Block::Kind::Head, .id = "track", .image = jstr(playing, "image"), .name = jstr(playing, "title"), .side = m_side};
     if (const std::vector<Picture> all = pictures(); all.size() > 1) {
         if (jbool(b.prop("prefs"), "nowPlayingRotateArt"))
             head.image = all[m_picture % all.size()].key;
@@ -769,9 +729,19 @@ void NowPlayingWindow::layout()
     const Rect r = size();
     m_which->place(box(12, 7, 150, 20));
     m_customize->place(rect(r.right - 102, 7, r.right - 12, 27));
-    const int top = kHead + (m_wave->shown() ? kWave : 0);
+    const int top = kHead + (m_wave->shown() ? kWave : 0), bottom = r.bottom - 15;
     m_wave->place(rect(12, kHead + 4, r.right - 12, kHead + kWave - 4));
-    m_page->place(rect(0, top, r.right, r.bottom - 15));
+    // The lyrics have their own page, and a place beside the cover when there is room for both.
+    const bool alone = m_shown == "Lyrics", beside = m_shown == "Nowplaying" && m_lyrics->any() && r.right >= 600;
+    const int edge = alone ? 0 : beside ? r.right * 57 / 100 : r.right;
+    const int side = m_shown == "Nowplaying" && edge >= 400 && bottom - top >= 300 ? 200 : 160;
+    m_page->show(!alone);
+    m_lyrics->show(alone || beside);
+    m_page->place(rect(0, top, alone ? r.right : edge, bottom));
+    m_lyrics->place(rect(alone ? 0 : edge + 1, top, r.right, bottom));
+    if (std::exchange(m_side, side) != side)
+        m_page->set(blocks());
+    focus(alone ? static_cast<View *>(m_lyrics) : m_page);
 }
 
 void NowPlayingWindow::background()
@@ -783,6 +753,13 @@ void NowPlayingWindow::background()
         const Rect white = rect(0, kHead, size().right, kHead + kWave);
         NormalizeThemeDrawingState();
         EraseRect(&white);
+    }
+    if (m_lyrics->shown() && m_page->shown()) {
+        const RGBColor grey = {0xAAAA, 0xAAAA, 0xAAAA};
+        RGBForeColor(&grey);
+        MoveTo(m_page->frame.right, m_page->frame.top);
+        LineTo(m_page->frame.right, short(m_page->frame.bottom - 1));
+        ForeColor(blackColor);
     }
 }
 

@@ -463,7 +463,7 @@ void App::showZones()
 void App::showNowPlaying()
 {
     if (!m_nowPlaying)
-        m_nowPlaying = std::make_unique<NowPlayingWindow>(place("nowPlaying", box(60, 70, 520, 380)));
+        m_nowPlaying = std::make_unique<NowPlayingWindow>(place("nowPlaying", box(60, 70, 720, 460)));
     m_nowPlaying->bring();
 }
 

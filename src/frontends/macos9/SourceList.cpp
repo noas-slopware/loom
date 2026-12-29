@@ -10,7 +10,11 @@ namespace {
 const int kRow = 18;
 }
 
-SourceList::SourceList(Window &w) : Scroller(w) { lineHeight = kRow; }
+SourceList::SourceList(Window &w) : Scroller(w) 
+{
+    lineHeight = kRow;
+    barWhenNeeded = true;
+}
 
 void SourceList::set(std::vector<Source> items)
 {

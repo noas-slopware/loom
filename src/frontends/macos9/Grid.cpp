@@ -6,6 +6,7 @@
 #include "Text.h"
 
 #include <algorithm>
+#include <map>
 #include <utility>
 
 namespace loom::macos9 {
@@ -36,17 +37,42 @@ void setSmallCovers(bool on)
     coversResized()();
 }
 
+namespace {
+
+// A title that is too long for one line on two; the second is cut where it is drawn. What was found is kept: a page is
+// painted far more often than its titles change.
+std::pair<std::string, std::string> halves(const std::string &title, int width)
+{
+    static std::map<std::pair<std::string, int>, size_t> known;
+    const auto key = std::pair(title, width);
+    auto at = known.find(key);
+    if (at == known.end()) {
+        size_t first = title.size();
+        if (textWidth(title) > width) {
+            std::vector<Piece> pieces;
+            int script = 0;
+            bool cut = false;
+            wrapText({{title}}, width, 1, pieces, script, cut);
+            first = 0;
+            for (const Piece &p : pieces)
+                first += p.text.size();
+            if (!cut || !first)
+                first = title.size();
+        }
+        if (known.size() > 600)
+            known.clear();
+        at = known.emplace(key, first).first;
+    }
+    return {title.substr(0, at->second), title.substr(at->second)};
+}
+
+} // namespace
+
 void paintCover(const CellText &t, const Rect &c, Icon icon, bool selected)
 {
     const int kSide = coverSide(), kWidth = coverCell();
     const Rect art = box(c.left + (kWidth - kSide) / 2, c.top, kSide, kSide);
-    if (!Images::get().draw({t.image, kSide}, art)) {
-        const RGBColor grey = {0xDDDD, 0xDDDD, 0xDDDD};
-        RGBForeColor(&grey);
-        PaintRect(&art);
-        ForeColor(blackColor);
-        drawIcon(icon, art.left + (kSide - 16) / 2, art.top + (kSide - 16) / 2);
-    }
+    drawCover({t.image, kSide}, art, icon);
     if (selected) {
         RGBColor hilite;
         LMGetHiliteRGB(&hilite);
@@ -57,24 +83,29 @@ void paintCover(const CellText &t, const Rect &c, Icon icon, bool selected)
         PenNormal();
         ForeColor(blackColor);
     }
-    Rect title = box(c.left + 2, art.bottom + 5, kWidth - 4, 15), sub = title;
-    OffsetRect(&sub, 0, 15);
-    if (selected) {
-        const int w = std::min(widthOf(title), textWidth(t.title) + 6);
-        const Rect mark = box(title.left + (widthOf(title) - w) / 2, title.top, w, 15);
-        PaintRect(&mark);
-        ForeColor(whiteColor);
-        BackColor(blackColor);
+    const auto [first, second] = halves(t.title, kWidth - 8);
+    Rect line = box(c.left + 2, art.bottom + 6, kWidth - 4, 14);
+    for (const std::string &text : {first, second}) {
+        if (text.empty())
+            continue;
+        if (selected) {
+            const int w = std::min(widthOf(line), textWidth(text) + 6);
+            const Rect mark = box(line.left + (widthOf(line) - w) / 2, line.top, w, 14);
+            PaintRect(&mark);
+            ForeColor(whiteColor);
+            BackColor(blackColor);
+        }
+        drawText(text, inset(line, 2, 0), kThemeViewsFont, teCenter);
+        ForeColor(blackColor);
+        BackColor(whiteColor);
+        OffsetRect(&line, 0, 14);
     }
-    drawText(t.title, inset(title, 2, 0), kThemeViewsFont, teCenter);
-    ForeColor(blackColor);
-    BackColor(whiteColor);
     const RGBColor dark = {0x6666, 0x6666, 0x6666};
     RGBForeColor(&dark);
-    drawText(t.subtitle, inset(sub, 2, 0), kThemeViewsFont, teCenter);
+    drawText(t.subtitle, inset(line, 2, 0), kThemeViewsFont, teCenter);
     if (!t.note.empty() && heightOf(c) >= coverHeight(true)) {
-        OffsetRect(&sub, 0, 13);
-        drawText(t.note, inset(sub, 2, 0), kThemeViewsFont, teCenter);
+        OffsetRect(&line, 0, 13);
+        drawText(t.note, inset(line, 2, 0), kThemeViewsFont, teCenter);
     }
     ForeColor(blackColor);
 }

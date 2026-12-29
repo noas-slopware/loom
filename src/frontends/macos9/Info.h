@@ -3,10 +3,10 @@
 
 #include "AlbumParts.h"
 #include "Controls.h"
+#include "Lyrics.h"
 #include "Page.h"
 
 #include "base/Loop.h"
-#include "client2/Text.h"
 
 #include <functional>
 #include <set>
@@ -53,7 +53,7 @@ private:
     void choose(int page);
     void cycle();
     std::vector<Picture> pictures() const;   // the playing album's
-    void readLyrics();
+    void arrange();
     void tick();
     std::vector<Block> blocks() const;
 
@@ -61,10 +61,10 @@ private:
     Button *m_customize;
     Waveform *m_wave;
     Page *m_page;
+    LyricsView *m_lyrics;
+    int m_side = 160;   // of the cover
     std::vector<std::string> m_pages;   // the ones Roon shows, in its order
     std::string m_shown = "Nowplaying", m_track;
-    std::vector<client2::LyricLine> m_lines;
-    int m_line = -1;
     std::string m_picturesOf;   // the album they were asked for
     size_t m_picture = 0;       // the one shown while they take turns
     base::Timer m_turn;

@@ -64,6 +64,7 @@ struct Block {
     // Head
     std::string image = {}, name = {}, kindLine = {};
     Icon icon = Icon::Album;
+    int side = 160;                // of the picture
     std::vector<Rich> lines = {};
     std::function<void()> press = {};   // a click on the picture
     // Head and Buttons

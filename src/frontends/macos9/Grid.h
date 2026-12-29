@@ -18,11 +18,11 @@ struct CellText {
 // 100, or 64 with "Smaller covers" in Preferences.
 int coverSide();
 inline int coverCell() { return coverSide() + 24; }
-inline int coverHeight(bool noted) { return coverSide() + (noted ? 59 : 46); }   // of a cell without and with room for the note
+inline int coverHeight(bool noted) { return coverSide() + (noted ? 73 : 60); }   // of a cell without and with room for the note
 void setSmallCovers(bool on);
 base::Signal<> &coversResized();
 
-// A cell `coverCell()` wide: the picture and its two or three lines.
+// A cell `coverCell()` wide: the picture, the title in one or two lines, and one or two lines more.
 void paintCover(const CellText &t, const Rect &cell, Icon icon, bool selected);
 
 class Grid : public Scroller {
