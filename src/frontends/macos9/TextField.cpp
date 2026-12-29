@@ -128,8 +128,11 @@ std::string TextField::text() const
 
 void TextField::set(const std::string &text)
 {
-    if (text == m_last)
+    // Not m_last: MLTE takes a typed character in a moment after its key, so m_last can still be the text before it.
+    if (text == this->text()) {
+        m_last = text;
         return;
+    }
     const Str s(text);
     std::u16string chars(size_t(CFStringGetLength(s)), 0);
     CFStringGetCharacters(s, CFRangeMake(0, CFIndex(chars.size())), reinterpret_cast<UniChar *>(chars.data()));
