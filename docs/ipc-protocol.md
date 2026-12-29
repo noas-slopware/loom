@@ -1249,7 +1249,7 @@ FuzzyStringCompare, which isn't in the decompiled sources). `badLength`: 5 s or 
 in order, click Save." / "N tracks don't match. ...".
 
 Disc (`dialog_identify_disc`, with the album's editor open): `discIdentifyStart {mediaNumber}` -> `identify {mode: "disc", title: "Identify disc
-N of M", text: "<album> stays as it is and no tracks move.", phase, suggestions: [album row + linkedElsewhere | {isSet: true}], noSuggestions,
+N of M", text: "“<album>” stays as it is and no tracks move.", phase, suggestions: [album row + linkedElsewhere | {isSet: true}], noSuggestions,
 albumHint, artistHint, useFileTags, showingResults?, results?, searchPhase?, error?}`: AutomaticSearch over that disc's files ("Suggested from
 this disc's track layout", "No albums match this disc's track layout", "Couldn't look up suggestions"); `discIdentifySearch {album, artist}`
 (UserSearch; "Search results", "No albums found. Try fewer words.", "The search failed."), `discIdentifyBack` ("Back to suggestions"),

@@ -656,7 +656,7 @@ bool EditorsImpl::handleIdentify(LiveSource2 &s, const std::string &command, con
             const int total = int(asArray(jget(info, "discs")).size());
             st.identify["mediaNumber"] = media;
             st.identify["title"] = std::format("Identify disc {} of {}", media, total);
-            st.identify["text"] = a->str("Title") + " stays as it is and no tracks move.";
+            st.identify["text"] = "“" + a->str("Title") + "” stays as it is and no tracks move.";
             Json linked = Json::array();
             for (const Json &d : asArray(jget(info, "discs")))
                 if (jint(d, "mediaNumber") != media && jhas(d, "memberAlbumId"))
