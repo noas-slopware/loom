@@ -190,8 +190,8 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-70 | History page title and count | History table | done Browser.cpp:136 (History page, "N plays" in the status line) |
 | HM-71 | History columns | History table | done Browser.cpp:136 |
 | HM-72 | Relative play times | History table | done Dates.cpp:41 (Played column in relative words (Dates.cpp agoText)) |
-| HM-73 | History row click | History table | in the code Browser.cpp (double-click plays; the album is reached from the menu) |
-| HM-74 | History row ⋯ menu | History table | in the code Browser.cpp (contextual menu with context history) |
+| HM-73 | History row click | History table | done Browser.cpp:142 (double-click plays; the album is reached from the menu) |
+| HM-74 | History row ⋯ menu | History table | done Browser.cpp:142 (contextual menu with context history) |
 | HM-75 | History filter | History table | in the code Browser.cpp (filter field) |
 | HM-76 | History select, select all, select none | History table | in the code PageBar.cpp (table selection (Cmd-A / Shift-Cmd-A), Edit… button and item menu) |
 | HM-77 | History editor dialog | History table | in the code Editors.cpp (Edit History form: N plays, move to profile, delete) |
@@ -378,7 +378,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-45 | Rating menu | Album page | in the code Pages.cpp (Rating menu shows the editorial rating.) |
 | DT-46 | Track info dialog | Album page | done Sheets.cpp:63 |
 | DT-47 | Lyrics window | Album page | done Sheets.cpp:66 |
-| DT-48 | Load, loading, error and deleted states | Artist page | in the code Pages.cpp (backend statusText) |
+| DT-48 | Load, loading, error and deleted states | Artist page | done Pages.cpp:1382 (backend statusText) |
 | DT-49 | Photo header, name, native name | Artist page | done Pages.cpp:1385 |
 | DT-50 | "Improve this photo" / "Add a photo" / photo credit | none | excluded (Roon identity: Art Director, a Roon service) |
 | DT-51 | Header buttons: play, heart, listen later, More | Artist page | done Pages.cpp:1390 |
@@ -392,13 +392,13 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-59 | menu_artist_view_all | Artist page | in the code Pages.cpp (View All Tracks and View All Albums.) |
 | DT-60 | Recommended / latest / appearances albums | Artist page | in the code Pages.cpp |
 | DT-61 | Featured collaboration and "Performing the music of" strips | Artist page | in the code Pages.cpp |
-| DT-62 | People strips | Artist page | in the code Pages.cpp |
-| DT-63 | "In their prime" | Artist page | in the code Pages.cpp |
+| DT-62 | People strips | Artist page | done Pages.cpp:1572 |
+| DT-63 | "In their prime" | Artist page | done Pages.cpp:1574 |
 | DT-64 | Composer: top performers, conductors, ensembles | Artist page | done Pages.cpp:1569 (Tiles open the artist filtered to this composer.) |
 | DT-65 | Related artists | Artist page | done Pages.cpp:1596 |
 | DT-66 | Concerts | Artist page | done Pages.cpp:1549 (Concerts list with "No upcoming concerts.") |
 | DT-67 | Shows tab (nugs releases) | Artist page | in the code Pages.cpp (Loading and empty texts for nugs shows.) |
-| DT-68 | Discography tab: albums view | Artist page | in the code Pages.cpp |
+| DT-68 | Discography tab: albums view | Artist page | done Pages.cpp:1275 |
 | DT-69 | Discography tab: recordings view | Artist page | in the code Pages.cpp |
 | DT-70 | Compositions tab | Artist page | done Pages.cpp:1331 |
 | DT-71 | All albums page | Artist page | in the code Pages.cpp (Groups expand in place, View menu filters and focuses, badges as text.) |
@@ -438,7 +438,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-105 | "View all" menu | Tag page | in the code Pages.cpp (View All menu.) |
 | DT-106 | Remove from tag, owner, empty states | Tag page | in the code Pages.cpp (Smart and empty tag texts; Remove from tag in the Item menu.) |
 | DT-107 | Load, deleted and error states | Playlist page | in the code PageBar.cpp (status text in the bar; empty text in Browser.cpp:115) |
-| DT-108 | Cover (mosaic or custom image) | Playlist page | in the code PageBar.cpp |
+| DT-108 | Cover (mosaic or custom image) | Playlist page | done PageBar.cpp:146 |
 | DT-109 | Header: name, counts, length, service icon | Playlist page | done PageBar.cpp:96 |
 | DT-110 | Folder link | Playlist page | in the code PageBar.cpp (Folder name in the bar and Show Its Folder.) |
 | DT-111 | Header buttons: play, More | Playlist page | in the code PageBar.cpp |
@@ -447,7 +447,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-114 | Improver overlay and save | Playlist page | not exercised PageBar.cpp:453 (Select all, per-row choice and Save.) |
 | DT-115 | Track list columns and column menu | Playlist page | in the code Browser.cpp |
 | DT-116 | Track row | Playlist page | done Browser.cpp:153 |
-| DT-117 | Play from here, row menu, remove from playlist | Playlist page | in the code Browser.cpp |
+| DT-117 | Play from here, row menu, remove from playlist | Playlist page | done Browser.cpp:107 |
 | DT-118 | Reorder by drag | Playlist page | in the code Browser.cpp |
 | DT-119 | Playlist filter | Playlist page | in the code Browser.cpp (Matches title, artist, album, composer and path; status shows the match count.) |
 | DT-120 | Edit playlist dialog | Playlist page | in the code Editors.cpp (Edit window applies at once; delete is in the Item menu; read-only note and local copy.) |
