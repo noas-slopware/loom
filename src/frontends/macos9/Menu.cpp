@@ -217,7 +217,7 @@ void popUpMenu(Point global, const Entries &entries, int checked)
         const Rect here = {global.v, global.h, short(global.v + 1), short(global.h + 1)};
         const GDHandle device = GetMaxDevice(&here);
         const Rect screen = (**(device ? device : GetMainDevice())).gdRect;
-        global.v = std::max(short(screen.top + 1), std::min(global.v, short(screen.bottom - GetMenuHeight(m) - 3)));
+        global.v = std::max(short(screen.top + 1), std::min(global.v, short(screen.bottom - GetMenuHeight(m) - 8)));
     }
     const long picked = PopUpMenuSelect(m, global.v, global.h, short(checked + 1));
     DeleteMenu(159);

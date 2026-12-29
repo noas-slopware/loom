@@ -571,22 +571,22 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 
 | ID | Feature | Where | Status |
 |---|---|---|---|
-| NP-01 | Now-playing block: cover, title, artists | Player window | in the code Player.cpp (Player shows now playing.) |
+| NP-01 | Now-playing block: cover, title, artists | Player window | done Player.cpp:102 (Player shows now playing.) |
 | NP-02 | Footer variants for internet-radio channel and audio input | Player window | in the code Player.cpp (Player shows radio and audio input lines filled by the backend.) |
 | NP-03 | "No audio devices found" panel | Player window | in the code Player.cpp (Empty texts in Player and Zones.) |
 | NP-04 | Previous | Player window | in the code Player.cpp (Previous button, Cmd-Left) |
-| NP-05 | Play / Pause | Player window | in the code Player.cpp (Play/Pause button, Space; Stop is Cmd-.) |
+| NP-05 | Play / Pause | Player window | done Player.cpp:232 (Play/Pause button, Space; Stop is Cmd-.) |
 | NP-06 | Stop button | Player window | in the code Player.cpp (Stop is the Player button for streams, and in Controls.) |
-| NP-07 | Next | Player window | in the code Player.cpp (Next button, Cmd-Right) |
+| NP-07 | Next | Player window | done Player.cpp:102 (Next button, Cmd-Right) |
 | NP-08 | Skip and Back placeholders | Player window | in the code App.cpp (Skip replaces Next for skip-only streams.) |
 | NP-09 | Transport enable/disable from zone flags | Player window | in the code Player.cpp (buttons follow the zone's can* flags) |
 | NP-10 | Signal-path dot in the footer | Player window | in the code App.cpp (Transport commands in Controls.) |
 | NP-11 | Seek bar with waveform | Player window | in the code Info.cpp (waveform seek bar in Now Playing (as macos9-ui.md places it), plain seek slider in the Player) |
-| NP-12 | Seek gesture (begin/end transport seek) | Player window | in the code Player.cpp (drag shows the time and seeks on release) |
-| NP-13 | Time display | Player window | in the code Player.cpp (Elapsed and remaining time shown.) |
-| NP-14 | Loop and shuffle status icons beside the time | Player window | in the code Player.cpp (Position is shown and updated.) |
+| NP-12 | Seek gesture (begin/end transport seek) | Player window | done Player.cpp:64 (drag shows the time and seeks on release) |
+| NP-13 | Time display | Player window | done Player.cpp:162 (Elapsed and remaining time shown.) |
+| NP-14 | Loop and shuffle status icons beside the time | Player window | done Player.cpp:34 (Position is shown and updated.) |
 | NP-15 | Footer Queue button | Player window | in the code App.cpp (Window > Queue (Cmd-4)) |
-| NP-16 | Footer zone button | Player window | in the code Player.cpp (zone popup; the zone's commands are in the Zone menu) |
+| NP-16 | Footer zone button | Player window | done Player.cpp:64 (zone popup; the zone's commands are in the Zone menu) |
 | NP-17 | Footer volume button | Player window | different Zones.cpp (Level and Muted show in the Zones list column; volume feedback in the status line.) |
 | NP-18 | Hotkeys named by the footer and volume tooltips | Player window | in the code App.cpp (key equivalents are on the menu items) |
 | NP-19 | Phone mini player: panel, play/pause/stop | none | n/a (no phone layout) |
@@ -627,20 +627,20 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-54 | Phone Now Playing page | none | n/a (no phone layout) |
 | NP-55 | Lyrics window | Now Playing window, lyrics | in the code Sheets.cpp |
 | NP-56 | "View lyrics" button on queue rows | Now Playing window, lyrics | in the code Queue.cpp (View lyrics in item menu and queue Lyrics column.) |
-| NP-57 | Queue header: title and remaining time | Queue window | in the code Queue.cpp (Queue header text.) |
-| NP-58 | Clear link | Queue window | in the code Queue.cpp (Clear button with the Core's label) |
-| NP-59 | Loop toggle | Queue window | in the code App.cpp (Controls > Repeat (menu only)) |
-| NP-60 | Shuffle toggle | Queue window | in the code App.cpp (Controls > Shuffle (menu only)) |
+| NP-57 | Queue header: title and remaining time | Queue window | done Queue.cpp:232 (Queue header text.) |
+| NP-58 | Clear link | Queue window | done Queue.cpp:232 (Clear button with the Core's label) |
+| NP-59 | Loop toggle | Queue window | done App.cpp:812 (Controls > Repeat (menu only)) |
+| NP-60 | Shuffle toggle | Queue window | done App.cpp:791 (Controls > Shuffle (menu only)) |
 | NP-61 | Queue ⋮ menu | Queue window | in the code Queue.cpp (Delete removes.) |
 | NP-62 | Queue picker | Queue window | different Queue.cpp (What Comes and What Was Played submenus instead of a picker.) |
 | NP-63 | Queue rows: layout and texts | Queue window | different Queue.cpp (Columns instead of covers; artist links via the item menu.) |
-| NP-64 | Queue groups: played, now playing, upcoming | Queue window | in the code Queue.cpp (played and skipped dimmed, current bold with a mark, Show What Plays) |
+| NP-64 | Queue groups: played, now playing, upcoming | Queue window | done Queue.cpp:160 (played and skipped dimmed, current bold with a mark, Show What Plays) |
 | NP-65 | Skipped items group | Queue window | different Queue.cpp (Flat queue list; Select > Skipped then Remove covers the group.) |
 | NP-66 | Queue row menu | Queue window | in the code Queue.cpp (Play This Now / From Here / Remove / View Parts in the Queue menu) |
 | NP-67 | Select, selection bar and selection menu | Queue window | in the code Queue.cpp (Select submenu; Select All/None in Edit) |
 | NP-68 | Move menu | Queue window | in the code Queue.cpp (Move to Next / Move to End) |
-| NP-69 | Remove selected | Queue window | in the code Queue.cpp (Add to Playlist, Tag and Export.) |
-| NP-70 | Drag to reorder | Queue window | in the code Queue.cpp (drag to reorder, multiple rows) |
+| NP-69 | Remove selected | Queue window | done Queue.cpp:372 (Add to Playlist, Tag and Export.) |
+| NP-70 | Drag to reorder | Queue window | done Queue.cpp:160 (drag to reorder, multiple rows) |
 | NP-71 | Queue parts window | Queue window | different Queue.cpp (Parts dialog without cover; credits as text.) |
 | NP-72 | Performers list | Queue window | in the code Info.cpp ("Performed by" lists every performer with links) |
 | NP-73 | Undo play | Queue window | in the code App.cpp (status line text and Edit > Undo) |
@@ -656,19 +656,19 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-83 | Disable Roon Radio notifications prompt | Queue window, Roon Radio | in the code RadioNotice.cpp ("Don't show this again" in the window, re-enabled in Preferences (:296)) |
 | NP-84 | "Be the DJ" | Queue window, Roon Radio | in the code Queue.cpp (Feedback is asked after thumbs down.) |
 | NP-85 | Endpoint list and rename | Player and Zones windows, volume | in the code Zones.cpp (outputs listed under a grouped zone; renaming in Zone Settings (Devices.cpp:529)) |
-| NP-86 | Level slider | Player and Zones windows, volume | in the code Zones.cpp |
+| NP-86 | Level slider | Player and Zones windows, volume | done Player.cpp:64 |
 | NP-87 | + and - buttons | Player and Zones windows, volume | in the code App.cpp (Limits respected.) |
 | NP-88 | Incremental volume (no level) | Player and Zones windows, volume | in the code App.cpp (Volume feedback in the status line.) |
 | NP-89 | Mute per endpoint | Player and Zones windows, volume | in the code Zones.cpp (Mute checkbox per output) |
-| NP-90 | Mute all / UnMute all | Player and Zones windows, volume | in the code App.cpp (Controls > Mute mutes/unmutes every output of the zone) |
+| NP-90 | Mute all / UnMute all | Player and Zones windows, volume | done App.cpp:590 (Controls > Mute mutes/unmutes every output of the zone) |
 | NP-91 | Fixed and unavailable controls | Player and Zones windows, volume | in the code Zones.cpp (Level column says Fixed, Unavailable or Not available.) |
 | NP-92 | Standby and zone buttons row | Player and Zones windows, volume | in the code App.cpp (Zone menu entries are there.) |
 | NP-93 | Volume limits nag | Player and Zones windows, volume | in the code Zones.cpp (Volume limits strip with Set Limits….) |
 | NP-94 | Volume limits tip | Player and Zones windows, volume | different (One-time tip left out.) |
 | NP-95 | Volume OSD | Player and Zones windows, volume | different App.cpp (Volume feedback in the status line.) |
 | NP-96 | Signal path window: endpoints and quality | Signal Path window | different Info.cpp (Endpoints as window sections with quality in words; settings are in Zones and menus.) |
-| NP-97 | Stage chain and bubbles | Signal Path window | in the code Info.cpp |
-| NP-98 | Stage titles and explanations (Roon core stages) | Signal Path window | in the code Info.cpp (stage titles and Learn more from the backend) |
+| NP-97 | Stage chain and bubbles | Signal Path window | done Info.cpp:173 |
+| NP-98 | Stage titles and explanations (Roon core stages) | Signal Path window | done Info.cpp:173 (stage titles and Learn more from the backend) |
 | NP-99 | Device and vendor DSP stages | Signal Path window | in the code Info.cpp (vendor stage titles and texts from the backend) |
 | NP-100 | Stage explanation popup | Signal Path window | in the code Info.cpp (explanation alert) |
 | NP-101 | Sleep timer dialog: duration and Set / Cancel | Sleep Timer dialog | in the code Devices.cpp (Sleep Timer form with a popup of durations and Cancel) |
@@ -839,7 +839,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | MU-20 | Filter list rows | MUSE window | different Muse.cpp (Names with check boxes instead of badge icons.) |
 | MU-21 | Drag a filter row to reorder | MUSE window | different Muse.cpp (Move Up and Move Down instead of drag.) |
 | MU-22 | Row menu menu_dsp_item: Move up / Move down | MUSE window | in the code Muse.cpp |
-| MU-23 | Enable/disable a whole filter | MUSE window | in the code Muse.cpp |
+| MU-23 | Enable/disable a whole filter | MUSE window | done Muse.cpp:663 |
 | MU-24 | "Remove filter" | MUSE window | in the code Muse.cpp |
 | MU-25 | "Add filter" button and dialog_dsp_add_item | MUSE window | done Muse.cpp:486 (pop-up menu, no icons) |
 | MU-26 | Add-filter type keys and labels | MUSE window | in the code Muse.cpp (labels come from the backend) |
@@ -866,7 +866,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | MU-49 | Parse errors dialog dialog_convolution_parse_errors | MUSE window: convolution | in the code Muse.cpp (listed inline instead of a dialog) |
 | MU-50 | Error key texts | MUSE window: convolution | in the code Muse.cpp (Upload errors are listed with file and line.) |
 | MU-51 | Convolution on phone/tablet platforms | none | n/a (phones and tablets only) |
-| MU-52 | Header, response graph, draggable band dots | MUSE window: parametric EQ | in the code Muse.cpp (dots numbered, not coloured) |
+| MU-52 | Header, response graph, draggable band dots | MUSE window: parametric EQ | done Muse.cpp:663 (dots numbered, not coloured) |
 | MU-53 | Zoom the graph | MUSE window: parametric EQ | in the code Muse.cpp (Zoom In and Zoom Out buttons.) |
 | MU-54 | Pre-gain slider | MUSE window: parametric EQ | different Muse.cpp (Number field instead of a vertical slider.) |
 | MU-55 | Band selector menu menu_dsp_band_selector and Add band | MUSE window: parametric EQ | in the code Muse.cpp (Add Band has a type menu; every band is listed; empty hint shown.) |
