@@ -48,6 +48,22 @@ void drawPieces(const std::vector<Piece> &pieces, int script, int left, int top)
         drawText(p.text, box(left + p.x, top + p.line * kTextLine, p.width + 4, kTextLine), kThemeViewsFont, teFlushLeft, ScriptCode(script));
 }
 
+// What stays the same about a row when the rows are made anew: its section, its kind and its name, and which one of those it is.
+std::string rowKey(const std::vector<FormRow> &rows, size_t at)
+{
+    std::string head;
+    int nth = 0;
+    const auto name = [](const FormRow &r) { return std::to_string(int(r.kind)) + "|" + (r.id.empty() ? "l" + r.label : "i" + r.id); };
+    const std::string mine = name(rows[at]);
+    for (size_t i = 0; i < at; ++i) {
+        if (rows[i].kind == FormRow::Kind::Head)
+            head = rows[i].label, nth = 0;
+        else if (name(rows[i]) == mine)
+            ++nth;
+    }
+    return head + "|" + mine + "|" + std::to_string(nth);
+}
+
 } // namespace
 
 Form::Form(Window &w) : Scroller(w), m_field(w.add<TextField>())
@@ -98,8 +114,12 @@ std::string Form::valueText(const FormRow &row) const
 void Form::set(std::vector<FormRow> rows)
 {
     const std::string open = m_editing >= 0 ? m_rows[size_t(m_editing)].id : std::string();
+    const std::string at = m_at >= 0 && m_at < int(m_rows.size()) ? rowKey(m_rows, size_t(m_at)) : std::string();
     m_rows = std::move(rows);
-    m_at = std::min(m_at, int(m_rows.size()) - 1);
+    m_at = -1;   // Space must not press another row's button
+    for (size_t i = 0; i < m_rows.size() && !at.empty() && m_at < 0; ++i)
+        if (rowKey(m_rows, i) == at)
+            m_at = int(i);
     m_down = -1;
     m_editing = -1;
     if (m_width)

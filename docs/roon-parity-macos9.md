@@ -949,7 +949,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-52 | iTunes Libraries (legacy) section | Preferences: Storage | in the code Preferences.cpp |
 | ST-53 | Location menu | Preferences: Storage | in the code Preferences.cpp |
 | ST-54 | Remove folder confirmation | Preferences: Storage | in the code Preferences.cpp |
-| ST-55 | Add folder | Preferences: Storage | in the code Preferences.cpp |
+| ST-55 | Add folder | Preferences: Storage | not exercised Preferences.cpp:201 |
 | ST-56 | dialog_edit_location (Add / Edit storage location) | Preferences: Storage | in the code Library.cpp (Choose button changes the folder when editing.) |
 | ST-57 | Ignored paths | Preferences: Storage | in the code Library.cpp (Several patterns separated by semicolons.) |
 | ST-58 | Automatic rescan interval and Schedule | Preferences: Storage | in the code Library.cpp (Rescan interval and schedule for network shares only.) |
@@ -963,9 +963,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-66 | popup_filesystementry | none | n/a (nothing in Roon 2.75 opens it) |
 | ST-70 | Service status lists | Preferences: Services | done Preferences.cpp:286 |
 | ST-71 | Sign in / sign out / edit account of a service | Preferences: Services | in the code Library.cpp |
-| ST-72 | Streaming quality and "Sync library now" (inside the account dialog) | Preferences: Services | in the code Preferences.cpp |
+| ST-72 | Streaming quality and "Sync library now" (inside the account dialog) | Preferences: Services | not exercised Preferences.cpp:287 |
 | ST-73 | Scrobble tracks from Live Radio | Preferences: Services | in the code Preferences.cpp |
-| ST-80 | Accept connections from remotes | Preferences: Setup | in the code Preferences.cpp |
+| ST-80 | Accept connections from remotes | Preferences: Setup | not exercised Preferences.cpp:329 |
 | ST-81 | Find Roon OS | Preferences: Setup | in the code Preferences.cpp (Name or model, version, serial, Open button, Searching state.) |
 | ST-82 | Server name | Preferences: Setup | done Preferences.cpp:324 |
 | ST-83 | Keep screen awake | none | n/a (phones and tablets only) |
@@ -978,16 +978,16 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-90 | Lock Screen controls | none | n/a (iOS only) |
 | ST-91 | Roon Radio notifications | Preferences: Setup | in the code Preferences.cpp |
 | ST-92 | Clear image cache | Preferences: Setup | different (The picture cache is memory only, so there is nothing to clear.) |
-| ST-93 | Enable Squeezebox support | Preferences: Setup | in the code Preferences.cpp |
-| ST-94 | HQPlayer | Preferences: Setup | in the code Preferences.cpp (HQPlayer description.) |
-| ST-95 | Subnet for Linn streaming | Preferences: Setup | in the code Preferences.cpp |
+| ST-93 | Enable Squeezebox support | Preferences: Setup | not exercised Preferences.cpp:330 |
+| ST-94 | HQPlayer | Preferences: Setup | not exercised Preferences.cpp:332 (HQPlayer description.) |
+| ST-95 | Subnet for Linn streaming | Preferences: Setup | not exercised Preferences.cpp:337 |
 | ST-96 | Enable local RAATServer | none | n/a (a later stage) |
 | ST-100 | Intro | Preferences: Roon ARC | done Preferences.cpp:362 |
 | ST-101 | Status block | Preferences: Roon ARC | done Preferences.cpp:362 |
 | ST-102 | Tailscale remote access | Preferences: Roon ARC | in the code Preferences.cpp |
-| ST-103 | Perform Connectivity Test | Preferences: Roon ARC | in the code Preferences.cpp |
+| ST-103 | Perform Connectivity Test | Preferences: Roon ARC | not exercised Preferences.cpp:373 |
 | ST-104 | Diagnostics for support | Preferences: Roon ARC | in the code Preferences.cpp |
-| ST-105 | Listening port, Reset, advanced | Preferences: Roon ARC | in the code Preferences.cpp (Hostname, MAC, IPv6 and IPv4.) |
+| ST-105 | Listening port, Reset, advanced | Preferences: Roon ARC | not exercised Preferences.cpp:375 (Hostname, MAC, IPv6 and IPv4.) |
 | ST-106 | dialog_roon_mobile_confirm_deauthorize | none | n/a (nothing in Roon 2.75 opens it) |
 | ST-110 | Profile list and select | Preferences: Profiles | done Preferences.cpp:459 |
 | ST-111 | New profile | Preferences: Profiles | in the code Preferences.cpp (Birth date explanation and validation.) |
