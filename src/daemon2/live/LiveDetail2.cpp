@@ -1337,8 +1337,9 @@ void live::artistRelatives(const ObjectGraph &g, const RoonObject &p, Json &head
     }
     head["relatives"] = relatives;
     Json related = Json::array();
+    // Performer.Followed: whom the artist followed. Influenced: who came after.
     const std::pair<const char *, std::string> relt[] = {
-        {"Influenced", "Influences"}, {"Followed", "Followers"}, {"CollaboratorWith", "Collaborated with " + name},
+        {"Followed", "Influences"}, {"Influenced", "Followers"}, {"CollaboratorWith", "Collaborated with " + name},
         {"IsAssociatedWith", "Associated with " + name}, {"StudiedWith", "Studied with " + name}, {"Conducted", name + " conducted"},
         {"Founded", name + " founded"}, {"Founders", name + " founders"}};
     for (const auto &[field, heading] : relt) {

@@ -246,7 +246,7 @@ Json ArtistPage::overview(const Json &page, const std::string &id) const
                                {"ParentOf", "ParentOf", "Parent of"}, {"ChildOf", "ChildOf", "Child of"}, {"SiblingOf", "SiblingOf", "Sibling of"},
                                {"RelativeOf", "RelativeOf", "Relative of"}, {"StudiedWith", "StudiedWith", "Studied with"}, {"MemberOf", "MemberOf", "Member of"},
                                {"Members", "Members", "Members of " + name}});
-    a["related"] = sections({{"Influenced", "Influenced", "Influences"}, {"Followed", "Followed", "Followers"}, {"CollaboratorWith", "CollaboratorWith", "Collaborated with " + name},
+    a["related"] = sections({{"Followed", "Followed", "Influences"}, {"Influenced", "Influenced", "Followers"}, {"CollaboratorWith", "CollaboratorWith", "Collaborated with " + name},
                              {"IsAssociatedWith", "IsAssociatedWith", "Associated with " + name}, {"StudiedWith", "StudiedWith", "Studied with " + name},
                              {"Conducted", "Conducted", name + " conducted"}, {"Founder", "Founders", name + " founders"}});
     a["memberOf"] = rows(related["MemberOf"]);
