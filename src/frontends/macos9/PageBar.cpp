@@ -454,11 +454,7 @@ void improvePlaylist(const std::string &oid)
 {
     call("loadPlaylistImprover", Json{{"oid", oid}});
     call("playlistImproverItems", Json{{"oid", oid}});
-    // What is left out. It goes with the form, and the Server's search for improvements with it.
-    std::shared_ptr<std::set<std::string>> out(new std::set<std::string>, [oid](std::set<std::string> *gone) {
-        delete gone;
-        call("releasePlaylistImprover", Json{{"oid", oid}});
-    });
+    auto out = std::make_shared<std::set<std::string>>();   // what is left out
     showForm("Improve Playlist", 460, 280, {"playlistImproverItems", "playlistImprover"}, [oid, out](FormDialog &d) {
         const Json &all = prop("playlistImproverItems");
         const Json items = jstr(all, "oid") == oid ? asArray(jget(all, "items")) : Json::array();
@@ -495,6 +491,7 @@ void improvePlaylist(const std::string &oid)
             return true;
         });
         d.cancelButton();
+        d.closed = [oid] { call("releasePlaylistImprover", Json{{"oid", oid}}); };
     });
 }
 

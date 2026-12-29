@@ -175,7 +175,7 @@ struct FocusPanel {
         const Json applied = focus();
         for (const Json &c : asArray(columnsOf(page))) {
             const auto n = std::count_if(applied.begin(), applied.end(), [&](const Json &x) { return jstr(x, "column") == jstr(c, "id"); });
-            rows.push_back(Json{{"id", jstr(c, "id")}, {"title", jstr(c, "id") == "inspector2" ? "Covers and counts" : jstr(c, "title")}, {"n", n ? std::to_string(n) : std::string()}});
+            rows.push_back(Json{{"id", jstr(c, "id")}, {"title", jstr(c, "id") == "inspector2" ? "Covers, counts" : jstr(c, "title")}, {"n", n ? std::to_string(n) : std::string()}});
         }
         const auto was = columns->selection();
         columns->rows.setList(rows);
