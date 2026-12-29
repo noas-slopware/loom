@@ -258,7 +258,6 @@ Rows_ storage(State &, FormDialog &)
                                          });
                                      }}}, jstr(l, "name"), jbool(l, "isOnline") ? "" : jstr(l, "offlineReason")));
     }
-    rows.push_back(head("Import location", jstr(s, "importLocationMissingText")));
     std::vector<Option> places;
     Json now;
     for (const Json &l : asArray(jget(s, "importLocations"))) {
@@ -266,6 +265,8 @@ Rows_ storage(State &, FormDialog &)
         if (jbool(l, "current"))
             now = jstr(l, "oid");
     }
+    const std::string gone = jstr(s, "importLocationMissingText");
+    rows.push_back(head("Import location", gone.empty() && now.is_null() ? "No folder is chosen yet." : gone));
     rows.push_back(choice("import", "Import files to", places, now, [](const Json &v) { call("storageSetImportLocation", Json{{"oid", v}}); }));
     return rows;
 }

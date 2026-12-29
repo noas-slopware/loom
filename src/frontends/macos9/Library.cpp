@@ -298,13 +298,13 @@ void importSettings()
             } else if (i.kind == 'd') {
                 rows.push_back(choice(i.key, i.label, {{"File creation time", "file_creation_time"}, {"File modification time", "file_modification_time"}, {"Roon import timestamp", "roon_import_time"}}, now, set));
             } else {
-                const bool two = now.is_boolean();
+                const bool two = i.kind != 'b' && i.kind != 'm';   // yes or no; the Server leaves out what is no
                 std::vector<Option> options = {{"Prefer Roon metadata", two ? Json(false) : Json("metadata")}, {"Prefer file", two ? Json(true) : Json("local")}};
                 if (i.kind == 'b')
                     options.push_back({"Prefer best", "best"});
                 if (i.kind == 'm')
                     options.push_back({"Merge Roon and file", "merge"});
-                rows.push_back(choice(i.key, i.label, options, now, set));
+                rows.push_back(choice(i.key, i.label, options, two ? Json(jbool(info, i.key)) : now, set));
             }
         }
         return rows;
