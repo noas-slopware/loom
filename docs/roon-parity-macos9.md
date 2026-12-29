@@ -467,23 +467,23 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 
 | ID | Feature | Where | Status |
 |---|---|---|---|
-| SV-01 | Tab bar | TIDAL page | in the code Pages.cpp (tab popup) |
+| SV-01 | Tab bar | TIDAL page | done Pages.cpp:2332 (tab popup) |
 | SV-02 | WHAT'S NEW shelves | TIDAL page | in the code Pages.cpp (View all opens a titled page with filter and select all.) |
-| SV-03 | EXPLORE: genre buttons | TIDAL page | in the code Pages.cpp (Services.inc Genres shelf) |
+| SV-03 | EXPLORE: genre buttons | TIDAL page | done Pages.cpp:401 (Services.inc Genres shelf) |
 | SV-04 | EXPLORE: mood buttons | TIDAL page | in the code Pages.cpp (Services.inc Moods shelf) |
-| SV-05 | EXPLORE shelves | TIDAL page | in the code Pages.cpp |
-| SV-06 | PLAYLISTS tab | TIDAL page | in the code Pages.cpp |
-| SV-07 | MY TIDAL COLLECTION (favourites) | TIDAL page | in the code Pages.cpp (Favorite shelves, empty texts and View all.) |
+| SV-05 | EXPLORE shelves | TIDAL page | done Pages.cpp:2093 |
+| SV-06 | PLAYLISTS tab | TIDAL page | done Pages.cpp:2093 |
+| SV-07 | MY TIDAL COLLECTION (favourites) | TIDAL page | done Pages.cpp:2093 (Favorite shelves, empty texts and View all.) |
 | SV-08 | Collection load failure text | TIDAL page | in the code Pages.cpp (The Core's failure text is shown.) |
-| SV-09 | Shelf header, "More", paging | TIDAL page | in the code Pages.cpp (View all link; no paging arrows on a list page.) |
+| SV-09 | Shelf header, "More", paging | TIDAL page | done Pages.cpp:1461 (View all link; no paging arrows on a list page.) |
 | SV-10 | Shelf load error | TIDAL page | in the code Pages.cpp |
 | SV-11 | Hide empty shelves / loading line | TIDAL page | in the code Pages.cpp (Shelves hide when empty, except those with Roon's empty text; Loading line.) |
 | SV-12 | Page-reload alert bar on load failure | TIDAL page | in the code Pages.cpp (Try Again after a failed list.) |
 | SV-13 | Page state: tab, scroll position, reload | TIDAL page | in the code Pages.cpp (Chosen tab is kept with the history entry.) |
-| SV-14 | Settings button (account) | TIDAL page | in the code Pages.cpp (Settings… button opens Services preferences.) |
+| SV-14 | Settings button (account) | TIDAL page | done Pages.cpp:2332 (Settings… button opens Services preferences.) |
 | SV-15 | "Upgrade your TIDAL account." / "You aren't currently signed into TIDAL." | TIDAL page | in the code Pages.cpp (Signed-out and upgrade texts on the service page.) |
 | SV-16 | View-all page for albums / artists / playlists / mixes | TIDAL page, more | in the code Browser.cpp (Titled view-all page.) |
-| SV-17 | View-all page for tracks | TIDAL page, more | in the code Browser.cpp (View-all page for tracks.) |
+| SV-17 | View-all page for tracks | TIDAL page, more | done Pages.cpp:1461 (View-all page for tracks.) |
 | SV-18 | Keyboard select all / none on view pages | TIDAL page, more | in the code Table.cpp (Select All and Select None from the Edit menu.) |
 | SV-19 | Genre page shelves | TIDAL genre page | in the code Pages.cpp (Genre shelves have View all.) |
 | SV-20 | Mood page shelf | TIDAL genre page | in the code Pages.cpp (Mood shelf has View all.) |
@@ -516,13 +516,13 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SV-47 | View-all nugs search results | nugs page | in the code Pages.cpp |
 | SV-48 | nugs sign-in text and settings (account) | nugs page | in the code Pages.cpp (Signed-out text and Settings button; Loading line.) |
 | SV-49 | Page and loads | Live Radio page | in the code Pages.cpp |
-| SV-50 | "Recently played" section | Live Radio page | in the code Pages.cpp ("Show all" in place) |
+| SV-50 | "Recently played" section | Live Radio page | done Pages.cpp:2214 ("Show all" in place) |
 | SV-51 | "Local stations" section | Live Radio page | done Pages.cpp:2487 (Sort menu with direction on local stations.) |
 | SV-52 | "Categories" section | Live Radio page | done Pages.cpp:2500 |
-| SV-53 | "Popular stations" section | Live Radio page | in the code Pages.cpp (Sort menu on popular stations.) |
+| SV-53 | "Popular stations" section | Live Radio page | done Pages.cpp:2518 (Sort menu on popular stations.) |
 | SV-54 | "More" view-all page for stations | Live Radio page | in the code Pages.cpp (Show all expands in place with the section's sort.) |
-| SV-55 | Sort dropdowns | Live Radio page | in the code Pages.cpp (Popularity, Name, Frequency and direction.) |
-| SV-56 | Language / region picker | Live Radio page | in the code Pages.cpp (Multi-language menu with All Languages.) |
+| SV-55 | Sort dropdowns | Live Radio page | done Pages.cpp:2520 (Popularity, Name, Frequency and direction.) |
+| SV-56 | Language / region picker | Live Radio page | done Pages.cpp:2469 (Multi-language menu with All Languages.) |
 | SV-57 | Local stations radius | Live Radio page | done Pages.cpp:2404 (units follow the Mac's metric setting, not the Core country) |
 | SV-58 | Filter box | Live Radio page | in the code Pages.cpp (Filter This Page with no-match text.) |
 | SV-59 | Network error and focus-empty states | Live Radio page | in the code Pages.cpp (Network error and focus-empty texts.) |
@@ -545,9 +545,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SV-76 | Editor: per-field reset | Station dialog | in the code Editors.cpp |
 | SV-77 | Editor: validation errors | Station dialog | in the code Editors.cpp (texts from LiveCatalog2.cpp:97) |
 | SV-78 | Add to library (stations) | Station dialog | in the code Pages.cpp |
-| SV-79 | Search run and heading | Search page | in the code Pages.cpp (Terms stay in the search field; loading and result states shown.) |
-| SV-80 | Top result | Search page | in the code Pages.cpp |
-| SV-81 | Result sections | Search page | in the code Pages.cpp (Sections with Show all; album results carry service badges.) |
+| SV-79 | Search run and heading | Search page | done Browser.cpp:232 (Terms stay in the search field; loading and result states shown.) |
+| SV-80 | Top result | Search page | done Pages.cpp:1925 |
+| SV-81 | Result sections | Search page | done Pages.cpp:1925 (Sections with Show all; album results carry service badges.) |
 | SV-82 | Labels section | Search page | in the code Pages.cpp |
 | SV-83 | Classical layout | Search page | in the code Pages.cpp |
 | SV-84 | Live Radio first | Search page | in the code Pages.cpp (Live Radio first only when searched from a radio page.) |
@@ -560,9 +560,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SV-91 | Result selection and keys | Search page | in the code Page.cpp (Select All, Select None and filter.) |
 | SV-92 | Source badges on results | Search page | in the code Pages.cpp |
 | SV-93 | Phone layout states | none | n/a (no phone layout) |
-| SV-94 | Recent searches | Search field, list under it | in the code Pages.cpp (Remove menu deletes a single recent search.) |
+| SV-94 | Recent searches | Search field, list under it | done Pages.cpp:1868 (Remove menu deletes a single recent search.) |
 | SV-96 | Autocomplete as you type | Search field, list under it | different Browser.cpp (Suggestions only on the Search page.) |
-| SV-97 | "See all results" | Search field, list under it | in the code Browser.cpp (Return in the field runs the full search.) |
+| SV-97 | "See all results" | Search field, list under it | done Pages.cpp:1884 (Return in the field runs the full search.) |
 | SV-98 | Searching and empty states | Search field, list under it | in the code Pages.cpp |
 | SV-99 | Remote timeout and error in the popup | Search field, list under it | in the code Pages.cpp |
 | SV-95 | Keyboard and dismissal | Search field, list under it | in the code Browser.cpp (Return runs, down arrow enters the list, Escape empties the field.) |
@@ -1167,8 +1167,8 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-114 | Parent genre picker | Editors | in the code Editors.cpp |
 | ED-115 | Edit image dialog | Editors | in the code Editors.cpp (File chooser or From an Address…; no drag-in.) |
 | ED-116 | History editor | Editors | in the code Editors.cpp |
-| ED-117 | Merge artists / composers | Editors | in the code AlbumParts.cpp |
-| ED-118 | Merge compositions | Editors | in the code AlbumParts.cpp |
+| ED-117 | Merge artists / composers | Editors | done AlbumParts.cpp:334 |
+| ED-118 | Merge compositions | Editors | done AlbumParts.cpp:334 |
 | ED-119 | File tags dialog | Editors | done Editors.cpp:32 (File tags window.) |
 | ED-120 | Text editor dialog | Editors | in the code Editors.cpp |
 | ED-121 | Edit credits popup | Editors | in the code Editors.cpp |
@@ -1178,17 +1178,17 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-125 | Disc list | Editors | in the code Editors.cpp |
 | ED-126 | Disc editor | Editors | in the code Editors.cpp |
 | ED-127 | Identify disc | Editors | in the code Editors.cpp |
-| ED-128 | Tag picker | Tag and playlist pickers | in the code ItemMenu.cpp (Profile and shared choice, filter; ticks apply at once.) |
-| ED-129 | Create tag popup | Tag and playlist pickers | in the code ItemMenu.cpp |
+| ED-128 | Tag picker | Tag and playlist pickers | done ItemMenu.cpp:76 (Profile and shared choice, filter; ticks apply at once.) |
+| ED-129 | Create tag popup | Tag and playlist pickers | done ItemMenu.cpp:332 |
 | ED-130 | Remove tag popup | Tag and playlist pickers | in the code Pages.cpp (Remove Tag menu on album and composition tags.) |
 | ED-131 | Playlist picker v1 | Tag and playlist pickers | in the code ItemMenu.cpp |
-| ED-132 | Playlist picker v2 | Tag and playlist pickers | in the code ItemMenu.cpp |
+| ED-132 | Playlist picker v2 | Tag and playlist pickers | done ItemMenu.cpp:445 |
 | ED-133 | Create playlist popup | Tag and playlist pickers | in the code ItemMenu.cpp |
 | ED-134 | Duplicate tracks dialog (addmenu.broo:3816, dialog_playlist_duplicate_warning, slice D) | none | n/a (nothing in Roon 2.75 opens it) |
 | ED-135 | Filter type picker | Tag and playlist pickers | in the code Muse.cpp |
-| ED-136 | Export card "Folder" | Export dialog, Activity window | in the code Transfer.cpp |
+| ED-136 | Export card "Folder" | Export dialog, Activity window | done Transfer.cpp:76 |
 | ED-137 | Export card "Soundiiz" | Export dialog, Activity window | n/a (another service's promotion) |
-| ED-138 | Export card "Excel" | Export dialog, Activity window | in the code Transfer.cpp |
+| ED-138 | Export card "Excel" | Export dialog, Activity window | done Transfer.cpp:88 |
 | ED-139 | Export to folder | Export dialog, Activity window | in the code Transfer.cpp |
 | ED-140 | Exports list | Export dialog, Activity window | in the code Info.cpp (No current exports text.) |
 | ED-141 | Share-to popup | Share dialog | in the code Sheets.cpp (Copy Link and Email.) |

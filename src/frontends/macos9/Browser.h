@@ -31,6 +31,7 @@ public:
     explicit Browser(Rect where);
 
     void go(const std::string &page, const Json &args = Json::object());
+    bool searchesRadio() const;
     void back(), forward();
     Json saved() const;              // the pages of this window, for the next launch
     void restore(const Json &saved);

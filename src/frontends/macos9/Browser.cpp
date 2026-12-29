@@ -81,7 +81,7 @@ Column marks()
             }, {}, teFlushLeft, false};
 }
 
-Column length() { return {"Time", 58, [](const Json &r) { return clock(jint(r, "length")); }, "length", teFlushRight}; }
+Column length() { return {"Time", 58, [](const Json &r) { return timeOf(r); }, "length", teFlushRight}; }
 
 } // namespace
 
@@ -153,7 +153,7 @@ const std::vector<Browser::Spec> &Browser::specs()
         {"playlist", "Playlist", "list:playlist", "track", "tracks", "track", "", "",
          {{.title = "#", .width = 44, .text = field("number"), .just = teFlushRight, .place = true},
           {"Track", 180, marked},
-          {"Time", 58, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight},
+          {"Time", 58, [](const Json &r) { return timeOf(r); }, {}, teFlushRight},
           heart(),
           marks(),
           {"Release Date", 80, field("date"), {}, teFlushLeft, false},
@@ -170,7 +170,7 @@ const std::vector<Browser::Spec> &Browser::specs()
          "This playlist is empty"},
         {"mix", "Daily Mix", "list:mixItems", "track", "tracks", "track", "", "",
          {{"Track", 200, marked},
-          {"Time", 58, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight},
+          {"Time", 58, [](const Json &r) { return timeOf(r); }, {}, teFlushRight},
           heart(),
           marks(),
           {"Artist", 140, [](const Json &r) { return firstOf(r, {"artist", "subtitle"}); }},
@@ -183,7 +183,7 @@ const std::vector<Browser::Spec> &Browser::specs()
           marks(),
           {"Artist", 120, [](const Json &r) { return jstr(r, "kind") == "skipped" ? jstr(r, "reasonText") : jstr(r, "artist"); }, "4"},
           {"Album", 120, [](const Json &r) { return firstOf(r, {"albumTitle", "album"}); }, "6"},
-          {"Time", 58, field("length"), "2", teFlushRight},
+          {"Time", 58, timeOf, "2", teFlushRight},
           {"Size", 124, [](const Json &r) { return jstr(r, "kind") == "folder" ? jstr(r, "subtitle") : jstr(r, "size"); }, "11", teFlushRight},
           {"Format", 90, field("format"), "7", teFlushLeft, false},
           {"Release Date", 80, field("date"), "8", teFlushLeft, false},
@@ -199,7 +199,7 @@ const std::vector<Browser::Spec> &Browser::specs()
         {"all", "", "", "item", "items", "", "", "", {{"Name", 220, [](const Json &r) { return cellOf(r).title; }}, {"Details", 200, [](const Json &r) { return cellOf(r).subtitle; }}}, "No items", true},
         {"alltracks", "", "", "track", "tracks", "track", "", "",
          {{"Track", 200, field("title")},
-          {"Time", 58, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight},
+          {"Time", 58, [](const Json &r) { return timeOf(r); }, {}, teFlushRight},
           {"Artist", 140, [](const Json &r) { return firstOf(r, {"artist", "subtitle"}); }},
           {"Album", 140, [](const Json &r) { return firstOf(r, {"albumTitle", "detail", "album"}); }}},
          "No tracks"},
@@ -226,9 +226,8 @@ Browser::Browser(Rect where) : Window(Kind::Document, "Loom Legacy", where), m_p
     m_search->entered = [this] {
         m_suggestSoon.stop();
         Backend::get().call("searchSuggestClear");
-        static const std::set<std::string> stations = {"liveradio", "stations", "station", "myliveradio"};
         Json a{{"terms", m_search->text()}};
-        if (stations.contains(m_place.page) || jbool(m_place.args, "radio"))
+        if (searchesRadio())
             a["radio"] = true;
         go("search", a);
     };
@@ -253,8 +252,16 @@ Browser::Browser(Rect where) : Window(Kind::Document, "Loom Legacy", where), m_p
         terms.empty() ? Backend::get().call("searchSuggestClear") : Backend::get().call("searchSuggest", Json{{"terms", terms}});
     });
     m_search->changed = [this] {
-        if (m_place.page == "search" && jstr(m_place.args, "terms").empty())
-            m_suggestSoon.start();
+        const std::string text = m_search->text();
+        if (m_place.page != "search" || !jstr(m_place.args, "terms").empty()) {   // the suggestions have a page, as with Find
+            if (text.empty())
+                return;
+            Backend::get().call("searchSuggestClear");
+            go("search", searchesRadio() ? Json{{"radio", true}} : Json::object());
+            m_search->set(text);
+            focus(m_search);
+        }
+        m_suggestSoon.start();
     };
     m_sortLabel = add<Label>(kThemeSmallSystemFont, teFlushRight);
     m_sortLabel->set("Sort by:");
@@ -356,6 +363,13 @@ void Browser::keepPlace()
 {
     m_history[size_t(m_at)].offset = offset();
     m_history[size_t(m_at)].choices = m_pages.choices();
+}
+
+// From a radio page, stations are looked for first.
+bool Browser::searchesRadio() const
+{
+    static const std::set<std::string> stations = {"liveradio", "stations", "station", "myliveradio"};
+    return stations.contains(m_place.page) || jbool(m_place.args, "radio");
 }
 
 void Browser::go(const std::string &page, const Json &args)

@@ -25,6 +25,7 @@ Rich editorial(const Json &source);   // {text, author, source, links, mentions}
 std::string reviewTitle(const std::string &title, const Json &all, size_t i);
 std::string withAge(const std::string &date, const std::string &aged);   // "1 March 2001 (aged 25)", once
 std::string clock(int seconds);   // 3:07, empty for none
+std::string timeOf(const base::Json &row);   // its length: seconds, or in a streaming shelf already the text
 std::string queueTime();          // " (3:07)", how long until something queued plays; empty for right away
 std::string firstOf(const Json &row, std::initializer_list<const char *> keys);
 
