@@ -86,7 +86,9 @@ void EditorsImpl::clearMappings(LiveSource2 &s)
             if (s.m_session)
                 s.m_session->release(o);
     st.mappingsHeld.clear();
-    s.m_roon.setLibraryMappings(Json::object());
+    // Only the lists go: the settings page behind them still shows what the Core supports.
+    const Json &supported = jget(s.m_roon.libraryMappings(), "supported");
+    s.m_roon.setLibraryMappings(supported.is_object() ? Json{{"supported", supported}} : Json::object());
 }
 
 // libraryMappingsLoad {what?: "artists" | "works" | "genres"} -> prop libraryMappings {supported: {settings, performers,

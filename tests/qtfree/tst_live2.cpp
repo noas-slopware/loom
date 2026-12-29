@@ -1701,6 +1701,28 @@ TEST_CASE(loomd2HeadphoneDatabase)
         headphoneDatabase(late);
 }
 
+// Closing a list of mappings drops the list, not what the Core supports: the settings page behind it shows its rows by that.
+TEST_CASE(loomd2MappingsClearKeepsSupported)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    const std::vector<Step> steps = {{"connected", nullptr},
+                                     {"open the page", Json{{"cmd", "call"}, {"method", "libraryMappingsLoad"}, {"args", Json::object()}}},
+                                     {"close a list", Json{{"cmd", "call"}, {"method", "libraryMappingsClear"}, {"args", Json::object()}}}};
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps, [](FakeCore &) {});
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    CHECK(g_cleanExit);
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    for (const int at : {1, 2})
+        CHECK(jget(jget(jget(jget(rec[size_t(at)], "state"), "props"), "libraryMappings"), "supported").is_object());
+}
+
 // Audeze's Mix is 0..100 on the Core and Radiance's 0..1; clients see and set 0..1 for both.
 TEST_CASE(loomd2MuseMix)
 {
