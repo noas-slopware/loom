@@ -681,7 +681,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 |---|---|---|---|
 | ZN-01 | Open the zone picker | Zone menu, Zones window | done Player.cpp:91 (zone pop-up in the Player; also Zone menu and Zones window) |
 | ZN-02 | Zone rows: icon, zone name, one line per endpoint | Zone menu, Zones window | different Zones.cpp (Zone icon art is product art; names in pop-up and menu, Zones window lists zones with outputs and playing state.) |
-| ZN-03 | Device detail line under each endpoint | Zone menu, Zones window | in the code Zones.cpp (Kind column shows the type; Zone Settings has Type, Device and Address.) |
+| ZN-03 | Device detail line under each endpoint | Zone menu, Zones window | done Devices.cpp:628 (Kind column shows the type; Zone Settings has Type, Device and Address.) |
 | ZN-04 | Private audio output badge | Zone menu, Zones window | in the code Zones.cpp (Kind column appends "(Private)".) |
 | ZN-05 | Zone not available marker | Zone menu, Zones window | in the code Zones.cpp (Volume column and Group dialog say "Not available".) |
 | ZN-06 | Rename an endpoint inline | Zone menu, Zones window | in the code Devices.cpp (Zone Settings names the zone and each output of a group.) |
@@ -716,8 +716,8 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ZN-35 | "Zone options" header | Zone Settings dialog | done Devices.cpp:581 ("Zone options" head.) |
 | ZN-36 | Crossfade time | Zone Settings dialog | done Devices.cpp:581 (backend turns analysis on) |
 | ZN-37 | Volume leveling | Zone Settings dialog | done Devices.cpp:605 |
-| ZN-38 | Target volume level | Zone Settings dialog | in the code Devices.cpp |
-| ZN-39 | Volume adjustment when loudness is unknown | Zone Settings dialog | in the code Devices.cpp |
+| ZN-38 | Target volume level | Zone Settings dialog | done Devices.cpp:612 |
+| ZN-39 | Volume adjustment when loudness is unknown | Zone Settings dialog | done Devices.cpp:618 |
 | ZN-40 | Audio devices of the zone | Zone Settings dialog | different Devices.cpp (One group per endpoint with facts; no product line art.) |
 | ZN-41 | DEVICE INFO link | Zone Settings dialog | different Devices.cpp (Device Info is in the Audio preferences device menu rather than on the zone card.) |
 | ZN-42 | Auto Standby button | Zone Settings dialog | in the code Devices.cpp |
@@ -730,7 +730,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ZN-49 | Comfort limit | Device Setup dialog | done Devices.cpp:113 |
 | ZN-50 | Safety limits | Device Setup dialog | done Devices.cpp:115 |
 | ZN-51 | Device limits (read-only) | Device Setup dialog | done Devices.cpp:120 (Device limits of the endpoint being set up.) |
-| ZN-52 | Reset, Save, Cancel | Device Setup dialog | in the code Devices.cpp (Save enabled only with unsaved changes; Reset gated.) |
+| ZN-52 | Reset, Save, Cancel | Device Setup dialog | done Devices.cpp:154 (Save enabled only with unsaved changes; Reset gated.) |
 | ZN-53 | Dialog frame | Device Setup dialog | done Devices.cpp:163 (Restore Defaults; Save gated on changes.) |
 | ZN-54 | Product header and "Identify this device" | Device Setup dialog | in the code Devices.cpp (Identify This Device or Not Your Device; art is product art.) |
 | ZN-55 | Bridged product | Device Setup dialog | in the code Devices.cpp (Bridged product can be identified.) |
@@ -801,7 +801,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ZN-119 | Older software warning | Preferences: Audio | in the code Devices.cpp |
 | ZN-120 | Find Roon OS devices | Preferences: Audio | in the code Preferences.cpp (Version and serial shown, Open button, Searching state.) |
 | ZN-121 | Endpoint settings menu | none | n/a (its entries are the Zone menu's) |
-| ZN-122 | Open the Displays dialog | Displays dialog | in the code Devices.cpp (Displays dialog for the current zone.) |
+| ZN-122 | Open the Displays dialog | Displays dialog | done Devices.cpp:430 (Displays dialog for the current zone.) |
 | ZN-123 | Display now / Stop display | Displays dialog | in the code Devices.cpp ("Show this zone now" check box) |
 | ZN-124 | Start on playback | Displays dialog | in the code Devices.cpp |
 | ZN-125 | No displays | Displays dialog | in the code Devices.cpp |

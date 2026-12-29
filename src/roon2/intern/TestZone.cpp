@@ -91,11 +91,12 @@ bool TestZone::allows(const ObjectGraph &g, const Bytes &profile, uint64_t oid, 
             return p->field("ProfileId").toByteArray() == profile && p->str("Name").starts_with("Loom ");
         });
     }
-    // Looking at its device's settings: the Core makes a copy, which is thrown away again. Changing and saving it stay closed.
+    // Its device's settings: the Core makes a copy, which is changed and then saved or thrown away. What product it is stays closed.
     if (method == "BeginSetup")
         return oid == device(g);
-    if (method == "Abort")
-        return oid == setup;
+    if (service == "AudioDeviceSetup")
+        return oid == setup && (method == "Abort" || method == "Commit" || method == "RestoreDefaults"
+                                || (method.starts_with("Set") && method != "SetProduct" && method != "SetBridgedProduct"));
     if (!dspConfig || !dspDevice || dspDevice != deviceConfig(g))
         return false;
     if (service == "DspConfig") {

@@ -121,8 +121,12 @@ std::string capitals(std::string text)
     return text;
 }
 
-void appendItem(MenuRef menu, const std::string &text, MenuItemAttributes attributes)
+void appendItem(MenuRef menu, const std::string &item, MenuItemAttributes attributes)
 {
+    // An item that starts with a hyphen is drawn as a dividing line, whatever follows: "-14 LUFS". Another dash looks the same and is text.
+    std::string text = item;
+    if (text.starts_with('-') && !(attributes & kMenuItemAttrSeparator))
+        text.replace(0, 1, textScript(text) == smRoman ? "–" : "－");
     AppendMenuItemTextWithCFString(menu, Str(text), attributes, 0, nullptr);
     const std::vector<TextRun> runs = textRuns(text);
     if (runs.size() != 1 || runs[0].emoji || runs[0].script == smRoman || runs[0].bytes.size() > 255)
