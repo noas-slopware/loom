@@ -15,28 +15,28 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-03 | Resolution warning when the window is smaller than the minimum | none | n/a (windows open no larger than the screen) |
 | SH-04 | Burn-in banner and analytics debug overlay | none | n/a (dev/test) |
 | SH-05 | Share link opens the shared page at startup | Browser window | in the code App.cpp |
-| SH-06 | Back / forward history with Ctrl+Left / Ctrl+Right | Browser: Back and Forward, saved windows | in the code App.cpp (Back/Forward on Cmd-[ / Cmd-] (Cmd-arrows are previous/next here)) |
+| SH-06 | Back / forward history with Ctrl+Left / Ctrl+Right | Browser: Back and Forward, saved windows | done App.cpp:762 (Back/Forward on Cmd-[ / Cmd-] (Cmd-arrows are previous/next here)) |
 | SH-07 | Page restore from a saved bookmark | Browser: Back and Forward, saved windows | in the code Bookmarks.cpp |
 | SH-08 | Loading / failed saved page | Browser: Back and Forward, saved windows | in the code Bookmarks.cpp ("Looking for…" on the status line, then the page or "Error loading saved page") |
 | SH-09 | Navigation stack survives restarts (per Core) | Browser: Back and Forward, saved windows | in the code App.cpp |
-| SH-10 | Dialog / popup stack | Movable modal dialogs, one above another | in the code App.cpp (movable modal dialog stack, native popup menus) |
+| SH-10 | Dialog / popup stack | Movable modal dialogs, one above another | done App.cpp:531 (movable modal dialog stack, native popup menus) |
 | SH-11 | Generic confirmation window | Browser: Back and Forward, saved windows | in the code Dialog.cpp (StandardAlert-style ask()) |
 | SH-12 | Busy spinner window | Browser: Back and Forward, saved windows | different Pages.cpp (No animation: status texts replace Roon's spinner window.) |
-| SH-13 | Type-to-jump on browser pages | Menu bar keys, type to select | in the code Browser.cpp |
+| SH-13 | Type-to-jump on browser pages | Menu bar keys, type to select | done Table.cpp:550 |
 | SH-14 | Scroll keys on lists, grids and page grids | Tables, grids and pages: arrows, Page Up, Page Down, Home, End | in the code Scroller.cpp (Home/End/Page Up/Page Down; arrows in Table.cpp:413) |
 | SH-15 | TAB / ANDROIDMENU: show or hide the sidebar | Menu bar keys, type to select | in the code Browser.cpp (View > Hide/Show Source List (menu only; Tab moves focus)) |
 | SH-16 | Ctrl+B: add bookmark | Menu bar keys, type to select | in the code App.cpp (Add Bookmark, Cmd-D) |
 | SH-17 | Ctrl+F / BROWSERSEARCH / ANDROIDSEARCH: open search | Menu bar keys, type to select | in the code App.cpp (Edit > Find, Cmd-F, goes to the search field) |
-| SH-18 | Ctrl+E: queue page toggle | Menu bar keys, type to select | in the code App.cpp (Window > Queue, Cmd-4 (shows the window, no toggle)) |
-| SH-19 | Ctrl+S: now playing page toggle | Menu bar keys, type to select | in the code App.cpp (Cmd-L and Cmd-3) |
-| SH-20 | Ctrl+/: DSP page toggle and DSP settings of the first endpoint | Menu bar keys, type to select | in the code App.cpp (MUSE Cmd-6; device settings via Zone > Device Setup… (:749, menu only)) |
+| SH-18 | Ctrl+E: queue page toggle | Menu bar keys, type to select | done App.cpp:868 (Window > Queue, Cmd-4 (shows the window, no toggle)) |
+| SH-19 | Ctrl+S: now playing page toggle | Menu bar keys, type to select | done App.cpp:867 (Cmd-L and Cmd-3) |
+| SH-20 | Ctrl+/: DSP page toggle and DSP settings of the first endpoint | Menu bar keys, type to select | done App.cpp:870 (MUSE Cmd-6; device settings via Zone > Device Setup… (:749, menu only)) |
 | SH-21 | Ctrl+Y: History | Menu bar keys, type to select | in the code App.cpp (History in the Go menu (menu only)) |
-| SH-22 | Ctrl+, : Settings | Menu bar keys, type to select | in the code App.cpp (Preferences, Cmd-;) |
-| SH-23 | Ctrl+I: edit the thing on the page | Menu bar keys, type to select | in the code ItemMenu.cpp (Item menu navigation and actions are there.) |
+| SH-22 | Ctrl+, : Settings | Menu bar keys, type to select | done App.cpp:736 (Preferences, Cmd-;) |
+| SH-23 | Ctrl+I: edit the thing on the page | Menu bar keys, type to select | done App.cpp:702 (Item menu navigation and actions are there.) |
 | SH-24 | Transport keys: SPACE / MEDIAPLAYPAUSE play-pause, MEDIAPLAY, MEDIAPAUSE, ^J / MEDIAPREVIOUSTRACK / MEDIAREVERSE previous, ^K / MEDIANEXTTRACK / ME... | Menu bar keys, type to select | in the code App.cpp (Space, Cmd-arrows, Cmd-. for stop; media keys n/a) |
 | SH-25 | Hardware media keys and system volume keys | none | n/a (Mac OS 9 has no media keys an application can take) |
 | SH-26 | Ctrl+Up / Ctrl+Down volume, Ctrl+M mute (+ volume feedback panel) | Menu bar keys, type to select | in the code App.cpp (Volume steps respect soft and hard limits.) |
-| SH-27 | Escape | Menu bar keys, type to select | in the code Dialog.cpp (Escape cancels dialogs (also Cmd-.)) |
+| SH-27 | Escape | Menu bar keys, type to select | done Dialog.cpp:132 (Escape cancels dialogs (also Cmd-.)) |
 | SH-28 | Back/forward keys (see SH-06) and mouse / gesture buttons | Menu bar keys, type to select | n/a (edge-swipe / hover arrows; OS 9 has Back and Forward buttons in the header (Browser.cpp:145)) |
 | SH-29 | Sidebar keys 1 to 9, 0, - and ? | Menu bar keys, type to select | different App.cpp (Command-digit is for windows; sources are in the Go menu and source list.) |
 | SH-30 | Keyboard shortcuts help | Menu bar keys, type to select | in the code App.cpp (Keyboard Shortcuts dialog) |
@@ -817,9 +817,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 
 | ID | Feature | Where | Status |
 |---|---|---|---|
-| MU-01 | Open page, load the zone's DspConfig, no-zone state | MUSE window | in the code Muse.cpp |
+| MU-01 | Open page, load the zone's DspConfig, no-zone state | MUSE window | done Muse.cpp:462 |
 | MU-02 | Phone variant component_phone_dsp | MUSE window | n/a (phone layout) |
-| MU-03 | Header logo, intro card, "Learn more" | MUSE window | in the code Muse.cpp ("Precision audio control" intro; the logo is product art.) |
+| MU-03 | Header logo, intro card, "Learn more" | MUSE window | done Muse.cpp:757 ("Precision audio control" intro; the logo is product art.) |
 | MU-04 | Endpoint picker for a grouped zone | MUSE window | in the code Muse.cpp |
 | MU-05 | Rename an endpoint from the picker | MUSE window | in the code Muse.cpp |
 | MU-06 | MUSE engine on/off | none | n/a (Roon has no control) |
@@ -841,7 +841,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | MU-22 | Row menu menu_dsp_item: Move up / Move down | MUSE window | in the code Muse.cpp |
 | MU-23 | Enable/disable a whole filter | MUSE window | in the code Muse.cpp |
 | MU-24 | "Remove filter" | MUSE window | in the code Muse.cpp |
-| MU-25 | "Add filter" button and dialog_dsp_add_item | MUSE window | in the code Muse.cpp (pop-up menu, no icons) |
+| MU-25 | "Add filter" button and dialog_dsp_add_item | MUSE window | done Muse.cpp:486 (pop-up menu, no icons) |
 | MU-26 | Add-filter type keys and labels | MUSE window | in the code Muse.cpp (labels come from the backend) |
 | MU-27 | Editor pane when a kind has no panel | MUSE window | in the code Muse.cpp (Intro shown for kinds without a panel.) |
 | MU-30 | Explanation text | MUSE window: headroom | in the code Muse.cpp |
