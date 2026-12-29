@@ -210,7 +210,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-06 | Text filter | Browser header, second row | done Browser.cpp:1258 (filter field, applied while typing) |
 | LB-07 | Empty results while narrowed | Browser header, second row | done Browser.cpp:865 (Filtering and counts are there.) |
 | LB-08 | Select all and none | Browser header, second row | done Table.cpp:465 (Select All / Select None; Shift/Cmd click) |
-| LB-09 | Type to jump (alpha navigation) | Browser header, second row | in the code Browser.cpp |
+| LB-09 | Type to jump (alpha navigation) | Browser header, second row | done Browser.cpp:320 |
 | LB-10 | Play everything in view (Loom addition) | Browser header, second row | in the code App.cpp (Play Everything in View; a Loom addition, not in Roon.) |
 | LB-11 | Column header menu | Focus dialog | done Focus.cpp:306 (Match All/Any popup for columns that have a mode) |
 | LB-12 | Pin a column | Focus dialog | different Focus.cpp (Focus window lists one category at a time; there are no columns to pin.) |
@@ -243,12 +243,12 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-39 | Mini-focus and smart-playlist editor dialogs | Albums grid and table | n/a (small-screen Focus dialog variant; OS 9 has the one Focus dialog (Focus.cpp:335), sorting is on the page) |
 | LB-40 | Title and counts | Artists grid and table | done Browser.cpp:833 (Status line says "N of M artists".) |
 | LB-41 | Artist grid | Artists grid and table | done Browser.cpp:103 (artist grid (and list)) |
-| LB-42 | Sort options | Artists grid and table | in the code Browser.cpp (sort options from the backend) |
+| LB-42 | Sort options | Artists grid and table | done Browser.cpp:92 (sort options from the backend) |
 | LB-43 | Focus columns on Artists | Artists grid and table | done Focus.cpp:173 (artist focus columns from the backend, Tags included) |
 | LB-44 | Mini-focus dialog | Artists grid and table | done Focus.cpp:529 (the Focus dialog with Done) |
 | LB-45 | Artist ordering preference | none | n/a (the backend asks the Core again) |
 | LB-46 | Title, count and classical switch | Composers grid and table | done Browser.cpp:104 (View menu check switches and shows classical-only; count in status line.) |
-| LB-47 | Sort options | Composers grid and table | in the code Browser.cpp (sort options from the backend) |
+| LB-47 | Sort options | Composers grid and table | done Browser.cpp:92 (sort options from the backend) |
 | LB-48 | Focus columns on Composers | Composers grid and table | done Focus.cpp:173 (composer focus columns from the backend) |
 | LB-49 | Empty states | Composers grid and table | in the code Browser.cpp (Empty and no-match texts; View menu toggles classical back.) |
 | LB-50 | Mini-focus dialog | Composers grid and table | done Focus.cpp:529 (the Focus dialog with Done) |
@@ -258,7 +258,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-54 | Column chooser (gear) | Tracks table | done Focus.cpp:612 (Columns dialog with Restore Defaults; widths remembered.) |
 | LB-55 | Sort by header click | Tracks table | done Table.cpp:497 (header click sorts and flips) |
 | LB-56 | Per-column text filters | Tracks table | done Focus.cpp:443 (Filter by Column exists for tracks and works.) |
-| LB-57 | Resize columns | Tracks table | in the code Table.cpp (Column widths are remembered.) |
+| LB-57 | Resize columns | Tracks table | done Table.cpp:97 (Column widths are remembered.) |
 | LB-58 | Row contents and in-row actions | Tracks table | in the code Browser.cpp |
 | LB-59 | Tracks Focus columns | Tracks table | done Focus.cpp:173 (track focus columns from the backend) |
 | LB-60 | Track smart-playlist editor | Tracks table | in the code Browser.cpp (Smart playlist takes the view's sort, chosen in the Sort by popup.) |
@@ -267,17 +267,17 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-63 | Type to jump and Select all | Tracks table | done Table.cpp:465 (type-to-jump and Select All/None) |
 | LB-64 | Title, count and classical switch | Compositions table | in the code Browser.cpp (Count and title are there.) |
 | LB-65 | Table, columns and gear | Compositions table | done Browser.cpp:126 |
-| LB-66 | Sort by header click | Compositions table | in the code Table.cpp (header click sorting) |
+| LB-66 | Sort by header click | Compositions table | done Table.cpp:36 (header click sorting) |
 | LB-67 | Per-column text filters | Compositions table | in the code Browser.cpp (Empty texts are there.) |
 | LB-68 | Compositions Focus columns | Compositions table | done Focus.cpp:173 (composition focus columns from the backend) |
 | LB-69 | Work mini-focus dialog | Compositions table | in the code Focus.cpp (the Focus dialog with Done) |
 | LB-70 | Phone composition list | none | n/a (no phone layout) |
 | LB-71 | Title | Genres grid | done Browser.cpp:105 (Genres page) |
 | LB-72 | Tile grid | Genres grid | done Browser.cpp:105 (genre grid with pictures, click opens) |
-| LB-73 | Sort | Genres grid | in the code Browser.cpp (View > Sort By: picking the current sort again flips it (menu only; the pop-up ignores a re-pick)) |
+| LB-73 | Sort | Genres grid | done Browser.cpp:267 (View > Sort By: picking the current sort again flips it (menu only; the pop-up ignores a re-pick)) |
 | LB-74 | Text filter | Genres grid | done Browser.cpp:282 (filter field on Genres) |
 | LB-75 | Empty and loading states | Genres grid | in the code Browser.cpp (Loading and empty states are there.) |
-| LB-76 | Select all and none | Genres grid | in the code Grid.cpp (Select All / None on the grid) |
+| LB-76 | Select all and none | Genres grid | done Grid.cpp:76 (Select All / None on the grid) |
 | LB-77 | Qobuz genre menu | none | n/a (belongs to the Qobuz page's rows) |
 | LB-78 | Header | Genre page | done Pages.cpp:1733 (picture head with "Subgenre of" link; menu is the contextual menu) |
 | LB-79 | Description | Genre page | done Pages.cpp:1630 (description with Show more) |
@@ -325,7 +325,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-121 | Phone folder list | none | n/a (no phone layout) |
 | LB-122 | Generic inspector dialog | Focus dialog | done Focus.cpp:179 (Inspector column in the Focus dialog) |
 | LB-123 | Scrolling list shell | Focus dialog | different (No hover or animation on Mac OS 9.) |
-| LB-124 | Page memory and bookmarks | Focus dialog | in the code Browser.cpp (Back restores scroll, and filter and Focus come back.) |
+| LB-124 | Page memory and bookmarks | Focus dialog | done Browser.cpp:398 (Back restores scroll, and filter and Focus come back.) |
 
 ## Detail pages: album, artist, composition, tag, playlist, mix, label
 
@@ -1063,7 +1063,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-010 | Entry lyrics "View lyrics..." (#5) | Item menu, contextual menu | in the code ItemMenu.cpp (backend call, sheet at Sheets.cpp:57) |
 | ED-011 | Entry credits "View credits..." (#6) | Item menu, contextual menu | in the code ItemMenu.cpp (backend call, sheet at Sheets.cpp:72) |
 | ED-012 | Entry goAlbum "Go to album" / "Go to show" (#7) | Item menu, contextual menu | done ItemMenu.cpp:83 |
-| ED-013 | Entry goArtist "Go to <name>" (#8) | Item menu, contextual menu | in the code ItemMenu.cpp |
+| ED-013 | Entry goArtist "Go to <name>" (#8) | Item menu, contextual menu | done ItemMenu.cpp:289 |
 | ED-014 | Entry goComposer "Go to composer" (#9) | Item menu, contextual menu | in the code ItemMenu.cpp |
 | ED-015 | Entry goPerformer "Go to performer" (#10) | Item menu, contextual menu | in the code ItemMenu.cpp |
 | ED-016 | Entry goWork "Go to composition" (#11) | Item menu, contextual menu | in the code ItemMenu.cpp |
@@ -1091,7 +1091,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-038 | Queue header ⋮ entries (queue picker, tag, export) | Item menu, contextual menu | in the code Queue.cpp (Add to Playlist, Add to Tag and Export for upcoming or played.) |
 | ED-039 | Queue ⋮ radio switches and debug id (phone layout) | Item menu, contextual menu | in the code Queue.cpp (in the desktop Roon Radio submenu) |
 | ED-040 | Bar shell: count, clear, Escape | Item menu, status line | in the code App.cpp (Count in status line; Select None is Shift-Command-A.) |
-| ED-041 | Count drop-down "Select all" / "Select none" | Item menu, status line | in the code Table.cpp (also Grid.cpp:326 and Browser.cpp:774 (whole query)) |
+| ED-041 | Count drop-down "Select all" / "Select none" | Item menu, status line | done Grid.cpp:76 (also Grid.cpp:326 and Browser.cpp:774 (whole query)) |
 | ED-042 | Play split button and its menu | Item menu, status line | in the code ItemMenu.cpp |
 | ED-043 | Bar ⋯ button | Item menu, status line | in the code ItemMenu.cpp |
 | ED-044 | Surface: My Albums | Item menu, status line | in the code Browser.cpp |
