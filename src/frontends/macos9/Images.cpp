@@ -3,6 +3,8 @@
 #include "Backend.h"
 
 #include "base/Job.h"
+#include "base/Log.h"
+#include "base/Loop.h"
 #include "base/System.h"
 #include "daemon2/live/ExportCover2.h"
 #include "daemon2/live/HttpFetch2.h"
@@ -49,7 +51,41 @@ Cover fit(const daemon2::media::Bitmap &b, int side)
 }
 }
 
-Images::Images(size_t bytes) : m_limit(bytes) { g_images = this; }
+Images::Images(size_t bytes) : m_limit(bytes)
+{
+    g_images = this;
+#ifdef LOOM_STEP_TRACE
+    base::Loop::afterStep = [](const char *kind, const char *what) {
+        if (g_images)
+            g_images->look(kind, what);
+    };
+#endif
+}
+
+#ifdef LOOM_STEP_TRACE
+// Test builds: whether the heap and the pictures are still whole, half a millisecond after every step. Damage shows long
+// after it was done otherwise, in whatever draws next.
+void Images::look(const char *kind, const char *what) const
+{
+    static bool told = false;
+    if (told)
+        return;
+    if (!IsHeapValid()) {
+        told = true;
+        base::logWarning("DAMAGE: the heap, after {} ({})", kind, what);
+    }
+    for (const auto &[key, image] : m_images) {
+        if (!image.world)
+            continue;
+        const PixMapHandle map = GetGWorldPixMap(image.world);
+        if (map && IsHandleValid(Handle(map)) && (**map).baseAddr == reinterpret_cast<Ptr>(image.cover.pixels.get()))
+            continue;
+        told = true;
+        base::logWarning("DAMAGE: picture {} at {}, world {}, map {}, after {} ({})", key.first, key.second, static_cast<void *>(image.world), static_cast<void *>(map), kind, what);
+        return;
+    }
+}
+#endif
 
 Images::~Images()
 {

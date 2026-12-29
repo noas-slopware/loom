@@ -262,6 +262,7 @@ PopUp::PopUp(Window &w, std::function<void(int)> chosen) : ControlView(w), m_cho
 PopUp::~PopUp()
 {
     DisposeControl(std::exchange(m_ref, nullptr));   // it uses the menu
+    DeleteMenu(GetMenuID(m_menu));                   // where opening it put it, and the control leaves it there
     DisposeMenu(m_menu);
 }
 

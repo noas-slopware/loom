@@ -49,6 +49,9 @@ private:
     std::map<ImageKey, Image> m_images;
     std::map<const void *, std::vector<ImageKey>> m_wanted;
     std::set<ImageKey> m_loading;
+#ifdef LOOM_STEP_TRACE
+    void look(const char *kind, const char *what) const;
+#endif
     size_t m_limit, m_bytes = 0;
     uint64_t m_clock = 0;
     CoverDecoder m_decoder;

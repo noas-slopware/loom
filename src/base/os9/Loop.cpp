@@ -31,6 +31,8 @@ struct Step {
     {
         if (const uint64_t us = Loop::nowUsec() - start; us > LOOM_STEP_TRACE * 1000)
             logWarning("step: {} took {} ms ({})", kind, us / 1000, g_what);
+        if (Loop::afterStep)
+            Loop::afterStep(kind, g_what);
     }
 };
 #else

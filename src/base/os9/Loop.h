@@ -56,6 +56,9 @@ public:
 
     static uint64_t nowUsec(clockid_t clock = CLOCK_MONOTONIC);
     static int64_t nowMs() { return int64_t(nowUsec() / 1000); }
+#ifdef LOOM_STEP_TRACE
+    static inline void (*afterStep)(const char *kind, const char *what) = nullptr;   // test builds look for damage
+#endif
 
     // The application's handler for Mac events (mouse, keys, updates, high-level events).
     // For a dialog of the system that has its own event loop: what is due now, without looking for events.
