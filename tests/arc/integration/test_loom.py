@@ -960,8 +960,9 @@ def test_languages():
         first = lambda a: (a.get("bioSources") or [{}])[0].get("text")
         c.wait_prop(lambda p: first(p["artist"]) == "From wikipedia:ja", 20)
         c.wait_prop(lambda p: first(p["nowPlayingArtist"]) == "From wikipedia:ja", 20)
-        # The same choice again asks for nothing.
-        homes = asked()
+        # Home came again for the new sources too, maybe after the artist. The same choice again asks for nothing.
+        homes += 2
+        assert e.mock.wait_log(lambda log: log.count("POST /mobile/1/api/pages/home HTTP") >= homes) and asked() == homes
         c.call("setSetting", {"key": "editorialList", "value": have})
         c.call("clearTrackSheet")
         assert asked() == homes
