@@ -512,6 +512,21 @@ std::vector<Block> NowPlayingWindow::blocks() const
         return out;
     const auto nothing = [&](const char *text) { out.push_back({.kind = Block::Kind::Text, .id = "none", .text = plain(text)}); };
     if (m_shown == "Credits") {
+        Block release{.kind = Block::Kind::Facts, .id = "release", .title = "Release information"};
+        for (const Json &r : asArray(jget(file, "releaseInformation"))) {
+            if (jstr(r, "label") != "Label") {
+                release.facts.emplace_back(jstr(r, "label"), plain(jstr(r, "value")));
+                continue;
+            }
+            for (const Json &l : asArray(jget(jget(file, "album"), "labels"))) {   // each opens its albums
+                const std::string name = l.is_string() ? l.get<std::string>() : "";
+                Rich what = plain(name);
+                what[0].run = [name](bool apart) { openItem(Json{{"key", name}, {"title", name}}, "label", apart); };
+                release.facts.emplace_back("Label", std::move(what));
+            }
+        }
+        if (!release.facts.empty())
+            out.push_back(std::move(release));
         std::vector<std::pair<std::string, Block>> sections;
         for (const Json &c : asArray(jget(file, "credits"))) {
             const std::string s = jstr(c, "section");
@@ -522,16 +537,6 @@ std::vector<Block> NowPlayingWindow::blocks() const
         }
         for (auto &x : sections)
             out.push_back(std::move(x.second));
-        Block release{.kind = Block::Kind::Facts, .id = "release", .title = "Release information"};
-        for (const Json &r : asArray(jget(file, "releaseInformation")))
-        {
-            Rich what = plain(jstr(r, "name"));
-            if (jbool(r, "label"))
-                what[0].run = [label = jstr(r, "name")](bool apart) { openItem(Json{{"key", label}, {"title", label}}, "label", apart); };
-            release.facts.emplace_back(jstr(r, "role"), std::move(what));
-        }
-        if (!release.facts.empty())
-            out.push_back(std::move(release));
         if (out.empty())
             nothing("No credits for this track.");
         return out;
