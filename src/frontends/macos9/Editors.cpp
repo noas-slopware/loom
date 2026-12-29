@@ -282,10 +282,21 @@ void addField(Rows_ &rows, const std::string &key, const Json &u, const Pending 
         d.redo();
     };
     const auto value = [put](const Json &v) { put(Json{{"pref", "edit"}, {"value", v}}); };
-    if (kind == "string" || kind == "date" || kind == "int" || kind == "datetime") {
-        FormRow r = field(key, label + (jbool(u, "required") ? " *" : ""), shown(now), [value, number = kind == "int"](const std::string &t) {
+    if (key == "rating") {   // in half stars
+        std::vector<Option> stars = {{"None", 0}};
+        for (int n = 1; n <= 10; ++n)
+            stars.push_back({n % 2 ? std::format("{}.5 stars", n / 2) : counted(n / 2, "star"), n});
+        FormRow r = choice(key, label, stars, now.is_number() ? now : Json(0), value);
+        addSources(r, key, u, pending, d);
+        rows.push_back(std::move(r));
+    } else if (kind == "string" || kind == "date" || kind == "int" || kind == "datetime") {
+        const bool time = kind == "datetime";   // "2024-04-17T12:41:39", with a space on screen
+        std::string text = shown(now);
+        if (time)
+            text = base::replaceAll(text, "T", " ");
+        FormRow r = field(key, label + (jbool(u, "required") ? " *" : ""), text, [value, time, number = kind == "int"](const std::string &t) {
             const std::string s = base::trimmed(t);
-            value(number ? Json(base::parseInt32(s).value_or(0)) : Json(s));
+            value(number ? Json(base::parseInt32(s).value_or(0)) : Json(time ? base::replaceAll(s, " ", "T") : s));
         });
         addSources(r, key, u, pending, d);
         if (kind == "date" && r.help.empty())
@@ -702,13 +713,15 @@ void metadataEditor(const std::string &kind, const std::vector<std::string> &oid
                 for (const auto &[key, label] : kTrackFields)
                     line(key, label);
         } else if (multi) {
-            static const std::vector<std::string> first = {"title", "performedBy", "type", "mediaNumber", "trackNumber", "genres", "originalReleaseDate", "releaseDate", "labels", "country", "productCode", "catalogNumber", "compilation"};
-            std::vector<std::string> order;   // the known ones as Roon has them, then the rest
+            // As the editor for one of them has it.
+            static const std::vector<std::string> first = {"title", "performedBy", "mainPerformers", "version", "type", "trackNumber", "mediaNumber", "genres", "labels", "country", "productCode", "catalogNumber", "releaseDate", "originalReleaseDate",
+                                                           "recordingStartDate", "recordingEndDate", "performanceLocation", "performanceStartDate", "performanceEndDate", "credits", "live", "pick", "explicit", "bootleg", "compilation"};
+            std::vector<std::string> order;   // the known ones, then the rest
             for (const std::string &key : first)
                 if (jget(info, "fields").contains(key))
                     order.push_back(key);
             for (const auto &[key, f] : jget(info, "fields").items())
-                if (std::find(first.begin(), first.end(), key) == first.end())
+                if (key != "hidden" && std::find(first.begin(), first.end(), key) == first.end())   // that is under Options
                     order.push_back(key);
             for (const std::string &key : order) {
                 const Json &f = jget(jget(info, "fields"), key.c_str());
@@ -722,7 +735,8 @@ void metadataEditor(const std::string &kind, const std::vector<std::string> &oid
                     continue;
                 const bool changed = pending->contains(key), mixed = !changed && jbool(f, "mixed");
                 const Json now = changed ? jget((*pending)[key], "value") : jget(f, "value");
-                const std::string label = jstr(f, "label").empty() ? fieldName(kind, key) : jstr(f, "label");
+                const std::string label = key == "explicit" ? "Contains explicit lyrics" : jstr(f, "label").empty() ? fieldName(kind, key) : jstr(f, "label");
+                const bool time = key == "importDate";   // see addField
                 if (kind == "album" && key == "type") {
                     std::vector<Option> types = {{"Main", "Main"}, {"Single", "Single"}, {"EP", "ExtendedPlay"}, {"Soundtrack", "Soundtrack"}, {"Other", "Other"}};
                     if (mixed)
@@ -734,14 +748,14 @@ void metadataEditor(const std::string &kind, const std::vector<std::string> &oid
                     continue;
                 }
                 rows.push_back(jget(f, "value").is_boolean() || now.is_boolean() ? check(label, now.is_boolean() && now.get<bool>(), put(key))
-                                                                                 : field(key, label, mixed ? "" : shown(now), [run = put(key)](const std::string &t) { run(base::trimmed(t)); }));
+                                                                                 : field(key, label, mixed ? "" : time ? base::replaceAll(shown(now), "T", " ") : shown(now), [time, run = put(key)](const std::string &t) { run(time ? base::replaceAll(base::trimmed(t), " ", "T") : base::trimmed(t)); }));
                 rows.back().help = mixed ? "They differ." : changed ? "Changed." : "";
                 if (key == "country")
                     addCountries(rows.back(), [run = put(key)](const std::string &t) { run(t); });
             }
         } else {
             for (const Json &k : asArray(jget(info, "order")))
-                if (const Json &u = jget(info, jstr(k)); u.is_object())
+                if (const Json &u = jget(info, jstr(k)); u.is_object() && k != "hidden")   // that is under Options
                     addField(rows, jstr(k), u, pending, d);
             if (kind == "album" && !asArray(jget(info, "discs")).empty()) {
                 rows.push_back(head("Discs", jstr(info, "discStatus")));
@@ -760,7 +774,7 @@ void metadataEditor(const std::string &kind, const std::vector<std::string> &oid
                     d.redo();
                 };
             };
-            rows.push_back(buttons({{"From Creation Date", take("creation"), known("fromCreation")}, {"From Modification Date", take("modification"), known("fromModification")}}, "Import date",
+            rows.push_back(buttons({{"From Creation Date", take("creation"), known("fromCreation")}, {"From Modification Date", take("modification"), known("fromModification")}}, "",
                                    now.empty() ? "Takes the date from the files." : "Will be the " + now + " date of " + (oids.size() == 1 ? "the file." : "each file.")));
         }
         return rows;
