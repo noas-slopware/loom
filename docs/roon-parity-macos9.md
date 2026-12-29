@@ -1124,7 +1124,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-071 | Options: Re-analyze albums | Album editor | not exercised Editors.cpp:464 |
 | ED-072 | Options: Delete albums | Album editor | done Editors.cpp:497 |
 | ED-073 | Preferences tab (albums) | Album editor | done Editors.cpp:649 |
-| ED-074 | Layered field component (every Edit field) | Album editor | in the code Editors.cpp (Source menu checks the current source.) |
+| ED-074 | Layered field component (every Edit field) | Album editor | done Editors.cpp:222 (Source menu checks the current source.) |
 | ED-075 | Album field: Title | Album editor | done Editors.cpp:657 |
 | ED-076 | Album field: Album artist | Album editor | done Editors.cpp:657 (generic field from the backend) |
 | ED-077 | Album field: Primary artist links | Album editor | done Editors.cpp:328 (Multi editor removes primary artist links.) |
@@ -1171,11 +1171,11 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-118 | Merge compositions | Editors | done AlbumParts.cpp:334 |
 | ED-119 | File tags dialog | Editors | done Editors.cpp:32 (File tags window.) |
 | ED-120 | Text editor dialog | Editors | in the code Editors.cpp |
-| ED-121 | Edit credits popup | Editors | in the code Editors.cpp |
-| ED-122 | Role picker | Editors | in the code Editors.cpp |
+| ED-121 | Edit credits popup | Editors | done Editors.cpp:307 |
+| ED-122 | Role picker | Editors | done Editors.cpp:148 |
 | ED-123 | Create artist popup | Editors | in the code Editors.cpp |
 | ED-124 | Remove objects picker | Editors | in the code Editors.cpp (Multi editor lists values to remove.) |
-| ED-125 | Disc list | Editors | in the code Editors.cpp |
+| ED-125 | Disc list | Editors | done Editors.cpp:417 |
 | ED-126 | Disc editor | Editors | in the code Editors.cpp |
 | ED-127 | Identify disc | Editors | in the code Editors.cpp |
 | ED-128 | Tag picker | Tag and playlist pickers | done ItemMenu.cpp:76 (Profile and shared choice, filter; ticks apply at once.) |
