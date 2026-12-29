@@ -866,9 +866,17 @@ void Browser::status()
         static const std::map<std::string, const char *> counts = {{"albums", "albums"}, {"artists", "artists"}, {"tracks", "tracks"}, {"composers", "composers"}};
         const Json view = library().empty() ? Json() : viewOf(library());
         const std::string filter = jstr(view, "filter"), focused = library().empty() ? "" : focusText(view);
-        if (const auto c = counts.find(m_spec->page); c != counts.end() && (!filter.empty() || favorites() || !focused.empty()))
-            if (const int all = jint(jget(Backend::get().prop("home"), "stats"), c->second); all > n && text != "Loading…")
+        if (const auto c = counts.find(m_spec->page); c != counts.end()) {
+            // Home's numbers count hidden albums and tracks too; the whole list, once seen, says how many it leaves out.
+            static std::map<std::string, int> leftOut;
+            const int home = jint(jget(Backend::get().prop("home"), "stats"), c->second);
+            if (filter.empty() && r->filter().empty() && !favorites() && focused.empty()) {
+                if (n > 0 && home >= n)
+                    leftOut[m_spec->page] = home - n;
+            } else if (const int all = home - leftOut[m_spec->page]; all > n && text != "Loading…") {
                 text = std::format("{} of {} {}", n, all, all == 1 ? m_spec->singular : m_spec->plural);
+            }
+        }
         // Why there is nothing.
         std::string none = m_spec->empty;
         if (!filter.empty() || !r->filter().empty())

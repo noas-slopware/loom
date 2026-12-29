@@ -39,7 +39,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-27 | Escape | Menu bar keys, type to select | done Dialog.cpp:132 (Escape cancels dialogs (also Cmd-.)) |
 | SH-28 | Back/forward keys (see SH-06) and mouse / gesture buttons | Menu bar keys, type to select | n/a (edge-swipe / hover arrows; OS 9 has Back and Forward buttons in the header (Browser.cpp:145)) |
 | SH-29 | Sidebar keys 1 to 9, 0, - and ? | Menu bar keys, type to select | different App.cpp (Command-digit is for windows; sources are in the Go menu and source list.) |
-| SH-30 | Keyboard shortcuts help | Menu bar keys, type to select | in the code App.cpp (Keyboard Shortcuts dialog) |
+| SH-30 | Keyboard shortcuts help | Menu bar keys, type to select | done App.cpp:292 (Keyboard Shortcuts dialog) |
 | SH-31 | Page filter key / and Focus key (listed in tooltips) | Menu bar keys, type to select | done App.cpp:730 (Filter This Page Shift-Cmd-F, Focus Cmd-J (:678)) |
 | SH-103 | Tooltips with key hints | Menu bar keys, type to select | in the code Player.cpp (Balloon Help replaces tooltips (Window.cpp:14); key equivalents show in the menus) |
 | SH-32 | Top bar title: click scrolls the page to the top | Browser header | different Scroller.cpp (Home key replaces header click to top.) |
@@ -175,7 +175,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-55 | Version-incompatible banner | none | n/a (Roon 2.75 never shows it) |
 | HM-56 | Discover view-all grid | none | n/a (design sample, no caller) |
 | HM-57 | Explore genre view-all | Discover page, more | in the code Pages.cpp |
-| HM-58 | Listen Later page header and counts | Listen Later page | in the code Browser.cpp (Item count in the status line.) |
+| HM-58 | Listen Later page header and counts | Listen Later page | done Browser.cpp:147 (Item count in the status line.) |
 | HM-59 | Listen Later empty states | Listen Later page | done Browser.cpp:149 (Empty and all-caught-up texts are there.) |
 | HM-60 | Listen Later row | Listen Later page | different Browser.cpp (List columns and menus instead of tiles.) |
 | HM-61 | Page menu: Mark all as unplayed | Listen Later page | in the code PageBar.cpp (Mark All as Unplayed) |
