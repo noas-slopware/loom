@@ -10,7 +10,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 
 | ID | Feature | Where | Status |
 |---|---|---|---|
-| SH-01 | Window layout: sidebar + top bar + page + footer; sidebar shown permanently on large screens unless the setting always_show_sidebar is hide | Browser window | in the code Browser.cpp (source list, header, page and status line; the phone mini player does not apply) |
+| SH-01 | Window layout: sidebar + top bar + page + footer; sidebar shown permanently on large screens unless the setting always_show_sidebar is hide | Browser window | done Browser.cpp:260 (source list, header, page and status line; the phone mini player does not apply) |
 | SH-02 | Full screen toggle: F11 / Ctrl+Enter, sidebar "Enter full screen" / "Exit full screen", choosebroker "Toggle fullscreen mode" | none | n/a (Mac OS 9 has no full screen for applications; the zoom box) |
 | SH-03 | Resolution warning when the window is smaller than the minimum | none | n/a (windows open no larger than the screen) |
 | SH-04 | Burn-in banner and analytics debug overlay | none | n/a (dev/test) |
@@ -23,9 +23,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-11 | Generic confirmation window | Browser: Back and Forward, saved windows | in the code Dialog.cpp (StandardAlert-style ask()) |
 | SH-12 | Busy spinner window | Browser: Back and Forward, saved windows | different Pages.cpp (No animation: status texts replace Roon's spinner window.) |
 | SH-13 | Type-to-jump on browser pages | Menu bar keys, type to select | done Table.cpp:550 |
-| SH-14 | Scroll keys on lists, grids and page grids | Tables, grids and pages: arrows, Page Up, Page Down, Home, End | in the code Scroller.cpp (Home/End/Page Up/Page Down; arrows in Table.cpp:413) |
+| SH-14 | Scroll keys on lists, grids and page grids | Tables, grids and pages: arrows, Page Up, Page Down, Home, End | done Scroller.cpp:163 (Home/End/Page Up/Page Down; arrows in Table.cpp:413) |
 | SH-15 | TAB / ANDROIDMENU: show or hide the sidebar | Menu bar keys, type to select | in the code Browser.cpp (View > Hide/Show Source List (menu only; Tab moves focus)) |
-| SH-16 | Ctrl+B: add bookmark | Menu bar keys, type to select | in the code App.cpp (Add Bookmark, Cmd-D) |
+| SH-16 | Ctrl+B: add bookmark | Menu bar keys, type to select | done App.cpp:762 (Add Bookmark, Cmd-D) |
 | SH-17 | Ctrl+F / BROWSERSEARCH / ANDROIDSEARCH: open search | Menu bar keys, type to select | in the code App.cpp (Edit > Find, Cmd-F, goes to the search field) |
 | SH-18 | Ctrl+E: queue page toggle | Menu bar keys, type to select | done App.cpp:868 (Window > Queue, Cmd-4 (shows the window, no toggle)) |
 | SH-19 | Ctrl+S: now playing page toggle | Menu bar keys, type to select | done App.cpp:867 (Cmd-L and Cmd-3) |
@@ -44,15 +44,15 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-103 | Tooltips with key hints | Menu bar keys, type to select | in the code Player.cpp (Balloon Help replaces tooltips (Window.cpp:14); key equivalents show in the menus) |
 | SH-32 | Top bar title: click scrolls the page to the top | Browser header | different Scroller.cpp (Home key replaces header click to top.) |
 | SH-33 | Search icon and search popup with autocomplete | Browser header | different Browser.cpp (Suggestions only on the Search page.) |
-| SH-34 | Back button | Browser header | in the code Browser.cpp (Back button, enabled by history (:276)) |
-| SH-35 | Forward button | Browser header | in the code Browser.cpp (Forward button (:277)) |
+| SH-34 | Back button | Browser header | done Browser.cpp:222 (Back button, enabled by history (:276)) |
+| SH-35 | Forward button | Browser header | done Browser.cpp:223 (Forward button (:277)) |
 | SH-36 | Refresh button | Browser header | in the code Browser.cpp (View > Refresh, Cmd-R) |
 | SH-37 | Menu (hamburger) button | Browser header | in the code Browser.cpp (View > Hide/Show Source List; the small-screen red dot does not apply) |
 | SH-38 | Share button on album and artist pages | Browser header | in the code App.cpp (File > Share… shares the current item.) |
 | SH-39 | Background work state icon (spinner, paused, alert, completed) | Browser header | different App.cpp (Menus instead of state badges: Window menu shows "Activity (n)"; the Activity window lists progress.) |
 | SH-40 | Notifications bell (Core messages) | Browser header | different App.cpp (Window menu item "Messages (New)" instead of a badge.) |
 | SH-41 | Bookmarks button and menu | Browser header | in the code App.cpp (Go > Add Bookmark… and Bookmarks submenu (Bookmarks.cpp:148) with Edit Bookmarks…) |
-| SH-42 | Add bookmark dialog | Browser header | in the code Bookmarks.cpp (name prompt; an empty name disables the button instead of an inline error) |
+| SH-42 | Add bookmark dialog | Browser header | done Bookmarks.cpp:148 (name prompt; an empty name disables the button instead of an inline error) |
 | SH-43 | Manage bookmarks dialog | Browser header | in the code Bookmarks.cpp (list with multi-selection (instead of check boxes), drag reorder, Rename…, Delete, empty text) |
 | SH-44 | Rename bookmark dialog | Browser header | in the code Bookmarks.cpp (Rename Bookmark prompt) |
 | SH-45 | Bookmark storage: shared with the Core | Browser header | in the code Bookmarks.cpp (bookmarkAddPage on the Core; rename/delete/move too) |
@@ -60,8 +60,8 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-47 | "Manage profiles" link in the profile popup | Browser header | in the code App.cpp (File > Profile > Manage Profiles….) |
 | SH-48 | Account nag in the top bar | none | excluded |
 | SH-49 | Sidebar header (logo) and "Back to app" | Source list | n/a (Roon logo header and "Back to app" (branding / launched-from-app); not on OS 9) |
-| SH-50 | Browse section: Home, Genres, streaming services, Live Radio, Listen Later, Tags, History | Source list | in the code Browser.cpp (Home, Genres, services, Live Radio, Listen Later, Tags, History) |
-| SH-51 | My Library section | Source list | in the code Browser.cpp (My Library section Albums to Folders) |
+| SH-50 | Browse section: Home, Genres, streaming services, Live Radio, Listen Later, Tags, History | Source list | done Browser.cpp:628 (Home, Genres, services, Live Radio, Listen Later, Tags, History) |
+| SH-51 | My Library section | Source list | done Browser.cpp:636 (My Library section Albums to Folders) |
 | SH-52 | Playlists in the sidebar: header link, list, sort menu, "New playlist..." | Source list | in the code Preferences.cpp |
 | SH-53 | Sidebar bottom bar: background work, bookmarks, notifications, settings, profile, "..." menu | Source list | different App.cpp (Menus and windows instead of the sidebar bottom bar.) |
 | SH-54 | Sidebar "More" menu | Source list | in the code Window.cpp (full screen is the zoom box, as macos9-ui.md says) |
@@ -118,10 +118,10 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 
 | ID | Feature | Where | Status |
 |---|---|---|---|
-| HM-01 | Greeting | Home page | in the code Pages.cpp (greeting heads the library block) |
-| HM-02 | Library count tiles | Home page | in the code Pages.cpp |
-| HM-03 | Discover tile | Home page | in the code Pages.cpp (Discover button on Home opens the Discover page.) |
-| HM-04 | Recent activity card and Played / Added tabs | Home page | in the code Pages.cpp (Played/Added buttons, remembered; block shown while either list has items) |
+| HM-01 | Greeting | Home page | done Pages.cpp:2037 (greeting heads the library block) |
+| HM-02 | Library count tiles | Home page | done Pages.cpp:2037 |
+| HM-03 | Discover tile | Home page | done Pages.cpp:2052 (Discover button on Home opens the Discover page.) |
+| HM-04 | Recent activity card and Played / Added tabs | Home page | done Pages.cpp:2061 (Played/Added buttons, remembered; block shown while either list has items) |
 | HM-05 | Recent activity item kinds and actions | Home page | in the code Pages.cpp (Recent items open by kind; a track cover opens its album with the track selected.) |
 | HM-06 | Recent activity MORE (view all) | Home page | in the code Page.cpp ("Show all N" expands the block in place) |
 | HM-07 | Listen Later card on Home | Home page | in the code Pages.cpp (pending items, empty text and "You're all caught up" (own wording)) |
@@ -149,7 +149,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-29 | MORE on the three stats cards | Home page | in the code Page.cpp (View-all links are there.) |
 | HM-30 | Radio card: Recent / Local | Home page | in the code Pages.cpp (Recent/Local choice; clicking opens the station.) |
 | HM-31 | Qobuz Playlists shelf | Home page | in the code Pages.cpp (Qobuz Playlists shelf while signed in) |
-| HM-32 | TIDAL Playlists shelf | Home page | in the code Pages.cpp (TIDAL Playlists shelf) |
+| HM-32 | TIDAL Playlists shelf | Home page | done Pages.cpp:2053 (TIDAL Playlists shelf) |
 | HM-33 | Your recent artists | Home page | in the code Pages.cpp (Your recent artists with Show all) |
 | HM-34 | Genres for you | Home page | in the code Pages.cpp (Genres for you grid) |
 | HM-35 | Recommended artists | Home page | in the code Pages.cpp (Recommended artists) |
@@ -160,7 +160,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-40 | "Needs an update" banner | none | n/a (Roon 2.75 never shows it) |
 | HM-41 | Select Home cells | Home page | in the code Page.cpp (Shift/Cmd-click selects cells; contextual menu acts on the selection) |
 | HM-42 | Home reload triggers and scroll restore | Home page | in the code Browser.cpp (scroll offset kept in history; Home follows the Core's republished data) |
-| HM-43 | Home MORE page | Home page | in the code Page.cpp (the whole shelf expands in place with the same menus) |
+| HM-43 | Home MORE page | Home page | done Page.cpp:378 (the whole shelf expands in place with the same menus) |
 | HM-44 | Service sign-up promos on an empty Home | none | excluded |
 | HM-45 | Listening details dialog | Listening details dialog | different Extras.cpp (Popup list with times instead of tabs and bars.) |
 | HM-46 | Top genres dialog | Listening details dialog | different Extras.cpp (List without photos.) |
@@ -187,9 +187,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-67 | Settings rows for Listen Later | Listen Later page | in the code Preferences.cpp (Show on Home plus the thresholds) |
 | HM-68 | Select items and bulk actions | Listen Later page | in the code Browser.cpp (multi-selection with item menu (context listenLater)) |
 | HM-69 | Add to Listen Later (from items) | Listen Later page | in the code ItemMenu.cpp (Add and remove work; confirmation in the status line, page via Go menu.) |
-| HM-70 | History page title and count | History table | in the code Browser.cpp (History page, "N plays" in the status line) |
-| HM-71 | History columns | History table | in the code Browser.cpp |
-| HM-72 | Relative play times | History table | in the code Browser.cpp (Played column in relative words (Dates.cpp agoText)) |
+| HM-70 | History page title and count | History table | done Browser.cpp:136 (History page, "N plays" in the status line) |
+| HM-71 | History columns | History table | done Browser.cpp:136 |
+| HM-72 | Relative play times | History table | done Dates.cpp:41 (Played column in relative words (Dates.cpp agoText)) |
 | HM-73 | History row click | History table | in the code Browser.cpp (double-click plays; the album is reached from the menu) |
 | HM-74 | History row ⋯ menu | History table | in the code Browser.cpp (contextual menu with context history) |
 | HM-75 | History filter | History table | in the code Browser.cpp (filter field) |
@@ -202,7 +202,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 
 | ID | Feature | Where | Status |
 |---|---|---|---|
-| LB-01 | Focus toggle | Browser header, second row | in the code Browser.cpp (Focus… button and View > Focus (Cmd-J)) |
+| LB-01 | Focus toggle | Browser header, second row | done Browser.cpp:265 (Focus… button and View > Focus (Cmd-J)) |
 | LB-02 | Favorites heart | Browser header, second row | in the code App.cpp (View > Show Only Favorites) |
 | LB-03 | Applied Focus chips | Browser header, second row | different Focus.cpp (Status line and Focus window instead of chips.) |
 | LB-04 | Create Smart Playlist | Browser header, second row | in the code Focus.cpp ("Make Smart Playlist…" in the Focus dialog on Albums and Tracks (also offered when nothing is narrowed)) |
@@ -215,12 +215,12 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-11 | Column header menu | Focus dialog | in the code Focus.cpp (Match All/Any popup for columns that have a mode) |
 | LB-12 | Pin a column | Focus dialog | different Focus.cpp (Focus window lists one category at a time; there are no columns to pin.) |
 | LB-13 | Panel paging and loading | Focus dialog | in the code Focus.cpp (column list plus value list instead of paged columns) |
-| LB-14 | Genres column | Focus dialog | in the code Focus.cpp (Genres with counts and a subgenre tree, applied ones kept in sight) |
+| LB-14 | Genres column | Focus dialog | done Focus.cpp:509 (Genres with counts and a subgenre tree, applied ones kept in sight) |
 | LB-15 | Release date column | Focus dialog | in the code Focus.cpp (release decades from the backend's columns) |
 | LB-16 | Year range dialog | Focus dialog | different Focus.cpp (Number fields instead of drag handles and graph.) |
-| LB-17 | People, labels and places columns | Focus dialog | in the code Focus.cpp (people, label, place columns from the backend, with search where paged) |
+| LB-17 | People, labels and places columns | Focus dialog | done Focus.cpp:483 (people, label, place columns from the backend, with search where paged) |
 | LB-18 | Most played column | Focus dialog | in the code Focus.cpp (Most played values) |
-| LB-19 | Played in the last column | Focus dialog | in the code Focus.cpp (Played in the last values) |
+| LB-19 | Played in the last column | Focus dialog | done Focus.cpp:483 (Played in the last values) |
 | LB-20 | Rating column | Focus dialog | in the code Focus.cpp (Rating values and Picks) |
 | LB-21 | Added in the last column | Focus dialog | in the code Focus.cpp (Date ranges can be chosen.) |
 | LB-22 | Import-date dialog | Focus dialog | different Focus.cpp (Year popup with counts and From/To instead of a heat map.) |
@@ -228,21 +228,21 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-24 | Other column | Focus dialog | in the code Focus.cpp (Other column, "Nothing to show") |
 | LB-25 | Format, Sample rate, Bit depth, Channel layout columns | Focus dialog | in the code Focus.cpp (format columns listing all values; lossy bit rate range) |
 | LB-26 | List dialogs for people, places and genres | Focus dialog | in the code Focus.cpp |
-| LB-27 | Inspector columns (Albums) | Focus dialog | in the code Focus.cpp (Inspector flags and number ranges from the backend column, Show Only / Leave Out) |
-| LB-28 | Number range popup | Focus dialog | in the code Focus.cpp (From/To prompt clamped to the stat range) |
+| LB-27 | Inspector columns (Albums) | Focus dialog | done Focus.cpp:178 (Inspector flags and number ranges from the backend column, Show Only / Leave Out) |
+| LB-28 | Number range popup | Focus dialog | done Focus.cpp:344 (From/To prompt clamped to the stat range) |
 | LB-29 | Tags picker | Focus dialog | in the code Focus.cpp (Tag owner popup is there.) |
 | LB-30 | Focus state is remembered | Focus dialog | in the code DaemonState.cpp (View state is kept by the backend.) |
 | LB-31 | Details-page mini focus | Focus dialog | in the code Pages.cpp (Focus… on discography, works (:857) and composition pages (:1122)) |
-| LB-32 | Title and counts | Albums grid and table | in the code Browser.cpp (Status line says "N of M albums" when narrowed.) |
-| LB-33 | Album grid (the only view mode) | Albums grid and table | in the code Browser.cpp (cover grid (plus a list view)) |
+| LB-32 | Title and counts | Albums grid and table | done Browser.cpp:833 (Status line says "N of M albums" when narrowed.) |
+| LB-33 | Album grid (the only view mode) | Albums grid and table | done Browser.cpp:102 (cover grid (plus a list view)) |
 | LB-34 | Sort options | Albums grid and table | in the code Browser.cpp (sort options from the backend) |
 | LB-35 | Random sort and "Randomize again" | Albums grid and table | in the code Browser.cpp (View > Sort By: picking Random again asks for a new shuffle (menu only; the pop-up ignores a re-pick)) |
 | LB-36 | Random-sort launch tip | Albums grid and table | different (One-time tip left out.) |
 | LB-37 | Settings that reorder the list | none | n/a (the backend asks the Core again) |
 | LB-38 | Offline storage and empty library | Albums grid and table | in the code Browser.cpp (Empty texts are there.) |
 | LB-39 | Mini-focus and smart-playlist editor dialogs | Albums grid and table | n/a (small-screen Focus dialog variant; OS 9 has the one Focus dialog (Focus.cpp:335), sorting is on the page) |
-| LB-40 | Title and counts | Artists grid and table | in the code Browser.cpp (Status line says "N of M artists".) |
-| LB-41 | Artist grid | Artists grid and table | in the code Browser.cpp (artist grid (and list)) |
+| LB-40 | Title and counts | Artists grid and table | done Browser.cpp:833 (Status line says "N of M artists".) |
+| LB-41 | Artist grid | Artists grid and table | done Browser.cpp:103 (artist grid (and list)) |
 | LB-42 | Sort options | Artists grid and table | in the code Browser.cpp (sort options from the backend) |
 | LB-43 | Focus columns on Artists | Artists grid and table | in the code Focus.cpp (artist focus columns from the backend, Tags included) |
 | LB-44 | Mini-focus dialog | Artists grid and table | in the code Focus.cpp (the Focus dialog with Done) |
@@ -253,8 +253,8 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-49 | Empty states | Composers grid and table | in the code Browser.cpp (Empty and no-match texts; View menu toggles classical back.) |
 | LB-50 | Mini-focus dialog | Composers grid and table | in the code Focus.cpp (the Focus dialog with Done) |
 | LB-51 | Composer ordering preference | none | n/a (the backend asks the Core again) |
-| LB-52 | Title and counts | Tracks table | in the code Browser.cpp (Counts and empty texts are there.) |
-| LB-53 | Table and default columns | Tracks table | in the code Browser.cpp |
+| LB-52 | Title and counts | Tracks table | done Browser.cpp:833 (Counts and empty texts are there.) |
+| LB-53 | Table and default columns | Tracks table | done Browser.cpp:109 |
 | LB-54 | Column chooser (gear) | Tracks table | in the code Focus.cpp (Columns dialog with Restore Defaults; widths remembered.) |
 | LB-55 | Sort by header click | Tracks table | in the code Table.cpp (header click sorts and flips) |
 | LB-56 | Per-column text filters | Tracks table | in the code Focus.cpp (Filter by Column exists for tracks and works.) |
@@ -272,8 +272,8 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-68 | Compositions Focus columns | Compositions table | in the code Focus.cpp (composition focus columns from the backend) |
 | LB-69 | Work mini-focus dialog | Compositions table | in the code Focus.cpp (the Focus dialog with Done) |
 | LB-70 | Phone composition list | none | n/a (no phone layout) |
-| LB-71 | Title | Genres grid | in the code Browser.cpp (Genres page) |
-| LB-72 | Tile grid | Genres grid | in the code Browser.cpp (genre grid with pictures, click opens) |
+| LB-71 | Title | Genres grid | done Browser.cpp:105 (Genres page) |
+| LB-72 | Tile grid | Genres grid | done Browser.cpp:105 (genre grid with pictures, click opens) |
 | LB-73 | Sort | Genres grid | in the code Browser.cpp (View > Sort By: picking the current sort again flips it (menu only; the pop-up ignores a re-pick)) |
 | LB-74 | Text filter | Genres grid | in the code Browser.cpp (filter field on Genres) |
 | LB-75 | Empty and loading states | Genres grid | in the code Browser.cpp (Loading and empty states are there.) |
@@ -313,8 +313,8 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-109 | Edit an existing smart playlist's focus | New Smart Playlist dialog | in the code PageBar.cpp (Edit Focus… opens the browser with Save Focus / Cancel (:276); focus summary in the status note) |
 | LB-110 | Details-page columns menu | New Smart Playlist dialog | in the code Browser.cpp |
 | LB-111 | Top level: title and sections | Folders table | in the code PageBar.cpp (Favorites popup menu.) |
-| LB-112 | Folder page header and breadcrumbs | Folders table | in the code PageBar.cpp (Path menu as breadcrumbs, More: Favorite / Ban This Folder) |
-| LB-113 | Counts line | Folders table | in the code PageBar.cpp (counts in the status line, sizes in the Size column) |
+| LB-112 | Folder page header and breadcrumbs | Folders table | done PageBar.cpp:198 (Path menu as breadcrumbs, More: Favorite / Ban This Folder) |
+| LB-113 | Counts line | Folders table | done PageBar.cpp:198 (counts in the status line, sizes in the Size column) |
 | LB-114 | Filter | Folders table | in the code Browser.cpp (folder filter) |
 | LB-115 | Sort options (list header / phone dropdown) | Folders table | in the code Browser.cpp (Folder columns are there and sortable.) |
 | LB-116 | Column chooser | Folders table | in the code Browser.cpp (Columns are there.) |
@@ -1062,19 +1062,19 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-009 | Entry removeFromPlaylist "Remove from playlist" (#4) | Item menu, contextual menu | in the code ItemMenu.cpp |
 | ED-010 | Entry lyrics "View lyrics..." (#5) | Item menu, contextual menu | in the code ItemMenu.cpp (backend call, sheet at Sheets.cpp:57) |
 | ED-011 | Entry credits "View credits..." (#6) | Item menu, contextual menu | in the code ItemMenu.cpp (backend call, sheet at Sheets.cpp:72) |
-| ED-012 | Entry goAlbum "Go to album" / "Go to show" (#7) | Item menu, contextual menu | in the code ItemMenu.cpp |
+| ED-012 | Entry goAlbum "Go to album" / "Go to show" (#7) | Item menu, contextual menu | done ItemMenu.cpp:83 |
 | ED-013 | Entry goArtist "Go to <name>" (#8) | Item menu, contextual menu | in the code ItemMenu.cpp |
 | ED-014 | Entry goComposer "Go to composer" (#9) | Item menu, contextual menu | in the code ItemMenu.cpp |
 | ED-015 | Entry goPerformer "Go to performer" (#10) | Item menu, contextual menu | in the code ItemMenu.cpp |
 | ED-016 | Entry goWork "Go to composition" (#11) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-017 | Entry fileInfo "View file info..." / TIDAL / Qobuz / KKBOX (#12) | Item menu, contextual menu | in the code ItemMenu.cpp (sheet at Sheets.cpp:61) |
-| ED-018 | Entry share "Share..." (#13) | Item menu, contextual menu | in the code ItemMenu.cpp |
+| ED-017 | Entry fileInfo "View file info..." / TIDAL / Qobuz / KKBOX (#12) | Item menu, contextual menu | done Sheets.cpp:93 (sheet at Sheets.cpp:61) |
+| ED-018 | Entry share "Share..." (#13) | Item menu, contextual menu | done ItemMenu.cpp:110 |
 | ED-019 | Entry contributeEssentials "Contribute Essentials" (#14) | none | excluded (Roon identity: Drops contribution) |
-| ED-020 | Entry export "Export..." (#15) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-021 | Entry goFolder "Go to folder..." (#16) | Item menu, contextual menu | in the code ItemMenu.cpp |
+| ED-020 | Entry export "Export..." (#15) | Item menu, contextual menu | done ItemMenu.cpp:114 |
+| ED-021 | Entry goFolder "Go to folder..." (#16) | Item menu, contextual menu | done ItemMenu.cpp:116 |
 | ED-022 | Entry viewTracks "View tracks in library" (#17) | Item menu, contextual menu | in the code ItemMenu.cpp |
 | ED-023 | Entry viewAlbums "View albums in library" (#18) | Item menu, contextual menu | in the code ItemMenu.cpp |
-| ED-024 | Entry edit "Edit..." (#19) | Item menu, contextual menu | in the code ItemMenu.cpp |
+| ED-024 | Entry edit "Edit..." (#19) | Item menu, contextual menu | done ItemMenu.cpp:91 |
 | ED-025 | Entry improveImage "Improve this artist image..." (#20) | none | excluded (Roon identity: Art Director, a Roon service) |
 | ED-026 | Entry hideEssentials "Hide Essentials for this artist" (#21) | Item menu, contextual menu | in the code ItemMenu.cpp |
 | ED-027 | Entry showEssentials "Show Essentials for this artist" (#22) | Item menu, contextual menu | in the code ItemMenu.cpp |
@@ -1143,14 +1143,14 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-090 | Revert edits button and confirm | Album editor | in the code Editors.cpp |
 | ED-091 | Help popup "Edit tracks" | Album editor | different Editors.cpp (One-time tips are left out.) |
 | ED-092 | Revert albums dialog | Album editor | in the code Editors.cpp (Confirms before reverting.) |
-| ED-093 | Track editor shell and tabs | Track editor | in the code Editors.cpp (Unsaved changes guard.) |
+| ED-093 | Track editor shell and tabs | Track editor | done Editors.cpp:776 (Unsaved changes guard.) |
 | ED-094 | Options: "Group tracks" (track grouping editor) | Track editor | in the code Editors.cpp |
 | ED-095 | Options: Hide tracks / Unhide tracks | Track editor | in the code Editors.cpp |
 | ED-096 | Options: Rescan / Re-identify / Re-analyze tracks | Track editor | in the code Editors.cpp |
 | ED-097 | Options: Delete tracks | Track editor | in the code Editors.cpp |
 | ED-098 | Preferences tab (tracks) | Track editor | in the code Editors.cpp |
-| ED-099 | Track fields: Title, Track number, Media number | Track editor | in the code Editors.cpp |
-| ED-100 | Track fields: Recording location, start date, end date | Track editor | in the code Editors.cpp |
+| ED-099 | Track fields: Title, Track number, Media number | Track editor | done Editors.cpp:524 |
+| ED-100 | Track fields: Recording location, start date, end date | Track editor | done Editors.cpp:524 |
 | ED-101 | Track flags: Live, Pick, Contains explicit lyrics | Track editor | in the code Editors.cpp |
 | ED-102 | Track field: Import date | Track editor | in the code Editors.cpp (Import date from creation or modification date.) |
 | ED-103 | Track field: Credits | Track editor | in the code Editors.cpp |
@@ -1169,7 +1169,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-116 | History editor | Editors | in the code Editors.cpp |
 | ED-117 | Merge artists / composers | Editors | in the code AlbumParts.cpp |
 | ED-118 | Merge compositions | Editors | in the code AlbumParts.cpp |
-| ED-119 | File tags dialog | Editors | in the code Editors.cpp (File tags window.) |
+| ED-119 | File tags dialog | Editors | done Editors.cpp:32 (File tags window.) |
 | ED-120 | Text editor dialog | Editors | in the code Editors.cpp |
 | ED-121 | Edit credits popup | Editors | in the code Editors.cpp |
 | ED-122 | Role picker | Editors | in the code Editors.cpp |
@@ -1197,7 +1197,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-144 | Share album card | none | excluded (Imgur upload under Roon's Imgur client id) |
 | ED-145 | Share track card | none | excluded (Imgur upload under Roon's Imgur client id) |
 | ED-146 | Share artist card | none | excluded (Imgur upload under Roon's Imgur client id) |
-| ED-147 | Lyrics line picker | Share dialog | in the code Extras.cpp |
+| ED-147 | Lyrics line picker | Share dialog | done Extras.cpp:400 |
 | ED-148 | Share rating popup | Share dialog | in the code Extras.cpp |
 | ED-149 | Artist share pickers | Share dialog | in the code Extras.cpp |
 | ED-150 | Metadata wizard (identify album) | Identify dialog | in the code Editors.cpp |
