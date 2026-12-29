@@ -557,7 +557,7 @@ void MuseWindow::refresh()
     const Json &d = dsp(), &config = jget(d, "config");
     const bool there = jbool(d, "supported") && !jbool(d, "loading") && config.is_object();
     std::vector<CheckList::Line> lines = {{jstr(App::get().zone(), "name").empty() ? "No Zone" : jstr(App::get().zone(), "name"), "", -1}};
-    m_items.clear();
+    const std::vector<std::string> before = std::exchange(m_items, {});
     Json shown;
     if (there)
         for (const char *group : {"before", "items", "after"})
@@ -577,13 +577,27 @@ void MuseWindow::refresh()
         m_form->set(shown.is_object() ? filter(shown) : general());
     else
         m_form->set({note(jbool(d, "loading") ? "Loading…" : jstr(App::get().zone(), "id").empty() ? "No zone selected." : "MUSE is not available for this zone.")});
+    if (!there || m_adding.empty())
+        return;
+    if (m_adding != jstr(App::get().zone(), "id"))
+        m_adding.clear();
+    else if (m_items.size() > before.size())
+        for (size_t i = 0; i < m_items.size(); ++i)
+            if (std::find(before.begin(), before.end(), m_items[i]) == before.end()) {
+                m_adding.clear();
+                m_list->picked(int(i) + 1);
+                return;
+            }
 }
 
 void MuseWindow::addFilter()
 {
     Entries types;
     for (const Json &t : asArray(jget(jget(dsp(), "config"), "addTypes")))
-        types.push_back({.text = jstr(t, "label").empty() ? "Unknown filter" : jstr(t, "label"), .run = [v = jstr(t, "value")] { call("dspAddItem", Json{{"type", v}}); }});
+        types.push_back({.text = jstr(t, "label").empty() ? "Unknown filter" : jstr(t, "label"), .run = [this, v = jstr(t, "value")] {
+            m_adding = jstr(App::get().zone(), "id");
+            call("dspAddItem", Json{{"type", v}});
+        }});
     const Port in(port());
     Point at = {m_add->frame.top, m_add->frame.left};
     LocalToGlobal(&at);
@@ -785,7 +799,7 @@ std::vector<FormRow> MuseWindow::filter(const Json &it)
                                                                if (const auto files = chooseFiles("Choose a convolution filter.", kinds, false); !files.empty())
                                                                    call("dspConvolutionUpload", Json{{"oid", sub}, {"path", files.front()}});
                                                            }},
-                                                          {"Clear", [sub] { call("dspConvolutionClear", Json{{"oid", sub}}); }}}});
+                                                          {"Clear", [sub] { call("dspConvolutionClear", Json{{"oid", sub}}); }, !jstr(it, "filterName").empty()}}});
         for (const Json &e : asArray(jget(Backend::get().prop("dspUploadResult"), "errors")))
             rows.push_back(note((jstr(e, "file").empty() ? "" : jstr(e, "file") + (jint(e, "line") ? ", line " + std::to_string(jint(e, "line")) : "") + ": ") + jstr(e, "text")));
     } else if (kind == "parametricEq") {

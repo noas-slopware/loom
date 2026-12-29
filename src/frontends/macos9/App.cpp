@@ -470,7 +470,7 @@ void App::showNowPlaying()
 void App::showMuse()
 {
     if (!m_muse)
-        m_muse = std::make_unique<MuseWindow>(place("muse", box(40, 60, 560, 380)));
+        m_muse = std::make_unique<MuseWindow>(place("muse", box(14, 60, 612, 380)));
     m_muse->bring();
 }
 

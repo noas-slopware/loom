@@ -28,6 +28,7 @@ private:
     Form *m_form;
     std::vector<std::string> m_items;   // after the first line, which is about the zone
     std::string m_shown;                // empty: the zone
+    std::string m_adding;               // the zone a filter was just added to: it is shown when it comes
     int m_product = -1;                 // of the headphone database
     base::Lifetime m_life;
 };
