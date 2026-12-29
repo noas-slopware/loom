@@ -28,6 +28,7 @@
 #include "roon2/intern/AccountCalls.h"
 #include "roon2/intern/SettingsCalls.h"
 #include "roon2/intern/Session.h"
+#include "roon2/intern/TestZone.h"
 #include "roon2/intern/TransportCalls.h"
 #include "roon2/intern/Wire.h"
 
@@ -757,6 +758,105 @@ TEST_CASE(dryRunReadList)
                           "PerformMaintenance", "EditSettings", "CreateOrEdit", "Feedback", "StartImmediateBackupNow",
                           "PlayFromHere", "RemoveAll", "SetSleepTimer", "Transfer", "Get", "Getaway", "LoadAll", "Something"})
         CHECK_MSG(!Session::isReadOnlyMethod(m), m);
+}
+
+TEST_CASE(testZoneGuard)
+{
+    // Two zones of one output each, "Loom Test" (100) and hers (200); profiles 5 "Loom Test Profile" and 6 "Home".
+    ObjectGraph g;
+    const std::string api = "Sooloos.Broker.Api.";
+    auto type = [&](int id, const std::string &name, const std::vector<std::pair<std::string, PropType>> &m) {
+        std::vector<std::pair<std::string, PropType>> full;
+        for (const auto &[n, t] : m)
+            full.emplace_back(api + name + "::" + n, t);
+        feed(g, defType(id, api + name, full));
+    };
+    type(10, "Zone", {{"Name", PropType::String}, {"Endpoints", PropType::Object}, {"Queue", PropType::Object}, {"Swim", PropType::Object}});
+    type(11, "Endpoint", {{"Name", PropType::String}, {"Device", PropType::Object}});
+    type(12, "AudioDevice", {{"CommonConfig", PropType::Object}});
+    type(13, "Profile", {{"ProfileId", PropType::Sooid}, {"Name", PropType::String}});
+    type(14, "DspConfig", {{"Item", PropType::Object}, {"Presets", PropType::Object}});
+    type(15, "CrossfeedItem", {{"Next", PropType::Object}});
+    type(16, "DspPresets", {{"Item", PropType::Object}});
+    feed(g, defType(17, "Sooloos.Broker.DataList<Sooloos.Broker.Api.Endpoint>", {}));
+    auto push = [&](const BinaryWriter &w) { feed(g, encodeRequest(SrvPushObj, w.data(), std::nullopt)); };
+    const Bytes mine = fromHex("0104f8f025da53d0498315a4c56ec489e8"), hers = fromHex("0104f8f025da53d0498315a4c56ec489e9");
+    auto zone = [&](uint64_t oid, const std::string &name, const std::vector<uint64_t> &eps) {
+        push(BinaryWriter().flexLong(oid).flexInt(10).flexInt(1).string(name).flexInt(2).flexLong(oid + 1).flexInt(3).flexLong(oid + 2).flexInt(4).flexLong(oid + 3).flexInt(0));
+        BinaryWriter l;
+        l.flexLong(oid + 1).flexInt(17).flexInt(int64_t(eps.size()));
+        for (uint64_t e : eps)
+            l.flexLong(e);
+        push(l);
+    };
+    auto endpoint = [&](uint64_t oid, const std::string &name) {
+        push(BinaryWriter().flexLong(oid).flexInt(11).flexInt(1).string(name).flexInt(2).flexLong(oid + 1).flexInt(0));
+        push(BinaryWriter().flexLong(oid + 1).flexInt(12).flexInt(1).flexLong(oid + 2).flexInt(0));
+    };
+    endpoint(110, "Loom Test");
+    endpoint(210, "Desk");
+    zone(100, "", {110});
+    zone(200, "", {210});
+    push(BinaryWriter().flexLong(5).flexInt(13).flexInt(1).sooid(mine).flexInt(2).string("Loom Test Profile").flexInt(0));
+    push(BinaryWriter().flexLong(6).flexInt(13).flexInt(1).sooid(hers).flexInt(2).string("Home").flexInt(0));
+    push(BinaryWriter().flexLong(120).flexInt(14).flexInt(1).flexLong(121).flexInt(2).flexLong(122).flexInt(0));
+    push(BinaryWriter().flexLong(121).flexInt(15).flexInt(0));
+    push(BinaryWriter().flexLong(122).flexInt(16).flexInt(1).flexLong(221).flexInt(0));
+    push(BinaryWriter().flexLong(221).flexInt(15).flexInt(0));
+    REQUIRE(g.resolveItems(g.object(101)).size() == 1);
+
+    TestZone t{"Loom Test"};
+    CHECK_EQ(t.zone(g), uint64_t(100));
+    CHECK_EQ(t.deviceConfig(g), uint64_t(112));
+    CHECK_EQ(TestZone{}.zone(g), uint64_t(0));
+    CHECK_EQ(TestZone{"Nowhere"}.zone(g), uint64_t(0));
+    auto ok = [&](uint64_t oid, const Call &c, const Bytes &profile) { return t.allows(g, profile, oid, c.service, c.method, c.types, c.args); };
+    CHECK(ok(100, calls::zonePlayPause(), mine));
+    CHECK(!ok(200, calls::zonePlayPause(), mine));
+    CHECK(!ok(0, calls::zonePlayPause(), mine));
+    CHECK(ok(110, calls::endpointSetVolumeDouble(20), mine));
+    CHECK(!ok(210, calls::endpointSetVolumeDouble(20), mine));
+    CHECK(!ok(110, calls::endpointSetName("x"), mine));
+    CHECK(ok(102, calls::queuePlay(9), mine));
+    CHECK(!ok(202, calls::queuePlay(9), mine));
+    // Two zones in one call, whichever comes first, and groups.
+    CHECK(!ok(77, calls::transportTransfer(100, 200), mine));
+    CHECK(!ok(77, calls::transportTransfer(200, 100), mine));
+    CHECK(!ok(77, calls::transportLinkEndpoints(100, {210}), mine));
+    CHECK(!ok(77, calls::transportUnlinkEndpoints({110}), mine));
+    // Plays: the zone and the profile both have to be the test's; no radio.
+    const std::vector<std::string> play{"Zone", "Sooid", "PlayParameters", "AlbumBase", "bool", "bool", "ResultCallback<PlayFeedback>"};
+    CHECK(t.allows(g, mine, 77, "Transport", "PlayAlbum", play, Args().ref(100).data()));
+    CHECK(!t.allows(g, mine, 77, "Transport", "PlayAlbum", play, Args().ref(200).data()));
+    CHECK(!t.allows(g, hers, 77, "Transport", "PlayAlbum", play, Args().ref(100).data()));
+    CHECK(!t.allows(g, {}, 77, "Transport", "PlayAlbum", play, Args().ref(100).data()));
+    CHECK(!t.allows(g, mine, 77, "Transport", "PlayAlbum", play, {}));
+    CHECK(!t.allows(g, mine, 77, "Transport", "PlaySwim", play, Args().ref(100).data()));
+    CHECK(t.allows(g, mine, 100, "Zone", "SetAutoSwim", {"bool"}, Args().boolean(false).data()));
+    CHECK(!t.allows(g, mine, 100, "Zone", "SetAutoSwim", {"bool"}, Args().boolean(true).data()));
+    // The library and the settings stay closed.
+    for (const char *m : {"DeleteAlbums", "EditTag", "FavoriteOrBan"})
+        CHECK_MSG(!t.allows(g, mine, 100, "Library", m, {"Zone"}, Args().ref(100).data()), m);
+    // MUSE: only once its device was asked for the config, only that config and its filters, never the presets.
+    CHECK(!t.allows(g, mine, 120, "DspConfig", "SetEnabled", {"bool"}, {}));
+    t.dspConfig = 120;
+    t.dspDevice = 112;
+    CHECK(t.allows(g, mine, 120, "DspConfig", "SetEnabled", {"bool"}, {}));
+    CHECK(!t.allows(g, mine, 120, "DspConfig", "SaveToActivePreset", {}, {}));
+    CHECK(t.allows(g, mine, 121, "CrossfeedItem", "SetLevel", {"int"}, {}));
+    CHECK(!t.allows(g, mine, 221, "CrossfeedItem", "SetLevel", {"int"}, {}));   // only the presets lead there
+    CHECK(!t.allows(g, mine, 122, "DspPresets", "Save", {}, {}));
+    t.dspDevice = 212;
+    CHECK(!t.allows(g, mine, 120, "DspConfig", "SetEnabled", {"bool"}, {}));
+    t.dspDevice = 112;
+    // Grouped with another output: nothing goes out. The same for two zones of that name.
+    zone(100, "", {110, 210});
+    CHECK(!ok(100, calls::zonePlayPause(), mine));
+    zone(100, "", {110});
+    CHECK(ok(100, calls::zonePlayPause(), mine));
+    zone(200, "Loom Test", {210});
+    CHECK(!ok(100, calls::zonePlayPause(), mine));
+    CHECK(!ok(200, calls::zonePlayPause(), mine));
 }
 
 // The parity batches 4 to 6 (PageCalls.h): signatures exactly as the client's TypeDirectory.cs has them, argument bytes as the

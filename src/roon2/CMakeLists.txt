@@ -44,6 +44,7 @@ add_library(loom_roon2 STATIC
     intern/SelectionCalls.h intern/SelectionCalls.cpp
     intern/FolderCalls.h
     intern/Session.h intern/Session.cpp
+    intern/TestZone.h intern/TestZone.cpp
     intern/Localization.h intern/Localization.cpp
     intern/ProfileData.h intern/ProfileData.cpp
     intern/LibraryPrefs.h intern/LibraryPrefs.cpp

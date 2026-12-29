@@ -117,6 +117,7 @@ src/roon2/intern/SelectionCalls.cpp
 src/roon2/intern/Session.cpp
 src/roon2/intern/SettingsCalls.cpp
 src/roon2/intern/TagCalls.cpp
+src/roon2/intern/TestZone.cpp
 src/roon2/intern/TransportCalls.cpp
 src/roon2/intern/Value.cpp
 src/roon2/intern/Wire.cpp

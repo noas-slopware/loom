@@ -1,6 +1,7 @@
 #include "Session.h"
 
 #include "FseMessage.h"
+#include "TestZone.h"
 
 #include "base/Log.h"
 #include "base/Strings.h"
@@ -55,6 +56,12 @@ bool dryRun()
 {
     static const bool on = envInt("LOOM_DRY_RUN") == 1 || envInt("DUXROON_DRY_RUN") == 1;
     return on;
+}
+
+TestZone &testZone()   // one per program: the variable is read once, like the ones above
+{
+    static TestZone z{envString("LOOM_TEST_ZONE")};
+    return z;
 }
 
 } // namespace
@@ -379,7 +386,18 @@ bool Session::isReadOnlyMethod(const std::string &m)
 void Session::call(uint64_t oid, const std::string &service, const std::string &method,
                    const std::vector<std::string> &paramTypes, const Bytes &args, Remoting::Callback cb, int timeoutMs)
 {
-    if (dryRun() && !isReadOnlyMethod(method)) {
+    if (dryRun() && method == "GetDspConfig" && !testZone().name.empty() && oid == testZone().deviceConfig(m_graph)) {
+        testZone().dspConfig = 0;
+        cb = [this, g = m_life.guard(), oid, cb = std::move(cb)](const CallResult &r) {
+            if (g && r.success) {
+                const Value v = m_graph.decodeReturnValue(r.payload);
+                testZone().dspConfig = v.isRef() ? v.refOid() : 0;
+                testZone().dspDevice = oid;
+            }
+            cb(r);
+        };
+    }
+    if (dryRun() && !isReadOnlyMethod(method) && !testZone().allows(m_graph, profileId(), oid, service, method, paramTypes, args)) {
         logWarning("loom: dry-run: not sent {}::{} @{} args {}", service, method, oid, loggedArgs(method, args));
         m_loop.invokeLater([cb = std::move(cb)] {
             CallResult r;
@@ -394,7 +412,7 @@ void Session::call(uint64_t oid, const std::string &service, const std::string &
 void Session::callNoReply(uint64_t oid, const std::string &service, const std::string &method,
                           const std::vector<std::string> &paramTypes, const Bytes &args)
 {
-    if (dryRun() && !isReadOnlyMethod(method)) {
+    if (dryRun() && !isReadOnlyMethod(method) && !testZone().allows(m_graph, profileId(), oid, service, method, paramTypes, args)) {
         logWarning("loom: dry-run: not sent {}::{} @{} args {}", service, method, oid, loggedArgs(method, args));
         return;
     }

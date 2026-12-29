@@ -53,7 +53,7 @@ public:
 
     // Test hook for renders that click through the UI (LOOM_DRY_RUN=1 / DUXROON_DRY_RUN=1, set by
     // --dry-run): only plainly read-only methods reach the Core; anything else is logged with its
-    // argument bytes and answered with status "DryRun". Deny by default.
+    // argument bytes and answered with status "DryRun". Deny by default. LOOM_TEST_ZONE lets one zone's calls out (TestZone.h).
     static bool isReadOnlyMethod(const std::string &method);
     void call(uint64_t oid, const std::string &service, const std::string &method,
               const std::vector<std::string> &paramTypes, const Bytes &args, Remoting::Callback cb,
