@@ -201,13 +201,6 @@ Entries albumDocuments()
     return out;
 }
 
-static std::string sourceName(const std::string &source)
-{
-    static const std::map<std::string, std::string> names = {{"tidal", "TIDAL"}, {"qobuz", "Qobuz"}, {"kkbox", "KKBOX"}, {"nugs", "nugs"}};
-    const auto at = names.find(source);
-    return at == names.end() ? "Streaming" : at->second;
-}
-
 // Where a version is: the library, and the services that have it.
 static std::string wherefrom(const Json &r)
 {
@@ -220,14 +213,17 @@ static std::string wherefrom(const Json &r)
 
 void albumVersions()
 {
-    const ListDialog l = listDialog("Versions", 628, 280, {{"", 28, [](const Json &r) { return std::string(jbool(r, "current") ? "✓" : ""); }, {}, teCenter},
-                                                           {"Album", 166, [](const Json &r) { return jstr(r, "title"); }},
-                                                           {"Version", 62, [](const Json &r) { return jstr(r, "version"); }},
-                                                           {"Format", 116, [](const Json &r) { return jstr(r, "formatText").empty() ? jstr(r, "format") : jstr(r, "formatText"); }},
+    BitMap screen;
+    GetQDGlobalsScreenBits(&screen);
+    const int wide = std::clamp(screen.bounds.right - screen.bounds.left - 12, 628, 760);
+    const ListDialog l = listDialog("Versions", wide, 280, {{"", 32, [](const Json &r) { return std::string(jbool(r, "current") ? "✓" : ""); }, {}, teCenter},
+                                                           {"Album", 168, [](const Json &r) { return jstr(r, "title"); }},
+                                                           {"Version", 60, [](const Json &r) { return jstr(r, "version"); }},
+                                                           {"Format", 126, [](const Json &r) { return jstr(r, "formatText").empty() ? jstr(r, "format") : jstr(r, "formatText"); }},
                                                            {"Range", 44, [](const Json &r) { return jstr(r, "dynamicRange"); }, {}, teCenter},
-                                                           {"Where", 94, [](const Json &r) {
+                                                           {"Where", 80, [](const Json &r) {
                                                                 if (!jbool(r, "library"))
-                                                                    return sourceName(jstr(r, "service"));
+                                                                    return wherefrom(r);
                                                                 std::string at;
                                                                 for (const Json &s : asArray(jget(r, "storageLocations")))
                                                                     at += (at.empty() ? "" : ", ") + (s.is_string() ? s.get<std::string>() : "");
