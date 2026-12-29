@@ -1,11 +1,11 @@
 // Generated once from the shelves of tui/Streaming.cpp: {service, {tabs}}.
 {"tidal", {
     {"new", "What's New", {
-        {"Mixes for you", "GetDailyMixes", "mix"},
+        {"Mixes for you", "GetDailyMixes", "playlist"},
         {"Recommended new tracks", "GetNewTracks", "track"},
         {"Suggested new albums", "GetNewAlbums", "album"},
         {"Popular playlists on TIDAL", "GetPopularPlaylists", "playlist"},
-        {"Your listening history", "GetHistoryMixes", "mix"},
+        {"Your listening history", "GetHistoryMixes", "playlist"},
         {"Just updated", "GetRecentlyUpdatedPlaylists", "playlist"},
     }},
     {"explore", "Explore", {
