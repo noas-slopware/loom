@@ -854,7 +854,8 @@ void LiveSource2::fetchArtistHead(const std::string &key, std::function<bool()> 
                                               ? p->field("RoonPerformerId").toString() : std::string();
                 {
                     const RoonObject *members = g.object(p->ref("Members"));
-                    head["isGroup"] = p->field("Ensembleness").toDouble() > 0.5 || (members && !members->items.empty());
+                    // PerformerType.Group; Ensembleness is only known of artists in the library.
+                    head["isGroup"] = p->field("Type").toInt() == 2 || p->field("Ensembleness").toDouble() > 0.5 || (members && !members->items.empty());
                 }
                 {
                     std::vector<std::string> names;
