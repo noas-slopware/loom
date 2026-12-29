@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <format>
+#include <map>
 
 namespace loom::macos9 {
 
@@ -1092,22 +1093,27 @@ Pages::Blocks Pages::album()
                                      e.push_back(std::move(off));
                                  }
                                  e.push_back({.text = "Images…", .run = [oid, image, title, n = jint(prop(), "imageCount")] { n > 0 ? albumPictures(oid) : showPicture(image, title); }, .enabled = !image.empty() || jint(prop(), "imageCount") > 0});
-                                 if (const Json &heads = jget(prop(), "discHeaders"); heads.is_object()) {
-                                     Entry covers{.text = "Disc Covers", .run = {}};
+                                 // By number: the keys are text, and "11" comes before "3" there.
+                                 std::map<int, const Json *> discs;
+                                 if (const Json &heads = jget(prop(), "discHeaders"); heads.is_object())
                                      for (const auto &[n, meta] : heads.items())
-                                         if (const std::string image = jstr(meta, "image"); !image.empty())
-                                             covers.sub.push_back({.text = jstr(meta, "title").empty() ? "Disc " + n : jstr(meta, "title"), .run = [image, n] { showPicture(image, "Disc " + n); }});
-                                     if (!covers.sub.empty())
-                                         e.push_back(std::move(covers));
+                                         discs[std::atoi(n.c_str())] = &meta;
+                                 Entry covers{.text = "Disc Covers", .run = {}}, others{.text = "Other Versions", .run = {}};
+                                 for (const auto &[n, meta] : discs) {
+                                     const std::string disc = "Disc " + std::to_string(n), title = jstr(*meta, "title");
+                                     if (const std::string image = jstr(*meta, "image"); !image.empty())
+                                         covers.sub.push_back({.text = title.empty() ? disc : title, .run = [image, disc] { showPicture(image, disc); }});
+                                     if (const std::string of = jstr(*meta, "memberAlbumKey"); !of.empty())
+                                         others.sub.push_back({.text = disc + "…", .run = [n, of] { discVersions(n, of); }});
                                  }
+                                 if (!covers.sub.empty())
+                                     e.push_back(std::move(covers));
                                  if (Entries docs = albumDocuments(); !docs.empty())
                                      e.push_back({.text = "Documents", .run = {}, .sub = std::move(docs)});
                                  if (asArray(jget(prop(), "versions")).size() > 1)
                                      e.push_back({.text = "Versions…", .run = albumVersions});
-                                 if (const Json &heads = jget(prop(), "discHeaders"); heads.is_object())
-                                     for (const auto &[n, meta] : heads.items())
-                                         if (const std::string of = jstr(meta, "memberAlbumKey"); !of.empty())
-                                             e.push_back({.text = "Other Versions of Disc " + n + "…", .run = [n = std::atoi(n.c_str()), of] { discVersions(n, of); }});
+                                 if (!others.sub.empty())
+                                     e.push_back(std::move(others));
                              }
                              e.push_back({.text = "-"});
                              e.push_back(std::move(some));
