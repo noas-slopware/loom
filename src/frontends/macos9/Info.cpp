@@ -546,7 +546,7 @@ std::vector<Block> NowPlayingWindow::blocks() const
     }
     if (m_shown == "Bio" || m_shown == "Clean") {
         const Json &artist = b.prop("nowPlayingArtist"), &bio = b.prop("nowPlayingBio");
-        Block head{.kind = Block::Kind::Head, .id = "artist", .image = jstr(artist, "image"), .name = jstr(artist, "name"), .icon = Icon::Artist};
+        Block head{.kind = Block::Kind::Head, .id = "artist", .image = jstr(artist, "image"), .name = jstr(artist, "name"), .icon = Icon::Artist, .side = m_side};
         const bool group = jbool(artist, "isGroup"), dead = !jstr(artist, "died").empty();
         if (const std::string born = jstr(artist, "born"); !born.empty())
             head.lines.push_back(plain((group ? "Formed " : "Born ") + (dead ? born : withAge(born, jstr(artist, "agedText")))));
@@ -637,7 +637,7 @@ std::vector<Block> NowPlayingWindow::blocks() const
             nothing("No disc art for this album.");
             return out;
         }
-        Block disc{.kind = Block::Kind::Head, .id = "disc", .image = image, .name = name};
+        Block disc{.kind = Block::Kind::Head, .id = "disc", .image = image, .name = name, .side = m_side};
         disc.lines.push_back(plain(jstr(playing, "album")));
         disc.press = [image, name] { showPicture(image, name); };
         out.push_back(std::move(disc));
@@ -742,7 +742,9 @@ void NowPlayingWindow::layout()
     // The lyrics have their own page, and a place beside the cover when there is room for both.
     const bool alone = m_shown == "Lyrics", beside = m_shown == "Nowplaying" && m_lyrics->any() && r.right >= 600;
     const int edge = alone ? 0 : beside ? r.right * 57 / 100 : r.right;
-    const int side = m_shown == "Nowplaying" && edge >= 400 && bottom - top >= 300 ? 200 : 160;
+    // Disc Art and Artist Photo are there for their picture: it takes what the window has, in steps, so that it isn't fetched anew at every pixel.
+    const bool large = m_shown == "Disc" || m_shown == "Clean";
+    const int side = large ? std::clamp(std::min(bottom - top - 24, r.right - 220) / 20 * 20, 160, 480) : m_shown == "Nowplaying" && edge >= 400 && bottom - top >= 300 ? 200 : 160;
     m_page->show(!alone);
     m_lyrics->show(alone || beside);
     m_page->place(rect(0, top, alone ? r.right : edge, bottom));

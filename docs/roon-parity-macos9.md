@@ -231,8 +231,8 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-27 | Inspector columns (Albums) | Focus dialog | different Focus.cpp (three Inspector columns become "Inspector" and "Covers, counts" in one list) |
 | LB-28 | Number range popup | Focus dialog | done Focus.cpp:344 (From/To prompt clamped to the stat range) |
 | LB-29 | Tags picker | Focus dialog | not exercised Focus.cpp:225 (Tag owner popup is there.) |
-| LB-30 | Focus state is remembered | Focus dialog | in the code DaemonState.cpp (View state is kept by the backend.) |
-| LB-31 | Details-page mini focus | Focus dialog | in the code Pages.cpp (Focus… on discography, works (:857) and composition pages (:1122)) |
+| LB-30 | Focus state is remembered | Focus dialog | done Browser.cpp:947 (View state is kept by the backend.) |
+| LB-31 | Details-page mini focus | Focus dialog | done Pages.cpp:1287 (Focus… on discography, works (:857) and composition pages (:1122)) |
 | LB-32 | Title and counts | Albums grid and table | done Browser.cpp:833 (Status line says "N of M albums" when narrowed.) |
 | LB-33 | Album grid (the only view mode) | Albums grid and table | done Browser.cpp:102 (cover grid (plus a list view)) |
 | LB-34 | Sort options | Albums grid and table | done App.cpp:744 (sort options from the backend) |
@@ -259,9 +259,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-55 | Sort by header click | Tracks table | done Table.cpp:497 (header click sorts and flips) |
 | LB-56 | Per-column text filters | Tracks table | done Focus.cpp:443 (Filter by Column exists for tracks and works.) |
 | LB-57 | Resize columns | Tracks table | done Table.cpp:97 (Column widths are remembered.) |
-| LB-58 | Row contents and in-row actions | Tracks table | in the code Browser.cpp |
+| LB-58 | Row contents and in-row actions | Tracks table | done Browser.cpp:900 |
 | LB-59 | Tracks Focus columns | Tracks table | done Focus.cpp:173 (track focus columns from the backend) |
-| LB-60 | Track smart-playlist editor | Tracks table | in the code Browser.cpp (Smart playlist takes the view's sort, chosen in the Sort by popup.) |
+| LB-60 | Track smart-playlist editor | Tracks table | not exercised Browser.cpp:947 (Smart playlist takes the view's sort, chosen in the Sort by popup.) |
 | LB-61 | Phone track list | none | n/a (no phone layout) |
 | LB-62 | Offline storage and empty library | Tracks table | not exercised Browser.cpp:909 (Empty texts are there.) |
 | LB-63 | Type to jump and Select all | Tracks table | done Table.cpp:465 (type-to-jump and Select All/None) |
@@ -285,7 +285,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-81 | New releases, recommended | Genre page | done Pages.cpp:1232 (recommended artists (new releases and albums at :1183)) |
 | LB-82 | Top composers and notable compositions | Genre page | done Pages.cpp:1788 (composers and compositions by form, expanding in place) |
 | LB-83 | Stations | Genre page | done Pages.cpp:361 (stations block) |
-| LB-84 | Subgenres header and sort | Genre page | in the code Preferences.cpp (Sort setting is in Preferences.) |
+| LB-84 | Subgenres header and sort | Genre page | done Pages.cpp:1803 (Sort setting is in Preferences.) |
 | LB-85 | Genre not found | Genre page | not exercised Pages.cpp:1759 (Genre not-found text is there.) |
 | LB-86 | Play genre (Loom addition) | Genre page | done Pages.cpp:1775 (play actions on the genre head) |
 | LB-87 | Title and owner dropdown | Tags grid | done PageBar.cpp:242 (Whose popup and New Tag.) |
@@ -305,12 +305,12 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-101 | Move folder dialog | Playlists grid and table | different PageBar.cpp (Popup target choice; New Folder is in the Folders menu.) |
 | LB-102 | Move or copy a playlist | Playlists grid and table | not exercised Editors.cpp:1609 |
 | LB-103 | Playlist rows | Playlists grid and table | done Browser.cpp:107 |
-| LB-104 | Empty and error states | Playlists grid and table | in the code Browser.cpp |
+| LB-104 | Empty and error states | Playlists grid and table | done Browser.cpp:900 |
 | LB-105 | Service-folder sign-in errors | Playlists grid and table | not exercised  |
 | LB-106 | Old playlist browser | none | n/a (the folder browser is used; no owner dropdown) |
 | LB-107 | Pick the kind | New Smart Playlist dialog | done App.cpp:685 (File > New Smart Playlist.) |
 | LB-108 | Name and create | New Smart Playlist dialog | done Focus.cpp:541 (Name dialog with focus summary and error.) |
-| LB-109 | Edit an existing smart playlist's focus | New Smart Playlist dialog | in the code PageBar.cpp (Edit Focus… opens the browser with Save Focus / Cancel (:276); focus summary in the status note) |
+| LB-109 | Edit an existing smart playlist's focus | New Smart Playlist dialog | not exercised PageBar.cpp:105 (Edit Focus… opens the browser with Save Focus / Cancel (:276); focus summary in the status note) |
 | LB-110 | Details-page columns menu | New Smart Playlist dialog | done Browser.cpp:934 |
 | LB-111 | Top level: title and sections | Folders table | done Browser.cpp:150 (Favorites popup menu.) |
 | LB-112 | Folder page header and breadcrumbs | Folders table | done PageBar.cpp:198 (Path menu as breadcrumbs, More: Favorite / Ban This Folder) |
@@ -342,7 +342,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-09 | "More" menu button | Album page | done Pages.cpp:1076 (Album menu plus the Item menu of the page) |
 | DT-10 | Metadata block: Length, Type, Format, Dynamic range, Version, Released, Recorded, Added | Album page | done Pages.cpp:799 |
 | DT-11 | Rating stars and Pick badge | Album page | done Pages.cpp:1015 (rating line, Album pick in the meta line) |
-| DT-12 | Unidentified and Duplicate flags | Album page | in the code Pages.cpp (Unidentified links to the editor; Duplicate shown.) |
+| DT-12 | Unidentified and Duplicate flags | Album page | done Pages.cpp:1017 (Unidentified links to the editor; Duplicate shown.) |
 | DT-13 | Images and PDFs links | Album page | different Pages.cpp (Menus instead of badges: Images… and Documents are in the Album menu, without counts.) |
 | DT-14 | Review / show notes text | Album page | done Pages.cpp:1108 |
 | DT-15 | Review source selector | Album page | done Pages.cpp:1115 (Each review is its own block titled with source and language.) |
@@ -358,10 +358,10 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-25 | Track click, play from here, selection | Album page | done Page.cpp:169 (Click plays from here; Edit menu Select All and Select None cover the track list.) |
 | DT-26 | Scroll ruler and disc flag | Album page | different Pages.cpp (No drag rails on Mac OS 9; Show Only Disc N jumps to a disc.) |
 | DT-27 | Credits tab | Album page | done Pages.cpp:1204 |
-| DT-28 | Credit role click goes to the label browser | Album page | in the code Pages.cpp (Label links open albums of the label, track credits included.) |
+| DT-28 | Credit role click goes to the label browser | Album page | done Info.cpp:528 (Label links open albums of the label, track credits included.) |
 | DT-29 | Versions tab | Album page | done AlbumParts.cpp:221 (Versions lists version, format and tracks; dynamic range and storage show on the opened version.) |
 | DT-30 | Library version row menu | Album page | not exercised AlbumParts.cpp:264 (Make Primary / Remove from Group in the Versions… dialog) |
-| DT-31 | "View complete album on" banners | Album page | in the code Pages.cpp (View complete album links, as text.) |
+| DT-31 | "View complete album on" banners | Album page | not exercised Pages.cpp:1126 (View complete album links, as text.) |
 | DT-32 | Sections under the track list | Album page | done Pages.cpp:1221 (All strips are under the tracks, one below another instead of tabs.) |
 | DT-33 | Quality, source and length labels | Album page | done Pages.cpp:760 (Quality, source and length labels.) |
 | DT-34 | album_performers_menu (artist chooser popup) | Album page | done Pages.cpp:111 (+N more expands the artists.) |
@@ -369,9 +369,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-36 | Full-screen image | Album page | done AlbumParts.cpp:34 |
 | DT-37 | Image info popup | Album page | done AlbumParts.cpp:33 |
 | DT-38 | Document picker | Album page | different Pages.cpp (Menus instead of pop-overs: documents are a submenu of names, without paths.) |
-| DT-39 | Disc cover dialog | Album page | in the code Pages.cpp (Disc Covers submenu opens each disc's cover.) |
+| DT-39 | Disc cover dialog | Album page | done Pages.cpp:1101 (Disc Covers submenu opens each disc's cover.) |
 | DT-40 | Big image dialog | Album page | done AlbumParts.cpp:130 |
-| DT-41 | Disc versions dialog | Album page | in the code AlbumParts.cpp (Other versions of a disc with tracks, format and source.) |
+| DT-41 | Disc versions dialog | Album page | done AlbumParts.cpp:301 (Other versions of a disc with tracks, format and source.) |
 | DT-42 | Track credits window | Album page | done Sheets.cpp:61 (Album link, performers, sort by name or role.) |
 | DT-43 | Track credits menu | Album page | different Sheets.cpp (Menus and windows instead of pop-overs: Go to entries and the Credits window.) |
 | DT-44 | Credited-on listing dialog | Album page | done Pages.cpp:1206 (The "N tracks" link on a credit filters the album to that person's tracks.) |
@@ -403,7 +403,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-70 | Compositions tab | Artist page | done Pages.cpp:1331 |
 | DT-71 | All albums page | Artist page | done Pages.cpp:1291 (Groups expand in place, View menu filters and focuses, badges as text.) |
 | DT-72 | All album versions page | none | n/a (nothing in Roon 2.75 opens it) |
-| DT-73 | Generic view-all page | Artist page | in the code Browser.cpp |
+| DT-73 | Generic view-all page | Artist page | done Pages.cpp:1986 |
 | DT-74 | Other view-all pages | Artist page | in the code Pages.cpp (All these strips are on the page; their missing filter is counted at DT-73.) |
 | DT-75 | Essentials strip (Drops) | Artist page | done Pages.cpp:1411 |
 | DT-76 | Hide / show Essentials | Artist page | not exercised Pages.cpp:1423 (Hide link at Pages.cpp:947; setting at Preferences.cpp:109) |
@@ -459,9 +459,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-126 | Play buttons | Mix page | not exercised PageBar.cpp:176 |
 | DT-127 | Save as playlist | Mix page | not exercised PageBar.cpp:178 |
 | DT-128 | Track list | Mix page | done Browser.cpp:171 |
-| DT-129 | Label page = album browser filtered by label | none | in the code Pages.cpp |
+| DT-129 | Label page = album browser filtered by label | none | done Pages.cpp:82 |
 | DT-130 | Pinned title bar that scrolls to the top | Page view | different Scroller.cpp (Header click to top is the Home key.) |
-| DT-131 | Focus value pickers used on detail pages | Page view | in the code Focus.cpp (Focus pickers on artist and composition pages; the album page's missing Focus is DT-20.) |
+| DT-131 | Focus value pickers used on detail pages | Page view | done Pages.cpp:1287 (Focus pickers on artist and composition pages; the album page's missing Focus is DT-20.) |
 
 ## Streaming services, Live Radio, Search
 
@@ -563,7 +563,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SV-94 | Recent searches | Search field, list under it | done Pages.cpp:1868 (Remove menu deletes a single recent search.) |
 | SV-96 | Autocomplete as you type | Search field, list under it | different Browser.cpp (Suggestions only on the Search page.) |
 | SV-97 | "See all results" | Search field, list under it | done Pages.cpp:1884 (Return in the field runs the full search.) |
-| SV-98 | Searching and empty states | Search field, list under it | in the code Pages.cpp |
+| SV-98 | Searching and empty states | Search field, list under it | done Pages.cpp:598 |
 | SV-99 | Remote timeout and error in the popup | Search field, list under it | not exercised Pages.cpp:1980 |
 | SV-95 | Keyboard and dismissal | Search field, list under it | done Browser.cpp:235 (Return runs, down arrow enters the list, Escape empties the field.) |
 
@@ -920,7 +920,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-16 | Allow for more covers and photos | Preferences: General | done Preferences.cpp:134 |
 | ST-17 | Show hidden tracks and albums, with help popup | Preferences: General | done Preferences.cpp:118 (Switch with explanation of duplicates and hidden items.) |
 | ST-18 | Folder browser shows cover art when available | Preferences: General | done Browser.cpp:181 |
-| ST-19 | Show composer credits | Preferences: General | in the code Pages.cpp (Composer credits level is applied to track lines.) |
+| ST-19 | Show composer credits | Preferences: General | done Pages.cpp:768 (Composer credits level is applied to track lines.) |
 | ST-20 | Show Essentials for all artists | Preferences: General | done Preferences.cpp:124 (Count of hidden artists shown with the button.) |
 | ST-21 | Languages for artist and album names | Preferences: General | done Preferences.cpp:131 (Move Up/Down instead of drag) |
 | ST-22 | Editorial sources | Preferences: General | done Preferences.cpp:131 |
@@ -966,7 +966,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-72 | Streaming quality and "Sync library now" (inside the account dialog) | Preferences: Services | not exercised Preferences.cpp:287 |
 | ST-73 | Scrobble tracks from Live Radio | Preferences: Services | in the code Preferences.cpp |
 | ST-80 | Accept connections from remotes | Preferences: Setup | not exercised Preferences.cpp:329 |
-| ST-81 | Find Roon OS | Preferences: Setup | in the code Preferences.cpp (Name or model, version, serial, Open button, Searching state.) |
+| ST-81 | Find Roon OS | Preferences: Setup | done Preferences.cpp:344 (Name or model, version, serial, Open button, Searching state.) |
 | ST-82 | Server name | Preferences: Setup | done Preferences.cpp:324 |
 | ST-83 | Keep screen awake | none | n/a (phones and tablets only) |
 | ST-84 | Theme | none | n/a (the Appearance control panel) |
@@ -976,7 +976,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-88 | Enable on-screen keyboard | none | n/a (phones and tablets only) |
 | ST-89 | Show hover tooltips | none | n/a (Help > Show Balloons) |
 | ST-90 | Lock Screen controls | none | n/a (iOS only) |
-| ST-91 | Roon Radio notifications | Preferences: Setup | in the code Preferences.cpp |
+| ST-91 | Roon Radio notifications | Preferences: Setup | done Preferences.cpp:353 |
 | ST-92 | Clear image cache | Preferences: Setup | different (The picture cache is memory only, so there is nothing to clear.) |
 | ST-93 | Enable Squeezebox support | Preferences: Setup | not exercised Preferences.cpp:330 |
 | ST-94 | HQPlayer | Preferences: Setup | not exercised Preferences.cpp:332 (HQPlayer description.) |
@@ -1002,9 +1002,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-132 | Un-merge artists | Preferences: Library | different Preferences.cpp (Filterable two-column list without pictures.) |
 | ST-133 | Un-merge compositions | Preferences: Library | different Preferences.cpp (Filterable two-column list without covers.) |
 | ST-134 | Genre mappings page | Preferences: Library | not exercised Library.cpp:361 |
-| ST-135 | Edit genre mapping | Preferences: Library | in the code Library.cpp |
+| ST-135 | Edit genre mapping | Preferences: Library | not exercised Library.cpp:364 |
 | ST-136 | Skipped files page | Preferences: Library | done Library.cpp:409 (Explanation of skipped and unlisted files.) |
-| ST-137 | Skipped path location popup | Preferences: Library | in the code Library.cpp (alert with storage, path and reason) |
+| ST-137 | Skipped path location popup | Preferences: Library | not exercised Library.cpp:413 (alert with storage, path and reason) |
 | ST-138 | Library maintenance | Preferences: Library | not exercised Preferences.cpp:553 (Three checked kinds with counts.) |
 | ST-139 | Background audio analysis speed | Preferences: Library | done Preferences.cpp:654 |
 | ST-140 | Background Audio Analysis mode dialog | Preferences: Library | not exercised Preferences.cpp:658 (one pop-up with Scheduled among the speeds) |
@@ -1033,7 +1033,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-193 | Authorizations dialog | Preferences: Extensions | done Library.cpp:610 |
 | ST-194 | Extension settings dialog | Preferences: Extensions | different Library.cpp (Groups are shown open under headings instead of collapsing.) |
 | ST-200 | Version and change-log line | Preferences: About | done Preferences.cpp:774 |
-| ST-201 | Update status, check, install, relaunch | Preferences: About | in the code Preferences.cpp |
+| ST-201 | Update status, check, install, relaunch | Preferences: About | not exercised Preferences.cpp:796 |
 | ST-202 | Update mode popup | Preferences: About | in the code Preferences.cpp (The three update modes with correct values.) |
 | ST-203 | Device info popup | Preferences: About | different Library.cpp (OS version is in the System column of Choose a Roon Server, not in About.) |
 | ST-204 | Roon Bridge cards | Preferences: About | done Preferences.cpp:798 |
