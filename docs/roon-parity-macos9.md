@@ -336,9 +336,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-03 | Title, copy to clipboard | Album page | done Pages.cpp:1029 |
 | DT-04 | Artist links and release date line | Album page | done Pages.cpp:971 |
 | DT-05 | Header play buttons | Album page | done Pages.cpp:971 |
-| DT-06 | "Add to Library" button | Album page | in the code Pages.cpp |
-| DT-07 | Heart (favorite / ban) | Album page | in the code Pages.cpp (Favorite / Banned in the Album menu) |
-| DT-08 | Listen later toggle | Album page | in the code Pages.cpp |
+| DT-06 | "Add to Library" button | Album page | not exercised Pages.cpp:1022 |
+| DT-07 | Heart (favorite / ban) | Album page | not exercised Pages.cpp:385 (Favorite / Banned in the Album menu) |
+| DT-08 | Listen later toggle | Album page | not exercised Pages.cpp:385 |
 | DT-09 | "More" menu button | Album page | done Pages.cpp:1076 (Album menu plus the Item menu of the page) |
 | DT-10 | Metadata block: Length, Type, Format, Dynamic range, Version, Released, Recorded, Added | Album page | done Pages.cpp:799 |
 | DT-11 | Rating stars and Pick badge | Album page | done Pages.cpp:1015 (rating line, Album pick in the meta line) |
@@ -360,7 +360,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-27 | Credits tab | Album page | done Pages.cpp:1204 |
 | DT-28 | Credit role click goes to the label browser | Album page | in the code Pages.cpp (Label links open albums of the label, track credits included.) |
 | DT-29 | Versions tab | Album page | done AlbumParts.cpp:221 (Versions lists version, format and tracks; dynamic range and storage show on the opened version.) |
-| DT-30 | Library version row menu | Album page | in the code AlbumParts.cpp (Make Primary / Remove from Group in the Versions… dialog) |
+| DT-30 | Library version row menu | Album page | not exercised AlbumParts.cpp:264 (Make Primary / Remove from Group in the Versions… dialog) |
 | DT-31 | "View complete album on" banners | Album page | in the code Pages.cpp (View complete album links, as text.) |
 | DT-32 | Sections under the track list | Album page | done Pages.cpp:1221 (All strips are under the tracks, one below another instead of tabs.) |
 | DT-33 | Quality, source and length labels | Album page | done Pages.cpp:760 (Quality, source and length labels.) |
@@ -401,7 +401,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-68 | Discography tab: albums view | Artist page | done Pages.cpp:1275 |
 | DT-69 | Discography tab: recordings view | Artist page | done Pages.cpp:1311 |
 | DT-70 | Compositions tab | Artist page | done Pages.cpp:1331 |
-| DT-71 | All albums page | Artist page | in the code Pages.cpp (Groups expand in place, View menu filters and focuses, badges as text.) |
+| DT-71 | All albums page | Artist page | done Pages.cpp:1291 (Groups expand in place, View menu filters and focuses, badges as text.) |
 | DT-72 | All album versions page | none | n/a (nothing in Roon 2.75 opens it) |
 | DT-73 | Generic view-all page | Artist page | in the code Browser.cpp |
 | DT-74 | Other view-all pages | Artist page | in the code Pages.cpp (All these strips are on the page; their missing filter is counted at DT-73.) |
@@ -421,7 +421,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-88 | Load, loading and error states | Composition page | in the code Pages.cpp (backend statusText) |
 | DT-89 | Title, dates, composers, copy title | Composition page | done Pages.cpp:1306 |
 | DT-90 | Recording count link and facts line | Composition page | done Pages.cpp:1614 (Recording count shown; the recordings are on the same page.) |
-| DT-91 | Header buttons: play, heart, More | Composition page | in the code Pages.cpp |
+| DT-91 | Header buttons: play, heart, More | Composition page | done Pages.cpp:1029 |
 | DT-92 | Tags on the composition | Composition page | in the code Pages.cpp (Remove Tag menu on the composition.) |
 | DT-93 | Description, sources, parts | Composition page | done Pages.cpp:1636 |
 | DT-94 | Top performers, conductors, ensembles | Composition page | done Pages.cpp:1570 |
