@@ -1381,6 +1381,8 @@ Pages::Blocks Pages::artist()
         return out;
     const bool favorite = jbool(a, "favorite"), banned = jbool(a, "banned"), later = jbool(a, "listenLater"), group = jbool(a, "isGroup");
     Block h{.kind = Block::Kind::Head, .id = "head", .image = firstOf(a, {"image", "avatar"}), .name = name, .icon = Icon::Artist};
+    if (!h.image.empty())
+        h.press = [image = h.image, name] { showPicture(image, name); };
     for (Rich r : {plain(jstr(a, "nativeName")), plain(joined({banned ? "Banned" : favorite ? "Favorite" : "", later ? "Listen Later" : ""})), genres(jget(a, "genres")), tags(jget(a, "tags"))})
         if (!r.empty() && !r[0].text.empty())
             h.lines.push_back(std::move(r));
