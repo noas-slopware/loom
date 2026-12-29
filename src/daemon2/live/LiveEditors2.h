@@ -31,6 +31,8 @@ struct EditorsState {
     std::string pickerKind;
     // popup_artist_picker's people browser (VirtualPeopleBrowser, Name ascending): model library:editPickerArtists
     std::unique_ptr<class PagedQuery2> pickerArtists;
+    // artistPicker: the same browser's first page as prop artistPicker
+    std::unique_ptr<struct ArtistMatches> artistMatches;
     // libraryMappings
     int mappingsSeq = 0;
     std::map<std::string, std::vector<uint64_t>> mappingsHeld;   // per list (artists, works, genres)
@@ -69,6 +71,8 @@ struct EditorsImpl {
     static void revert(LiveSource2 &s, const Json &args);
     static void picker(LiveSource2 &s, const Json &args);
     static void clearPicker(LiveSource2 &s);
+    static void browsePeople(LiveSource2 &s, class PagedQuery2 &q, const std::string &filter);
+    static void artistPicker(LiveSource2 &s, const std::string &filter);
     // The multi editor's credits and primary artist links (MultiCreditsEditUnit / MultiPerformersEditUnit: the union of the
     // items' values; the save is AddValues / RemoveValues). multiListMembers returns the created artists' PerformerEdits.
     static void multiLists(LiveSource2 &s, const std::vector<intern2::ValueMap> &infos, bool tracks, Json &fields);

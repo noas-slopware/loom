@@ -84,10 +84,6 @@ TEST_CASE(loomd2Editors)
             return reply(inlineValue(*mappings, {{"Mappings", list({inlineValue(*mapping, {{"SourcePerformer", ObjRef{9822}},
                                                                                             {"TargetPerformer", ObjRef{9821}}})})}}));
         });
-        core.on("Library::GetPerformersByKeyNameMatchRequest(", [=](const FakeCore::Call &) {
-            const Bytes one = BinaryWriter().flexInt(1).flexLong(9822).data();
-            return reply(BinaryWriter().flexInt(int64_t(one.size())).raw(one).data());
-        });
         for (const char *m : {"Library::Edit(", "Library::EditPerformerMappings(", "Library::EditGenreMappings("})
             core.on(m, [](const FakeCore::Call &) { return FakeCore::Reply{}; });
     };
@@ -117,7 +113,7 @@ TEST_CASE(loomd2Editors)
                                                                                                         {"role", "Mixer"}}})},
                                                                                   {"removes", Json::array()}}}}},
                                                  {"prefs", Json{{"mainImage", "base"}, {"trackImportDate", "creation"}}}})},  // 10
-        {"artist picker", callArgs("artistPicker", Json{{"filter", "Orla Penn"}})},                                            // 11
+        {"artist picker", callArgs("artistPicker", Json{{"filter", "zzzz"}})},                                            // 11
     };
     std::string log;
     const Json rec = record(LOOMD2_PATH, &log, steps, extend);
@@ -193,11 +189,15 @@ TEST_CASE(loomd2Editors)
     CHECK(contains(c10, "1401"));       // SetImportDateToFileCreationTime
     CHECK(contains(c10, "040100"));     // MainImage: ClearPreferLocalValue, the end of the unit
 
-    // The artist picker: rows the editors can take as a performer {id, name}.
-    const Json &found = jget(jget(props(11), "artistPicker"), "rows");
-    REQUIRE(found.is_array() && found.size() == 1);
-    CHECK_EQ(jstr(found[0], "name"), std::string("Orla Penn"));
-    CHECK_EQ(jstr(found[0], "key"), std::string("82"));
+    // The artist picker: Roon's people browser with what was typed, as rows the editors can take as a performer {id, name}.
+    CHECK(contains(calls(11), "Library::VirtualPerformerQuery("));
+    CHECK(contains(calls(11), toHex(Bytes("zzzz"))));   // (the record has the bytes sorted)
+    const Json &matches = jget(props(11), "artistPicker"), &found = jget(matches, "rows");
+    CHECK_EQ(jstr(matches, "filter"), std::string("zzzz"));
+    CHECK(!jbool(matches, "loading"));
+    REQUIRE(found.is_array() && !found.empty());
+    CHECK_EQ(jint(matches, "total"), int(found.size()));
+    CHECK(!jstr(found[0], "name").empty() && !jstr(found[0], "key").empty());
 }
 
 // The track grouping editor and the metadata wizard's first step against the fake Core: two files of one album with the

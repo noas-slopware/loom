@@ -407,8 +407,6 @@ struct LiveSource2::DetailState {
     uint64_t playlistFolder = 0;
     int playlistSeq = 0;
     int duplicateSeq = 0;
-    int pickerSeq = 0;
-    std::vector<uint64_t> pickerHeld;
 };
 
 LiveSource2::DetailState &LiveSource2::detail()
@@ -425,7 +423,7 @@ bool LiveSource2::handleDetailCommand(const std::string &command, const Json &ar
     static const std::set<std::string> mine = {
         "albumAction", "openStreamingAlbum", "openMix", "mixClear", "saveMix", "playlistExtras", "playlistCover",
         "clonePlaylistToLocal", "playlistImproverItems", "commitImprovements", "checkPlaylistDuplicates", "clearPlaylistDuplicates",
-        "artistPicker", "artistPickerClear", "dismissRecommendations", "nowPlayingFile",
+        "dismissRecommendations", "nowPlayingFile",
     };
     if (!mine.contains(command))
         return false;
@@ -1018,50 +1016,6 @@ bool LiveSource2::handleDetailCommand(const std::string &command, const Json &ar
                                                : Json::array({button("Add all tracks", "add"), button("Add only new tracks", "addNew")});
             }
             pset(m_roon, "playlistDuplicates", out);
-        }, 15000);
-        return true;
-    }
-    // popup_artist_picker: Library::GetPerformersByKeyNameMatchRequest(filter) -> prop artistPicker {filter, rows}.
-    if (command == "artistPicker" || command == "artistPickerClear") {
-        const int seq = ++d.pickerSeq;
-        for (uint64_t o : std::exchange(d.pickerHeld, {}))
-            m_session->release(o);
-        const std::string filter = loom::base::trimmed(jstr(args, "filter"));
-        if (command == "artistPickerClear" || filter.empty()) {
-            pset(m_roon, "artistPicker", Json::object({{"filter", filter}, {"rows", Json::array()}}));
-            return true;
-        }
-        pset(m_roon, "artistPicker", Json::object({{"filter", filter}, {"loading", true}, {"rows", Json::array()}}));
-        const Call c = calls::performersByKeyName(filter);
-        m_session->call(library, c.service, c.method, c.types, c.args, [this, life, seq, filter](const CallResult &r) {
-            if (!life || seq != detail().pickerSeq)
-                return;
-            std::vector<uint64_t> oids;
-            if (r.success)
-                for (const Value &v : m_session->graph().decodeListReturn(r.payload))
-                    if (v.isRef()) {
-                        oids.push_back(v.refOid());
-                        m_session->retain(v.refOid());
-                    }
-            detail().pickerHeld = oids;
-            untilComplete([this, life, seq, filter, oids] {
-                if (!life || seq != detail().pickerSeq)
-                    return true;
-                Json rows = Json::array();
-                bool complete = true;
-                for (uint64_t o : oids) {
-                    const RoonObject *p = m_session->graph().object(o);
-                    if (!p || p->str("Name").empty()) {
-                        complete = false;
-                        continue;
-                    }
-                    Json row = personRow(m_session->graph(), *p);
-                    row["name"] = row["title"];   // the editors take a performer {id, name, image}
-                    rows.push_back(std::move(row));
-                }
-                pset(m_roon, "artistPicker", Json::object({{"filter", filter}, {"loading", !complete}, {"rows", rows}}));
-                return complete;
-            }, 10);
         }, 15000);
         return true;
     }

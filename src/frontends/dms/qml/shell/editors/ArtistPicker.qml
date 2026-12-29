@@ -4,7 +4,7 @@ import qs.DCommon.Widgets
 import Loom
 import qs.DCommon.Common
 
-// Roon's popup_artist_picker ("Choose artist": Library::GetPerformersByKeyNameMatchRequest for the filter text, call
+// Roon's popup_artist_picker ("Choose artist": Roon's people browser with the filter text, call
 // artistPicker {filter} into the artistPicker prop) and popup_create_artist ("Create artist", "Name", "Invalid artist name"). picked({id, name, image})
 // for an artist of the library, picked({name}) for one made here.
 LoomDialog {

@@ -42,8 +42,6 @@ Call profileListeningDetails(int firstDay, int lastDay);
 // ---- Library: detail pages ----------------------------------------------------------------------------------------------
 // GetMix(Sooid mixid, ResultCallback<Mix>, IList<string> languages) (Mix::GetItems is MoreCalls.h's mixGetItems).
 Call getMix(const Bytes &mixId, const std::vector<std::string> &languages);
-// GetPerformersByKeyNameMatchRequest(string, ResultCallback<IList<PerformerLite>>): the artist picker.
-Call performersByKeyName(const std::string &name);
 // Tidal::GetAlbum / Qobuz::GetAlbum(long, ResultCallback<Album>): "View complete album on TIDAL / Qobuz".
 Call streamingAlbum(const std::string &service, uint64_t albumId);
 // FavoriteOrBan(Sooid, Folder, FavoriteBanState, ResultCallback): the folder page's heart.

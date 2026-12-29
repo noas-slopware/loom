@@ -923,7 +923,7 @@ TEST_CASE(pageCallsMatchCatalog)
         alphaNavNextChars("VirtualPerformerLiteQuery", "a"), numericIndexOf("VirtualWorkLiteQuery", 3),
         dismissRecommendations("NewReleasesForYou", {901}), getRecentsV2(7, "played", {"en"}),
         getNewReleasesForYouLocalized(prof, "Wikipedia:en"), getOneBoxGenresForYou(prof), getOneBoxRecommendedPerformers(prof, {"en"}),
-        profileListeningDetails(3, 9), getMix(prof, {"en"}), performersByKeyName("x"), streamingAlbum("Tidal", 5),
+        profileListeningDetails(3, 9), getMix(prof, {"en"}), streamingAlbum("Tidal", 5),
         streamingAlbum("Qobuz", 5), favoriteOrBanFolder(prof, 901, FavBan::Ban), favoriteOrBanOne(prof, "AlbumBase", 901, FavBan::Ban),
         getPlaylistFolder(folder), moveFolder(folder, dest), updatePlaylist(rem, 50, {{"ClearCoverImage", Value(true)}}),
         addImage(Bytes("png")), commitImprovements({901}), checkDuplicate(rem, 50, "media", {1523250})};

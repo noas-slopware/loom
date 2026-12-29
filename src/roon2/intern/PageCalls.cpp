@@ -118,11 +118,6 @@ Call getMix(const Bytes &mixId, const std::vector<std::string> &languages)
     return {kLibrary, "GetMix", {"Sooid", "ResultCallback<Mix>", "IList<string>"}, Args().sooid(mixId).raw(stringCollection(languages)).data()};
 }
 
-Call performersByKeyName(const std::string &name)
-{
-    return {kLibrary, "GetPerformersByKeyNameMatchRequest", {"string", "ResultCallback<IList<PerformerLite>>"}, Args().str(name).data()};
-}
-
 Call streamingAlbum(const std::string &service, uint64_t albumId)
 {
     return {service, "GetAlbum", {"long", "ResultCallback<Album>"}, Args().int64(albumId).data()};

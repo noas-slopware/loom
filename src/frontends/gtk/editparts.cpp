@@ -116,7 +116,7 @@ void createArtist(std::function<void(const J &)> fn)
 
 void pickArtist(const std::string &title, std::function<void(const J &)> fn)
 {
-    // DT-86 popup_artist_picker: the matches come from Library::GetPerformersByKeyNameMatchRequest (`artistPicker {filter}`)
+    // DT-86 popup_artist_picker: the matches come from Roon's people browser (`artistPicker {filter}`)
     S().call("artistPicker", J{{"filter", ""}});
     Shell s = shell(title.empty() ? "Choose artist" : title, nullptr);
     auto cb2 = std::make_shared<std::function<void(const J &)>>(std::move(fn));
