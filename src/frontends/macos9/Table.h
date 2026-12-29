@@ -3,6 +3,7 @@
 
 #include "Controls.h"
 #include "Drag.h"
+#include "Icons.h"
 #include "Images.h"
 
 #include <functional>
@@ -20,6 +21,7 @@ struct Column {
     bool shown = true;
     bool place = false;   // the row's place in the whole list instead of `text`
     std::function<std::string(const Json &)> picture = {};   // a small one before the text; empty: none for this row
+    std::function<Icon(const Json &)> icon = {};             // where there is no picture
 };
 
 class Table : public ControlView {

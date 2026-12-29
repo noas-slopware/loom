@@ -16,11 +16,11 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-04 | Burn-in banner and analytics debug overlay | none | n/a (dev/test) |
 | SH-05 | Share link opens the shared page at startup | Browser window | not exercised App.cpp |
 | SH-06 | Back / forward history with Ctrl+Left / Ctrl+Right | Browser: Back and Forward, saved windows | done App.cpp:762 (Back/Forward on Cmd-[ / Cmd-] (Cmd-arrows are previous/next here)) |
-| SH-07 | Page restore from a saved bookmark | Browser: Back and Forward, saved windows | in the code Bookmarks.cpp |
-| SH-08 | Loading / failed saved page | Browser: Back and Forward, saved windows | in the code Bookmarks.cpp ("Looking for…" on the status line, then the page or "Error loading saved page") |
+| SH-07 | Page restore from a saved bookmark | Browser: Back and Forward, saved windows | not exercised Bookmarks.cpp:176 |
+| SH-08 | Loading / failed saved page | Browser: Back and Forward, saved windows | not exercised Bookmarks.cpp:176 ("Looking for…" on the status line, then the page or "Error loading saved page") |
 | SH-09 | Navigation stack survives restarts (per Core) | Browser: Back and Forward, saved windows | in the code App.cpp |
 | SH-10 | Dialog / popup stack | Movable modal dialogs, one above another | done App.cpp:531 (movable modal dialog stack, native popup menus) |
-| SH-11 | Generic confirmation window | Browser: Back and Forward, saved windows | in the code Dialog.cpp (StandardAlert-style ask()) |
+| SH-11 | Generic confirmation window | Browser: Back and Forward, saved windows | done Dialog.cpp:24 (StandardAlert-style ask()) |
 | SH-12 | Busy spinner window | Browser: Back and Forward, saved windows | different Pages.cpp (No animation: status texts replace Roon's spinner window.) |
 | SH-13 | Type-to-jump on browser pages | Menu bar keys, type to select | done Table.cpp:550 |
 | SH-14 | Scroll keys on lists, grids and page grids | Tables, grids and pages: arrows, Page Up, Page Down, Home, End | done Scroller.cpp:163 (Home/End/Page Up/Page Down; arrows in Table.cpp:413) |
@@ -48,7 +48,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-35 | Forward button | Browser header | done Browser.cpp:223 (Forward button (:277)) |
 | SH-36 | Refresh button | Browser header | done App.cpp:753 (View > Refresh, Cmd-R) |
 | SH-37 | Menu (hamburger) button | Browser header | done App.cpp:752 (View > Hide/Show Source List; the small-screen red dot does not apply) |
-| SH-38 | Share button on album and artist pages | Browser header | in the code App.cpp (File > Share… shares the current item.) |
+| SH-38 | Share button on album and artist pages | Browser header | not exercised App.cpp:699 (File > Share… shares the current item.) |
 | SH-39 | Background work state icon (spinner, paused, alert, completed) | Browser header | different App.cpp (Menus instead of state badges: Window menu shows "Activity (n)"; the Activity window lists progress.) |
 | SH-40 | Notifications bell (Core messages) | Browser header | different App.cpp (Window menu item "Messages (New)" instead of a badge.) |
 | SH-41 | Bookmarks button and menu | Browser header | done App.cpp:763 (Go > Add Bookmark… and Bookmarks submenu (Bookmarks.cpp:148) with Edit Bookmarks…) |
@@ -64,47 +64,47 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-51 | My Library section | Source list | done Browser.cpp:636 (My Library section Albums to Folders) |
 | SH-52 | Playlists in the sidebar: header link, list, sort menu, "New playlist..." | Source list | in the code Preferences.cpp |
 | SH-53 | Sidebar bottom bar: background work, bookmarks, notifications, settings, profile, "..." menu | Source list | different App.cpp (Menus and windows instead of the sidebar bottom bar.) |
-| SH-54 | Sidebar "More" menu | Source list | in the code Window.cpp (full screen is the zoom box, as macos9-ui.md says) |
+| SH-54 | Sidebar "More" menu | Source list | done Browser.cpp:88 (full screen is the zoom box, as macos9-ui.md says) |
 | SH-55 | "New playlist" menu | Source list | done App.cpp:685 (Import is in the File menu.) |
 | SH-56 | Support dialog | none | excluded (Roon identity: marketing / legal) |
 | SH-57 | Sidebar dev rows | none | n/a (dev/test) |
 | SH-58 | Sidebar auto-hide and Escape | Source list | n/a (overlay sidebar of small screens; the source list is part of the window) |
-| SH-59 | Playback and device alerts | Activity window, status line, alerts | in the code App.cpp (alert toasts go to the status line (and are repeated when the user comes back)) |
+| SH-59 | Playback and device alerts | Activity window, status line, alerts | not exercised App.cpp:138 (alert toasts go to the status line (and are repeated when the user comes back)) |
 | SH-60 | Notification bar | none | n/a (Roon 2.75 never shows it) |
 | SH-61 | "Undo play" toast | Activity window, status line, alerts | done App.cpp:714 (play feedback on the status line, Edit > Undo) |
 | SH-62 | Added-to toasts: library, listen later, tag, playlist(s), folder, no tracks, improver, parametric EQ | Activity window, status line, alerts | different App.cpp (Added-to confirmations show in the status line, as the spec says.) |
-| SH-63 | Streaming playlist sync and service limit toasts | Activity window, status line, alerts | in the code App.cpp |
-| SH-64 | Alert bar | Activity window, status line, alerts | in the code Info.cpp (Activity window shows it.) |
-| SH-65 | Alert bar: service login and subscription errors | Activity window, status line, alerts | in the code Info.cpp (Alert action buttons are in the Activity window.) |
-| SH-66 | Background work dialog | Activity window, status line, alerts | in the code Info.cpp (Backup nag with Change Schedule and Remind Me Later.) |
-| SH-67 | Stale background work dialog | Activity window, status line, alerts | in the code Info.cpp (Activity window shows it.) |
-| SH-68 | Background work info popup | Activity window, status line, alerts | in the code Info.cpp (the explanation is shown inline under each row) |
-| SH-69 | Notifications popup | Activity window, status line, alerts | in the code Info.cpp (Messages window: New tag, body, action button, Dismiss) |
-| SH-70 | Message hero | Activity window, status line, alerts | in the code App.cpp (hero message as an alert, marked seen, action and Close) |
+| SH-63 | Streaming playlist sync and service limit toasts | Activity window, status line, alerts | not exercised App.cpp:138 |
+| SH-64 | Alert bar | Activity window, status line, alerts | not exercised Info.cpp:293 (Activity window shows it.) |
+| SH-65 | Alert bar: service login and subscription errors | Activity window, status line, alerts | not exercised Info.cpp:293 (Alert action buttons are in the Activity window.) |
+| SH-66 | Background work dialog | Activity window, status line, alerts | done Info.cpp:256 (Backup nag with Change Schedule and Remind Me Later.) |
+| SH-67 | Stale background work dialog | Activity window, status line, alerts | not exercised Info.cpp:293 (Activity window shows it.) |
+| SH-68 | Background work info popup | Activity window, status line, alerts | done Info.cpp:256 (the explanation is shown inline under each row) |
+| SH-69 | Notifications popup | Activity window, status line, alerts | not exercised Info.cpp:293 (Messages window: New tag, body, action button, Dismiss) |
+| SH-70 | Message hero | Activity window, status line, alerts | not exercised App.cpp:512 (hero message as an alert, marked seen, action and Close) |
 | SH-71 | Choose a Roon Server | Connect dialog, browser page while connecting | done Library.cpp:817 (Choose Server dialog shows status, version, system, address.) |
 | SH-72 | Need help finding your Roon Server | Connect dialog, browser page while connecting | in the code Library.cpp (Enter Address with validation, Look Again and Help.) |
 | SH-73 | Starting the local server | none | n/a (Loom never starts a server) |
-| SH-74 | Waiting for the local server | Connect dialog, browser page while connecting | in the code Browser.cpp (strip "Waiting for your Roon Server" with Choose a Roon Server… (own body text)) |
+| SH-74 | Waiting for the local server | Connect dialog, browser page while connecting | not exercised Browser.cpp:1057 (strip "Waiting for your Roon Server" with Choose a Roon Server… (own body text)) |
 | SH-75 | Waiting for a remote server | Connect dialog, browser page while connecting | in the code Library.cpp (update/legacy/upgrade/incompatible form with Core, Update Now/Relaunch, Retry Now, Choose a Server) |
 | SH-76 | Connection lost overlay | Connect dialog, browser page while connecting | in the code Browser.cpp (strip under the header, "Uh oh" after 30 s, Choose a Roon Server…) |
-| SH-77 | Library loading, database update and load failures | Connect dialog, browser page while connecting | in the code Browser.cpp (database update/optimizing/load-failed/incompatible page with the backend's title and lines) |
-| SH-78 | Corrupt database | Connect dialog, browser page while connecting | in the code Browser.cpp (corrupt-database page with Backups…) |
-| SH-79 | Database storage unavailable | Connect dialog, browser page while connecting | in the code Browser.cpp (storage-unavailable page from the backend title and lines) |
-| SH-80 | Folder setup wizard | First launch dialogs | in the code Library.cpp (Onboarding folders step has Watch for music and Storage….) |
+| SH-77 | Library loading, database update and load failures | Connect dialog, browser page while connecting | not exercised Browser.cpp:1065 (database update/optimizing/load-failed/incompatible page with the backend's title and lines) |
+| SH-78 | Corrupt database | Connect dialog, browser page while connecting | not exercised Browser.cpp:1074 (corrupt-database page with Backups…) |
+| SH-79 | Database storage unavailable | Connect dialog, browser page while connecting | not exercised Browser.cpp:1065 (storage-unavailable page from the backend title and lines) |
+| SH-80 | Folder setup wizard | First launch dialogs | not exercised Library.cpp:997 (Onboarding folders step has Watch for music and Storage….) |
 | SH-81 | Audio device setup wizard | First launch dialogs | different Library.cpp (Devices step opens Preferences in a window via Audio….) |
 | SH-82 | New-onboarding test dialog | none | n/a (dev/test) |
 | SH-83 | iOS lock screen warning | none | n/a (iOS only) |
 | SH-84 | Drop files or folders on the window | Import dialog (drop on a window or the icon) | in the code Drag.cpp (Files dropped on a window are imported.) |
-| SH-85 | Duplicate files found | Import dialog (drop on a window or the icon) | in the code Transfer.cpp (Duplicates list is there.) |
-| SH-86 | Import location picker | Import dialog (drop on a window or the icon) | in the code Transfer.cpp (Import dialog shows location, free space, offline reason and Storage….) |
+| SH-85 | Duplicate files found | Import dialog (drop on a window or the icon) | not exercised Transfer.cpp:164 (Duplicates list is there.) |
+| SH-86 | Import location picker | Import dialog (drop on a window or the icon) | not exercised Transfer.cpp:113 (Import dialog shows location, free space, offline reason and Storage….) |
 | SH-87 | Systray / taskbar labels | none | n/a (Mac OS 9 has no tray) |
-| SH-88 | Other host labels | Apple menu, menu bar | in the code Devices.cpp ("This Mac" for the local host) |
+| SH-88 | Other host labels | Apple menu, menu bar | not exercised Devices.cpp:343 ("This Mac" for the local host) |
 | SH-89 | App menu entries "About" and "Help" (init.broo:338-348) | Apple menu, menu bar | in the code App.cpp (About in the Apple menu; Roon's Help link excluded) |
 | SH-90 | Album documents picker | Apple menu, menu bar | in the code AlbumParts.cpp (album documents menu (used at Pages.cpp:614) opens each in the browser) |
 | SH-91 | Matter menu shells | none | n/a (system menus) |
 | SH-92 | Connection and startup help links | none | excluded (Roon identity: marketing / legal) |
 | SH-93 | Sidebar and support links | none | excluded (Roon identity: marketing / legal) |
-| SH-94 | Alerts and messages | Balloon Help | in the code App.cpp (hero and message actions open actionUrl (Info.cpp:233)) |
+| SH-94 | Alerts and messages | Balloon Help | not exercised App.cpp:512 (hero and message actions open actionUrl (Info.cpp:233)) |
 | SH-95 | Storage and library help | none | excluded (Roon identity: marketing / legal) |
 | SH-96 | Audio, DSP and zone help | none | excluded (Roon identity: marketing / legal) |
 | SH-97 | Settings: mobile, about, legal, changelog | none | excluded (Roon identity: marketing / legal) |
@@ -159,7 +159,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-39 | Home empty states | Home page | in the code Browser.cpp (Dismiss hint and action exist on Home releases.) |
 | HM-40 | "Needs an update" banner | none | n/a (Roon 2.75 never shows it) |
 | HM-41 | Select Home cells | Home page | done Page.cpp:191 (Shift/Cmd-click selects cells; contextual menu acts on the selection) |
-| HM-42 | Home reload triggers and scroll restore | Home page | in the code Browser.cpp (scroll offset kept in history; Home follows the Core's republished data) |
+| HM-42 | Home reload triggers and scroll restore | Home page | done Browser.cpp:381 (scroll offset kept in history; Home follows the Core's republished data) |
 | HM-43 | Home MORE page | Home page | done Page.cpp:378 (the whole shelf expands in place with the same menus) |
 | HM-44 | Service sign-up promos on an empty Home | none | excluded |
 | HM-45 | Listening details dialog | Listening details dialog | different Extras.cpp (Popup list with times instead of tabs and bars.) |
@@ -170,7 +170,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-50 | Box kinds and their captions | Discover page | done Pages.cpp:562 (All box kinds and captions are shown.) |
 | HM-51 | Discover box actions | Discover page | done Pages.cpp:463 |
 | HM-52 | "Unavailable" boxes | none | n/a (Roon 2.75 never shows it) |
-| HM-53 | Discover empty state and Add Music | Discover page | in the code Pages.cpp (Empty Discover offers Add Music….) |
+| HM-53 | Discover empty state and Add Music | Discover page | not exercised Pages.cpp:2283 (Empty Discover offers Add Music….) |
 | HM-54 | Discover reload (^R) | Discover page | done Browser.cpp:1290 (Reload button and View > Refresh (Cmd-R)) |
 | HM-55 | Version-incompatible banner | none | n/a (Roon 2.75 never shows it) |
 | HM-56 | Discover view-all grid | none | n/a (design sample, no caller) |
@@ -230,16 +230,16 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-26 | List dialogs for people, places and genres | Focus dialog | done Focus.cpp:226 |
 | LB-27 | Inspector columns (Albums) | Focus dialog | different Focus.cpp (three Inspector columns become "Inspector" and "Covers, counts" in one list) |
 | LB-28 | Number range popup | Focus dialog | done Focus.cpp:344 (From/To prompt clamped to the stat range) |
-| LB-29 | Tags picker | Focus dialog | in the code Focus.cpp (Tag owner popup is there.) |
+| LB-29 | Tags picker | Focus dialog | not exercised Focus.cpp:225 (Tag owner popup is there.) |
 | LB-30 | Focus state is remembered | Focus dialog | in the code DaemonState.cpp (View state is kept by the backend.) |
 | LB-31 | Details-page mini focus | Focus dialog | in the code Pages.cpp (Focus… on discography, works (:857) and composition pages (:1122)) |
 | LB-32 | Title and counts | Albums grid and table | done Browser.cpp:833 (Status line says "N of M albums" when narrowed.) |
 | LB-33 | Album grid (the only view mode) | Albums grid and table | done Browser.cpp:102 (cover grid (plus a list view)) |
 | LB-34 | Sort options | Albums grid and table | done App.cpp:744 (sort options from the backend) |
-| LB-35 | Random sort and "Randomize again" | Albums grid and table | in the code Browser.cpp (View > Sort By: picking Random again asks for a new shuffle (menu only; the pop-up ignores a re-pick)) |
+| LB-35 | Random sort and "Randomize again" | Albums grid and table | done Browser.cpp:1278 (View > Sort By: picking Random again asks for a new shuffle (menu only; the pop-up ignores a re-pick)) |
 | LB-36 | Random-sort launch tip | Albums grid and table | different (One-time tip left out.) |
 | LB-37 | Settings that reorder the list | none | n/a (the backend asks the Core again) |
-| LB-38 | Offline storage and empty library | Albums grid and table | in the code Browser.cpp (Empty texts are there.) |
+| LB-38 | Offline storage and empty library | Albums grid and table | not exercised Browser.cpp:909 (Empty texts are there.) |
 | LB-39 | Mini-focus and smart-playlist editor dialogs | Albums grid and table | n/a (small-screen Focus dialog variant; OS 9 has the one Focus dialog (Focus.cpp:335), sorting is on the page) |
 | LB-40 | Title and counts | Artists grid and table | done Browser.cpp:833 (Status line says "N of M artists".) |
 | LB-41 | Artist grid | Artists grid and table | done Browser.cpp:103 (artist grid (and list)) |
@@ -250,7 +250,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-46 | Title, count and classical switch | Composers grid and table | done Browser.cpp:104 (View menu check switches and shows classical-only; count in status line.) |
 | LB-47 | Sort options | Composers grid and table | done Browser.cpp:92 (sort options from the backend) |
 | LB-48 | Focus columns on Composers | Composers grid and table | done Focus.cpp:173 (composer focus columns from the backend) |
-| LB-49 | Empty states | Composers grid and table | in the code Browser.cpp (Empty and no-match texts; View menu toggles classical back.) |
+| LB-49 | Empty states | Composers grid and table | not exercised Browser.cpp:906 (Empty and no-match texts; View menu toggles classical back.) |
 | LB-50 | Mini-focus dialog | Composers grid and table | done Focus.cpp:529 (the Focus dialog with Done) |
 | LB-51 | Composer ordering preference | none | n/a (the backend asks the Core again) |
 | LB-52 | Title and counts | Tracks table | done Browser.cpp:833 (Counts and empty texts are there.) |
@@ -263,47 +263,47 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-59 | Tracks Focus columns | Tracks table | done Focus.cpp:173 (track focus columns from the backend) |
 | LB-60 | Track smart-playlist editor | Tracks table | in the code Browser.cpp (Smart playlist takes the view's sort, chosen in the Sort by popup.) |
 | LB-61 | Phone track list | none | n/a (no phone layout) |
-| LB-62 | Offline storage and empty library | Tracks table | in the code Browser.cpp (Empty texts are there.) |
+| LB-62 | Offline storage and empty library | Tracks table | not exercised Browser.cpp:909 (Empty texts are there.) |
 | LB-63 | Type to jump and Select all | Tracks table | done Table.cpp:465 (type-to-jump and Select All/None) |
-| LB-64 | Title, count and classical switch | Compositions table | in the code Browser.cpp (Count and title are there.) |
+| LB-64 | Title, count and classical switch | Compositions table | done Browser.cpp:829 (Count and title are there.) |
 | LB-65 | Table, columns and gear | Compositions table | done Browser.cpp:126 |
 | LB-66 | Sort by header click | Compositions table | done Table.cpp:36 (header click sorting) |
-| LB-67 | Per-column text filters | Compositions table | in the code Browser.cpp (Empty texts are there.) |
+| LB-67 | Per-column text filters | Compositions table | done Focus.cpp:443 (Empty texts are there.) |
 | LB-68 | Compositions Focus columns | Compositions table | done Focus.cpp:173 (composition focus columns from the backend) |
-| LB-69 | Work mini-focus dialog | Compositions table | in the code Focus.cpp (the Focus dialog with Done) |
+| LB-69 | Work mini-focus dialog | Compositions table | done Focus.cpp:486 (the Focus dialog with Done) |
 | LB-70 | Phone composition list | none | n/a (no phone layout) |
 | LB-71 | Title | Genres grid | done Browser.cpp:105 (Genres page) |
 | LB-72 | Tile grid | Genres grid | done Browser.cpp:105 (genre grid with pictures, click opens) |
 | LB-73 | Sort | Genres grid | done Browser.cpp:267 (View > Sort By: picking the current sort again flips it (menu only; the pop-up ignores a re-pick)) |
 | LB-74 | Text filter | Genres grid | done Browser.cpp:282 (filter field on Genres) |
-| LB-75 | Empty and loading states | Genres grid | in the code Browser.cpp (Loading and empty states are there.) |
+| LB-75 | Empty and loading states | Genres grid | not exercised Browser.cpp:906 (Loading and empty states are there.) |
 | LB-76 | Select all and none | Genres grid | done Grid.cpp:76 (Select All / None on the grid) |
 | LB-77 | Qobuz genre menu | none | n/a (belongs to the Qobuz page's rows) |
 | LB-78 | Header | Genre page | done Pages.cpp:1733 (picture head with "Subgenre of" link; menu is the contextual menu) |
 | LB-79 | Description | Genre page | done Pages.cpp:1630 (description with Show more) |
 | LB-80 | Library tiles | Genre page | done Pages.cpp:1757 ("N albums/artists in your library" links that open a focused browser) |
 | LB-81 | New releases, recommended | Genre page | done Pages.cpp:1232 (recommended artists (new releases and albums at :1183)) |
-| LB-82 | Top composers and notable compositions | Genre page | in the code Pages.cpp (composers and compositions by form, expanding in place) |
+| LB-82 | Top composers and notable compositions | Genre page | done Pages.cpp:1788 (composers and compositions by form, expanding in place) |
 | LB-83 | Stations | Genre page | done Pages.cpp:361 (stations block) |
 | LB-84 | Subgenres header and sort | Genre page | in the code Preferences.cpp (Sort setting is in Preferences.) |
-| LB-85 | Genre not found | Genre page | in the code Pages.cpp (Genre not-found text is there.) |
+| LB-85 | Genre not found | Genre page | not exercised Pages.cpp:1759 (Genre not-found text is there.) |
 | LB-86 | Play genre (Loom addition) | Genre page | in the code Pages.cpp (play actions on the genre head) |
 | LB-87 | Title and owner dropdown | Tags grid | done PageBar.cpp:242 (Whose popup and New Tag.) |
-| LB-88 | Sort | Tags grid | in the code Browser.cpp (View > Sort By: picking the current sort again flips it (menu only; the pop-up ignores a re-pick)) |
-| LB-89 | Filter and "/" | Tags grid | in the code Browser.cpp (filter field (Shift-Cmd-F)) |
-| LB-90 | Tag grid and select | Tags grid | in the code PageBar.cpp (tag grid with selection) |
+| LB-88 | Sort | Tags grid | not exercised Browser.cpp:1278 (View > Sort By: picking the current sort again flips it (menu only; the pop-up ignores a re-pick)) |
+| LB-89 | Filter and "/" | Tags grid | not exercised Browser.cpp:106 (filter field (Shift-Cmd-F)) |
+| LB-90 | Tag grid and select | Tags grid | not exercised Browser.cpp:106 (tag grid with selection) |
 | LB-91 | Empty states | Tags grid | done Browser.cpp:106 (Empty and no-match texts.) |
-| LB-92 | New tag | Tags grid | in the code PageBar.cpp (New Tag… prompt) |
+| LB-92 | New tag | Tags grid | not exercised PageBar.cpp:241 (New Tag… prompt) |
 | LB-93 | Title, folder name and counts | Playlists grid and table | different Browser.cpp (Folder name is the title; counts are in the Folders menu.) |
 | LB-94 | Folder tiles and navigation | Playlists grid and table | different PageBar.cpp (Folders popup with hierarchy and counts instead of tiles.) |
-| LB-95 | Sort options | Playlists grid and table | in the code Browser.cpp (View > Sort By: picking the current sort again flips it (menu only; the pop-up ignores a re-pick)) |
+| LB-95 | Sort options | Playlists grid and table | done Browser.cpp:1278 (View > Sort By: picking the current sort again flips it (menu only; the pop-up ignores a re-pick)) |
 | LB-96 | Filter | Playlists grid and table | in the code Browser.cpp (Filter narrows playlists; no-match text.) |
-| LB-97 | New menu | Playlists grid and table | in the code PageBar.cpp |
+| LB-97 | New menu | Playlists grid and table | done PageBar.cpp:313 |
 | LB-98 | Folder menu | Playlists grid and table | done PageBar.cpp:295 (Rename / Move / Delete Folder) |
-| LB-99 | New or rename folder dialog | Playlists grid and table | in the code App.cpp (Folder name errors are shown.) |
+| LB-99 | New or rename folder dialog | Playlists grid and table | not exercised PageBar.cpp:284 (Folder name errors are shown.) |
 | LB-100 | Delete folder dialog | Playlists grid and table | not exercised PageBar.cpp (Delete warning with counts.) |
 | LB-101 | Move folder dialog | Playlists grid and table | different PageBar.cpp (Popup target choice; New Folder is in the Folders menu.) |
-| LB-102 | Move or copy a playlist | Playlists grid and table | in the code Editors.cpp |
+| LB-102 | Move or copy a playlist | Playlists grid and table | not exercised Editors.cpp:1609 |
 | LB-103 | Playlist rows | Playlists grid and table | done Browser.cpp:107 |
 | LB-104 | Empty and error states | Playlists grid and table | in the code Browser.cpp |
 | LB-105 | Service-folder sign-in errors | Playlists grid and table | not exercised  |
@@ -319,9 +319,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-115 | Sort options (list header / phone dropdown) | Folders table | in the code Browser.cpp (Folder columns are there and sortable.) |
 | LB-116 | Column chooser | Folders table | done Focus.cpp:618 (Columns are there.) |
 | LB-117 | Row kinds | Folders table | done Browser.cpp:150 |
-| LB-118 | Skipped-file reasons | Folders table | in the code Browser.cpp (skipped-file reason in the Artist column) |
-| LB-119 | Open file and image viewer | Folders table | in the code Browser.cpp (Documents and pictures open.) |
-| LB-120 | Select, play and keys | Folders table | in the code PageBar.cpp (folder play menu, filter, selection, back) |
+| LB-118 | Skipped-file reasons | Folders table | not exercised Browser.cpp:185 (skipped-file reason in the Artist column) |
+| LB-119 | Open file and image viewer | Folders table | done Browser.cpp:636 (Documents and pictures open.) |
+| LB-120 | Select, play and keys | Folders table | done PageBar.cpp:45 (folder play menu, filter, selection, back) |
 | LB-121 | Phone folder list | none | n/a (no phone layout) |
 | LB-122 | Generic inspector dialog | Focus dialog | done Focus.cpp:179 (Inspector column in the Focus dialog) |
 | LB-123 | Scrolling list shell | Focus dialog | different (No hover or animation on Mac OS 9.) |
@@ -331,7 +331,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 
 | ID | Feature | Where | Status |
 |---|---|---|---|
-| DT-01 | Load, loading, error and deleted states | Album page | in the code Pages.cpp (load/error/deleted texts come from backend statusText, shown while the page has nothing) |
+| DT-01 | Load, loading, error and deleted states | Album page | not exercised Pages.cpp:592 (load/error/deleted texts come from backend statusText, shown while the page has nothing) |
 | DT-02 | Cover image, opens the image gallery | Album page | done Pages.cpp:1004 (Cover press opens the pictures.) |
 | DT-03 | Title, copy to clipboard | Album page | done Pages.cpp:1029 |
 | DT-04 | Artist links and release date line | Album page | done Pages.cpp:971 |
@@ -364,10 +364,10 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-31 | "View complete album on" banners | Album page | in the code Pages.cpp (View complete album links, as text.) |
 | DT-32 | Sections under the track list | Album page | done Pages.cpp:1221 (All strips are under the tracks, one below another instead of tabs.) |
 | DT-33 | Quality, source and length labels | Album page | done Pages.cpp:760 (Quality, source and length labels.) |
-| DT-34 | album_performers_menu (artist chooser popup) | Album page | in the code Pages.cpp (+N more expands the artists.) |
+| DT-34 | album_performers_menu (artist chooser popup) | Album page | done Pages.cpp:111 (+N more expands the artists.) |
 | DT-35 | Album gallery | Album page | done AlbumParts.cpp:145 |
 | DT-36 | Full-screen image | Album page | done AlbumParts.cpp:34 |
-| DT-37 | Image info popup | Album page | in the code AlbumParts.cpp |
+| DT-37 | Image info popup | Album page | done AlbumParts.cpp:33 |
 | DT-38 | Document picker | Album page | different Pages.cpp (Menus instead of pop-overs: documents are a submenu of names, without paths.) |
 | DT-39 | Disc cover dialog | Album page | in the code Pages.cpp (Disc Covers submenu opens each disc's cover.) |
 | DT-40 | Big image dialog | Album page | done AlbumParts.cpp:130 |
@@ -418,11 +418,11 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-85 | Drops lifecycle PoC | none | n/a (dev/test) |
 | DT-86 | Artist picker popup | Artist page | in the code Editors.cpp |
 | DT-87 | Performer bio selector | Artist page | in the code Info.cpp |
-| DT-88 | Load, loading and error states | Composition page | in the code Pages.cpp (backend statusText) |
+| DT-88 | Load, loading and error states | Composition page | not exercised Pages.cpp:592 (backend statusText) |
 | DT-89 | Title, dates, composers, copy title | Composition page | done Pages.cpp:1306 |
 | DT-90 | Recording count link and facts line | Composition page | done Pages.cpp:1614 (Recording count shown; the recordings are on the same page.) |
 | DT-91 | Header buttons: play, heart, More | Composition page | done Pages.cpp:1029 |
-| DT-92 | Tags on the composition | Composition page | in the code Pages.cpp (Remove Tag menu on the composition.) |
+| DT-92 | Tags on the composition | Composition page | not exercised Pages.cpp:1075 (Remove Tag menu on the composition.) |
 | DT-93 | Description, sources, parts | Composition page | done Pages.cpp:1636 |
 | DT-94 | Top performers, conductors, ensembles | Composition page | done Pages.cpp:1570 |
 | DT-95 | More of the same form | Composition page | in the code Pages.cpp (View All opens the composer filtered to the form.) |
@@ -437,7 +437,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-104 | Filter | Tag page | not exercised Pages.cpp:1845 (Filter This Page filters tag items.) |
 | DT-105 | "View all" menu | Tag page | not exercised Pages.cpp:1827 (View All menu.) |
 | DT-106 | Remove from tag, owner, empty states | Tag page | not exercised Pages.cpp:1857 (Smart and empty tag texts; Remove from tag in the Item menu.) |
-| DT-107 | Load, deleted and error states | Playlist page | in the code PageBar.cpp (status text in the bar; empty text in Browser.cpp:115) |
+| DT-107 | Load, deleted and error states | Playlist page | not exercised PageBar.cpp:135 (status text in the bar; empty text in Browser.cpp:115) |
 | DT-108 | Cover (mosaic or custom image) | Playlist page | done PageBar.cpp:146 |
 | DT-109 | Header: name, counts, length, service icon | Playlist page | done PageBar.cpp:96 |
 | DT-110 | Folder link | Playlist page | not exercised PageBar.cpp:114 (Folder name in the bar and Show Its Folder.) |
@@ -515,7 +515,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SV-46 | Venue-releases page | nugs page | not exercised Pages.cpp |
 | SV-47 | View-all nugs search results | nugs page | not exercised Pages.cpp |
 | SV-48 | nugs sign-in text and settings (account) | nugs page | not exercised Pages.cpp (Signed-out text and Settings button; Loading line.) |
-| SV-49 | Page and loads | Live Radio page | in the code Pages.cpp |
+| SV-49 | Page and loads | Live Radio page | done Pages.cpp:2524 |
 | SV-50 | "Recently played" section | Live Radio page | done Pages.cpp:2214 ("Show all" in place) |
 | SV-51 | "Local stations" section | Live Radio page | done Pages.cpp:2487 (Sort menu with direction on local stations.) |
 | SV-52 | "Categories" section | Live Radio page | done Pages.cpp:2500 |
@@ -524,19 +524,19 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SV-55 | Sort dropdowns | Live Radio page | done Pages.cpp:2520 (Popularity, Name, Frequency and direction.) |
 | SV-56 | Language / region picker | Live Radio page | done Pages.cpp:2469 (Multi-language menu with All Languages.) |
 | SV-57 | Local stations radius | Live Radio page | done Pages.cpp:2404 (units follow the Mac's metric setting, not the Core country) |
-| SV-58 | Filter box | Live Radio page | in the code Pages.cpp (Filter This Page with no-match text.) |
-| SV-59 | Network error and focus-empty states | Live Radio page | in the code Pages.cpp (Network error and focus-empty texts.) |
+| SV-58 | Filter box | Live Radio page | done Pages.cpp:2524 (Filter This Page with no-match text.) |
+| SV-59 | Network error and focus-empty states | Live Radio page | not exercised Pages.cpp:2524 (Network error and focus-empty texts.) |
 | SV-60 | Station tile | Live Radio page | done Pages.cpp:361 (Opening a station shows its window with Play; Item menu acts on it.) |
 | SV-61 | Library list | My Live Radio grid | n/a (the Core sends no columns to focus radio on) |
 | SV-62 | "Add station" link | My Live Radio grid | done Editors.cpp:1337 (Add Station… and Browse Live Radio buttons.) |
-| SV-63 | Filter box | My Live Radio grid | in the code Browser.cpp (No stations match text.) |
+| SV-63 | Filter box | My Live Radio grid | not exercised Browser.cpp:108 (No stations match text.) |
 | SV-64 | Empty library | My Live Radio grid | done Browser.cpp:108 (Empty text and Browse Live Radio button.) |
 | SV-65 | Category page | Live Radio category page | done Pages.cpp:2576 (Category page with sorts and direction.) |
 | SV-66 | Header | Station page | done Pages.cpp:1646 |
-| SV-67 | Add to library / more menu | Station page | in the code Pages.cpp (Add to Library or Remove from Library.) |
+| SV-67 | Add to library / more menu | Station page | not exercised Pages.cpp:1022 (Add to Library or Remove from Library.) |
 | SV-68 | Categories, Website, Keywords, Description | Station page | done Pages.cpp:2634 |
 | SV-69 | Streams list | Station page | done Pages.cpp:2646 |
-| SV-70 | Load error state | Station page | in the code Pages.cpp |
+| SV-70 | Load error state | Station page | not exercised Pages.cpp:1980 |
 | SV-71 | Add dialog: URL | Station dialog | not exercised Editors.cpp:1337 (Roon's explanation; paste with Command-V.) |
 | SV-72 | Add dialog: knowledge-base link | none | excluded (Roon identity: marketing / legal) |
 | SV-73 | Add dialog: errors | Station dialog | not exercised Editors.cpp (backend texts (LiveCatalog2.cpp:104)) |

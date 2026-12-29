@@ -380,10 +380,13 @@ pascal void Table::cell(ControlRef c, DataBrowserItemID item, DataBrowserPropert
         const bool strong = self->bold && self->bold(row);
         const Style face = GetPortTextFace(port);
         Rect at = inset(*r, 2, 0);
-        if (col.picture) {
-            if (const std::string key = col.picture(row); !key.empty()) {
-                const ImageKey want{key, 16};
-                if (!Images::get().draw(want, box(at.left, at.top + (heightOf(at) - 16) / 2, 16, 16)) && std::find(self->m_pictures.begin(), self->m_pictures.end(), want) == self->m_pictures.end()) {
+        if (col.picture || col.icon) {
+            const int top = at.top + (heightOf(at) - 16) / 2;
+            const ImageKey want{col.picture ? col.picture(row) : std::string(), 16};
+            if (want.first.empty() || !Images::get().draw(want, box(at.left, top, 16, 16))) {
+                if (col.icon)
+                    drawIcon(col.icon(row), at.left, top);
+                if (!want.first.empty() && std::find(self->m_pictures.begin(), self->m_pictures.end(), want) == self->m_pictures.end()) {
                     if (self->m_pictures.size() == 60)   // more than fit on a screen
                         self->m_pictures.erase(self->m_pictures.begin());
                     self->m_pictures.push_back(want);

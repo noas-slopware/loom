@@ -1437,7 +1437,7 @@ Pages::Blocks Pages::artist()
         {"Member of", people(jget(a, "memberOf"))}};
     for (const Json &r : asArray(jget(a, "relatives")))
         if (jstr(r, "heading") != "Member of")
-            f.emplace_back(jstr(r, "heading"), people(jget(r, "people")));
+            f.emplace_back(jstr(r, "heading").starts_with("Members of ") ? "Members" : jstr(r, "heading"), people(jget(r, "people")));   // whose: this page's
     Rich web;
     for (const Json &l : asArray(jget(a, "links"))) {
         const std::string url = jstr(l, "url"), text = firstOf(l, {"name", "label"});

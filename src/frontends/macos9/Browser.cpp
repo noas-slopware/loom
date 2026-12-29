@@ -148,7 +148,7 @@ const std::vector<Browser::Spec> &Browser::specs()
          {{"Name", 200, field("title")}, {"Artist", 160, [](const Json &r) { return firstOf(r, {"subtitle", "artist"}); }}, {"Kind", 80, field("kind")}},
          "Your musical to do list. Drag albums, artists or tracks to Listen Later in the source list, or choose Add to Listen Later from the Item menu."},
         {"folders", "Folders", "list:folderRoots", "folder", "folders", "folder", "", "folders",
-         {{"Name", 220, [](const Json &r) { return firstOf(r, {"title", "name"}); }}, {"Path", 220, field("path")}},
+         {{.title = "Name", .width = 220, .text = [](const Json &r) { return firstOf(r, {"title", "name"}); }, .icon = [](const Json &) { return Icon::Folder; }}, {"Path", 220, field("path")}},
          "No folders"},
         {"playlist", "Playlist", "list:playlist", "track", "tracks", "track", "", "",
          {{.title = "#", .width = 44, .text = field("number"), .just = teFlushRight, .place = true},
@@ -178,7 +178,8 @@ const std::vector<Browser::Spec> &Browser::specs()
          "This mix is empty"},
         {"folder", "Folder", "library:folderItems", "item", "items", "", "", "",
          {{.title = "Name", .width = 190, .text = [](const Json &r) { return jstr(r, "kind") == "track" ? marked(r) : firstOf(r, {"title", "name"}); }, .sort = "1",
-           .picture = [](const Json &r) { return App::get().prefs.boolValue("folderCovers") ? jstr(r, "image") : std::string(); }},
+           .picture = [](const Json &r) { return App::get().prefs.boolValue("folderCovers") ? jstr(r, "image") : std::string(); },
+           .icon = [](const Json &r) { return jstr(r, "kind") == "folder" ? Icon::Folder : jstr(r, "kind") == "track" ? Icon::Track : Icon::History; }},   // a page, for documents
           heart(),
           marks(),
           {"Artist", 120, [](const Json &r) { return jstr(r, "kind") == "skipped" ? jstr(r, "reasonText") : jstr(r, "artist"); }, "4"},

@@ -153,12 +153,12 @@ Page::Page(Window &w) : Scroller(w)
             if (l.top + l.height < offset() || l.top > offset() + heightOf(frame) || !isOpen(b))
                 continue;
             if (b.kind == Block::Kind::Head && key == ImageKey{b.image, b.side})
-                redrawContent(l.top + l.body, l.top + l.body + b.side);
+                redrawContent(l.top + l.body - 1, l.top + l.body + b.side + 3);   // and the frame around it
             if (b.kind == Block::Kind::Covers && key.second == coverSide())
                 for (int k = 0; k < l.shown; ++k)
                     if (b.cell(b.rows[size_t(k)]).image == key.first) {
                         const Rect c = itemBox({int(i), k});
-                        redrawContent(c.top, c.top + coverSide());
+                        redrawContent(c.top - 1, c.top + coverSide() + 3);
                     }
         }
     });
