@@ -87,12 +87,12 @@ std::string baseTypeOf(const std::string &kind)
 }
 
 // The id a row and the Core's own selection agree on (GetSelected may answer other object ids than the page rows'):
-// AlbumId, TrackId, PerformerId, WorkId, or the HistoryPlay's PlayId.
+// AlbumId, TrackId, PerformerId, WorkId, or the HistoryPlay's HistoryPlayId.
 std::string stableKey(const RoonObject *o)
 {
     if (!o)
         return {};
-    for (const char *f : {"AlbumId", "TrackId", "PerformerId", "WorkId", "PlayId"})
+    for (const char *f : {"AlbumId", "TrackId", "PerformerId", "WorkId", "HistoryPlayId"})
         if (o->fields.contains(f))
             return std::string(f) + ":" + o->field(f).toString();
     return {};

@@ -57,7 +57,7 @@ public:
     void clear();
     // Roon's "Select all" on a paged browser: the selection lives on the Core's query (VirtualBrowser.AllSelected ->
     // VirtualQuery::SelectAll; get_selected_items -> VirtualQuery::GetSelected). loomd selects everything, reads the
-    // selection (the query's API_BASE refs, in the query's order) and selects nothing again, so the Core's selection never
+    // selection (the query's API_BASE links, in the query's order) and selects nothing again, so the Core's selection never
     // outlives the request. cb gets the objects ({} when the query isn't running or the Core refused).
     void selectAll(std::function<void(std::vector<uint64_t>)> cb);
     // The folder browser's selection with folders in it (VirtualFolderItemBrowser.method_get_selected_tracks_recursive):
@@ -93,6 +93,10 @@ private:
     void placeRows(int page, int from);   // the elements of a page into its rows, from this row on
     void onEvent(uint64_t oid, const std::string &name, const loom::base::Bytes &args);
     void releasePage(int page);
+    void resolveLinks(const std::string &kind, const loom::base::Bytes &payload, std::function<void(std::vector<uint64_t>)> done);
+    void collectPages(std::function<void(std::vector<uint64_t>)> cb);
+    void collectPage();
+    void endCollecting(bool whole);
     void setLoading(bool on);
     // A row is mapped when somebody first reads it. An object a mapped row was made from changed (UPDATEOBJ, e.g. a rating
     // or pick edit), or one it needs has come: that row is mapped again at the batch's FLUSH and sent when it differs.
@@ -127,6 +131,13 @@ private:
     loom::base::ScopedConnection m_closedConn;
     loom::base::ScopedConnection m_flushConn;
     loom::base::ScopedConnection m_changeConn;
+    struct Collecting {   // Select all of the play history
+        std::function<void(std::vector<uint64_t>)> done;
+        std::vector<uint64_t> oids;
+        int page = 0, total = 0;
+    };
+    Collecting m_collect;
+    loom::base::Timer m_collectTimer;
     LateFree m_free;
     loom::base::Lifetime m_life;
 };

@@ -2258,7 +2258,20 @@ TEST_CASE(loomd2SelectionBar)
         });
         core.on("VirtualAlbumLiteQuery::SelectAll(", [](const FakeCore::Call &) { return FakeCore::Reply{}; });
         core.on("VirtualAlbumLiteQuery::SelectNone(", [](const FakeCore::Call &) { return FakeCore::Reply{}; });
-        core.on("VirtualAlbumLiteQuery::GetSelected(", [&core, objects, refList](const FakeCore::Call &) {
+        // Links by value, as a real Core answers; Library::GetAlbumLites has the objects.
+        auto albumLink = std::make_shared<InlineType>();
+        albumLink->members = {{"AlbumId", PT::Long}, {"Broker", PT::Object}};
+        albumLink->id = core.simpleType(api + "AlbumLink", albumLink->members);
+        core.on("VirtualAlbumLiteQuery::GetSelected(", [albumLink](const FakeCore::Call &) {
+            BinaryWriter body;
+            body.flexInt(2);
+            for (const int64_t id : {101, 102})
+                body.raw(inlineValue(*albumLink, {{"AlbumId", Value(id)}, {"Broker", ObjRef{0}}}));
+            FakeCore::Reply r;
+            r.payload = BinaryWriter().flexInt(int64_t(body.size())).raw(body.data()).data();
+            return r;
+        });
+        core.on("Library::GetAlbumLites(System.Collections.Generic.IEnumerable", [&core, objects, refList](const FakeCore::Call &) {
             FakeCore::Reply r;
             r.before = objects(core);
             r.payload = refList({9801, 9802});
@@ -2414,6 +2427,7 @@ TEST_CASE(loomd2SelectionBar)
     CHECK(contains(sa, "VirtualAlbumLiteQuery::GetSelected(Base.ResultCallback<System.Collections.Generic.IList<Sooloos.Broker.Api.AlbumBase>>)"));
     CHECK(contains(sa, "VirtualAlbumLiteQuery::SelectNone(Base.ResultCallback)"));
     CHECK(sa.find("::SelectAll(") < sa.find("::GetSelected(") && sa.find("::GetSelected(") < sa.find("::SelectNone("));
+    CHECK(contains(sa, "Library::GetAlbumLites("));
     CHECK_EQ(jint(jget(props(21), "trackMenu"), "count"), 2);
 
     // Delete tags: one Library::DeleteTags with both.

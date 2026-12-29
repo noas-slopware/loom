@@ -18,6 +18,7 @@ using loom::base::Bytes;
 PagedQuery2::PagedQuery2(std::string kind, std::vector<std::string> roles, RowMapper mapper, loom::base::Loop &loop)
     : Model(std::move(roles))
     , m_loop(loop)
+    , m_collectTimer(loop)
     , m_kind(std::move(kind))
     , m_mapper(std::move(mapper))
     , m_free(loop)
@@ -46,30 +47,131 @@ void PagedQuery2::selectAll(std::function<void(std::vector<uint64_t>)> cb)
     }
     // VirtualQuery<API_LITE, API_BASE>: GetSelected answers IList<API_BASE> (TypeDirectory: VirtualAlbumLiteQuery ->
     // AlbumBase, VirtualPerformerLiteQuery -> PerformerBase, VirtualTrackLiteQuery -> TrackBase, VirtualWorkLiteQuery ->
-    // WorkBase, VirtualHistoryPlayQuery -> HistoryPlayBase).
+    // WorkBase).
     const std::string type = liteType();
-    const std::string base = m_kind == "HistoryPlay" || type == "VirtualHistoryPlayQuery" ? std::string("HistoryPlayBase") : m_kind + "Base";
+    if (m_kind == "HistoryPlay" || type == "VirtualHistoryPlayQuery") {
+        collectPages(std::move(cb));   // a HistoryPlayLink can't be looked up by its id
+        return;
+    }
     const uint64_t query = m_queryOid;
     const uint64_t generation = m_generation;
     const loom::base::Guard self = m_life.guard();
     auto done = std::make_shared<std::function<void(std::vector<uint64_t>)>>(std::move(cb));
-    m_session->call(query, type, "SelectAll", {"ResultCallback"}, {}, [this, self, query, generation, type, base, done](const CallResult &r) {
+    m_session->call(query, type, "SelectAll", {"ResultCallback"}, {}, [this, self, query, generation, type, done](const CallResult &r) {
         if (!self || !sessionAlive() || generation != m_generation || !r.success) {
+            loom::base::logWarning("loom: {}.SelectAll failed: {}", type, r.success ? "the list was asked for again meanwhile" : r.status);
             (*done)({});
             return;
         }
-        m_session->call(query, type, "GetSelected", {"ResultCallback<IList<" + base + ">>"}, {},
+        m_session->call(query, type, "GetSelected", {"ResultCallback<IList<" + m_kind + "Base>>"}, {},
                         [this, self, query, generation, type, done](const CallResult &got) {
-            std::vector<uint64_t> oids;
-            if (self && sessionAlive() && got.success)
-                for (const Value &v : m_session->graph().decodeListReturn(got.payload))
-                    if (v.isRef() && v.refOid())
-                        oids.push_back(v.refOid());
             if (self && sessionAlive() && generation == m_generation)
                 m_session->call(query, type, "SelectNone", {"ResultCallback"}, {}, [](const CallResult &) {});
-            (*done)(std::move(oids));
+            if (!self || !sessionAlive() || !got.success) {
+                loom::base::logWarning("loom: {}.GetSelected failed: {}", type, got.status);
+                (*done)({});
+                return;
+            }
+            resolveLinks(m_kind, got.payload, std::move(*done));
         }, 30000);
     }, 15000);
+}
+
+// The Core answers a selection as links ({AlbumId, Broker}, {TrackId, Broker}, ...), not object refs; Library.Get<Kind>Lites(
+// IEnumerable<long>) gives the objects the rest of loomd (menus, play, editors) works with. All of them or none: a selection
+// is never acted on in part.
+void PagedQuery2::resolveLinks(const std::string &kind, const Bytes &payload, std::function<void(std::vector<uint64_t>)> done)
+{
+    std::vector<uint64_t> refs, ids;
+    for (const Value &v : m_session->graph().decodeListReturn(payload)) {
+        if (v.isRef() && v.refOid())
+            refs.push_back(v.refOid());
+        else if (v.isMap())
+            if (const auto it = v.mapRef().find(kind + "Id"); it != v.mapRef().end() && it->second.toLongLong())
+                ids.push_back(uint64_t(it->second.toLongLong()));
+    }
+    if (ids.empty()) {
+        done(std::move(refs));
+        return;
+    }
+    // IEnumerable<long>: length-prefixed integer(count) + one long each, the refCollection layout.
+    const loom::base::Guard self = m_life.guard();
+    const std::string method = "Get" + kind + "Lites";
+    m_session->call(m_session->serviceOid("Library"), "Library", method, {"IEnumerable<long>", "ResultCallback<IList<" + kind + "Lite>>"},
+                    Args().refCollection(ids).data(), [this, self, method, asked = ids.size(), refs, done](const CallResult &lites) mutable {
+        const size_t want = refs.size() + asked;
+        if (self && sessionAlive() && lites.success)
+            for (const Value &v : m_session->graph().decodeListReturn(lites.payload))
+                if (v.isRef() && v.refOid())
+                    refs.push_back(v.refOid());
+        if (refs.size() != want) {
+            loom::base::logWarning("loom: Library.{}: {}, {} of {} came", method, lites.status, refs.size(), want);
+            refs.clear();
+        }
+        done(std::move(refs));
+    }, 30000);
+}
+
+// Every object of the list, page by page.
+void PagedQuery2::collectPages(std::function<void(std::vector<uint64_t>)> cb)
+{
+    endCollecting(false);
+    if (!m_total) {
+        cb({});
+        return;
+    }
+    m_collect = {std::move(cb), {}, 0, m_total};
+    m_collectTimer.setSingleShot(true);
+    m_collectTimer.setInterval(15000);   // for each page
+    m_collectTimer.setCallback([this] { endCollecting(false); });
+    collectPage();
+}
+
+void PagedQuery2::collectPage()
+{
+    while (m_collect.done) {
+        if (m_total != m_collect.total) {   // something was played or deleted meanwhile: not the list that was on the screen
+            endCollecting(false);
+            return;
+        }
+        const auto it = m_pageElements.find(m_collect.page);
+        if (it == m_pageElements.end()) {
+            m_collectTimer.start();
+            requestPage(m_collect.page);
+            return;
+        }
+        const ObjectGraph &g = m_session->graph();
+        for (const uint64_t e : it->second) {
+            const RoonObject *el = m_directElements ? nullptr : g.object(e);
+            const uint64_t data = m_directElements ? e : el ? el->ref("Data") : 0;
+            if (!data || !g.object(data))
+                return;   // its object comes in the same batch: at the FLUSH
+        }
+        for (const uint64_t e : it->second) {
+            const uint64_t data = m_directElements ? e : g.object(e)->ref("Data");
+            m_session->retain(data);   // the page may be let go of before the last one is here
+            m_collect.oids.push_back(data);
+        }
+        ++m_collect.page;
+        if (int(m_collect.oids.size()) >= m_collect.total || it->second.empty()) {
+            endCollecting(int(m_collect.oids.size()) == m_collect.total);
+            return;
+        }
+    }
+}
+
+void PagedQuery2::endCollecting(bool whole)
+{
+    if (!m_collect.done)
+        return;
+    m_collectTimer.stop();
+    const Collecting c = std::exchange(m_collect, {});
+    if (!whole)
+        loom::base::logWarning("loom: {}: {} of {} rows came", liteType(), c.oids.size(), c.total);
+    c.done(whole ? c.oids : std::vector<uint64_t>());
+    if (sessionAlive())
+        for (const uint64_t o : c.oids)
+            m_session->release(o);
 }
 
 void PagedQuery2::selectRecursiveTracks(const std::vector<uint64_t> &dataOids, std::function<void(std::vector<uint64_t>)> cb)
@@ -118,39 +220,14 @@ void PagedQuery2::selectRecursiveTracks(const std::vector<uint64_t> &dataOids, s
                 (*done)({});
                 return;
             }
-            // The Core answers the tracks as TrackLink values ({TrackId, Broker}), not object refs; Library.GetTrackLites(
-            // IEnumerable<long>) gives the TrackLite objects the rest of loomd (menus, play, editors) works with.
-            std::vector<uint64_t> refs;
-            std::vector<uint64_t> trackIds;
-            for (const Value &v : m_session->graph().decodeListReturn(got.payload)) {
-                if (v.isRef() && v.refOid())
-                    refs.push_back(v.refOid());
-                else if (v.isMap())
-                    if (const auto it = v.mapRef().find("TrackId"); it != v.mapRef().end() && it->second.toLongLong() > 0)
-                        trackIds.push_back(uint64_t(it->second.toLongLong()));
-            }
-            if (trackIds.empty()) {
-                (*done)(std::move(refs));
-                return;
-            }
-            // GetTrackLites(IEnumerable<long>): length-prefixed integer(count) + one long each, the refCollection layout.
-            m_session->call(m_session->serviceOid("Library"), "Library", "GetTrackLites",
-                            {"IEnumerable<long>", "ResultCallback<IList<TrackLite>>"}, Args().refCollection(trackIds).data(),
-                            [this, self, done, refs](const CallResult &lites) mutable {
-                if (self && sessionAlive() && lites.success)
-                    for (const Value &v : m_session->graph().decodeListReturn(lites.payload))
-                        if (v.isRef() && v.refOid())
-                            refs.push_back(v.refOid());
-                if (!lites.success)
-                    loom::base::logWarning("loom: Library.GetTrackLites failed: {}", lites.status);
-                (*done)(std::move(refs));
-            }, 30000);
+            resolveLinks("Track", got.payload, std::move(*done));
         }, 30000);
     }, 15000);
 }
 
 void PagedQuery2::clear()
 {
+    endCollecting(false);
     if (sessionAlive() && m_queryOid && m_session->state() == Session::State::Ready) {
         const std::string liteType = this->liteType();
         for (int page : m_retained) {
@@ -191,12 +268,13 @@ void PagedQuery2::start(Session *session, const Fields &criteria)
     setLoading(true);
     m_closedConn = session->closed.scoped([this](const std::string &) {
         // The session is gone with everything it held; just drop our view of it.
+        m_session = nullptr;
+        m_sessionAlive = {};
+        endCollecting(false);
         m_eventConn.disconnect();
         m_changeConn.disconnect();
         m_rowOf.clear();
         m_changedRows.clear();
-        m_session = nullptr;
-        m_sessionAlive = {};
         m_queryOid = 0;
         m_pageElements.clear();
         m_retained.clear();
@@ -255,6 +333,7 @@ void PagedQuery2::start(Session *session, const Fields &criteria)
             // At the end of the batch, so objects an update points at (a new Image, AlbumFormat) are in.
             for (int row : std::exchange(m_changedRows, {}))
                 refreshRow(row);
+            collectPage();
         });
         m_changeConn = session->graph().objectChanged.scoped([this](uint64_t oid, const std::string &, bool created) {
             if (created)
