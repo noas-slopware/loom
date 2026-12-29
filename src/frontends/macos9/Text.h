@@ -31,4 +31,6 @@ void drawText(std::string_view utf8, const Rect &box, ThemeFontID font = kThemeV
 
 int textWidth(std::string_view utf8, ThemeFontID font = kThemeViewsFont, ScriptCode first = kAnyScript);
 
+inline std::string counted(int n, const std::string &one) { return std::to_string(n) + " " + one + (n == 1 ? "" : "s"); }
+
 } // namespace loom::macos9

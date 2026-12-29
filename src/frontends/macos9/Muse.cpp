@@ -459,25 +459,24 @@ Entries presetMenu(const Json &presets, std::function<void(const std::string &oi
     return out;
 }
 
+struct Pick {
+    std::string name, note, oid;
+};
+
 // Hundreds of them: a list to look through, not a menu.
-void chooseManufacturer(std::function<void(const std::string &oid)> chosen)
+void pickOne(const std::string &title, const std::string &none, std::vector<Pick> from, std::function<void(const std::string &oid)> chosen)
 {
-    struct Maker {
-        std::string name, low, oid;
-        int count;
-    };
-    const auto all = std::make_shared<std::vector<Maker>>();
-    for (const Json &x : asArray(jget(Backend::get().prop("dspHeadphoneDb"), "vendors")))
-        all->push_back({jstr(x, "name"), base::toLowerAscii(jstr(x, "name")), jstr(x, "oid"), jint(x, "count")});
-    std::sort(all->begin(), all->end(), [](const Maker &a, const Maker &b) { return a.low < b.low; });
+    std::stable_sort(from.begin(), from.end(), [](const Pick &a, const Pick &b) { return base::toLowerAscii(a.name) < base::toLowerAscii(b.name); });
+    const auto all = std::make_shared<const std::vector<Pick>>(std::move(from));
     const auto shown = std::make_shared<std::vector<std::string>>();
-    auto d = std::make_unique<Dialog>("Choose Manufacturer", 300, 300);
+    auto d = std::make_unique<Dialog>(title, 320, 300);
     Dialog *raw = d.get();
     auto *label = raw->add<Label>(kThemeSystemFont, teFlushRight);
     label->set("Find:");
     auto *find = raw->add<TextField>();
     auto *list = raw->add<CheckList>();
-    list->empty = "No manufacturer is called that";
+    list->empty = none;
+    list->picked = [](int) {};   // the line that is chosen is seen
     raw->button("Choose", [=] {
         const int i = list->current();
         if (i < 0 || size_t(i) >= shown->size())
@@ -496,10 +495,10 @@ void chooseManufacturer(std::function<void(const std::string &oid)> chosen)
         const std::string q = base::toLowerAscii(base::trimmed(find->text()));
         std::vector<CheckList::Line> lines;
         shown->clear();
-        for (const Maker &m : *all)
-            if (q.empty() || m.low.find(q) != std::string::npos) {
-                lines.push_back({m.name, counted(m.count, "model"), -1});
-                shown->push_back(m.oid);
+        for (const Pick &p : *all)
+            if (q.empty() || base::toLowerAscii(p.name).find(q) != std::string::npos) {
+                lines.push_back({p.name, p.note, -1});
+                shown->push_back(p.oid);
             }
         list->set(std::move(lines));
         list->setCurrent(0);
@@ -674,7 +673,10 @@ void MuseWindow::headphones(std::vector<FormRow> &rows, const Json &item)
     const Json vendors = asArray(jget(db, "vendors")), products = asArray(jget(db, "products"));
     if (!vendors.empty()) {
         rows.push_back({.kind = RowKind::Buttons, .actions = {{"Choose Manufacturer…", [this, sub] {
-                                                               chooseManufacturer([this, sub](const std::string &oid) {
+                                                               std::vector<Pick> from;
+                                                               for (const Json &x : asArray(jget(Backend::get().prop("dspHeadphoneDb"), "vendors")))
+                                                                   from.push_back({jstr(x, "name"), counted(jint(x, "count"), "model"), jstr(x, "oid")});
+                                                               pickOne("Choose Manufacturer", "No manufacturer is called that", std::move(from), [this, sub](const std::string &oid) {
                                                                    m_product = -1;
                                                                    call("dspHeadphoneBrowse", Json{{"oid", sub}, {"vendor", oid}});
                                                                });
@@ -684,14 +686,21 @@ void MuseWindow::headphones(std::vector<FormRow> &rows, const Json &item)
         rows.push_back(note("No matches for “" + q + "”."));
     if (!products.empty()) {
         m_product = std::clamp(m_product, 0, int(products.size()) - 1);
-        FormRow p{.kind = RowKind::Choice, .id = "product", .label = "Model", .current = m_product};
-        for (const Json &x : products)
-            p.options.push_back(jstr(x, "vendor") + " " + jstr(x, "name"));
-        p.chosen = [this](int i) {
-            m_product = i;
-            refresh();
-        };
-        rows.push_back(std::move(p));
+        const Json &now = products[size_t(m_product)];
+        rows.push_back({.kind = RowKind::Fact, .label = "Model", .text = jstr(now, "vendor") + " " + jstr(now, "name")});
+        if (products.size() > 1)
+            rows.push_back({.kind = RowKind::Buttons, .actions = {{"Choose Model…", [this] {
+                                                                   std::vector<Pick> from;
+                                                                   for (const Json &x : asArray(jget(Backend::get().prop("dspHeadphoneDb"), "products")))
+                                                                       from.push_back({jstr(x, "vendor") + " " + jstr(x, "name"), counted(jint(x, "count"), "preset"), jstr(x, "oid")});
+                                                                   pickOne("Choose Model", "No model is called that", std::move(from), [this](const std::string &oid) {
+                                                                       const Json have = asArray(jget(Backend::get().prop("dspHeadphoneDb"), "products"));
+                                                                       for (size_t i = 0; i < have.size(); ++i)
+                                                                           if (jstr(have[i], "oid") == oid)
+                                                                               m_product = int(i);
+                                                                       refresh();
+                                                                   });
+                                                               }}}});
         if (asArray(jget(products[size_t(m_product)], "presets")).empty())
             rows.push_back(note("No presets found for this headphone model."));
         for (const Json &x : asArray(jget(products[size_t(m_product)], "presets"))) {

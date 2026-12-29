@@ -5,6 +5,7 @@
 #include "Files.h"
 #include "Images.h"
 #include "Sheets.h"
+#include "Text.h"
 
 #include "base/Strings.h"
 #include "base/Loop.h"
@@ -42,7 +43,6 @@ using Rows_ = std::vector<FormRow>;
 using Pending = std::shared_ptr<Json>;
 const Json &prop(const std::string &name) { return Backend::get().prop(name); }
 void call(const std::string &method, const Json &args = Json::object()) { Backend::get().call(method, args); }
-std::string counted(int n, const std::string &one) { return std::format("{} {}{}", n, one, n == 1 ? "" : "s"); }
 std::string clock(double seconds) { return std::format("{}:{:02}", int(seconds) / 60, int(seconds) % 60); }
 std::string shown(const Json &v) { return v.is_null() ? "" : v.is_string() ? v.get<std::string>() : v.is_boolean() ? (v.get<bool>() ? "Yes" : "No") : v.dump(); }
 

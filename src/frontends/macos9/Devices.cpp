@@ -2,6 +2,7 @@
 
 #include "App.h"
 #include "Sheets.h"
+#include "Text.h"
 
 #include "base/Strings.h"
 #include "daemon2/Ipc.h"
@@ -26,7 +27,6 @@ using Rows_ = std::vector<FormRow>;
 const Json &prop(const char *name) { return Backend::get().prop(name); }
 void call(const std::string &method, const Json &args = Json::object()) { Backend::get().call(method, args); }
 std::string outputName(const Json &o) { return !jstr(o, "endpointName").empty() ? jstr(o, "endpointName") : !jstr(o, "name").empty() ? jstr(o, "name") : "Unnamed"; }
-std::string counted(int n, const char *one) { return std::format("{} {}{}", n, one, n == 1 ? "" : "s"); }
 
 // ---- device setup
 
