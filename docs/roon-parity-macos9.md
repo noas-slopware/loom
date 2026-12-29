@@ -405,12 +405,12 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-72 | All album versions page | none | n/a (nothing in Roon 2.75 opens it) |
 | DT-73 | Generic view-all page | Artist page | in the code Browser.cpp |
 | DT-74 | Other view-all pages | Artist page | in the code Pages.cpp (All these strips are on the page; their missing filter is counted at DT-73.) |
-| DT-75 | Essentials strip (Drops) | Artist page | in the code Pages.cpp |
+| DT-75 | Essentials strip (Drops) | Artist page | done Pages.cpp:1411 |
 | DT-76 | Hide / show Essentials | Artist page | in the code Pages.cpp (Hide link at Pages.cpp:947; setting at Preferences.cpp:109) |
 | DT-77 | Essentials deck player | Artist page | different Extras.cpp (Menus and windows instead of the card deck: a table with Play, Stop and Listen Later.) |
-| DT-78 | Card menu | Artist page | in the code Extras.cpp (Album button; Contribute is excluded) |
+| DT-78 | Card menu | Artist page | done Extras.cpp:152 (Album button; Contribute is excluded) |
 | DT-79 | Muted and retry overlays | Artist page | different Extras.cpp (Failure is an alert; no card overlays in a table.) |
-| DT-80 | Drops info dialog | Artist page | in the code Extras.cpp (About Drops dialog with Roon's text.) |
+| DT-80 | Drops info dialog | Artist page | done Extras.cpp:210 (About Drops dialog with Roon's text.) |
 | DT-81 | Drops create dialog | none | excluded (Roon identity: Drops contribution) |
 | DT-82 | Drops license report | none | n/a (a developer surface) |
 | DT-83 | Drops web view PoC | none | n/a (dev/test) |
