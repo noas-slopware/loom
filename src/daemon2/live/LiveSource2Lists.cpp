@@ -874,8 +874,9 @@ Json LiveSource2::queueRow(size_t row) const
 namespace {
 
 // The revisions of every object queueRow() reads for an item, and `where` it is in the queue, as one number.
-// `there`: the row can be shown. `complete`: nothing in it is still on its way.
-uint64_t queueRowState(const ObjectGraph &g, uint64_t itemOid, uint64_t where, bool *there, bool *complete)
+// `there`: the row can be shown. `complete`: nothing in it is still on its way. `before`: the state it was complete in the
+// last time, 0 when it wasn't: what is the same is still complete, without going through its people again.
+uint64_t queueRowState(const ObjectGraph &g, uint64_t itemOid, uint64_t where, uint64_t before, bool *there, bool *complete)
 {
     *there = *complete = false;
     uint64_t state = where;
@@ -908,6 +909,10 @@ uint64_t queueRowState(const ObjectGraph &g, uint64_t itemOid, uint64_t where, b
             use(c.get("Performer").refOid());
     if (const RoonObject *performance = use(t->ref("Performance")))
         use(performance->ref("Work"));
+    if (before && state == before) {
+        *there = *complete = true;
+        return state;
+    }
     *there = !t->field("Title").toString().empty();
     bool people = true;
     trackArtists(g, *t, &people);
@@ -950,12 +955,28 @@ void LiveSource2::fillQueue()
     m_queueProfiles = std::move(profileNames);
     m_queueRows.reserve(m_queueItems.size());
     bool complete = true;
+    // An item's row of the last time: mostly the one after the last that was found.
+    std::unordered_map<uint64_t, size_t> places;
+    size_t next = 0;
+    const auto before = [&](uint64_t item) -> uint64_t {
+        if (next >= old.size() || old[next].item != item) {
+            if (places.empty())
+                for (size_t k = 0; k < old.size(); ++k)
+                    places.emplace(old[k].item, k);
+            const auto it = places.find(item);
+            if (it == places.end())
+                return 0;
+            next = it->second;
+        }
+        const QueueRow &row = old[next++];
+        return row.complete ? row.state : 0;
+    };
     for (int i = 0; i < int(m_queueItems.size()); ++i) {
         const uint64_t place = current < 0 ? 0 : i < current ? 1 : i == current ? 2 : 3;
         QueueRow row{m_queueItems[size_t(i)], 0, i};
-        bool there = false, whole = false;
-        row.state = queueRowState(g, row.item, common * 4 + place, &there, &whole);
-        complete = complete && whole;
+        bool there = false;
+        row.state = queueRowState(g, row.item, common * 4 + place, before(row.item), &there, &row.complete);
+        complete = complete && row.complete;
         if (there)
             m_queueRows.push_back(row);
     }

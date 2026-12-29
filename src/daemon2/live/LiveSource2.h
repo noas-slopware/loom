@@ -175,6 +175,7 @@ private:
     struct QueueRow {
         uint64_t item = 0, state = 0;
         int index = 0;
+        bool complete = false;   // nothing in it is still on its way
     };
     std::vector<QueueRow> m_queueRows;
     int m_queueCurrent = 0;
