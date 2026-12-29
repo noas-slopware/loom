@@ -138,7 +138,7 @@ Kirigami.ScrollablePage {
         detailsLoader.item.openFor(first, last, tab || "Genres");
     }
     // Screenshot hooks ("home@shotListening", "home@shotMovePlays").
-    function shotListening(tab) { page.openDetails(0, 7, tab || "Genres"); }
+    function shotListening(tab) { page.openDetails(0, 6, tab || "Genres"); }
     Loader {
         id: moveLoader
         active: false
@@ -919,7 +919,7 @@ Kirigami.ScrollablePage {
                             text: page.fmtHm(listeningCard.l ? listeningCard.l.total : 0)
                             color: totalButton.hovered ? Kirigami.Theme.linkColor : Kirigami.Theme.textColor
                         }
-                        onClicked: page.openDetails(0, listeningCard.dayCount, "Genres")
+                        onClicked: page.openDetails(0, listeningCard.dayCount - 1, "Genres")
                         Accessible.name: "Listening details, all four weeks"
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                     }
@@ -948,7 +948,7 @@ Kirigami.ScrollablePage {
                             readonly property var week: listeningCard.weeks[w]
                             Layout.fillWidth: true
                             implicitHeight: Kirigami.Units.gridUnit * 1.6
-                            onClicked: page.openDetails(listeningCard.starts[w], listeningCard.starts[w + 1], "Genres")
+                            onClicked: page.openDetails(listeningCard.starts[w], listeningCard.starts[w + 1] - 1, "Genres")
                             Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                             Controls.ToolTip.text: listeningCard.weekNames[Math.min(wk.index, 3)] + ": " + page.fmtHm(wk.week.minutes)
@@ -1021,7 +1021,7 @@ Kirigami.ScrollablePage {
                                     readonly property real size: f <= 0 ? Kirigami.Units.smallSpacing : listeningCard.dot * (f < 0.34 ? 0.45 : f < 0.67 ? 0.7 : 0.95)
                                     implicitWidth: listeningCard.dot * 1.5
                                     implicitHeight: listeningCard.dot
-                                    onClicked: page.openDetails(dayIndex, dayIndex + 1, "Genres")
+                                    onClicked: page.openDetails(dayIndex, dayIndex, "Genres")
                                     Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                                     Controls.ToolTip.text: Qt.formatDate(listeningCard.dayDate(dayIndex), "dddd, MMMM d") + ": " + page.fmtHm(modelData)

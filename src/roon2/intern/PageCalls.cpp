@@ -110,7 +110,7 @@ Call getOneBoxRecommendedPerformers(const Bytes &profile, const std::vector<std:
 Call profileListeningDetails(int firstDay, int lastDay)
 {
     return {"ProfileListening", "GetDetails", {"int", "int", "ResultCallback<ProfileListeningDetails>"},
-            Args().integer(firstDay).integer(lastDay).data()};
+            Args().integer(firstDay).integer(lastDay + 1).data()};   // the Core stops before its second index: one day is (n, n + 1)
 }
 
 Call getMix(const Bytes &mixId, const std::vector<std::string> &languages)

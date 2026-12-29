@@ -913,7 +913,7 @@ TEST_CASE(pageCallsMatchCatalog)
     CHECK_EQ(dismissRecommendations("NewReleasesForYou", {901}).args, Args().str("NewReleasesForYou").data() + fromHex("03018705"));
     // GetRecentsv2: ref(profile) + str(type) + list of str.
     CHECK_EQ(toHex(getRecentsV2(7, "played", {"en"}).args), "07" "06706c61796564" "04" "01" "02656e");
-    CHECK_EQ(toHex(profileListeningDetails(3, 9).args), "0309");
+    CHECK_EQ(toHex(profileListeningDetails(3, 9).args), "030a");   // through day 9
     CHECK_EQ(moveFolder(folder, dest).args, Args().sooid(folder).sooid(dest).data());
     CHECK_EQ(toHex(commitImprovements({901}).args), "03018705");
     CHECK_EQ(favoriteOrBanFolder(prof, 901, FavBan::Ban).args, Args().sooid(prof).data() + fromHex("8705" "02"));

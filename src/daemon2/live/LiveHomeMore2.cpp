@@ -532,7 +532,7 @@ bool LiveSource2::handleHomeMoreCommand(const std::string &command, const Json &
             // Header (time_span_type): "Since " + date, the date alone, or "Week of " + date; the range in month / day.
             const std::string span = field("TimeSpanType").toString();
             const loom::base::DateTime a = loom::base::fromDotnetTicks(field("FirstDay").toLongLong());
-            const loom::base::DateTime b = loom::base::fromDotnetTicks(field("LastDay").toLongLong());
+            const loom::base::DateTime b = loom::base::fromDotnetTicks(field("LastDay").toLongLong() - 864000000000LL);   // the day after the last one
             const std::string firstDay = loom::base::localeDateFormat(a.date, "MMMM d, yyyy");
             const std::string header = span == "since" ? "Since " + firstDay : span == "weekof" ? "Week of " + firstDay : firstDay;
             Json out = Json::object();

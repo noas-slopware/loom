@@ -178,7 +178,7 @@ void App::openListeningDetails()
             std::string line;
             int total = 0;
             for (const auto &d : jget(w, "days")) {
-                total += jint(d, "minutes");
+                total += d.is_number() ? d.get<int>() : jint(d, "minutes");
                 ++idx;
             }
             const int last = idx - 1;
