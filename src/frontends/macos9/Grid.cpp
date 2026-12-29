@@ -68,7 +68,12 @@ std::pair<std::string, std::string> halves(const std::string &title, int width)
 
 } // namespace
 
-void paintCover(const CellText &t, const Rect &c, Icon icon, bool selected)
+int coverHeight(const CellText &t)
+{
+    return coverSide() + 32 + (halves(t.title, coverCell() - 8).second.empty() ? 0 : 14) + (t.note.empty() ? t.subtitle.empty() ? 0 : 14 : 27);
+}
+
+void paintCover(const CellText &t, const Rect &c, Icon icon, bool selected, bool noted)
 {
     const int kSide = coverSide(), kWidth = coverCell();
     const Rect art = box(c.left + (kWidth - kSide) / 2, c.top, kSide, kSide);
@@ -103,7 +108,7 @@ void paintCover(const CellText &t, const Rect &c, Icon icon, bool selected)
     const RGBColor dark = {0x6666, 0x6666, 0x6666};
     RGBForeColor(&dark);
     drawText(t.subtitle, inset(line, 2, 0), kThemeViewsFont, teCenter);
-    if (!t.note.empty() && heightOf(c) >= coverHeight(true)) {
+    if (!t.note.empty() && noted) {
         OffsetRect(&line, 0, 13);
         drawText(t.note, inset(line, 2, 0), kThemeViewsFont, teCenter);
     }
@@ -205,7 +210,7 @@ void Grid::paintContent(const Rect &r, int top, int bottom)
 {
     if (!rows.count()) {
         const Rect all = inner();
-        drawMessage(rows.loading() ? "Loading…" : empty, box(all.left + 8, all.top + heightOf(all) / 3, widthOf(all) - 16, 16));
+        drawMessage(rows.message(empty), box(all.left + 8, all.top + heightOf(all) / 3, widthOf(all) - 16, 16));
         return;
     }
     const int n = columns();
@@ -216,7 +221,7 @@ void Grid::paintContent(const Rect &r, int top, int bottom)
         if (row.empty())
             continue;
         const CellText t = cell(row);
-        paintCover(t, c, icon, m_selection.contains(i));
+        paintCover(t, c, icon, m_selection.contains(i), m_noted);
     }
 }
 

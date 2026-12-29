@@ -393,8 +393,10 @@ void PageHead::paint()
     const int top = frame.top + 4, n = side();
     for (size_t i = 0; i < m_pictures.size(); ++i)
         Images::get().draw({m_pictures[i], n}, box(left + int(i % 2) * n, top + int(i / 2) * n, n, n));
-    if (!m_pictures.empty())
-        left += 64 + 10;
+    if (!m_pictures.empty()) {
+        drawFrame(box(left, top, 64, 64));
+        left += 64 + 12;
+    }
     std::vector<Piece> pieces;
     int script = 0;
     bool cut = false;

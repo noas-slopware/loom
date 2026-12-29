@@ -1171,7 +1171,7 @@ Pages::Blocks Pages::album()
     if (std::any_of(t.rows.begin(), t.rows.end(), [](const Json &r) { return jbool(r, "hasLyrics") || jbool(r, "hasLrc"); }))
         t.columns.push_back({"", 48, [](const Json &r) { return std::string(jbool(r, "hasLyrics") || jbool(r, "hasLrc") ? "Lyrics" : ""); }});
     t.columns.push_back({"", 32, [](const Json &r) { return std::string(jbool(r, "favorite") ? "♥" : ""); }, {}, teCenter});
-    t.columns.push_back({"", 30, [](const Json &r) { const int n = jint(r, "plays"); return n > 0 ? std::to_string(n) : std::string(); }, {}, teFlushRight});
+    t.columns.push_back({"", 58, [](const Json &r) { const int n = jint(r, "plays"); return n > 0 ? count(n, "play", "plays") : std::string(); }, {}, teFlushRight});
     t.columns.push_back({"", 46, [](const Json &r) { return clock(jint(r, "length")); }, {}, teFlushRight});
     t.dimmed = [](const Json &r) { return jbool(r, "hidden") || (jget(r, "available").is_boolean() && !jbool(r, "available")); };
     t.bold = [](const Json &r) {

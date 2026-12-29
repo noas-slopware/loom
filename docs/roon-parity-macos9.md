@@ -611,7 +611,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-38 | Disc page | Now Playing window | in the code Info.cpp (Disc art page.) |
 | NP-39 | "Artist photo" page (type Clean) | Now Playing window | in the code Info.cpp |
 | NP-40 | Gallery strip and PDFs | Now Playing window | in the code Info.cpp (Pictures and PDF buttons.) |
-| NP-41 | Lyrics page | Now Playing window | in the code Info.cpp (lyrics with the current line bold and kept in sight, click seeks) |
+| NP-41 | Lyrics page | Now Playing window | done Lyrics.cpp (line larger and in the middle, in step with the music; also in the Player) |
 | NP-42 | Credits page | Now Playing window | in the code Info.cpp (Label in credits links to albums.) |
 | NP-43 | Composition page | Now Playing window | in the code Info.cpp (title, Composed by, description texts) |
 | NP-44 | Review page | Now Playing window | in the code Info.cpp (album review with links and mentions) |

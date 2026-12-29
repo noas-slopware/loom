@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <iterator>
 
 namespace loom::macos9 {
 
@@ -100,6 +101,16 @@ std::string withoutAccent(UniChar c)
 }
 
 int g_larger = 0;
+
+// The traditional form of a simplified character, for a Mac without the Chinese fonts; 0: it has none.
+UniChar otherForm(UniChar c)
+{
+    static constexpr UniChar forms[][2] = {
+#include "Variants.inc"
+    };
+    const auto at = std::lower_bound(std::begin(forms), std::end(forms), c, [](const UniChar (&f)[2], UniChar x) { return f[0] < x; });
+    return at != std::end(forms) && (*at)[0] == c ? (*at)[1] : 0;
+}
 
 void useFont(ThemeFontID font, ScriptCode script)
 {
@@ -210,6 +221,15 @@ std::vector<TextRun> textRuns(std::string_view utf8, ScriptCode first)
             if (const std::string letter = used == 1 ? withoutAccent(u[at]) : std::string(); !letter.empty()) {
                 addText(smRoman, letter);
                 continue;
+            }
+            if (const UniChar form = used == 1 ? otherForm(u[at]) : UniChar(0)) {
+                const CFStringRef other = CFStringCreateWithCharacters(nullptr, &form, 1);
+                const auto c = std::ranges::find_if(scripts, [&](ScriptCode x) { return encode(other, CFRangeMake(0, 1), x, bytes) == 1; });
+                CFRelease(other);
+                if (c != scripts.end()) {
+                    addText(*c, bytes);
+                    continue;
+                }
             }
             if (u[at] != 0xfe0e && u[at] != 0xfe0f && u[at] != 0x200d)   // these only join or pick a style
                 addText(runs.empty() || runs.back().emoji ? ScriptCode(smRoman) : runs.back().script, "?");

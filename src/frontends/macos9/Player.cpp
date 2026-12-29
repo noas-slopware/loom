@@ -289,7 +289,7 @@ void PlayerWindow::refresh()
     const Json &path = App::get().backend.prop("signalPath");
     m_path->set(jstr(path, "label").empty() || title.empty() ? "" : jstr(path, "label"));
     m_modes->set(modes(zone, App::get().backend.prop("zoneSettings")));
-    if (const std::string tone = title.empty() ? "" : jstr(path, "tone"); std::exchange(m_tone, tone) != tone) {
+    if (const std::string tone = title.empty() || jstr(path, "tone") == "off" ? "" : jstr(path, "tone"); std::exchange(m_tone, tone) != tone) {
         const Rect around = inset(kLight, -1, -1);
         InvalWindowRect(ref(), &around);
     }
@@ -377,7 +377,7 @@ bool PlayerWindow::click(Point p)
         App::get().showNowPlaying();
     else if (PtInRect(p, &words))
         drawer(!m_open);
-    else if (PtInRect(p, &path) && !m_tone.empty() && m_tone != "off")
+    else if (PtInRect(p, &path) && !m_tone.empty())
         App::get().showInfo("signalPath");
     else if (PtInRect(p, &kSpeaker) && !m_output.empty())
         App::get().mute();

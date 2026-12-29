@@ -57,6 +57,7 @@ private:
 
 // A cover or photo in a thin frame with a shadow, `icon`'s own drawing until it is there. Up to 3 pixels outside `r`.
 void drawCover(const ImageKey &key, const Rect &r, Icon icon = Icon::Album);
+void drawFrame(const Rect &picture);   // the frame and shadow around it
 
 // One of them on white, fetched when it is wanted.
 class PictureView : public View {

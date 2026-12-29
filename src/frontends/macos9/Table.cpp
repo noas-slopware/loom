@@ -400,7 +400,7 @@ void Table::over()
     if (m_count || (empty.empty() && !rows.loading()))
         return;
     ForeColor(blackColor);
-    drawMessage(rows.loading() ? "Loading…" : empty, rect(frame.left + 8, frame.top + kHeader + 40, frame.right - 20, frame.top + kHeader + 56));
+    drawMessage(rows.message(empty), rect(frame.left + 8, frame.top + kHeader + 40, frame.right - 20, frame.top + kHeader + 56));
 }
 
 // Items are numbered from the top. For a descending column the browser turns the list round, and the backend has sorted

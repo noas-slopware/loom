@@ -310,7 +310,10 @@ void Window::zoom(Point where, short part)
 {
     if (!TrackBox(m_ref, where, part))
         return;
-    Point ideal = {0x7fff, 0x7fff};
+    // As large as the screen; more than that overflows where the system adds the window's place to it.
+    BitMap screen;
+    GetQDGlobalsScreenBits(&screen);
+    Point ideal = {short(heightOf(screen.bounds)), short(widthOf(screen.bounds))};
     if (Rect r; IsWindowInStandardState(m_ref, &ideal, &r))
         part = inZoomIn;
     else

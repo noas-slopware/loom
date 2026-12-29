@@ -275,7 +275,9 @@ void Page::lay(const Block &b, Laid &l, int width) const
         const int n = int(total(b)), per = perRow(), most = b.show && !m_toggled.contains(b.id + "+") ? per * b.show : n;
         l.shown = std::min(int(b.rows.size()), most);
         l.cut = n > per * std::max(1, b.show) && b.show;
-        l.cell = std::any_of(b.rows.begin(), b.rows.begin() + l.shown, [&](const Json &r) { return !b.cell(r).note.empty(); }) ? coverHeight(true) : coverHeight(false);
+        l.cell = coverSide() + 32;
+        for (int k = 0; k < l.shown; ++k)
+            l.cell = std::max(l.cell, coverHeight(b.cell(b.rows[size_t(k)])));
         l.height = (l.shown + per - 1) / per * l.cell;
         break;
     }
@@ -305,7 +307,9 @@ Rect Page::itemBox(Item i) const
     if (m_blocks[size_t(i.first)].kind == Block::Kind::Tracks)
         return box(kMargin, l.top + l.body + i.second * kRow, m_width - 2 * kMargin, kRow);
     const int per = perRow();
-    return box(kMargin - 12 + i.second % per * coverCell(), l.top + l.body + i.second / per * l.cell, coverCell(), l.cell);
+    // The last one ends where the lines above the shelves do.
+    const int step = per > 1 ? std::min(coverCell() * 5 / 4, (m_width - 2 * kMargin - coverSide()) / (per - 1)) : coverCell();
+    return box(kMargin - 12 + i.second % per * step, l.top + l.body + i.second / per * l.cell, coverCell(), l.cell);
 }
 
 // ---- drawing

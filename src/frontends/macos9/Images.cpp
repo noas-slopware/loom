@@ -272,6 +272,11 @@ void drawCover(const ImageKey &key, const Rect &r, Icon icon)
     Rect at = r;
     if (key.first.empty() || !Images::get().draw(key, r, &at))
         drawNothing(at = r, icon);
+    drawFrame(at);
+}
+
+void drawFrame(const Rect &at)
+{
     const RGBColor edge = {0x6666, 0x6666, 0x6666}, near = {0xAAAA, 0xAAAA, 0xAAAA}, far = {0xDDDD, 0xDDDD, 0xDDDD};
     const Rect frame = inset(at, -1, -1);
     RGBForeColor(&edge);

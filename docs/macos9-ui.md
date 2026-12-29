@@ -43,7 +43,7 @@ posts bytes with key code 0, which `TextField` puts together itself.
 | Window | Kind | Contents |
 |---|---|---|
 | Loom | document window, any number | the browser: header, source list, page, status line |
-| Player | document window without grow box | cover, title and artist, transport, seek slider, volume, zone pop-up |
+| Player | document window without grow box | cover, a display with the track, its time and a bar to drag in, transport, volume, zone pop-up, a triangle that opens the lyrics |
 | Now Playing | document window | large cover, credits, reviews, "on tour", waveform, signal path, lyrics |
 | Queue | document window | the queue as a list, Roon Radio below it |
 | Zones | document window | zones and their outputs, play and pause for each, volume for each output |
@@ -222,7 +222,15 @@ and Stop.
 
 **Sharing.** A link or a text can be copied, a picture card copied or saved. Mastodon and Bluesky are not in this port.
 
-**Lyrics** are Roon's. The current line is highlighted and the text scrolls by lines.
+**Lyrics** are Roon's. They are in the Player under its triangle, and in Now Playing beside the cover or on a page of their own.
+The line that is sung is larger, blue and in the middle. A click on a line goes there. After scrolling by hand the text stays
+put for a few seconds. One timer waits for the next line; nothing runs in between or while the music is paused.
+
+**Covers** have a thin frame and a shadow, titles have two lines, and an album or artist without a picture shows a record or a person.
+
+**Simplified Chinese** without the Chinese language kit is drawn in the traditional or Japanese form where the installed fonts
+have one (`tools/gen-macos9-variants.py`). A few characters have none and stay "?".
+
 The Lyrics window has a larger text size, which it remembers.
 
 ## Code (`src/frontends/macos9/`)

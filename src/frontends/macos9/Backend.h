@@ -71,6 +71,7 @@ public:
     int count() const;
     int total() const;
     bool loading() const;
+    std::string message(const std::string &empty) const;   // in place of rows; none before there is a server to ask
     Json row(int i) const;   // {} until it has come
     void want(int from, int n);
 

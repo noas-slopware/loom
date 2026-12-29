@@ -23,7 +23,8 @@ void setSmallCovers(bool on);
 base::Signal<> &coversResized();
 
 // A cell `coverCell()` wide: the picture, the title in one or two lines, and one or two lines more.
-void paintCover(const CellText &t, const Rect &cell, Icon icon, bool selected);
+void paintCover(const CellText &t, const Rect &cell, Icon icon, bool selected, bool noted = true);
+int coverHeight(const CellText &t);   // what this one needs
 
 class Grid : public Scroller {
 public:

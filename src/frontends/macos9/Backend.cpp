@@ -132,6 +132,11 @@ int Rows::all() const { return m_model ? m_model->count() : int(m_list.size()); 
 Json Rows::at(int i) const { return m_model ? m_model->get(i) : m_list[size_t(i)]; }
 int Rows::count() const { return m_words.empty() ? all() : int(m_found.size()); }
 int Rows::total() const { return m_words.empty() && m_model ? m_model->total() : count(); }
+std::string Rows::message(const std::string &empty) const
+{
+    return loading() ? "Loading…" : !m_id.empty() && base::jstr(Backend::get().prop("internalLink")) != "connected" ? "" : empty;
+}
+
 bool Rows::loading() const { return m_model ? m_model->loading() : !m_id.empty(); }
 Json Rows::row(int i) const
 {
