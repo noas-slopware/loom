@@ -572,11 +572,11 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ID | Feature | Where | Status |
 |---|---|---|---|
 | NP-01 | Now-playing block: cover, title, artists | Player window | done Player.cpp:102 (Player shows now playing.) |
-| NP-02 | Footer variants for internet-radio channel and audio input | Player window | in the code Player.cpp (Player shows radio and audio input lines filled by the backend.) |
+| NP-02 | Footer variants for internet-radio channel and audio input | Player window | done Player.cpp:286 (Player shows radio and audio input lines filled by the backend.) |
 | NP-03 | "No audio devices found" panel | Player window | not exercised Player.cpp:1 (Empty texts in Player and Zones.) |
 | NP-04 | Previous | Player window | done Player.cpp:214 (Previous button, Cmd-Left) |
 | NP-05 | Play / Pause | Player window | done Player.cpp:232 (Play/Pause button, Space; Stop is Cmd-.) |
-| NP-06 | Stop button | Player window | in the code Player.cpp (Stop is the Player button for streams, and in Controls.) |
+| NP-06 | Stop button | Player window | done Player.cpp:286 (Stop is the Player button for streams, and in Controls.) |
 | NP-07 | Next | Player window | done Player.cpp:102 (Next button, Cmd-Right) |
 | NP-08 | Skip and Back placeholders | Player window | in the code App.cpp (Skip replaces Next for skip-only streams.) |
 | NP-09 | Transport enable/disable from zone flags | Player window | done Player.cpp:285 (buttons follow the zone's can* flags) |
@@ -606,7 +606,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-33 | Work parts: "Part X of Y", chips, "N more..." | Now Playing window | in the code Queue.cpp (Play Now and Play From Here.) |
 | NP-34 | Format and quality line | Now Playing window | done Info.cpp:735 (Format fact, following the "Show the track's format" setting) |
 | NP-35 | Dynamic range and the loudness menu | Now Playing window | done Info.cpp:736 (Dynamic range with Learn more) |
-| NP-36 | Internet radio channel on Now Playing | Now Playing window | in the code Info.cpp (Station facts, Add/Remove My Live Radio and link.) |
+| NP-36 | Internet radio channel on Now Playing | Now Playing window | done Info.cpp:712 (Station facts, Add/Remove My Live Radio and link.) |
 | NP-37 | Audio input on Now Playing (Roon Connect, line input) | Now Playing window | not exercised Info.cpp:376 (Audio input source and Stop.) |
 | NP-38 | Disc page | Now Playing window | in the code Info.cpp (Disc art page.) |
 | NP-39 | "Artist photo" page (type Clean) | Now Playing window | done Info.cpp:36 |
@@ -616,9 +616,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-43 | Composition page | Now Playing window | done Info.cpp:616 (title, Composed by, description texts) |
 | NP-44 | Review page | Now Playing window | done Info.cpp:621 (album review with links and mentions) |
 | NP-45 | Review page: album metadata block | Now Playing window | done Info.cpp:543 (Album facts are in Review.) |
-| NP-46 | "About this album/composition" and "Mentioned in this ..." | Now Playing window | in the code Info.cpp (Texts in every language, titled by language.) |
+| NP-46 | "About this album/composition" and "Mentioned in this ..." | Now Playing window | done Info.cpp:617 (Texts in every language, titled by language.) |
 | NP-47 | Bio page | Now Playing window | done Info.cpp:582 |
-| NP-48 | Bio performer selector menu | Now Playing window | in the code Info.cpp (Performers menu) |
+| NP-48 | Bio performer selector menu | Now Playing window | done Info.cpp:37 (Performers menu) |
 | NP-49 | Background and blur options per page | Now Playing window | different (No blurred backgrounds on Mac OS 9.) |
 | NP-50 | Rotating album art ("Album art: Cycle through gallery") | Now Playing window | in the code Info.cpp (Pictures rotate.) |
 | NP-51 | Customize dialog | Now Playing window | done Info.cpp:513 (Customize pages dialog.) |
