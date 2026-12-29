@@ -1147,7 +1147,7 @@ void LiveSource2::loadDiscVersions(int disc, const std::string &memberKey)
                 int mqa;
             };
             std::vector<V> vs;
-            bool complete = true;
+            bool complete = al->field("AlternateVersionsReady").toBool();   // the streaming ones are looked up by the Core after the rest
             for (const char *group : {"LibraryGroupVersions", "LibraryOtherVersions", "StreamingVersions"}) {
                 uint64_t listOid = avObj ? avObj->ref(group) : 0;
                 if (!avObj) {

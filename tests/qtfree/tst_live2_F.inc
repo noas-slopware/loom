@@ -22,6 +22,7 @@ Bytes inlineDataList(uint64_t oid, int listType, const std::vector<Bytes> &items
 
 void extendForAgentF(FakeCore &core, const std::shared_ptr<AgentFTypes> &t)
 {
+    core.versionsLate = true;
     using PT = PropType;
     const std::string api = "Sooloos.Broker.Api.";
     core.simpleType(api + "PerformerTracksBrowser", {{"Groups", PT::Object}, {"FilterInfo", PT::Object}});

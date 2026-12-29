@@ -893,6 +893,8 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
             {
                 Json versions = Json::array();
                 const std::string selfKey = jstr(base, "key");
+                // The Core looks the streaming ones up by itself and says when it has them, which can be after the tracks.
+                complete = complete && al->field("AlternateVersionsReady").toBool();
                 // AlternateAlbumVersions may be an object or an inline struct.
                 const Value avField = al->field("AlternateAlbumVersions");
                 const RoonObject *avObj = avField.isRef() ? g.object(avField.refOid()) : nullptr;
@@ -918,8 +920,10 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                                 return xi == x.end() ? Value() : xi->second;
                             };
                             const RoonObject *va = g.object(x.empty() ? item.refOid() : xv("Album").refOid());
-                            if (!va || va->str("Title").empty())
+                            if (!va || va->str("Title").empty()) {
+                                complete = false;
                                 continue;
+                            }
                             Json row = albumRow(g, *va);
                             row["tracks"] = xv("TrackCount").toJson();
                             row["library"] = inLib;
@@ -1061,7 +1065,7 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
             m_roon.props().merge("album", std::move(album));
             page->shown = true;
             page->made = false;
-            if (complete)   // credits' people stream in a batch later; refill then
+            if (complete)   // credits' people and other versions come in a batch later; refill then
                 m_albumConn.disconnect();
             return true;
         };

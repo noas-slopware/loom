@@ -6954,6 +6954,8 @@ void LiveSource::showAlbum(quint64 albumLiteOid, const QVariantMap &base)
             {
                 QVariantList versions;
                 const QString selfKey = base.value(QStringLiteral("key")).toString();
+                // The Core looks the streaming ones up by itself and says when it has them, which can be after the tracks.
+                complete = complete && al->field(QStringLiteral("AlternateVersionsReady")).toBool();
                 // AlternateAlbumVersions may be an object or an inline struct.
                 const QVariant avField = al->field(QStringLiteral("AlternateAlbumVersions"));
                 const RoonObject *avObj = avField.metaType() == QMetaType::fromType<ObjRef>() ? g.object(avField.value<ObjRef>().oid) : nullptr;
@@ -6966,8 +6968,10 @@ void LiveSource::showAlbum(quint64 albumLiteOid, const QVariantMap &base)
                         for (const QVariant &item : list ? list->items : QVariantList{}) {
                             const QVariantMap x = item.metaType() == QMetaType::fromType<QVariantMap>() ? item.toMap() : QVariantMap{};
                             const RoonObject *va = g.object(x.isEmpty() ? item.value<ObjRef>().oid : x.value(QStringLiteral("Album")).value<ObjRef>().oid);
-                            if (!va || va->str(QStringLiteral("Title")).isEmpty())
+                            if (!va || va->str(QStringLiteral("Title")).isEmpty()) {
+                                complete = false;
                                 continue;
+                            }
                             QVariantMap row = albumRow(g, *va);
                             row.insert(QStringLiteral("tracks"), x.value(QStringLiteral("TrackCount")));
                             row.insert(QStringLiteral("library"), inLibrary);
@@ -7089,7 +7093,7 @@ void LiveSource::showAlbum(quint64 albumLiteOid, const QVariantMap &base)
                                                      : d.y > 0 ? QString::number(d.y) : QString());
             }
             self->m_roon->setAlbum(album);
-            if (complete)   // credits' people stream in a batch later; refill then
+            if (complete)   // credits' people and other versions come in a batch later; refill then
                 disconnect(self->m_albumConn);
         };
         self->m_albumConn = connect(&self->m_session->graph(), &ObjectGraph::flushed, self.data(), fill);
