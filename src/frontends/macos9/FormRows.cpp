@@ -55,6 +55,21 @@ void FormDialog::redo()
         m_started = form->start();
 }
 
+void FormDialog::fit()
+{
+    layout();   // or the form has no width yet, and no height
+    BitMap screen;
+    GetQDGlobalsScreenBits(&screen);
+    Rect now;
+    GetWindowBounds(ref(), kWindowContentRgn, &now);
+    const int more = form->contentHeight() - heightOf(form->frame), room = heightOf(screen.bounds) - 20 - 24 - 32;   // the menu bar, the title, the Control Strip
+    if (more <= 0 || heightOf(now) + more > room)
+        return;
+    MoveWindow(ref(), now.left, short(std::max(20 + 24, now.top - more / 2)), false);
+    SizeWindow(ref(), widthOf(now), short(heightOf(now) + more), true);
+    layout();
+}
+
 FormDialog *showForm(const std::string &title, int width, int height, std::set<std::string> props, std::function<std::vector<FormRow>(FormDialog &)> rows, const std::function<void(FormDialog &)> &buttons)
 {
     auto d = std::make_unique<FormDialog>(title, width, height, std::move(props), std::move(rows));
@@ -64,6 +79,7 @@ FormDialog *showForm(const std::string &title, int width, int height, std::set<s
     else
         raw->button("Done", {});
     raw->redo();
+    raw->fit();
     App::get().show(std::unique_ptr<Dialog>(std::move(d)));
     raw->redo();
     return raw;

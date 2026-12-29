@@ -53,6 +53,7 @@ public:
 
 protected:
     int contentHeight() const override { return m_height; }
+    friend class FormDialog;
     void paintContent(const Rect &r, int top, int bottom) override;
     bool clickContent(const EventRecord &e, Point p) override;
     void scrolled() override;

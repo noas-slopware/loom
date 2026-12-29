@@ -42,6 +42,7 @@ public:
     FormDialog(const std::string &title, int width, int height, std::set<std::string> props, std::function<std::vector<FormRow>(FormDialog &)> rows);
     ~FormDialog() override;
     void redo();
+    void fit();   // taller when all of it can be seen then
     Form *form;
     std::function<void()> closed;
 
