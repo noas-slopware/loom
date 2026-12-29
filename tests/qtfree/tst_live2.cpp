@@ -805,7 +805,7 @@ const std::set<std::string> &loomd2Additions()
                                              "performanceEndDate", "hasLyrics", "hasLrc", "playable", "corrupt", "kbps",
                                              "sectionName", "partName", "language", "sourceId", "mentions",
                                              // new props (never seeded)
-                                             "nowPlayingFile", "mix", "playlistExtras", "playlistImproverItems",
+                                             "nowPlayingFile", "workKey", "mix", "playlistExtras", "playlistImproverItems",
                                              "playlistDuplicates", "artistPicker", "listeningDetails", "browserSections",
                                              "browserAlphaNav", "browserJump", "genreTree", "smartPlaylistFocus",
                                              // home: recents, radio, dailyPicksBoxes, genresForYou, recommendedArtists; stats7:
