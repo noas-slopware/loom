@@ -1862,7 +1862,9 @@ TEST_CASE(loomd2QueueRows)
         }),
         step("one moved", [=](FakeCore &core) {
             std::swap((*items)[0], (*items)[3]);
-            return queue(core, 2, 4);
+            // The Queue has nothing new to say: the Core only updates the items that changed places.
+            return core.updateObject(2610, api + "TransportItem", {{"Tracks", ObjRef{2611}}})
+                 + core.updateObject(2630, api + "TransportItem", {{"Tracks", ObjRef{2631}}});
         }),
         // Track Five becomes a recording of two tracks whose Work isn't here yet, ...
         step("parts begin", [=](FakeCore &core) {

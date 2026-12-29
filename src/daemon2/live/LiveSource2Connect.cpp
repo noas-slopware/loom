@@ -182,6 +182,7 @@ namespace {
 enum Followed : uint32_t {
     FollowServices = 1, FollowCoreSettings = 2, FollowLibrary = 4, FollowZone = 8, FollowDisplays = 16, FollowAudioDevices = 32,
     FollowExtensions = 64, FollowMuse = 128, FollowUpdates = 256, FollowStorage = 512, FollowQueue = 1024, FollowPlaylists = 2048,
+    FollowQueueItem = 4096,
 };
 
 uint32_t followedKinds(const std::string &type)
@@ -221,6 +222,8 @@ uint32_t followedKinds(const std::string &type)
         k |= FollowStorage;
     if (ends({".Queue"}))
         k |= FollowQueue;
+    if (ends({".TransportItem"}))
+        k |= FollowQueueItem;
     if (ends({".Playlists", ".Playlist"}) || has("DataList<Sooloos.Broker.Api.Playlist>"))
         k |= FollowPlaylists;
     it->second = k;
@@ -261,7 +264,7 @@ void LiveSource2::onReady()
     updateServices();
     // LoginStatus changes (sign in/out in Roon's settings) arrive as UPDATEOBJ;
     // zone updates move the track and position that lyrics follow.
-    m_serviceConn = m_session->graph().objectChanged.scoped([this](uint64_t oid, const std::string &type, bool) {
+    m_serviceConn = m_session->graph().objectChanged.scoped([this](uint64_t oid, const std::string &type, bool created) {
         const uint32_t kind = followedKinds(type);
         // The playing track itself changed (its heart, its credits).
         if (oid && oid == m_lyricsTrack) {
@@ -308,6 +311,9 @@ void LiveSource2::onReady()
         // queue on each of those kept the queue view moving on its own.
         if (kind & FollowQueue)
             m_queueRefresh.start();   // a burst of updates -> one GetItems
+        // Tracks that only change places leave the Queue's own fields alone: the Core updates the items that moved instead.
+        if ((kind & FollowQueueItem) && !created && !m_queueRefresh.isActive() && std::ranges::find(m_queueItems, oid) != m_queueItems.end())
+            m_queueRefresh.start();
         // The list itself, or one playlist's fields (a rename, tracks added, ModificationTime).
         if (kind & FollowPlaylists)
             publishPlaylists();
