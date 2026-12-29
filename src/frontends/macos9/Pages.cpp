@@ -386,12 +386,13 @@ std::string albumNote(const Json &row, bool inLibrary)
                                        {"isTidal", "albumTidal", true, "TIDAL"}, {"isQobuz", "albumQobuz", true, "Qobuz"}, {"isKkbox", "albumKkbox", true, "KKBOX"}, {"isShow", "albumNugs", true, "nugs"},
                                        {"isMqa", "albumMqa", false, "MQA"}, {"explicit", "albumExplicit", true, "Explicit"}, {"compilation", "albumCompilation", false, "Compilation"}, {"isLive", "albumLive", false, "Live"},
                                        {"isBootleg", "albumBootleg", false, "Bootleg"}};
+    const std::string format = jstr(row, "format");   // empty unless it is wanted
     for (const Badge &b : badges)
-        if (jbool(row, b.field) && on(b.pref, b.otherwise))
+        if (jbool(row, b.field) && on(b.pref, b.otherwise) && !format.starts_with(b.text))   // "MQA 48/24" says it already
             say(b.text);
     if (inLibrary && jbool(row, "inLibrary") && on("albumInLibrary", true))
         say("In library");
-    say(jstr(row, "format"));   // empty unless it is wanted
+    say(format);
     if (on("albumVersion", false))
         say(jstr(row, "version"));
     return out;
