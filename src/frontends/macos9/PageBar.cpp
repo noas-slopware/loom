@@ -144,7 +144,11 @@ PageBar playlistBar(const std::string &oid)
     bar.note = base::join(parts, ", ");
     const bool here = jstr(extras, "oid") == oid;
     const std::string cover = here && jbool(extras, "hasCustomCover") ? jstr(extras, "cover") : "";
-    bar.pictures = cover.empty() ? firstCovers("list:playlist") : std::vector<std::string>{cover};
+    // Showing only the duplicates changes the rows, not what the playlist looks like.
+    static std::pair<std::string, std::vector<std::string>> whole;
+    if (auto now = firstCovers("list:playlist"); !jbool(info, "onlyDuplicates") && (!now.empty() || whole.first != oid))   // empty: the rows are on their way
+        whole = {oid, std::move(now)};
+    bar.pictures = !cover.empty() ? std::vector<std::string>{cover} : whole.first == oid ? whole.second : firstCovers("list:playlist");
     if (!cover.empty())
         bar.press = [cover, title = jstr(info, "title")] { showPicture(cover, title); };
     static const std::map<std::string, const char *> services = {{"tidal", "TIDAL"}, {"qobuz", "Qobuz"}, {"kkbox", "KKBOX"}, {"itunes", "iTunes"}};
