@@ -456,7 +456,7 @@ void Page::paintBlock(size_t i, const Rect &r, int from, int to)
             const bool strong = b.bold && b.bold(row);
             int x = left;
             for (size_t c = 0; c < b.columns.size(); ++c) {
-                drawText(b.columns[c].text(row), rect(x + 3, line.top, x + l.widths[c] - 3, line.bottom), strong ? kThemeSmallEmphasizedSystemFont : kThemeViewsFont, b.columns[c].just);
+                drawText(b.columns[c].text(row), rect(x + 3, line.top, x + l.widths[c] - (b.columns[c].just == teFlushRight ? 3 : 9), line.bottom), strong ? kThemeSmallEmphasizedSystemFont : kThemeViewsFont, b.columns[c].just);
                 x += l.widths[c];
             }
             ForeColor(blackColor);

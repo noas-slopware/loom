@@ -122,26 +122,26 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-02 | Library count tiles | Home page | done Pages.cpp:2037 |
 | HM-03 | Discover tile | Home page | done Pages.cpp:2052 (Discover button on Home opens the Discover page.) |
 | HM-04 | Recent activity card and Played / Added tabs | Home page | done Pages.cpp:2061 (Played/Added buttons, remembered; block shown while either list has items) |
-| HM-05 | Recent activity item kinds and actions | Home page | in the code Pages.cpp (Recent items open by kind; a track cover opens its album with the track selected.) |
+| HM-05 | Recent activity item kinds and actions | Home page | done Pages.cpp:2081 (Recent items open by kind; a track cover opens its album with the track selected.) |
 | HM-06 | Recent activity MORE (view all) | Home page | done Page.cpp:391 ("Show all N" expands the block in place) |
-| HM-07 | Listen Later card on Home | Home page | in the code Pages.cpp (pending items, empty text and "You're all caught up" (own wording)) |
-| HM-08 | Listen Later card: view all | Home page | in the code Page.cpp (Show all shows the whole shelf.) |
-| HM-09 | Daily Picks hero | Home page | in the code Pages.cpp (the box is a titled cover row with its date) |
-| HM-10 | Daily Picks box templates and reason lines | Home page | in the code Pages.cpp (reason or release line in the title; performers or albums covers) |
-| HM-11 | Daily Picks paging | Home page | in the code Pages.cpp (all boxes are stacked on the page instead of paged) |
+| HM-07 | Listen Later card on Home | Home page | done Pages.cpp:2098 (pending items, empty text and "You're all caught up" (own wording)) |
+| HM-08 | Listen Later card: view all | Home page | not exercised Pages.cpp:2096 (Show all shows the whole shelf.) |
+| HM-09 | Daily Picks hero | Home page | not exercised Pages.cpp:2102 (the box is a titled cover row with its date) |
+| HM-10 | Daily Picks box templates and reason lines | Home page | not exercised Pages.cpp:2108 (reason or release line in the title; performers or albums covers) |
+| HM-11 | Daily Picks paging | Home page | not exercised Pages.cpp:2102 (all boxes are stacked on the page instead of paged) |
 | HM-12 | Daily Picks view all | Home page | done Page.cpp:391 |
-| HM-13 | Daily Picks day rollover | Home page | in the code LiveHomeMore2.cpp (Handled by the in-process backend.) |
+| HM-13 | Daily Picks day rollover | Home page | not exercised Pages.cpp:2102 (Handled by the in-process backend.) |
 | HM-14 | Daily Picks debug lines | none | n/a (dev/test) |
 | HM-15 | New releases for you card | Home page | done Pages.cpp:2111 |
 | HM-16 | New releases sort dropdown | Home page | done Pages.cpp:2111 (Sort by Relevance / Sort by Newest, remembered) |
-| HM-17 | New releases empty text | Home page | in the code Pages.cpp (Both empty texts are there.) |
-| HM-18 | New releases MORE | Home page | in the code Page.cpp ("Show all N") |
+| HM-17 | New releases empty text | Home page | not exercised Pages.cpp:2125 (Both empty texts are there.) |
+| HM-18 | New releases MORE | Home page | done Pages.cpp:2123 ("Show all N") |
 | HM-19 | Your Daily Mixes | Home page | done Pages.cpp:2137 (Your Daily Mixes) |
-| HM-20 | Daily mix tile: play and menu | Home page | in the code Pages.cpp (opens the mix page; play actions and Save daily mix come from the contextual item menu) |
+| HM-20 | Daily mix tile: play and menu | Home page | done Pages.cpp:2138 (opens the mix page; play actions and Save daily mix come from the contextual item menu) |
 | HM-21 | Playlists by Roon | Home page | done Pages.cpp:2127 (Playlists by Roon, with Show all) |
 | HM-22 | Recent listening card | Home page | done Pages.cpp:2156 |
 | HM-23 | Calendar day / week click: listening details | Home page | done Pages.cpp:2150 |
-| HM-24 | What you've been listening to: period dropdown | Home page | in the code Pages.cpp (period popup, stored on the Core) |
+| HM-24 | What you've been listening to: period dropdown | Home page | done Pages.cpp:2176 (period popup, stored on the Core) |
 | HM-25 | Genres donut and legend | Home page | different Pages.cpp (Genre list with hours instead of a donut graph.) |
 | HM-26 | Genre legend entries are links | Home page | done Pages.cpp:2187 (Genres have Open links.) |
 | HM-27 | Your top artists card | Home page | different Pages.cpp (Time as text instead of a bar.) |
@@ -153,9 +153,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-33 | Your recent artists | Home page | done Pages.cpp:2208 (Your recent artists with Show all) |
 | HM-34 | Genres for you | Home page | done Pages.cpp:2209 (Genres for you grid) |
 | HM-35 | Recommended artists | Home page | done Pages.cpp:1773 (Recommended artists) |
-| HM-36 | Featured covered performer | Home page | in the code Pages.cpp (Featured has Play Tracks.) |
-| HM-37 | Featured collaboration | Home page | in the code Pages.cpp (View All Tracks… is there.) |
-| HM-38 | Dismiss from this list | Home page | in the code Pages.cpp |
+| HM-36 | Featured covered performer | Home page | not exercised Pages.cpp:2223 (Featured has Play Tracks.) |
+| HM-37 | Featured collaboration | Home page | not exercised Pages.cpp:2223 (View All Tracks… is there.) |
+| HM-38 | Dismiss from this list | Home page | not exercised Pages.cpp:94 |
 | HM-39 | Home empty states | Home page | in the code Browser.cpp (Dismiss hint and action exist on Home releases.) |
 | HM-40 | "Needs an update" banner | none | n/a (Roon 2.75 never shows it) |
 | HM-41 | Select Home cells | Home page | done Page.cpp:191 (Shift/Cmd-click selects cells; contextual menu acts on the selection) |
@@ -178,14 +178,14 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-58 | Listen Later page header and counts | Listen Later page | done Browser.cpp:147 (Item count in the status line.) |
 | HM-59 | Listen Later empty states | Listen Later page | done Browser.cpp:149 (Empty and all-caught-up texts are there.) |
 | HM-60 | Listen Later row | Listen Later page | different Browser.cpp (List columns and menus instead of tiles.) |
-| HM-61 | Page menu: Mark all as unplayed | Listen Later page | in the code PageBar.cpp (Mark All as Unplayed) |
-| HM-62 | Page menu: Clear all played | Listen Later page | in the code PageBar.cpp (Clear All Played) |
+| HM-61 | Page menu: Mark all as unplayed | Listen Later page | not exercised PageBar.cpp:344 (Mark All as Unplayed) |
+| HM-62 | Page menu: Clear all played | Listen Later page | not exercised PageBar.cpp:345 (Clear All Played) |
 | HM-63 | Page menu test entries | none | n/a (dev/test) |
-| HM-64 | Played section marker and jumps | Listen Later page | in the code PageBar.cpp (Jump to Played and Back; played rows are dimmed.) |
+| HM-64 | Played section marker and jumps | Listen Later page | not exercised PageBar.cpp:347 (Jump to Played and Back; played rows are dimmed.) |
 | HM-65 | Filter box | Listen Later page | in the code Browser.cpp (filter field (Shift-Cmd-F)) |
-| HM-66 | Listen Later preferences dialog | Listen Later page | in the code Preferences.cpp (duration and percentage thresholds as choices) |
-| HM-67 | Settings rows for Listen Later | Listen Later page | in the code Preferences.cpp (Show on Home plus the thresholds) |
-| HM-68 | Select items and bulk actions | Listen Later page | in the code Browser.cpp (multi-selection with item menu (context listenLater)) |
+| HM-66 | Listen Later preferences dialog | Listen Later page | done Preferences.cpp:178 (duration and percentage thresholds as choices) |
+| HM-67 | Settings rows for Listen Later | Listen Later page | done Preferences.cpp:171 (Show on Home plus the thresholds) |
+| HM-68 | Select items and bulk actions | Listen Later page | not exercised ItemMenu.cpp:267 (multi-selection with item menu (context listenLater)) |
 | HM-69 | Add to Listen Later (from items) | Listen Later page | in the code ItemMenu.cpp (Add and remove work; confirmation in the status line, page via Go menu.) |
 | HM-70 | History page title and count | History table | done Browser.cpp:136 (History page, "N plays" in the status line) |
 | HM-71 | History columns | History table | done Browser.cpp:136 |

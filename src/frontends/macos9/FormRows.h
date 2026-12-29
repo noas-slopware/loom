@@ -37,6 +37,8 @@ struct Option {
 std::vector<Option> optionsOf(const Json &list);   // [{label | title | name, value}]
 FormRow choice(std::string id, std::string label, const std::vector<Option> &options, const Json &now, std::function<void(const Json &)> fn);
 
+int dialogRoom();   // the height a dialog can have on this screen
+
 class FormDialog : public Dialog {
 public:
     // `rows` is asked again when one of `props` changes, and by redo().
@@ -44,6 +46,7 @@ public:
     ~FormDialog() override;
     void redo();
     void fit();   // taller when all of it can be seen then
+    bool oneSize = false;   // fit() leaves it alone: what it shows changes while it is open
     Form *form;
     std::function<void()> closed;
 

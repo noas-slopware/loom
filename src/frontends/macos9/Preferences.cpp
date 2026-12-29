@@ -868,7 +868,8 @@ void preferences(const std::string &panel)
     };
     load();
     auto state = std::make_shared<State>();
-    showForm("Preferences", 600, 350, {}, [state](FormDialog &d) { return panels()[shown].rows(*state, d); }, [load](FormDialog &d) {
+    showForm("Preferences", 600, std::min(dialogRoom(), 500), {}, [state](FormDialog &d) { return panels()[shown].rows(*state, d); }, [load](FormDialog &d) {
+        d.oneSize = true;   // the same for every panel
         auto *list = d.add<CheckList>();
         std::vector<CheckList::Line> lines;
         for (const Panel &p : panels())

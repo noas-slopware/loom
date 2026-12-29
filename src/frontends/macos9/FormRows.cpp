@@ -56,14 +56,21 @@ void FormDialog::redo()
         m_started = form->start();
 }
 
-void FormDialog::fit()
+int dialogRoom()
 {
-    layout();   // or the form has no width yet, and no height
     BitMap screen;
     GetQDGlobalsScreenBits(&screen);
+    return heightOf(screen.bounds) - 20 - 24 - 32;   // the menu bar, the title, the Control Strip
+}
+
+void FormDialog::fit()
+{
+    if (oneSize)
+        return;
+    layout();   // or the form has no width yet, and no height
     Rect now;
     GetWindowBounds(ref(), kWindowContentRgn, &now);
-    const int more = form->contentHeight() - heightOf(form->frame), room = heightOf(screen.bounds) - 20 - 24 - 32;   // the menu bar, the title, the Control Strip
+    const int more = form->contentHeight() - heightOf(form->frame), room = dialogRoom();
     if (more <= 0 || heightOf(now) + more > room)
         return;
     MoveWindow(ref(), now.left, short(std::max(20 + 24, now.top - more / 2)), false);
