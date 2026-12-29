@@ -391,7 +391,7 @@ void addOperation(std::vector<FormRow> &rows, const std::string &peq, const Json
         for (const char *k : {"A1", "A2", "B0", "B1", "B2"})
             rows.push_back(number(sub + k, k, jdouble(op, k), 0, 0, "", [sub, k](double v) { setValue(sub, k, v); }));
     } else if (kind == "gain") {
-        rows.push_back(number(oid + "gain", "Volume", jdouble(op, "gainDb"), 0, 0, "dB", [oid](double v) { setValue(oid, "GainDb", v); }));
+        rows.push_back(number(oid + "gain", "Volume", jdouble(op, "gainDb"), 0, 0, "dB", [sub](double v) { setValue(sub, "GainDb", v); }));
     } else if (kind == "delay") {
         for (const Json &r : asArray(jget(op, "rules")))
             if (allChannels || !jbool(r, "hidden"))
