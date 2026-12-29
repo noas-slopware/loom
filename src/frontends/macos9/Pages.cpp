@@ -1411,6 +1411,7 @@ Pages::Blocks Pages::artist()
     if (sources.is_array() && !sources.empty()) {
         for (size_t i = 0; i < sources.size(); ++i)
             add(out, {.kind = Block::Kind::Text, .id = "bio" + std::to_string(i), .title = i ? "Biography (" + jstr(sources[i], "source") + ")" : "Biography", .closed = i > 0, .text = editorial(sources[i]), .show = 6});
+        addMentions(out, sources[0], "Mentioned in this biography");
     } else if (jget(a, "bio").is_object() && !jstr(jget(a, "bio"), "text").empty()) {
         add(out, {.kind = Block::Kind::Text, .id = "bio0", .title = "Biography", .text = editorial(jget(a, "bio")), .show = 6});
     }
@@ -1625,12 +1626,12 @@ Pages::Blocks Pages::work()
                              return e;
                          }});
     out.push_back(std::move(h));
-    const Json &about = jget(w, "descriptions");
+    const Json &about = jget(w, "texts");
     if (about.is_array() && !about.empty())
         for (size_t i = 0; i < about.size(); ++i)
             add(out, {.kind = Block::Kind::Text, .id = "about" + std::to_string(i), .title = reviewTitle("Description", about, i), .closed = i > 0, .text = editorial(about[i]), .show = 6});
     else if (!jstr(w, "blurb").empty())
-        add(out, {.kind = Block::Kind::Text, .id = "about", .title = "Description", .text = editorial(Json{{"text", jstr(w, "blurb")}}), .show = 6});
+        add(out, {.kind = Block::Kind::Text, .id = "about", .title = "Description", .text = editorial(Json{{"text", jstr(w, "blurb")}, {"source", "Roon"}}), .show = 6});
     if (about.is_array() && !about.empty())
         addMentions(out, about[0], "Mentioned in this description");
     if (const Json &parts = jget(w, "parts"); parts.is_array() && !parts.empty()) {
