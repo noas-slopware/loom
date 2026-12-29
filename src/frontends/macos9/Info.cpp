@@ -709,7 +709,7 @@ std::vector<Block> NowPlayingWindow::blocks() const
         facts.facts.emplace_back("Disc", plain(std::to_string(jint(file, "discNumber"))));
     if (jstr(zone, "mode") == "Channel") {
         const Json &c = jget(zone, "channel");
-        for (const auto &[label, name] : {std::pair{"Station", "name"}, {"Now", "title"}, {"", "subtitle"}, {"Location", "location"}})
+        for (const auto &[label, name] : {std::pair{"Station", "name"}, {"Now", "title"}, {"Location", "location"}})
             if (const std::string text = jstr(c, name), key = jstr(c, "key"); !text.empty()) {
                 Rich what = plain(text);
                 if (std::string_view(name) == "name" && !key.empty())
