@@ -1578,7 +1578,7 @@ namespace {
 void playlistEditor(const std::string &oid, const Json &hint)
 {
     call("playlistExtras", Json{{"oid", oid}});
-    showForm("Edit Playlist", 440, 260, {"playlistExtras", "playlistInfo", "playlistFolders", "profiles"}, [oid, hint](FormDialog &d) {
+    showForm("Edit Playlist", 440, 230, {"playlistExtras", "playlistInfo", "playlistFolders", "profiles"}, [oid, hint](FormDialog &d) {
         const Json &extras = prop("playlistExtras"), &info = prop("playlistInfo");
         const Json row = playlistRow(oid);
         const std::string title = jstr(info, "oid") == oid && !jstr(info, "title").empty() ? jstr(info, "title") : jstr(hint, "title");
@@ -1597,7 +1597,6 @@ void playlistEditor(const std::string &oid, const Json &hint)
             if (jbool(f, "custom") || jbool(f, "isRoonFolder"))
                 folders.push_back({jstr(f, "name"), jstr(f, "id")});
         rows.push_back(choice("folder", "Folder", folders, Json(jstr(row, "folderId")), [oid](const Json &v) { call("movePlaylist", Json{{"oid", oid}, {"folderId", v}}); }));
-        rows.push_back(buttons({{"Copy to Folder…", [oid, title] { copyToFolder(oid, title); }}}));
         if (jbool(extras, "supportsCover")) {
             std::vector<Action> actions = {{"Choose Picture…", [oid] {
                                                 if (const std::string path = pictureFile(); !path.empty())
@@ -1607,6 +1606,7 @@ void playlistEditor(const std::string &oid, const Json &hint)
                 actions.push_back({"Remove Picture", [oid] { call("playlistCover", Json{{"oid", oid}, {"remove", true}}); }});
             rows.push_back(buttons(std::move(actions), "Picture", jstr(extras, "coverError")));
         }
+        rows.push_back(buttons({{"Copy to Folder…", [oid, title] { copyToFolder(oid, title); }}}));
         return rows;
     });
 }

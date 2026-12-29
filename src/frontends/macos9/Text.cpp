@@ -100,6 +100,29 @@ std::string withoutAccent(UniChar c)
     return first >= 'A' && first <= 'z' ? std::string(1, char(first)) : std::string();
 }
 
+// The Latin letters none of the Latin fonts here has, as their plain ones. The Korean encoding has a few of them ("ł"), as wide
+// as a syllable, and would take the whole name. True: something changed.
+bool plainLetters(std::vector<UniChar> &u)
+{
+    bool changed = false;
+    for (UniChar &c : u) {
+        if (c < 0xdd || c > 0x1eff || (c < 0x100 && c != 0xdd && c != 0xfd) || (c >= 0x250 && c < 0x1e00))   // the rest of Latin-1 is in Mac Roman
+            continue;
+        const std::string letter = withoutAccent(c);
+        if (letter.empty())
+            continue;
+        const CFStringRef one = CFStringCreateWithCharacters(nullptr, &c, 1);
+        std::string bytes;
+        const bool there = encode(one, CFRangeMake(0, 1), smRoman, bytes) == 1 || (installed(smCentralEuroRoman) && encode(one, CFRangeMake(0, 1), smCentralEuroRoman, bytes) == 1);
+        CFRelease(one);
+        if (there)
+            continue;
+        c = UniChar(letter[0]);
+        changed = true;
+    }
+    return changed;
+}
+
 int g_larger = 0;
 
 // The traditional form of a simplified character, for a Mac without the Chinese fonts; 0: it has none.
@@ -149,7 +172,7 @@ std::vector<TextRun> textRuns(std::string_view utf8, ScriptCode first)
     CFIndex n = CFStringGetLength(s);
     std::vector<UniChar> u(static_cast<size_t>(n));
     CFStringGetCharacters(s, CFRangeMake(0, n), u.data());
-    if (plainer(u)) {
+    if (const bool marks = plainer(u), letters = plainLetters(u); marks || letters) {
         CFRelease(s);
         n = CFIndex(u.size());
         s = CFStringCreateWithCharacters(nullptr, u.data(), n);
@@ -218,10 +241,6 @@ std::vector<TextRun> textRuns(std::string_view utf8, ScriptCode first)
                 continue;
             }
             used = u[at] >= 0xd800 && u[at] < 0xdc00 && at + 1 < end ? 2 : 1;
-            if (const std::string letter = used == 1 ? withoutAccent(u[at]) : std::string(); !letter.empty()) {
-                addText(smRoman, letter);
-                continue;
-            }
             if (const UniChar form = used == 1 ? otherForm(u[at]) : UniChar(0)) {
                 const CFStringRef other = CFStringCreateWithCharacters(nullptr, &form, 1);
                 const auto c = std::ranges::find_if(scripts, [&](ScriptCode x) { return encode(other, CFRangeMake(0, 1), x, bytes) == 1; });

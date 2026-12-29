@@ -430,34 +430,34 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-97 | Recordings toolbar: view, sort, filters | Composition page | done Pages.cpp:1704 (Sorts with Ascending, filter and Focus.) |
 | DT-98 | Recording row | Composition page | done Pages.cpp:1731 (Columns name performers, album, date and length; covers omitted in the list.) |
 | DT-99 | Albums list rows | Composition page | done Pages.cpp:1712 (Album cells carry the date.) |
-| DT-100 | Load and not-found state | Tag page | in the code Pages.cpp (Not-found and error texts.) |
+| DT-100 | Load and not-found state | Tag page | not exercised Pages.cpp:1805 (Not-found and error texts.) |
 | DT-101 | Header: mosaic, name, counts | Tag page | different Pages.cpp (One sample cover in the page head instead of a mosaic, with name and counts.) |
-| DT-102 | Header buttons: play and More | Tag page | in the code Pages.cpp (More is the Item menu of the page) |
-| DT-103 | Items by kind | Tag page | in the code Pages.cpp |
-| DT-104 | Filter | Tag page | in the code Pages.cpp (Filter This Page filters tag items.) |
-| DT-105 | "View all" menu | Tag page | in the code Pages.cpp (View All menu.) |
-| DT-106 | Remove from tag, owner, empty states | Tag page | in the code Pages.cpp (Smart and empty tag texts; Remove from tag in the Item menu.) |
+| DT-102 | Header buttons: play and More | Tag page | not exercised Pages.cpp:1813 (More is the Item menu of the page) |
+| DT-103 | Items by kind | Tag page | not exercised Pages.cpp:1830 |
+| DT-104 | Filter | Tag page | not exercised Pages.cpp:1845 (Filter This Page filters tag items.) |
+| DT-105 | "View all" menu | Tag page | not exercised Pages.cpp:1827 (View All menu.) |
+| DT-106 | Remove from tag, owner, empty states | Tag page | not exercised Pages.cpp:1857 (Smart and empty tag texts; Remove from tag in the Item menu.) |
 | DT-107 | Load, deleted and error states | Playlist page | in the code PageBar.cpp (status text in the bar; empty text in Browser.cpp:115) |
 | DT-108 | Cover (mosaic or custom image) | Playlist page | done PageBar.cpp:146 |
 | DT-109 | Header: name, counts, length, service icon | Playlist page | done PageBar.cpp:96 |
-| DT-110 | Folder link | Playlist page | in the code PageBar.cpp (Folder name in the bar and Show Its Folder.) |
+| DT-110 | Folder link | Playlist page | not exercised PageBar.cpp:114 (Folder name in the bar and Show Its Folder.) |
 | DT-111 | Header buttons: play, More | Playlist page | done PageBar.cpp:110 |
-| DT-112 | Smart playlist summary and "Edit Focus" | Playlist page | in the code PageBar.cpp (Smart type, focus words, sort text and Edit Focus.) |
+| DT-112 | Smart playlist summary and "Edit Focus" | Playlist page | not exercised PageBar.cpp:105 (Smart type, focus words, sort text and Edit Focus.) |
 | DT-113 | Playlist improver (button and dialog menu_playlist_improver) | Playlist page | different PageBar.cpp (Menus instead of badges: Improve Playlist… lists each improvement with its kind.) |
 | DT-114 | Improver overlay and save | Playlist page | not exercised PageBar.cpp:453 (Select all, per-row choice and Save.) |
-| DT-115 | Track list columns and column menu | Playlist page | in the code Browser.cpp |
+| DT-115 | Track list columns and column menu | Playlist page | done Browser.cpp:123 |
 | DT-116 | Track row | Playlist page | done Browser.cpp:153 |
 | DT-117 | Play from here, row menu, remove from playlist | Playlist page | done Browser.cpp:107 |
-| DT-118 | Reorder by drag | Playlist page | in the code Browser.cpp |
+| DT-118 | Reorder by drag | Playlist page | not exercised Browser.cpp:533 |
 | DT-119 | Playlist filter | Playlist page | done Backend.cpp:108 (Matches title, artist, album, composer and path; status shows the match count.) |
-| DT-120 | Edit playlist dialog | Playlist page | in the code Editors.cpp (Edit window applies at once; delete is in the Item menu; read-only note and local copy.) |
-| DT-121 | Duplicate warning | Playlist page | in the code ItemMenu.cpp |
+| DT-120 | Edit playlist dialog | Playlist page | done Editors.cpp:1578 (Edit window applies at once; delete is in the Item menu; read-only note and local copy.) |
+| DT-121 | Duplicate warning | Playlist page | not exercised ItemMenu.cpp:388 |
 | DT-122 | Editorial playlist layout | Playlist page | done PageBar.cpp:47 |
 | DT-123 | Phone layout | none | n/a (no phone layout) |
 | DT-124 | Open a mix, loading and error | Mix page | done PageBar.cpp:170 (Mix and items load errors shown.) |
 | DT-125 | Header: cover, name, description, counts | Mix page | done PageBar.cpp:170 |
-| DT-126 | Play buttons | Mix page | in the code PageBar.cpp |
-| DT-127 | Save as playlist | Mix page | in the code PageBar.cpp |
+| DT-126 | Play buttons | Mix page | not exercised PageBar.cpp:176 |
+| DT-127 | Save as playlist | Mix page | not exercised PageBar.cpp:178 |
 | DT-128 | Track list | Mix page | done Browser.cpp:171 |
 | DT-129 | Label page = album browser filtered by label | none | in the code Pages.cpp |
 | DT-130 | Pinned title bar that scrolls to the top | Page view | different Scroller.cpp (Header click to top is the Home key.) |
