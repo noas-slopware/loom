@@ -91,6 +91,7 @@ Grid::Grid(Window &w) : Scroller(w)
     rows.reset.connect(m_life, [this] {
         m_selection.clear();
         m_anchor = -1;
+        m_count = rows.count();
         scrolled();
         contentChanged();
         if (selectionChanged)
@@ -98,8 +99,15 @@ Grid::Grid(Window &w) : Scroller(w)
     });
     rows.changed.connect(m_life, [this](int first, int last) {
         const int n = columns();
+        if (last < first && std::exchange(m_count, rows.count()) != rows.count() && !m_selection.empty()) {
+            m_selection.clear();   // something came or went: these places hold others now
+            m_anchor = -1;
+            redraw();
+            if (selectionChanged)
+                selectionChanged();
+        }
         if (last < first)
-            contentChanged();   // only whether more is coming
+            contentChanged();   // only whether more is coming, or how many there are
         else
             redrawContent(kTop + first / n * m_height - 3, kTop + (last / n + 1) * m_height);
         scrolled();

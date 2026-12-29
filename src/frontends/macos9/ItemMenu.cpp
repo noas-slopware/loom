@@ -146,12 +146,22 @@ void ItemMenu::about(Chosen c)
     m_now.kind.empty() ? m_soon.stop() : m_soon.start();
 }
 
-void ItemMenu::contextual(Chosen c, Point where)
+void ItemMenu::openAt(Point where)
+{
+    Entries all = std::move(m_first), item = build(m_menu);
+    if (!all.empty() && !item.empty())
+        all.push_back(line());
+    all.insert(all.end(), std::make_move_iterator(item.begin()), std::make_move_iterator(item.end()));
+    contextualMenu(where, all);
+}
+
+void ItemMenu::contextual(Chosen c, Point where, Entries first)
 {
     if (c.kind.empty())
         return;
+    m_first = std::move(first);
     if (c == m_now && ready()) {
-        contextualMenu(where, build(m_menu));
+        openAt(where);
         return;
     }
     m_now = std::move(c);
@@ -186,7 +196,7 @@ void ItemMenu::answered()
     m_menu = tm;
     m_menu["hint"] = m_now.hint;
     if (std::exchange(m_open, false))
-        contextualMenu(m_where, build(m_menu));
+        openAt(m_where);
 }
 
 Entries ItemMenu::entries() const

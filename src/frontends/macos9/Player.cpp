@@ -20,6 +20,7 @@ namespace {
 const int kArt = 80;
 const Rect kArtBox = box(12, 12, kArt, kArt);
 const Rect kLight = box(104, 86, 9, 9);
+const Rect kSpeaker = box(106, 114, 20, 16);
 
 // The signal path's light, in Roon's colours.
 RGBColor lightColour(const std::string &tone)
@@ -43,14 +44,12 @@ std::string modes(const Json &zone, const Json &settings)
         out.push_back("Stops after this track");
     else if (jbool(settings, "sleepOn"))
         out.push_back(std::format("Sleep in {} min", jint(settings, "sleepMinutes")));
-    if (const Json &outputs = jget(zone, "outputs"); outputs.is_array())
-        for (const Json &o : outputs)
-            if (jstr(o, "controlType") == "TemporarilyUnavailable") {
-                out.push_back("Volume control is unavailable");
-                break;
-            } else if (jstr(o, "controlType") == "Fixed" && outputs.size() == 1) {
-                out.push_back("Fixed volume");
-            }
+    const Json &outputs = jget(zone, "outputs");
+    const auto control = [](const char *type) { return [type](const Json &o) { return jstr(o, "controlType") == type; }; };
+    if (outputs.is_array() && std::ranges::any_of(outputs, control("TemporarilyUnavailable")))
+        out.push_back("Volume control is unavailable");
+    else if (outputs.is_array() && outputs.size() == 1 && control("Fixed")(outputs[0]))
+        out.push_back("Fixed volume");
     return base::join(out, ", ");
 }
 
@@ -138,6 +137,7 @@ void PlayerWindow::refresh()
     m_seek->range(0, m_length);
     m_seek->enable(m_length > 0 && jbool(zone, "canSeek"));
     m_output.clear();
+    bool muted = false;
     if (const Json &outputs = jget(zone, "outputs"); outputs.is_array())
         for (const Json &o : outputs)
             if (jbool(o, "hasVolume") && m_output.empty()) {
@@ -145,7 +145,10 @@ void PlayerWindow::refresh()
                 m_volume->range(int(jdouble(o, "min")), int(jdouble(o, "max")));
                 m_volume->stopAt(o.contains("softLimit") ? int(jdouble(o, "softLimit")) : INT_MAX);
                 m_volume->setValue(int(std::lround(jdouble(o, "volume"))));
+                muted = jbool(o, "muted");
             }
+    if (std::exchange(m_muted, muted) != muted)
+        InvalWindowRect(ref(), &kSpeaker);
     m_volume->enable(!m_output.empty());
     if (const std::string image = jstr(playing, "image"); image != m_image) {
         m_image = image;
@@ -204,7 +207,7 @@ void PlayerWindow::background()
         ForeColor(blackColor);
         FrameOval(&kLight);
     }
-    // A loudspeaker.
+    // A loudspeaker; no sound comes out of a muted one.
     ForeColor(blackColor);
     const Rect body = box(108, 119, 4, 6);
     PaintRect(&body);
@@ -212,13 +215,20 @@ void PlayerWindow::background()
         MoveTo(short(112 + i), short(118 - i));
         LineTo(short(112 + i), short(125 + i));
     }
-    for (const int x : {118, 121}) {
-        MoveTo(short(x), short(x == 118 ? 120 : 118));
-        LineTo(short(x), short(x == 118 ? 123 : 125));
+    if (m_muted) {
+        MoveTo(118, 119);
+        LineTo(123, 124);
+        MoveTo(123, 119);
+        LineTo(118, 124);
+    } else {
+        for (const int x : {118, 121}) {
+            MoveTo(short(x), short(x == 118 ? 120 : 118));
+            LineTo(short(x), short(x == 118 ? 123 : 125));
+        }
     }
 }
 
-// The cover and the title open Now Playing, the light the signal path.
+// The cover and the title open Now Playing, the light the signal path, the loudspeaker mutes.
 bool PlayerWindow::click(Point p)
 {
     const Rect lines = rect(104, 10, size().right - 12, 57), path = rect(104, 84, 192, 98);
@@ -226,6 +236,8 @@ bool PlayerWindow::click(Point p)
         App::get().showNowPlaying();
     else if (PtInRect(p, &path) && !m_tone.empty() && m_tone != "off")
         App::get().showInfo("signalPath");
+    else if (PtInRect(p, &kSpeaker) && !m_output.empty())
+        App::get().mute();
     else
         return false;
     return true;

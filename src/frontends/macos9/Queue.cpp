@@ -184,7 +184,12 @@ QueueWindow::QueueWindow(Rect where) : Window(Kind::Document, "Queue", where)
     m_table->bold = [](const Json &r) { return jstr(r, "kind") == "now"; };
     m_table->dimmed = [](const Json &r) { return jstr(r, "kind") == "played" || jstr(r, "kind") == "skipped"; };
     m_table->open = [this](int i, bool) { App::get().backend.call("queueFrom", Json{{"id", jstr(m_table->rows.row(i), "id")}}); };
-    m_table->menu = [this](Point p) { App::get().item.contextual(chosen(), p); };
+    m_table->menu = [this](Point p) {
+        Entries first = menu();   // playing and moving come first there
+        first.resize(4);
+        std::erase_if(first, [](const Entry &e) { return !e.enabled; });
+        App::get().item.contextual(chosen(), p, std::move(first));
+    };
     m_table->drags = [this] {
         Dragged d{chosen(), m_table};
         d.rows = d.what.oids;
@@ -233,8 +238,10 @@ void QueueWindow::refresh()
     m_head->set(mode == "Channel" ? "Live radio playing" : mode.starts_with("AudioInput") ? "Paused while " + jstr(jget(App::get().zone(), "audioInput"), "displayName") + " plays" : !left ? "Nothing queued" : std::format("{} {} remaining ({})", left, left == 1 ? "track" : "tracks", clock(int(jdouble(q, "lengthSecondsRemaining")))));
     const std::string clear = jstr(q, "clearLabel");
     m_clear->enable(!clear.empty());
-    if (!clear.empty())
+    if (!clear.empty()) {
         m_clear->setTitle(capitals(clear));
+        m_clear->help = clear == "Clear all" ? "Empties the queue." : "Removes the tracks that are still to come.";
+    }
     m_radio->set(jbool(r, "auto") || jbool(r, "running"));
     m_radio->enable(!jbool(r, "paused") && !App::get().zone().empty());
     const std::string seed = jstr(r, "seed");

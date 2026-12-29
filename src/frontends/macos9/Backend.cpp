@@ -96,7 +96,7 @@ void Rows::watch(Model *m)
     m->rowsInserted.connect(m_watch, anew);
     m->rowsRemoved.connect(m_watch, anew);
     m->loadingChanged.connect(m_watch, [this] { changed.emit(0, -1); });
-    m->totalChanged.connect(m_watch, [this] { changed.emit(0, -1); });
+    m->totalChanged.connect(m_watch, [this, anew] { m_words.empty() ? changed.emit(0, -1) : anew(); });
     m->dataChanged.connect(m_watch, [this, anew](int first, int last) {
         if (m_words.empty())
             changed.emit(first, last);

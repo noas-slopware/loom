@@ -68,7 +68,7 @@ private:
     void drag(Point from, const EventRecord &e);
 
     std::set<int> m_selection;
-    int m_anchor = -1, m_lastClick = -1;
+    int m_anchor = -1, m_lastClick = -1, m_count = 0;
     UInt32 m_lastTick = 0, m_typedTick = 0;
     std::string m_typed;
     base::Lifetime m_life;

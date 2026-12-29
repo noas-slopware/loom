@@ -20,7 +20,7 @@ private:
     std::string m_image;
     std::vector<std::string> m_zoneIds;
     std::string m_output, m_tone;
-    bool m_stops = false, m_skips = false;
+    bool m_stops = false, m_skips = false, m_muted = false;
     int m_length = 0, m_second = -1;
     BevelButton *m_previous, *m_play, *m_next;
     Label *m_title, *m_artist, *m_album, *m_now, *m_left, *m_path, *m_modes;

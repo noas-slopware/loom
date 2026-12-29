@@ -29,11 +29,12 @@ public:
     ItemMenu();
 
     void about(Chosen c);                    // asked for once the selection has stood still
-    void contextual(Chosen c, Point where);  // opened when the answer is there
+    void contextual(Chosen c, Point where, Entries first = {});  // opened when the answer is there; `first` above it
     Entries entries() const;
     bool ready() const { return !m_menu.empty(); }
 
 private:
+    void openAt(Point where);
     void request();
     void answered();
     Entries build(const Json &answer) const;
@@ -44,6 +45,7 @@ private:
     int m_count = 0;
     bool m_open = false;
     Point m_where{};
+    Entries m_first;
     base::Timer m_soon;
     base::Lifetime m_life;
 };
