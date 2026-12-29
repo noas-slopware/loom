@@ -105,6 +105,18 @@ bool canRenumberDiscs(const AlbumizerModel &m)
     return false;
 }
 
+// Two tracks of one disc with the same number.
+bool hasDuplicates(const AlbumizerModel &m)
+{
+    for (const AlbumizerDisc &d : m.discs) {
+        std::set<int> numbers;
+        for (size_t t : d.tracks)
+            if (!numbers.insert(m.tracks[t].trackNumber()).second)
+                return true;
+    }
+    return false;
+}
+
 std::string commonPrefix(const AlbumizerModel &m)
 {
     std::optional<std::string> p;
@@ -177,7 +189,7 @@ Json publish(const AlbumizerModel &m)
         const bool renumber = canRenumberTracks(m, d);
         reorderedTracks = reorderedTracks || (d.reordered && renumber);
         Json dj{{"mediaNumber", d.mediaNumber}, {"title", "Disc " + std::to_string(d.mediaNumber)}, {"trackCount", int(d.tracks.size())},
-                {"lengthSeconds", length}, {"tracks", tracks}, {"canRenumberTracks", renumber}, {"canSortTracks", canSort},
+                {"lengthSeconds", length}, {"canRenumberTracks", renumber}, {"canSortTracks", canSort},
                 {"didReorderTracks", d.reordered && renumber}, {"current", d.mediaNumber == m.currentDisc}};
         // The row's markers: "Currently editing", "Has duplicates", "Multiple album values", "Multiple artist values",
         // "Multiple subdirectory values".
@@ -193,7 +205,8 @@ Json publish(const AlbumizerModel &m)
         if (mixedDir)
             marks.push_back("Multiple subdirectory values");
         dj["markers"] = marks;
-        discs.push_back(dj);
+        dj["tracks"] = std::move(tracks);
+        discs.push_back(std::move(dj));
     }
     const std::string prefix = commonPrefix(m);
     std::string summary;
@@ -216,11 +229,12 @@ Json publish(const AlbumizerModel &m)
     else
         summary = "All tracks are local.";
     const bool reorderedDiscs = m.reorderedDiscs && canRenumberDiscs(m);
-    Json out{{"title", "Edit track grouping"}, {"loading", false}, {"discs", discs}, {"summary", summary},
+    Json out{{"title", "Edit track grouping"}, {"loading", false}, {"summary", summary},
              {"hasDuplicates", duplicates}, {"isEdited", edited}, {"canRenumberDiscs", canRenumberDiscs(m)}, {"canSortDiscs", canSortDiscs},
              {"didReorderDiscs", reorderedDiscs}, {"didReorderTracks", reorderedTracks}, {"didReorderAny", reorderedDiscs || reorderedTracks},
              {"currentDisc", m.currentDisc}, {"supportsFileSearch", m.supportsFileSearch},
              {"saveLabel", std::format("Create album ({}, {})", plural(int(m.discs.size()), "disc", "discs"), plural(total, "track", "tracks"))}};
+    out["discs"] = std::move(discs);
     if (duplicates)
         out["warning"] = "Warning: This album has more than one track with the same disc and track numbers.";
     if (reorderedDiscs || reorderedTracks) {
@@ -365,15 +379,16 @@ bool EditorsImpl::handleAlbumizer(LiveSource2 &s, const std::string &command, co
                 return;
             }
             addFiles(s, std::move(files), std::nullopt);
-            Json out = publish(*st.albumizerModel);
-            if (jbool(out, "hasDuplicates")) {
-                out["confirmFixDuplicates"] = Json{
-                    {"text", "These tracks contain duplicate disc and track numbers, which Roon can try to fix automatically."},
-                    {"text2", "Don't worry, you can re-arrange or revert later."}, {"organize", "Organize discs"}, {"skip", "Skip"}};
-            } else if (sortAll) {
+            const bool ask = hasDuplicates(*st.albumizerModel);
+            if (!ask && sortAll) {   // publishes it
                 handleAlbumizer(s, "albumizerSortAll", Json::object());
                 return;
             }
+            Json out = publish(*st.albumizerModel);
+            if (ask)
+                out["confirmFixDuplicates"] = Json{
+                    {"text", "These tracks contain duplicate disc and track numbers, which Roon can try to fix automatically."},
+                    {"text2", "Don't worry, you can re-arrange or revert later."}, {"organize", "Organize discs"}, {"skip", "Skip"}};
             s.m_roon.setAlbumizer(out);
         };
         if (!tracks.empty()) {
