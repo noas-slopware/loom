@@ -1204,6 +1204,7 @@ Pages::Blocks Pages::album()
         r.push_back({" ("});
         r.push_back({count(n, "track", "tracks"), [this, who = jstr(c, "oid")](bool) {
                          choose("part", who);
+                         toTop();
                      }});
         r.push_back({")"});
         credits.emplace_back(jstr(c, "role"), std::move(r));

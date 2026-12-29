@@ -290,6 +290,21 @@ Browser::Browser(Rect where) : Window(Kind::Document, "Loom Legacy", where), m_p
         m_filterSoon.stop();
         filter(m_filter->text());
     };
+    m_filter->escaped = [this] {   // empties it; a page puts it away again
+        if (m_filter->text().empty() && !m_filtering)
+            return false;
+        m_filterSoon.stop();
+        m_filter->set("");
+        filter("");
+        if (m_filtering) {
+            m_filtering = false;
+            focus(m_page);
+            layout();
+            const Rect all = size();
+            InvalWindowRect(ref(), &all);
+        }
+        return true;
+    };
     m_list = add<SourceList>();
     m_list->open = [this](const Source &s, bool apart) { App::get().open(s.id.substr(0, s.id.starts_with("playlist:") ? 8 : std::string::npos), s.args, apart); };
     m_list->takes = [](const Source &s, const Dragged &d) {
@@ -324,6 +339,7 @@ Browser::Browser(Rect where) : Window(Kind::Document, "Loom Legacy", where), m_p
     m_page->show(false);
     m_page->selectionChanged = [this] { status(); };
     m_page->needsRows = [this] { remake(); };
+    m_pages.toTop = [this] { m_page->scrollTo(0); };
     m_pages.whole = [this](const std::string &block) { return m_page->whole(block); };
     m_page->menu = m_grid->menu = [this](Point p) { App::get().item.contextual(chosen(), p); };
     m_status = add<Label>(kThemeSmallSystemFont, teCenter);

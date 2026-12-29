@@ -349,9 +349,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-16 | "Mentioned in this review" | Album page | done Pages.cpp:1110 (Mentioned in this review list.) |
 | DT-17 | Genre and tag chips | Album page | done Pages.cpp:125 |
 | DT-18 | Tabs | Album page | done Pages.cpp:767 (sections of one long page instead of tabs) |
-| DT-19 | Track filter | Album page | in the code Pages.cpp (Filter This Page filters the tracks, with a no-match line.) |
+| DT-19 | Track filter | Album page | done Pages.cpp:610 (Filter This Page filters the tracks, with a no-match line.) |
 | DT-20 | Focus panel (^G) | Album page | in the code Pages.cpp |
-| DT-21 | Disc header and disc actions | Album page | in the code Pages.cpp (Disc heads with Play disc; Disc Covers and Other Versions of Disc are in the Album menu.) |
+| DT-21 | Disc header and disc actions | Album page | done Pages.cpp:1158 (Disc heads with Play disc; Disc Covers and Other Versions of Disc are in the Album menu.) |
 | DT-22 | Track row: number, title, state marks | Album page | done Pages.cpp:1176 |
 | DT-23 | Track credit info lines and playlists/tags | Album page | done Pages.cpp:1176 (Credit, playlist and tag lines under tracks.) |
 | DT-24 | Track row right side | Album page | done Pages.cpp:1114 (Heart, ban, plays, length and recording counts shown; favoriting is in the Item menu.) |
@@ -365,7 +365,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-32 | Sections under the track list | Album page | done Pages.cpp:1221 (All strips are under the tracks, one below another instead of tabs.) |
 | DT-33 | Quality, source and length labels | Album page | done Pages.cpp:760 (Quality, source and length labels.) |
 | DT-34 | album_performers_menu (artist chooser popup) | Album page | in the code Pages.cpp (+N more expands the artists.) |
-| DT-35 | Album gallery | Album page | in the code AlbumParts.cpp |
+| DT-35 | Album gallery | Album page | done AlbumParts.cpp:145 |
 | DT-36 | Full-screen image | Album page | done AlbumParts.cpp:34 |
 | DT-37 | Image info popup | Album page | in the code AlbumParts.cpp |
 | DT-38 | Document picker | Album page | different Pages.cpp (Menus instead of pop-overs: documents are a submenu of names, without paths.) |
@@ -374,7 +374,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-41 | Disc versions dialog | Album page | in the code AlbumParts.cpp (Other versions of a disc with tracks, format and source.) |
 | DT-42 | Track credits window | Album page | in the code Sheets.cpp (Album link, performers, sort by name or role.) |
 | DT-43 | Track credits menu | Album page | different Sheets.cpp (Menus and windows instead of pop-overs: Go to entries and the Credits window.) |
-| DT-44 | Credited-on listing dialog | Album page | in the code Pages.cpp (The "N tracks" link on a credit filters the album to that person's tracks.) |
+| DT-44 | Credited-on listing dialog | Album page | done Pages.cpp:1206 (The "N tracks" link on a credit filters the album to that person's tracks.) |
 | DT-45 | Rating menu | Album page | in the code Pages.cpp (Rating menu shows the editorial rating.) |
 | DT-46 | Track info dialog | Album page | done Sheets.cpp:63 |
 | DT-47 | Lyrics window | Album page | done Sheets.cpp:66 |

@@ -46,6 +46,7 @@ public:
     std::string kindTitle() const;   // "Album"
     std::string waiting() const;   // said while there are no blocks
     std::vector<Block> blocks();
+    std::function<void()> toTop;   // what was chosen far down changes the page's top
     std::function<bool(const std::string &block)> whole;   // all of its covers are wanted, not only the first rows
 
 private:
