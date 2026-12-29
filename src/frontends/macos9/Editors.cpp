@@ -79,7 +79,7 @@ void show(Picker p)
     const ListDialog l = listDialog(p.title, 380, 300, p.columns, true);
     const auto fill = [l, p] {
         const Json rows = p.rows(prop(p.prop));
-        l.note->set(rows.empty() ? (base::trimmed(l.filter->text()).empty() ? "Type a name." : "Nothing found.") : "");
+        l.note->set(jbool(prop(p.prop), "loading") ? "Loading…" : rows.empty() ? (base::trimmed(l.filter->text()).empty() ? "Type a name." : "Nothing found.") : "");
         l.table->rows.setList(rows);
         l.dialog->enableDefault(false);
     };
