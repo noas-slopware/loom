@@ -6,6 +6,7 @@
 #include "Dialog.h"
 #include "FormRows.h"
 #include "Pages.h"
+#include "Text.h"
 
 #include "base/ShareTargets.h"
 #include "daemon2/Ipc.h"
@@ -347,10 +348,33 @@ void copyText(const std::string &utf8)
     ScrapRef scrap;
     ClearCurrentScrap();
     GetCurrentScrap(&scrap);
-    std::string roman(size_t(n) * 2, 0);
-    CFIndex used = 0;
-    CFStringGetBytes(s, CFRangeMake(0, n), GetApplicationTextEncoding(), '?', false, reinterpret_cast<UInt8 *>(roman.data()), CFIndex(roman.size()), &used);
-    PutScrapFlavor(scrap, kScrapFlavorTypeText, kScrapFlavorMaskNone, used, roman.data());
+    // For applications that don't read Unicode: each part in its script's own encoding, and a 'styl' that has its font.
+    std::string plain, styles;
+    const auto word = [&styles](int v) { styles += {char(v >> 8), char(v)}; };
+    short count = 0;
+    GrafPtr port;
+    GetPort(&port);
+    const short font = GetPortTextFont(port), size = GetPortTextSize(port);
+    for (const TextRun &run : textRuns(utf8)) {
+        Str255 name;
+        SInt16 points, family;
+        Style face;
+        GetThemeFont(kThemeViewsFont, run.script, name, &points, &face);
+        GetFNum(name, &family);
+        TextFont(family);
+        TextSize(points);
+        FontInfo f;
+        GetFontInfo(&f);
+        word(int(plain.size() >> 16)), word(int(plain.size()));
+        word(f.ascent + f.descent + f.leading), word(f.ascent), word(family), word(0), word(points), word(0), word(0), word(0);
+        plain += run.emoji ? "?" : run.bytes;
+        ++count;
+    }
+    TextFont(font);
+    TextSize(size);
+    styles.insert(0, {char(count >> 8), char(count)});
+    PutScrapFlavor(scrap, kScrapFlavorTypeText, kScrapFlavorMaskNone, Size(plain.size()), plain.data());
+    PutScrapFlavor(scrap, kScrapFlavorTypeTextStyle, kScrapFlavorMaskNone, Size(styles.size()), styles.data());
     std::vector<UniChar> chars(static_cast<size_t>(n));
     CFStringGetCharacters(s, CFRangeMake(0, n), chars.data());
     PutScrapFlavor(scrap, kScrapFlavorTypeUnicode, kScrapFlavorMaskNone, n * 2, chars.data());

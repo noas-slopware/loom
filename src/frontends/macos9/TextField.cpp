@@ -100,6 +100,45 @@ std::u16string TextField::held() const
     return out;
 }
 
+namespace {
+
+std::string utf8Of(const std::u16string &chars)
+{
+    const CFStringRef s = CFStringCreateWithCharacters(nullptr, reinterpret_cast<const UniChar *>(chars.data()), CFIndex(chars.size()));
+    const CFRange all = CFRangeMake(0, CFStringGetLength(s));
+    CFIndex n = 0;
+    CFStringGetBytes(s, all, kCFStringEncodingUTF8, '?', false, nullptr, 0, &n);
+    std::string out(size_t(n), 0);
+    CFStringGetBytes(s, all, kCFStringEncodingUTF8, '?', false, reinterpret_cast<UInt8 *>(out.data()), n, &n);
+    CFRelease(s);
+    return out;
+}
+
+// MLTE keeps the Roman font for text that wasn't typed: the font of the text's own script then.
+ScriptCode fontScript(const std::string &text)
+{
+    ScriptCode script = smRoman;
+    for (const TextRun &r : textRuns(text))
+        if (!r.emoji && r.script != smRoman)
+            script = r.script;
+    return script;
+}
+
+std::u16string scrapText()
+{
+    ScrapRef scrap;
+    Size size = 0;
+    if (GetCurrentScrap(&scrap) != noErr || GetScrapFlavorSize(scrap, kScrapFlavorTypeUnicode, &size) != noErr || size < 2)
+        return {};
+    std::u16string out(size_t(size) / 2, 0);
+    size = Size(out.size() * 2);
+    if (GetScrapFlavorData(scrap, kScrapFlavorTypeUnicode, &size, out.data()) != noErr)
+        return {};
+    return out;
+}
+
+} // namespace
+
 std::string TextField::text() const
 {
     std::u16string now = held();
@@ -116,14 +155,27 @@ std::string TextField::text() const
     } else if (now == m_kept) {
         now = m_given;
     }
-    const CFStringRef s = CFStringCreateWithCharacters(nullptr, reinterpret_cast<const UniChar *>(now.data()), CFIndex(now.size()));
-    const CFRange all = CFRangeMake(0, CFStringGetLength(s));
-    CFIndex n = 0;
-    CFStringGetBytes(s, all, kCFStringEncodingUTF8, '?', false, nullptr, 0, &n);
-    std::string out(size_t(n), 0);
-    CFStringGetBytes(s, all, kCFStringEncodingUTF8, '?', false, reinterpret_cast<UInt8 *>(out.data()), n, &n);
-    CFRelease(s);
-    return out;
+    return utf8Of(now);
+}
+
+void TextField::paste()
+{
+    std::u16string chars = scrapText();
+    if (chars.empty()) {
+        TXNConvertFromPublicScrap();
+        TXNPaste(m_text);
+        return;
+    }
+    // MLTE itself would paste it in the Roman font, and Japanese as "????".
+    for (char16_t &c : chars)
+        if (c == u'\n' || c == u'\r')
+            c = m_lines ? u'\r' : u' ';
+    TXNOffset from = 0, to = 0;
+    TXNGetSelection(m_text, &from, &to);
+    TXNSetData(m_text, kTXNUnicodeTextData, chars.data(), ByteCount(chars.size() * 2), from, to);
+    const TXNOffset end = from + TXNOffset(chars.size());
+    font(fontScript(utf8Of(chars)), from, end);
+    TXNSetSelection(m_text, end, end);
 }
 
 void TextField::set(const std::string &text)
@@ -137,12 +189,7 @@ void TextField::set(const std::string &text)
     std::u16string chars(size_t(CFStringGetLength(s)), 0);
     CFStringGetCharacters(s, CFRangeMake(0, CFIndex(chars.size())), reinterpret_cast<UniChar *>(chars.data()));
     TXNSetData(m_text, kTXNUnicodeTextData, chars.data(), chars.size() * 2, kTXNStartOffset, kTXNEndOffset);
-    // MLTE keeps the Roman font for text that wasn't typed: the font of the text's own script then.
-    ScriptCode script = smRoman;
-    for (const TextRun &r : textRuns(text))
-        if (!r.emoji && r.script != smRoman)
-            script = r.script;
-    font(script, kTXNStartOffset, kTXNEndOffset);
+    font(fontScript(text), kTXNStartOffset, kTXNEndOffset);
     m_given = std::move(chars);
     m_kept = held();
     m_last = this->text();
@@ -287,11 +334,23 @@ void TextField::run(Command c)
 {
     const Port port(window.port());
     switch (c) {
-    case Command::Undo: TXNUndo(m_text); break;
+    case Command::Undo: {   // giving a text its font is a step of its own to MLTE
+        const std::u16string before = held();
+        for (int i = 0; i < 4 && held() == before && TXNCanUndo(m_text, nullptr); ++i)
+            TXNUndo(m_text);
+        // It stays scrolled for the longer text: to the start, and back to the caret.
+        TXNOffset from = 0, to = 0;
+        TXNGetSelection(m_text, &from, &to);
+        TXNSetSelection(m_text, kTXNStartOffset, kTXNStartOffset);
+        TXNShowSelection(m_text, kTXNShowStart);
+        TXNSetSelection(m_text, from, to);
+        TXNShowSelection(m_text, kTXNShowEnd);
+        break;
+    }
     case Command::Cut: TXNCut(m_text); TXNConvertToPublicScrap(); break;
     case Command::Copy: TXNCopy(m_text); TXNConvertToPublicScrap(); break;
     case Command::Clear: TXNClear(m_text); break;
-    case Command::Paste: TXNConvertFromPublicScrap(); TXNPaste(m_text); break;
+    case Command::Paste: paste(); break;
     case Command::SelectAll: TXNSelectAll(m_text); break;
     default: break;
     }

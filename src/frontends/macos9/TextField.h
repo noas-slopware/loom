@@ -41,6 +41,7 @@ public:
     void run(Command c) override;
 
 private:
+    void paste();
     void check();
     void font(ScriptCode script, UInt32 from, UInt32 to);
     std::u16string held() const;   // by MLTE
