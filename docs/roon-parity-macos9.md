@@ -2,7 +2,7 @@
 
 Every row of `roon-parity.md` and where it lives in `macos9-ui.md`. Status: `planned`; `done <file:line>` when it was seen
 working in QEMU against a real Core; `in the code <file>` when the source was read for it row by row, but that row was not
-looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its own way; `not exercised <file:line>` when the code is there but the test build refuses the call
+looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its own way; `not exercised <file:line>` when the code is there but the test build refuses the call or the test server has nothing to try it with
 (sign-ins, restores, deletions, Core settings); `n/a (<why>)`; `excluded` (Roon account and identity, as in
 `roon-parity.md`). Loom's own extras are at the end.
 
@@ -14,7 +14,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-02 | Full screen toggle: F11 / Ctrl+Enter, sidebar "Enter full screen" / "Exit full screen", choosebroker "Toggle fullscreen mode" | none | n/a (Mac OS 9 has no full screen for applications; the zoom box) |
 | SH-03 | Resolution warning when the window is smaller than the minimum | none | n/a (windows open no larger than the screen) |
 | SH-04 | Burn-in banner and analytics debug overlay | none | n/a (dev/test) |
-| SH-05 | Share link opens the shared page at startup | Browser window | in the code App.cpp |
+| SH-05 | Share link opens the shared page at startup | Browser window | not exercised App.cpp |
 | SH-06 | Back / forward history with Ctrl+Left / Ctrl+Right | Browser: Back and Forward, saved windows | done App.cpp:762 (Back/Forward on Cmd-[ / Cmd-] (Cmd-arrows are previous/next here)) |
 | SH-07 | Page restore from a saved bookmark | Browser: Back and Forward, saved windows | in the code Bookmarks.cpp |
 | SH-08 | Loading / failed saved page | Browser: Back and Forward, saved windows | in the code Bookmarks.cpp ("Looking for…" on the status line, then the page or "Error loading saved page") |
@@ -110,8 +110,8 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-97 | Settings: mobile, about, legal, changelog | none | excluded (Roon identity: marketing / legal) |
 | SH-98 | Metadata and art help | none | excluded (Roon identity: marketing / legal) |
 | SH-99 | Account, trial and billing links | none | excluded |
-| SH-100 | Roon account login, sign-up, nucleus activation, terms, license, membership | none | in the code Library.cpp (login and license steps in the setup dialog; logout in Preferences > Setup) |
-| SH-101 | Streaming and scrobbling service sign-in | none | in the code Library.cpp (service sign-in form, also from the wizard (:909)) |
+| SH-100 | Roon account login, sign-up, nucleus activation, terms, license, membership | none | not exercised Library.cpp (login and license steps in the setup dialog; logout in Preferences > Setup) |
+| SH-101 | Streaming and scrobbling service sign-in | none | not exercised Library.cpp (service sign-in form, also from the wizard (:909)) |
 | SH-102 | Dev and test windows | none | n/a (dev/test) |
 
 ## Home, Discover, Listen Later, History
@@ -146,9 +146,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-26 | Genre legend entries are links | Home page | in the code Pages.cpp (Genres have Open links.) |
 | HM-27 | Your top artists card | Home page | different Pages.cpp (Time as text instead of a bar.) |
 | HM-28 | Your top releases card | Home page | done Pages.cpp:2188 |
-| HM-29 | MORE on the three stats cards | Home page | in the code Page.cpp (View-all links are there.) |
+| HM-29 | MORE on the three stats cards | Home page | done Pages.cpp:2191 (View-all links are there.) |
 | HM-30 | Radio card: Recent / Local | Home page | done Pages.cpp:2206 (Recent/Local choice; clicking opens the station.) |
-| HM-31 | Qobuz Playlists shelf | Home page | in the code Pages.cpp (Qobuz Playlists shelf while signed in) |
+| HM-31 | Qobuz Playlists shelf | Home page | not exercised Pages.cpp (Qobuz Playlists shelf while signed in) |
 | HM-32 | TIDAL Playlists shelf | Home page | done Pages.cpp:2053 (TIDAL Playlists shelf) |
 | HM-33 | Your recent artists | Home page | done Pages.cpp:2208 (Your recent artists with Show all) |
 | HM-34 | Genres for you | Home page | done Pages.cpp:2209 (Genres for you grid) |
@@ -165,13 +165,13 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-45 | Listening details dialog | Listening details dialog | different Extras.cpp (Popup list with times instead of tabs and bars.) |
 | HM-46 | Top genres dialog | Listening details dialog | different Extras.cpp (List without photos.) |
 | HM-47 | Top artists dialog | Listening details dialog | different Extras.cpp (List without photos or bars.) |
-| HM-48 | Top releases dialog | Listening details dialog | in the code Extras.cpp |
+| HM-48 | Top releases dialog | Listening details dialog | done Extras.cpp:253 |
 | HM-49 | Discover page and data | Discover page | done Pages.cpp:555 (Discover boxes from the Core, loading/failed texts) |
 | HM-50 | Box kinds and their captions | Discover page | done Pages.cpp:562 (All box kinds and captions are shown.) |
 | HM-51 | Discover box actions | Discover page | done Pages.cpp:463 |
 | HM-52 | "Unavailable" boxes | none | n/a (Roon 2.75 never shows it) |
 | HM-53 | Discover empty state and Add Music | Discover page | in the code Pages.cpp (Empty Discover offers Add Music….) |
-| HM-54 | Discover reload (^R) | Discover page | in the code Pages.cpp (Reload button and View > Refresh (Cmd-R)) |
+| HM-54 | Discover reload (^R) | Discover page | done Browser.cpp:1290 (Reload button and View > Refresh (Cmd-R)) |
 | HM-55 | Version-incompatible banner | none | n/a (Roon 2.75 never shows it) |
 | HM-56 | Discover view-all grid | none | n/a (design sample, no caller) |
 | HM-57 | Explore genre view-all | Discover page, more | in the code Pages.cpp |
@@ -195,8 +195,8 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-75 | History filter | History table | done Browser.cpp:282 (filter field) |
 | HM-76 | History select, select all, select none | History table | done PageBar.cpp:356 (table selection (Cmd-A / Shift-Cmd-A), Edit… button and item menu) |
 | HM-77 | History editor dialog | History table | done Editors.cpp:1660 (Edit History form: N plays, move to profile, delete) |
-| HM-78 | Delete plays | History table | in the code Editors.cpp (confirmation, then historyDelete) |
-| HM-79 | Move plays | History table | in the code Editors.cpp (History editing reports moved plays.) |
+| HM-78 | Delete plays | History table | not exercised Editors.cpp (confirmation, then historyDelete) |
+| HM-79 | Move plays | History table | not exercised Editors.cpp (History editing reports moved plays.) |
 
 ## Library browsers and Focus
 
@@ -301,12 +301,12 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | LB-97 | New menu | Playlists grid and table | in the code PageBar.cpp |
 | LB-98 | Folder menu | Playlists grid and table | in the code PageBar.cpp (Rename / Move / Delete Folder) |
 | LB-99 | New or rename folder dialog | Playlists grid and table | in the code App.cpp (Folder name errors are shown.) |
-| LB-100 | Delete folder dialog | Playlists grid and table | in the code PageBar.cpp (Delete warning with counts.) |
+| LB-100 | Delete folder dialog | Playlists grid and table | not exercised PageBar.cpp (Delete warning with counts.) |
 | LB-101 | Move folder dialog | Playlists grid and table | different PageBar.cpp (Popup target choice; New Folder is in the Folders menu.) |
 | LB-102 | Move or copy a playlist | Playlists grid and table | in the code Editors.cpp |
 | LB-103 | Playlist rows | Playlists grid and table | done Browser.cpp:107 |
 | LB-104 | Empty and error states | Playlists grid and table | in the code Browser.cpp |
-| LB-105 | Service-folder sign-in errors | Playlists grid and table | in the code  |
+| LB-105 | Service-folder sign-in errors | Playlists grid and table | not exercised  |
 | LB-106 | Old playlist browser | none | n/a (the folder browser is used; no owner dropdown) |
 | LB-107 | Pick the kind | New Smart Playlist dialog | done App.cpp:685 (File > New Smart Playlist.) |
 | LB-108 | Name and create | New Smart Playlist dialog | done Focus.cpp:541 (Name dialog with focus summary and error.) |
@@ -397,7 +397,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-64 | Composer: top performers, conductors, ensembles | Artist page | done Pages.cpp:1569 (Tiles open the artist filtered to this composer.) |
 | DT-65 | Related artists | Artist page | done Pages.cpp:1596 |
 | DT-66 | Concerts | Artist page | done Pages.cpp:1549 (Concerts list with "No upcoming concerts.") |
-| DT-67 | Shows tab (nugs releases) | Artist page | in the code Pages.cpp (Loading and empty texts for nugs shows.) |
+| DT-67 | Shows tab (nugs releases) | Artist page | not exercised Pages.cpp (Loading and empty texts for nugs shows.) |
 | DT-68 | Discography tab: albums view | Artist page | done Pages.cpp:1275 |
 | DT-69 | Discography tab: recordings view | Artist page | done Pages.cpp:1311 |
 | DT-70 | Compositions tab | Artist page | done Pages.cpp:1331 |
@@ -441,7 +441,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-108 | Cover (mosaic or custom image) | Playlist page | done PageBar.cpp:146 |
 | DT-109 | Header: name, counts, length, service icon | Playlist page | done PageBar.cpp:96 |
 | DT-110 | Folder link | Playlist page | in the code PageBar.cpp (Folder name in the bar and Show Its Folder.) |
-| DT-111 | Header buttons: play, More | Playlist page | in the code PageBar.cpp |
+| DT-111 | Header buttons: play, More | Playlist page | done PageBar.cpp:110 |
 | DT-112 | Smart playlist summary and "Edit Focus" | Playlist page | in the code PageBar.cpp (Smart type, focus words, sort text and Edit Focus.) |
 | DT-113 | Playlist improver (button and dialog menu_playlist_improver) | Playlist page | different PageBar.cpp (Menus instead of badges: Improve Playlist… lists each improvement with its kind.) |
 | DT-114 | Improver overlay and save | Playlist page | not exercised PageBar.cpp:453 (Select all, per-row choice and Save.) |
@@ -449,7 +449,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-116 | Track row | Playlist page | done Browser.cpp:153 |
 | DT-117 | Play from here, row menu, remove from playlist | Playlist page | done Browser.cpp:107 |
 | DT-118 | Reorder by drag | Playlist page | in the code Browser.cpp |
-| DT-119 | Playlist filter | Playlist page | in the code Browser.cpp (Matches title, artist, album, composer and path; status shows the match count.) |
+| DT-119 | Playlist filter | Playlist page | done Backend.cpp:108 (Matches title, artist, album, composer and path; status shows the match count.) |
 | DT-120 | Edit playlist dialog | Playlist page | in the code Editors.cpp (Edit window applies at once; delete is in the Item menu; read-only note and local copy.) |
 | DT-121 | Duplicate warning | Playlist page | in the code ItemMenu.cpp |
 | DT-122 | Editorial playlist layout | Playlist page | done PageBar.cpp:47 |
@@ -488,33 +488,33 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SV-19 | Genre page shelves | TIDAL genre page | done Pages.cpp:429 (Genre shelves have View all.) |
 | SV-20 | Mood page shelf | TIDAL genre page | in the code Pages.cpp (Mood shelf has View all.) |
 | SV-21 | Genre / mood "More" pages | TIDAL genre page | done Pages.cpp:429 (View all opens the genre or mood list.) |
-| SV-22 | Tab bar | Qobuz page | in the code Pages.cpp |
-| SV-23 | New releases shelves | Qobuz page | in the code Pages.cpp (View all on new release shelves.) |
-| SV-24 | Playlists tab shelves | Qobuz page | in the code Pages.cpp (View all on playlist shelves.) |
-| SV-25 | Taste of Qobuz shelves | Qobuz page | in the code Pages.cpp (View all on Taste of Qobuz.) |
-| SV-26 | My Qobuz | Qobuz page | in the code Pages.cpp (My Qobuz shelves with empty texts and View all.) |
-| SV-27 | "Genres:" filter row | Qobuz page | in the code Pages.cpp |
-| SV-28 | Genre menu | Qobuz page | in the code Pages.cpp |
-| SV-29 | Empty tab text | Qobuz page | in the code Pages.cpp |
-| SV-30 | Settings / upgrade (account) | Qobuz page | in the code Pages.cpp (Settings button and signed-out or upgrade text.) |
-| SV-31 | Qobuz view-all pages | Qobuz page, more | in the code Browser.cpp (Titled view-all pages, tracks included.) |
-| SV-32 | Tab bar | KKBOX page | in the code Pages.cpp |
-| SV-33 | FOR YOU shelves | KKBOX page | in the code Pages.cpp (View all.) |
-| SV-34 | PLAYLISTS shelves | KKBOX page | in the code Pages.cpp (View all.) |
-| SV-35 | MY LIBRARY shelves | KKBOX page | in the code Pages.cpp (Favorite shelves with empty texts and View all.) |
-| SV-36 | KKBOX view-all pages | KKBOX page | in the code Browser.cpp (Titled view-all pages; header art is product art.) |
-| SV-37 | Settings / upgrade (account) | KKBOX page | in the code Pages.cpp (Settings button and signed-out text.) |
-| SV-38 | Tab bar | nugs page | in the code Pages.cpp |
-| SV-39 | What's New shelves | nugs page | in the code Pages.cpp (Shelves, empty texts and View all.) |
-| SV-40 | Browse tab | nugs page | in the code Pages.cpp |
-| SV-41 | My nugs | nugs page | in the code Pages.cpp (My nugs shelves with View all.) |
-| SV-42 | nugs view-all pages | nugs page | in the code Browser.cpp (View-all pages for albums and artists.) |
-| SV-43 | Artists-by-year page | nugs page | in the code Browser.cpp (The artists of a year page up to 1000.) |
+| SV-22 | Tab bar | Qobuz page | not exercised Pages.cpp |
+| SV-23 | New releases shelves | Qobuz page | not exercised Pages.cpp (View all on new release shelves.) |
+| SV-24 | Playlists tab shelves | Qobuz page | not exercised Pages.cpp (View all on playlist shelves.) |
+| SV-25 | Taste of Qobuz shelves | Qobuz page | not exercised Pages.cpp (View all on Taste of Qobuz.) |
+| SV-26 | My Qobuz | Qobuz page | not exercised Pages.cpp (My Qobuz shelves with empty texts and View all.) |
+| SV-27 | "Genres:" filter row | Qobuz page | not exercised Pages.cpp |
+| SV-28 | Genre menu | Qobuz page | not exercised Pages.cpp |
+| SV-29 | Empty tab text | Qobuz page | not exercised Pages.cpp |
+| SV-30 | Settings / upgrade (account) | Qobuz page | not exercised Pages.cpp (Settings button and signed-out or upgrade text.) |
+| SV-31 | Qobuz view-all pages | Qobuz page, more | not exercised Browser.cpp (Titled view-all pages, tracks included.) |
+| SV-32 | Tab bar | KKBOX page | not exercised Pages.cpp |
+| SV-33 | FOR YOU shelves | KKBOX page | not exercised Pages.cpp (View all.) |
+| SV-34 | PLAYLISTS shelves | KKBOX page | not exercised Pages.cpp (View all.) |
+| SV-35 | MY LIBRARY shelves | KKBOX page | not exercised Pages.cpp (Favorite shelves with empty texts and View all.) |
+| SV-36 | KKBOX view-all pages | KKBOX page | not exercised Browser.cpp (Titled view-all pages; header art is product art.) |
+| SV-37 | Settings / upgrade (account) | KKBOX page | not exercised Pages.cpp (Settings button and signed-out text.) |
+| SV-38 | Tab bar | nugs page | not exercised Pages.cpp |
+| SV-39 | What's New shelves | nugs page | not exercised Pages.cpp (Shelves, empty texts and View all.) |
+| SV-40 | Browse tab | nugs page | not exercised Pages.cpp |
+| SV-41 | My nugs | nugs page | not exercised Pages.cpp (My nugs shelves with View all.) |
+| SV-42 | nugs view-all pages | nugs page | not exercised Browser.cpp (View-all pages for albums and artists.) |
+| SV-43 | Artists-by-year page | nugs page | not exercised Browser.cpp (The artists of a year page up to 1000.) |
 | SV-44 | nugs tracks page | nugs page | n/a (no way to that page in Roon either) |
-| SV-45 | Songs-releases page | nugs page | in the code Pages.cpp |
-| SV-46 | Venue-releases page | nugs page | in the code Pages.cpp |
-| SV-47 | View-all nugs search results | nugs page | in the code Pages.cpp |
-| SV-48 | nugs sign-in text and settings (account) | nugs page | in the code Pages.cpp (Signed-out text and Settings button; Loading line.) |
+| SV-45 | Songs-releases page | nugs page | not exercised Pages.cpp |
+| SV-46 | Venue-releases page | nugs page | not exercised Pages.cpp |
+| SV-47 | View-all nugs search results | nugs page | not exercised Pages.cpp |
+| SV-48 | nugs sign-in text and settings (account) | nugs page | not exercised Pages.cpp (Signed-out text and Settings button; Loading line.) |
 | SV-49 | Page and loads | Live Radio page | in the code Pages.cpp |
 | SV-50 | "Recently played" section | Live Radio page | done Pages.cpp:2214 ("Show all" in place) |
 | SV-51 | "Local stations" section | Live Radio page | done Pages.cpp:2487 (Sort menu with direction on local stations.) |
@@ -539,12 +539,12 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SV-70 | Load error state | Station page | in the code Pages.cpp |
 | SV-71 | Add dialog: URL | Station dialog | not exercised Editors.cpp:1337 (Roon's explanation; paste with Command-V.) |
 | SV-72 | Add dialog: knowledge-base link | none | excluded (Roon identity: marketing / legal) |
-| SV-73 | Add dialog: errors | Station dialog | in the code Editors.cpp (backend texts (LiveCatalog2.cpp:104)) |
-| SV-74 | Editor: fields | Station dialog | in the code Editors.cpp (Stream URL is a text field; Edit menu Copy works.) |
-| SV-75 | Editor: image | Station dialog | in the code Editors.cpp |
-| SV-76 | Editor: per-field reset | Station dialog | in the code Editors.cpp |
-| SV-77 | Editor: validation errors | Station dialog | in the code Editors.cpp (texts from LiveCatalog2.cpp:97) |
-| SV-78 | Add to library (stations) | Station dialog | in the code Pages.cpp |
+| SV-73 | Add dialog: errors | Station dialog | not exercised Editors.cpp (backend texts (LiveCatalog2.cpp:104)) |
+| SV-74 | Editor: fields | Station dialog | not exercised Editors.cpp (Stream URL is a text field; Edit menu Copy works.) |
+| SV-75 | Editor: image | Station dialog | not exercised Editors.cpp |
+| SV-76 | Editor: per-field reset | Station dialog | not exercised Editors.cpp |
+| SV-77 | Editor: validation errors | Station dialog | not exercised Editors.cpp (texts from LiveCatalog2.cpp:97) |
+| SV-78 | Add to library (stations) | Station dialog | not exercised Pages.cpp |
 | SV-79 | Search run and heading | Search page | done Browser.cpp:232 (Terms stay in the search field; loading and result states shown.) |
 | SV-80 | Top result | Search page | done Pages.cpp:1925 |
 | SV-81 | Result sections | Search page | done Pages.cpp:1925 (Sections with Show all; album results carry service badges.) |
@@ -556,7 +556,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SV-87 | Library-only toggle | Search page | done Pages.cpp:1290 (Everything or Only My Library, with Try Again after a timeout.) |
 | SV-88 | Remote timeout and error banners | Search page | in the code Pages.cpp (Banner and Try Again.) |
 | SV-89 | Empty results | Search page | in the code Pages.cpp (Terms and spelling hint.) |
-| SV-90 | nugs shows: Venues / Songs carousel | Search page | in the code Pages.cpp |
+| SV-90 | nugs shows: Venues / Songs carousel | Search page | not exercised Pages.cpp |
 | SV-91 | Result selection and keys | Search page | in the code Page.cpp (Select All, Select None and filter.) |
 | SV-92 | Source badges on results | Search page | done Pages.cpp:224 |
 | SV-93 | Phone layout states | none | n/a (no phone layout) |
@@ -787,17 +787,17 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ZN-105 | Uncertified Roon Ready dialog | Preferences: Audio | in the code Devices.cpp (Uncertified alert gives name and IP.) |
 | ZN-106 | Device settings menu | Preferences: Audio | in the code Devices.cpp ("More" button menu) |
 | ZN-107 | Menu: Retry | Preferences: Audio | in the code Devices.cpp |
-| ZN-108 | Menu: Remove (HQPlayer) | Preferences: Audio | in the code Devices.cpp |
+| ZN-108 | Menu: Remove (HQPlayer) | Preferences: Audio | not exercised Devices.cpp |
 | ZN-109 | Menu: Force Exit | Preferences: Audio | in the code Devices.cpp |
 | ZN-110 | Menu: Disable | Preferences: Audio | in the code Devices.cpp |
 | ZN-111 | Device info popup | Preferences: Audio | in the code Devices.cpp (Device Info lists version, serial, vendor, model, firmware, network and Configure Device.) |
 | ZN-112 | Show or hide uncommon devices | Preferences: Audio | in the code Devices.cpp |
 | ZN-113 | Device sections by kind | Preferences: Audio | in the code Devices.cpp (text section labels, no images) |
 | ZN-114 | Squeezebox section | Preferences: Audio | in the code Devices.cpp (Squeezebox section with LMS warning and Enable button.) |
-| ZN-115 | HQPlayer section | Preferences: Audio | in the code Devices.cpp (HQPlayer section with Add HQPlayer.) |
-| ZN-116 | Add HQPlayer dialog | Preferences: Audio | in the code Preferences.cpp (Explanation and "localhost" default.) |
-| ZN-117 | HQPlayer added | Preferences: Audio | in the code App.cpp ("HQPlayer added!" dialog.) |
-| ZN-118 | Enable an AirPlay device | Preferences: Audio | in the code Devices.cpp (Asks for password or PIN as the device needs.) |
+| ZN-115 | HQPlayer section | Preferences: Audio | not exercised Devices.cpp (HQPlayer section with Add HQPlayer.) |
+| ZN-116 | Add HQPlayer dialog | Preferences: Audio | not exercised Preferences.cpp (Explanation and "localhost" default.) |
+| ZN-117 | HQPlayer added | Preferences: Audio | not exercised App.cpp ("HQPlayer added!" dialog.) |
+| ZN-118 | Enable an AirPlay device | Preferences: Audio | not exercised Devices.cpp (Asks for password or PIN as the device needs.) |
 | ZN-119 | Older software warning | Preferences: Audio | in the code Devices.cpp |
 | ZN-120 | Find Roon OS devices | Preferences: Audio | in the code Preferences.cpp (Version and serial shown, Open button, Searching state.) |
 | ZN-121 | Endpoint settings menu | none | n/a (its entries are the Zone menu's) |
@@ -955,7 +955,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-58 | Automatic rescan interval and Schedule | Preferences: Storage | in the code Library.cpp (Rescan interval and schedule for network shares only.) |
 | ST-59 | Folder chooser | Preferences: Storage | different Library.cpp (Folders-only list with Up button and path; Add Network Share is in Storage.) |
 | ST-60 | New folder | Preferences: Storage | in the code Library.cpp (errors come as backend messages) |
-| ST-61 | win_confirm_legacy_itunes_remove | Preferences: Storage | in the code Preferences.cpp ("I understand" check box.) |
+| ST-61 | win_confirm_legacy_itunes_remove | Preferences: Storage | not exercised Preferences.cpp ("I understand" check box.) |
 | ST-62 | Add network share | Preferences: Storage | in the code Library.cpp |
 | ST-63 | dialog_settings_folders (Folders dialog from the importer) | Preferences: Storage | in the code Transfer.cpp (Open Preferences goes to Storage.) |
 | ST-64 | Add music dialog | Preferences: Storage | in the code Transfer.cpp (Storage button adds a folder.) |
@@ -992,7 +992,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-110 | Profile list and select | Preferences: Profiles | done Preferences.cpp:459 |
 | ST-111 | New profile | Preferences: Profiles | in the code Preferences.cpp (Birth date explanation and validation.) |
 | ST-112 | Edit profile | Preferences: Profiles | in the code Preferences.cpp (Picture add and remove; Last.fm and ListenBrainz are under Services.) |
-| ST-113 | Delete profile | Preferences: Profiles | in the code Preferences.cpp (Full warning, cannot be undone.) |
+| ST-113 | Delete profile | Preferences: Profiles | not exercised Preferences.cpp (Full warning, cannot be undone.) |
 | ST-120 | Play actions pane | Preferences: Play Actions | done Preferences.cpp:468 |
 | ST-121 | Customize popup: toggle, reorder, one-click | Preferences: Play Actions | different Preferences.cpp (Move Up and Move Down; help says which is in the menu.) |
 | ST-122 | Reset to default | Preferences: Play Actions | in the code Preferences.cpp (Defaults button) |
@@ -1020,12 +1020,12 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-173 | Backup status | Preferences: Backups | done Preferences.cpp:700 (Friendly state, failure and last success lines.) |
 | ST-174 | Backup now (manual) | Preferences: Backups | in the code Preferences.cpp (Warns that playback stops.) |
 | ST-175 | Add or edit a schedule | Preferences: Backups | done Library.cpp:487 (Remove is on the list instead of a Delete button) |
-| ST-176 | Remove schedule | Preferences: Backups | in the code Preferences.cpp |
+| ST-176 | Remove schedule | Preferences: Backups | not exercised Preferences.cpp |
 | ST-177 | Find backups: list, restore, delete | Preferences: Backups | in the code Library.cpp (Server, date and description columns.) |
-| ST-178 | Delete backup progress | Preferences: Backups | in the code Library.cpp |
-| ST-179 | Restore progress window | Preferences: Backups | in the code Library.cpp (dialog, not full screen) |
+| ST-178 | Delete backup progress | Preferences: Backups | not exercised Library.cpp |
+| ST-179 | Restore progress window | Preferences: Backups | not exercised Library.cpp (dialog, not full screen) |
 | ST-180 | Backup in progress window | Preferences: Backups | different Preferences.cpp (Snapshotting text is a status line in the panel, not a window.) |
-| ST-181 | Dropbox authentication code | Preferences: Backups | in the code Library.cpp (service sign-in form) |
+| ST-181 | Dropbox authentication code | Preferences: Backups | not exercised Library.cpp (service sign-in form) |
 | ST-182 | Backup migration reminder | none | excluded (only shown after a Roon account sign-in) |
 | ST-190 | Extension list and actions | Preferences: Extensions | done Preferences.cpp:757 |
 | ST-191 | Discovered extensions header and empty state | Preferences: Extensions | done Preferences.cpp:755 |
@@ -1044,7 +1044,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-209 | Software serial and developer unlock | none | n/a (dev/test) |
 | ST-210 | Keyboard shortcuts list | Help > Keyboard Shortcuts | in the code App.cpp (made from the menus) |
 | ST-220 | Settings help | none | excluded (Roon identity: marketing / legal) |
-| ST-221 | Playlist folder delete | Preferences | in the code PageBar.cpp (Counts and "permanently deleted" warning.) |
+| ST-221 | Playlist folder delete | Preferences | not exercised PageBar.cpp (Counts and "permanently deleted" warning.) |
 | ST-222 | Live Radio "Add station" chooser | Preferences | different PageBar.cpp (Add Station and Browse Live Radio are two buttons instead of a chooser.) |
 
 ## Item menus, selection bar, editors, pickers, export, share, delete
@@ -1193,7 +1193,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-140 | Exports list | Export dialog, Activity window | in the code Info.cpp (No current exports text.) |
 | ED-141 | Share-to popup | Share dialog | in the code Sheets.cpp (Copy Link and Email.) |
 | ED-142 | Share link dialog | Share dialog | in the code Sheets.cpp (Share window with Copy Link and Email.) |
-| ED-143 | Share error | Share dialog | in the code App.cpp (No-access and region states shown.) |
+| ED-143 | Share error | Share dialog | not exercised App.cpp (No-access and region states shown.) |
 | ED-144 | Share album card | none | excluded (Imgur upload under Roon's Imgur client id) |
 | ED-145 | Share track card | none | excluded (Imgur upload under Roon's Imgur client id) |
 | ED-146 | Share artist card | none | excluded (Imgur upload under Roon's Imgur client id) |
