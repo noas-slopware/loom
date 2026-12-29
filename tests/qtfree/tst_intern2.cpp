@@ -438,6 +438,22 @@ TEST_CASE(dataListInlineValues)   // ref: DataList<TopSearchResult>
     CHECK_EQ(refOf(m.get("Album")), 901ull);
 }
 
+TEST_CASE(inlineDataListMember)   // AlbumLite.Labels and .Genres: [Inline] DataList<string>, against one with an object of its own
+{
+    ObjectGraph g;
+    feed(g, defType(20, "Sooloos.Broker.Api.DataList<string>", {}));
+    feed(g, defType(21, "Sooloos.Broker.Api.AlbumLite", {{"AlbumLite::Labels", PropType::Object}, {"AlbumLite::Title", PropType::String}}));
+    feed(g, encodeRequest(SrvPushObj, fromHex("6315" "01" "01" "14" "05" "0201410142" "02" "0154" "00"), std::nullopt));
+    const RoonObject *o = g.object(99);
+    REQUIRE(o);
+    CHECK(g.listItems(o->field("Labels")) == (ValueList{"A", "B"}));
+    CHECK_EQ(o->str("Title"), "T");
+    feed(g, encodeRequest(SrvPushObj, fromHex("6414010143"), std::nullopt));
+    feed(g, encodeRequest(SrvPushObj, fromHex("6515" "01" "64" "00"), std::nullopt));
+    CHECK(g.listItems(g.object(101)->field("Labels")) == (ValueList{"C"}));
+    CHECK(g.listItems(g.object(101)->field("Title")).empty());
+}
+
 TEST_CASE(stubKeepsPopulatedObject)   // ref
 {
     ObjectGraph g;

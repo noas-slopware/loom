@@ -1217,10 +1217,9 @@ void LiveSource2::trackAction(uint64_t oid, const std::string &action)
             sheet["albumTitle"] = albumTitle(*al);
             Json release = Json::array();
             std::vector<std::string> labels;
-            if (const RoonObject *ll = g.object(al->ref("Labels")))
-                for (const Value &l : ll->items)
-                    if (!l.toString().empty())
-                        labels.push_back(l.toString());
+            for (const Value &l : g.listItems(al->field("Labels")))
+                if (!l.toString().empty())
+                    labels.push_back(l.toString());
             for (const std::string &l : labels)
                 release.push_back(Json{{"role", "Label"}, {"name", l}, {"label", true}});
             const RoonObject *full = m_albumOid ? g.object(m_albumOid) : nullptr;

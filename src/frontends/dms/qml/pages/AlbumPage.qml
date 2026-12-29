@@ -705,7 +705,7 @@ DFlickable {
             visible: root.tab === "credits"
             width: parent.width
             spacing: 2
-            readonly property var rows: [["Label", (root.album.labels || []).map(l => l.name || l).join(", ")], ["Country", root.album.country || ""],
+            readonly property var rows: [...(root.album.labels || []).map((l, i) => [i === 0 ? "Label" : "", l, l]), ["Country", root.album.country || ""],
                                          ["Product", root.album.productCode || ""], ["Catalog", root.album.catalogNumber || ""]].filter(r => r[1] !== "")
             LineText { visible: parent.rows.length > 0; text: "Release information"; font.pixelSize: Style.fontSizeLarge; font.weight: Style.fontWeightMedium }
             Repeater {
@@ -714,7 +714,7 @@ DFlickable {
                     required property var modelData
                     spacing: Style.spacingL
                     LineText { width: 100; text: modelData[0]; color: Style.onSurfaceVariant }
-                    LinkText { text: modelData[1]; linkEnabled: modelData[0] === "Label"; color: linkEnabled ? Style.primary : Style.onSurface; onActivated: Window.window.openLabel((root.album.labels || [])[0].name || (root.album.labels || [])[0]) }
+                    LinkText { text: modelData[1]; linkEnabled: modelData.length > 2; color: linkEnabled ? Style.primary : Style.onSurface; onActivated: Window.window.openLabel(modelData[2]) }
                 }
             }
         }

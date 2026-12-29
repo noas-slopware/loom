@@ -899,7 +899,6 @@ uint64_t queueRowState(const ObjectGraph &g, uint64_t itemOid, uint64_t where, b
     use(t->ref("Image"));
     if (const RoonObject *album = use(t->ref("Album"))) {
         use(album->ref("Image"));
-        use(album->ref("Genres"));
         if (const RoonObject *people = use(album->ref("MainPerformers")))
             for (const Value &v : people->items)
                 use(v.refOid());

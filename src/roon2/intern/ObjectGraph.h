@@ -107,6 +107,8 @@ public:
     // flexInt(count), then per tuple an integer the client skips and the two strings in line (the generated adapters,
     // e.g. Roon_Broker_Api_TrackExportInfo_Adapter.cs case 7). No marker or type id: decodeInlineList does not apply.
     static std::vector<std::pair<std::string, std::string>> decodeStringPairs(const Bytes &body);
+    // The items of a DataList member, which arrives as an object of its own or, where the API says [Inline], in the field.
+    const ValueList &listItems(const Value &member) const;
 
     // While one of these lives, every object that is looked up is noted in `into`, with its revision (0: it isn't here).
     // What was made in that time is still right as long as current() says so.

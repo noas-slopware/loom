@@ -363,6 +363,18 @@ Value ObjectGraph::readValue(BinaryReader &r, PropType t) const
             return ValueMap{{"$inline", tid}};
         const TypeDef &def = defIt->second;
         BinaryReader sr(sub);
+        // An [Inline] list (AlbumLite.Genres, AlbumLite.Labels) has the body its proxy's Populate reads: count, then the values.
+        if (def.isDataList) {
+            const int32_t count = sr.integer();
+            ValueList items;
+            for (int32_t i = 0; i < count && !sr.atEnd(); ++i) {
+                Value v = readValue(sr, def.elementCodec);
+                if (!sr.ok())
+                    break;
+                items.push_back(std::move(v));
+            }
+            return items;
+        }
         ValueMap obj;
         obj.emplace("$type", def.name);
         for (;;) {
@@ -417,6 +429,15 @@ std::vector<std::pair<std::string, std::string>> ObjectGraph::decodeStringPairs(
         out.emplace_back(k.value_or(std::string()), v.value_or(std::string()));
     }
     return out;
+}
+
+const ValueList &ObjectGraph::listItems(const Value &v) const
+{
+    static const ValueList none;
+    if (v.isList())
+        return v.listRef();
+    const RoonObject *list = object(v.refOid());
+    return list ? list->items : none;
 }
 
 const RoonObject *ObjectGraph::object(uint64_t oid) const

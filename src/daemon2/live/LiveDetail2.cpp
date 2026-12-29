@@ -103,10 +103,9 @@ void LiveSource2::albumDetailExtras(const RoonObject &al, const std::vector<cons
     album["productCode"] = al.str("ProductCode");
     album["country"] = al.str("Country");
     album["labels"] = Json::array();
-    if (const RoonObject *labels = g.object(al.ref("Labels")))
-        for (const Value &l : labels->items)
-            if (!l.toString().empty())
-                album["labels"].push_back(l.toString());
+    for (const Value &l : g.listItems(al.field("Labels")))
+        if (!l.toString().empty())
+            album["labels"].push_back(l.toString());
     album["explicit"] = al.field("ContainsExplicitContent").toBool();
     album["identified"] = al.field("IsIdentified").toBool();
     album["available"] = !al.field("IsAvailable").isValid() || al.field("IsAvailable").toBool();

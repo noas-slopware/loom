@@ -86,8 +86,8 @@ std::vector<uint64_t> NpEssentialsImpl::trackPerformersSummary(const ObjectGraph
                      || (t.ref("Credits") && !g.object(t.ref("Credits")))))
         *complete = false;
     bool classical = false;
-    if (const RoonObject *gl = album ? g.object(album->ref("Genres")) : nullptr)
-        for (const Value &v : gl->items)
+    if (album)
+        for (const Value &v : g.listItems(album->field("Genres")))
             if (v.toString() == "Classical")
                 classical = true;
     std::vector<uint64_t> all;
