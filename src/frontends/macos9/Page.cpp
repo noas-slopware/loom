@@ -136,7 +136,7 @@ int Paragraph::fit(int width)
 void Paragraph::paint()
 {
     for (const Piece &p : m_pieces)
-        drawText(p.text, box(frame.left + p.x, frame.top + p.line * kTextLine, p.width + 4, kTextLine), kThemeViewsFont, teFlushLeft, ScriptCode(m_script));
+        drawText(p.text, box(frame.left + p.x, frame.top + p.line * kTextLine, std::min(p.width + 4, widthOf(frame) + 4 - p.x), kTextLine), kThemeViewsFont, teFlushLeft, ScriptCode(m_script));
 }
 
 Page::Page(Window &w) : Scroller(w)

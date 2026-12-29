@@ -241,8 +241,9 @@ PopUp *popUpOver(const ListDialog &l, std::function<void(int)> chosen)
     auto *p = l.dialog->add<PopUp>(std::move(chosen));
     l.dialog->arrange = [l, p](Rect r) {
         p->place(rect(r.right - 130, r.top, r.right, r.top + 20));
-        l.note->place(rect(r.left, r.top + 3, r.right - 136, r.top + 18));
-        l.table->place(rect(r.left, r.top + 28, r.right, r.bottom));
+        const int right = r.right - 136, height = l.note->fit(right - r.left);
+        l.note->place(rect(r.left, r.top + 4, right, r.top + 4 + height));
+        l.table->place(rect(r.left, r.top + std::max(28, height + 12), r.right, r.bottom));
     };
     return p;
 }

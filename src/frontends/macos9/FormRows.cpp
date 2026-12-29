@@ -85,18 +85,36 @@ FormDialog *showForm(const std::string &title, int width, int height, std::set<s
     return raw;
 }
 
+void ListNote::set(const std::string &text)
+{
+    if (text == m_now)
+        return;
+    redraw();
+    Paragraph::set(m_now = text);
+    window.layout();
+    fit(widthOf(frame));   // where its place stayed the same
+    redraw();
+}
+
+void ListNote::paint()
+{
+    SetThemeTextColor(window.active() ? kThemeTextColorDialogActive : kThemeTextColorDialogInactive, 32, true);
+    Paragraph::paint();
+}
+
 ListDialog listDialog(const std::string &title, int width, int height, std::vector<Column> columns, bool filter)
 {
     auto d = std::make_unique<Dialog>(title, width, height);
     Dialog *raw = d.get();
-    ListDialog l{raw, raw->add<Table>(std::move(columns)), filter ? raw->add<TextField>() : nullptr, raw->add<Label>(kThemeViewsFont)};
+    ListDialog l{raw, raw->add<Table>(std::move(columns)), filter ? raw->add<TextField>() : nullptr, raw->add<ListNote>()};
     raw->framed = {l.table};
     raw->arrange = [l](Rect r) {
         const int field = l.filter ? 170 : 0;
-        l.note->place(rect(r.left, r.top + 2, r.right - (field ? field + 12 : 0), r.top + 20));
+        const int right = r.right - (field ? field + 12 : 0), height = l.note->fit(right - r.left);
+        l.note->place(rect(r.left, r.top + 4, right, r.top + 4 + height));
         if (l.filter)
             l.filter->place(rect(r.right - field, r.top, r.right, r.top + 22));
-        l.table->place(rect(r.left, r.top + 28, r.right, r.bottom));
+        l.table->place(rect(r.left, r.top + std::max(28, height + 12), r.right, r.bottom));
     };
     App::get().show(std::move(d));
     raw->focus(l.table);

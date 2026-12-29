@@ -3,6 +3,7 @@
 
 #include "Dialog.h"
 #include "Form.h"
+#include "Page.h"
 #include "Table.h"
 
 #include <functional>
@@ -56,11 +57,23 @@ FormDialog *showForm(const std::string &title, int width, int height, std::set<s
 
 // A dialog that is a list, with a line above it and perhaps a field to filter it. It is shown already: its buttons come
 // after it, then layout().
+// The line above a list. It takes as many lines as it needs, and the list gets the rest.
+class ListNote : public Paragraph {
+public:
+    explicit ListNote(Window &dialog) : Paragraph(dialog, "") {}
+    void set(const std::string &text);
+    void placed() override { fit(widthOf(frame)); }
+    void paint() override;
+
+private:
+    std::string m_now;
+};
+
 struct ListDialog {
     Dialog *dialog;
     Table *table;
     TextField *filter;   // or nullptr
-    Label *note;
+    ListNote *note;
 };
 ListDialog listDialog(const std::string &title, int width, int height, std::vector<Column> columns, bool filter);
 Json chosenRow(Table *t);   // {} for none

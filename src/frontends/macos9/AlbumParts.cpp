@@ -353,6 +353,7 @@ void mergeItems(const std::string &kind, const std::vector<std::string> &oids)
         call("mergeCommit", Json{{"primary", jstr(r, "oid")}});
         return true;
     });
+    l.dialog->needs(l.table);
     l.dialog->cancelButton("Cancel", [] { call("mergeClear"); });
     l.dialog->watch(std::set<std::string>{"mergeInfo"}, fill);
     l.dialog->layout();
