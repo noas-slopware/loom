@@ -753,7 +753,7 @@ Json historyRow(const ObjectGraph &g, const RoonObject &play)
         }
         if (joined != who.text)   // someone has no page of their own
             parts = Json::array({Json{{"name", who.text}}});
-        row["subtitle"] = who.text;
+        row["subtitle"] = row["artist"] = who.text;
         row["artists"] = std::move(parts);
         row.erase("artistKey");
         if (!who.links.empty())

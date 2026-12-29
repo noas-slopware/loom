@@ -1512,6 +1512,7 @@ TEST_CASE(historyNamesThePerformers)
     row = live::historyRow(g, *g.object(1));
     CHECK(!jbool(row, "_incomplete"));
     CHECK_EQ(jstr(row, "subtitle"), std::string("One, Two"));
+    CHECK_EQ(jstr(row, "artist"), std::string("One, Two"));
     CHECK_EQ(jstr(row, "artistKey"), std::string("112"));
     CHECK_EQ(jget(row, "artists").dump(), std::string(R"([{"key":"112","name":"One"},{"name":", "},{"key":"113","name":"Two"}])"));
 }
