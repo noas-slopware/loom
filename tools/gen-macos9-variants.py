@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The simplified characters Loom Legacy shows in another form where no font on the Mac has them.
+"""The simplified characters, and the rarer forms in Japanese names (﨑, 髙), that Loom Legacy shows in another form where no font on the Mac has them.
 
   gen-macos9-variants.py Unihan_Variants.txt FILE.inc
 
@@ -19,10 +19,13 @@ def has(c, encoding):
 forms = {}
 for kind in ("kTraditionalVariant", "kZVariant", "kSemanticVariant"):   # the best first
     for m in re.finditer(rf"^U\+([0-9A-F]{{4}})\t{kind}\t(.*)$", open(sys.argv[1], encoding="utf-8").read(), re.M):
-        forms.setdefault(int(m[1], 16), []).extend(int(v, 16) for v in re.findall(r"U\+([0-9A-F]{4})(?![0-9A-F])", m[2]))
+        if kind == "kSemanticVariant" and not has(chr(int(m[1], 16)), "cp932"):
+            continue   # among these are other words: "he" for "she"
+        forms.setdefault(int(m[1], 16), []).extend(
+            int(v, 16) for v in re.findall(r"U\+([0-9A-F]{4})(?![0-9A-F])", " ".join(sorted(m[2].split(), key=lambda v: ":Z" not in v))))   # Z: only drawn differently
 out = []
 for c, others in sorted(forms.items()):
-    if has(chr(c), "shift_jis") or has(chr(c), "euc_kr") or not has(chr(c), "gb2312"):
+    if has(chr(c), "shift_jis") or has(chr(c), "euc_kr") or not (has(chr(c), "gb2312") or has(chr(c), "cp932")):
         continue
     for encoding in ("shift_jis", "euc_kr"):
         if best := next((v for v in others if v != c and has(chr(v), encoding)), None):

@@ -281,6 +281,10 @@ Rich editorial(const Json &source)
     const auto say = [&](std::string_view s) {
         if (out.back().run)
             out.push_back({""});
+        // Where a picture was, its empty lines go with it.
+        const std::string &before = out.back().text;
+        while (!s.empty() && s.front() == '\n' && ((out.size() == 1 && before.empty()) || before.ends_with("\n\n")))
+            s.remove_prefix(1);
         out.back().text += s;
     };
     for (size_t i = 0; i < md.size();) {

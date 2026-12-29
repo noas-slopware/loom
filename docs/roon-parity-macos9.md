@@ -132,27 +132,27 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-12 | Daily Picks view all | Home page | in the code Page.cpp |
 | HM-13 | Daily Picks day rollover | Home page | in the code LiveHomeMore2.cpp (Handled by the in-process backend.) |
 | HM-14 | Daily Picks debug lines | none | n/a (dev/test) |
-| HM-15 | New releases for you card | Home page | in the code Pages.cpp |
-| HM-16 | New releases sort dropdown | Home page | in the code Pages.cpp (Sort by Relevance / Sort by Newest, remembered) |
+| HM-15 | New releases for you card | Home page | done Pages.cpp:2111 |
+| HM-16 | New releases sort dropdown | Home page | done Pages.cpp:2111 (Sort by Relevance / Sort by Newest, remembered) |
 | HM-17 | New releases empty text | Home page | in the code Pages.cpp (Both empty texts are there.) |
 | HM-18 | New releases MORE | Home page | in the code Page.cpp ("Show all N") |
 | HM-19 | Your Daily Mixes | Home page | in the code Pages.cpp (Your Daily Mixes) |
 | HM-20 | Daily mix tile: play and menu | Home page | in the code Pages.cpp (opens the mix page; play actions and Save daily mix come from the contextual item menu) |
-| HM-21 | Playlists by Roon | Home page | in the code Pages.cpp (Playlists by Roon, with Show all) |
-| HM-22 | Recent listening card | Home page | in the code Pages.cpp |
+| HM-21 | Playlists by Roon | Home page | done Pages.cpp:2127 (Playlists by Roon, with Show all) |
+| HM-22 | Recent listening card | Home page | done Pages.cpp:2156 |
 | HM-23 | Calendar day / week click: listening details | Home page | in the code Pages.cpp |
 | HM-24 | What you've been listening to: period dropdown | Home page | in the code Pages.cpp (period popup, stored on the Core) |
 | HM-25 | Genres donut and legend | Home page | different Pages.cpp (Genre list with hours instead of a donut graph.) |
 | HM-26 | Genre legend entries are links | Home page | in the code Pages.cpp (Genres have Open links.) |
 | HM-27 | Your top artists card | Home page | different Pages.cpp (Time as text instead of a bar.) |
-| HM-28 | Your top releases card | Home page | in the code Pages.cpp |
+| HM-28 | Your top releases card | Home page | done Pages.cpp:2188 |
 | HM-29 | MORE on the three stats cards | Home page | in the code Page.cpp (View-all links are there.) |
-| HM-30 | Radio card: Recent / Local | Home page | in the code Pages.cpp (Recent/Local choice; clicking opens the station.) |
+| HM-30 | Radio card: Recent / Local | Home page | done Pages.cpp:2206 (Recent/Local choice; clicking opens the station.) |
 | HM-31 | Qobuz Playlists shelf | Home page | in the code Pages.cpp (Qobuz Playlists shelf while signed in) |
 | HM-32 | TIDAL Playlists shelf | Home page | done Pages.cpp:2053 (TIDAL Playlists shelf) |
-| HM-33 | Your recent artists | Home page | in the code Pages.cpp (Your recent artists with Show all) |
-| HM-34 | Genres for you | Home page | in the code Pages.cpp (Genres for you grid) |
-| HM-35 | Recommended artists | Home page | in the code Pages.cpp (Recommended artists) |
+| HM-33 | Your recent artists | Home page | done Pages.cpp:2208 (Your recent artists with Show all) |
+| HM-34 | Genres for you | Home page | done Pages.cpp:2209 (Genres for you grid) |
+| HM-35 | Recommended artists | Home page | done Pages.cpp:1773 (Recommended artists) |
 | HM-36 | Featured covered performer | Home page | in the code Pages.cpp (Featured has Play Tracks.) |
 | HM-37 | Featured collaboration | Home page | in the code Pages.cpp (View All Tracks… is there.) |
 | HM-38 | Dismiss from this list | Home page | in the code Pages.cpp |
@@ -339,14 +339,14 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-06 | "Add to Library" button | Album page | in the code Pages.cpp |
 | DT-07 | Heart (favorite / ban) | Album page | in the code Pages.cpp (Favorite / Banned in the Album menu) |
 | DT-08 | Listen later toggle | Album page | in the code Pages.cpp |
-| DT-09 | "More" menu button | Album page | in the code Pages.cpp (Album menu plus the Item menu of the page) |
-| DT-10 | Metadata block: Length, Type, Format, Dynamic range, Version, Released, Recorded, Added | Album page | in the code Pages.cpp |
+| DT-09 | "More" menu button | Album page | done Pages.cpp:1076 (Album menu plus the Item menu of the page) |
+| DT-10 | Metadata block: Length, Type, Format, Dynamic range, Version, Released, Recorded, Added | Album page | done Pages.cpp:799 |
 | DT-11 | Rating stars and Pick badge | Album page | in the code Pages.cpp (rating line, Album pick in the meta line) |
 | DT-12 | Unidentified and Duplicate flags | Album page | in the code Pages.cpp (Unidentified links to the editor; Duplicate shown.) |
 | DT-13 | Images and PDFs links | Album page | different Pages.cpp (Menus instead of badges: Images… and Documents are in the Album menu, without counts.) |
-| DT-14 | Review / show notes text | Album page | in the code Pages.cpp |
+| DT-14 | Review / show notes text | Album page | done Pages.cpp:1108 |
 | DT-15 | Review source selector | Album page | in the code Pages.cpp (Each review is its own block titled with source and language.) |
-| DT-16 | "Mentioned in this review" | Album page | in the code Pages.cpp (Mentioned in this review list.) |
+| DT-16 | "Mentioned in this review" | Album page | done Pages.cpp:1110 (Mentioned in this review list.) |
 | DT-17 | Genre and tag chips | Album page | in the code Pages.cpp |
 | DT-18 | Tabs | Album page | in the code Pages.cpp (sections of one long page instead of tabs) |
 | DT-19 | Track filter | Album page | in the code Pages.cpp (Filter This Page filters the tracks, with a no-match line.) |
@@ -354,15 +354,15 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-21 | Disc header and disc actions | Album page | in the code Pages.cpp (Disc heads with Play disc; Disc Covers and Other Versions of Disc are in the Album menu.) |
 | DT-22 | Track row: number, title, state marks | Album page | done Pages.cpp:1176 |
 | DT-23 | Track credit info lines and playlists/tags | Album page | done Pages.cpp:1176 (Credit, playlist and tag lines under tracks.) |
-| DT-24 | Track row right side | Album page | in the code Pages.cpp (Heart, ban, plays, length and recording counts shown; favoriting is in the Item menu.) |
+| DT-24 | Track row right side | Album page | done Pages.cpp:1114 (Heart, ban, plays, length and recording counts shown; favoriting is in the Item menu.) |
 | DT-25 | Track click, play from here, selection | Album page | in the code Page.cpp (Click plays from here; Edit menu Select All and Select None cover the track list.) |
 | DT-26 | Scroll ruler and disc flag | Album page | different Pages.cpp (No drag rails on Mac OS 9; Show Only Disc N jumps to a disc.) |
-| DT-27 | Credits tab | Album page | in the code Pages.cpp |
+| DT-27 | Credits tab | Album page | done Pages.cpp:1204 |
 | DT-28 | Credit role click goes to the label browser | Album page | in the code Pages.cpp (Label links open albums of the label, track credits included.) |
 | DT-29 | Versions tab | Album page | in the code AlbumParts.cpp (Versions lists version, format and tracks; dynamic range and storage show on the opened version.) |
 | DT-30 | Library version row menu | Album page | in the code AlbumParts.cpp (Make Primary / Remove from Group in the Versions… dialog) |
 | DT-31 | "View complete album on" banners | Album page | in the code Pages.cpp (View complete album links, as text.) |
-| DT-32 | Sections under the track list | Album page | in the code Pages.cpp (All strips are under the tracks, one below another instead of tabs.) |
+| DT-32 | Sections under the track list | Album page | done Pages.cpp:1221 (All strips are under the tracks, one below another instead of tabs.) |
 | DT-33 | Quality, source and length labels | Album page | in the code Pages.cpp (Quality, source and length labels.) |
 | DT-34 | album_performers_menu (artist chooser popup) | Album page | in the code Pages.cpp (+N more expands the artists.) |
 | DT-35 | Album gallery | Album page | in the code AlbumParts.cpp |
@@ -370,37 +370,37 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-37 | Image info popup | Album page | in the code AlbumParts.cpp |
 | DT-38 | Document picker | Album page | different Pages.cpp (Menus instead of pop-overs: documents are a submenu of names, without paths.) |
 | DT-39 | Disc cover dialog | Album page | in the code Pages.cpp (Disc Covers submenu opens each disc's cover.) |
-| DT-40 | Big image dialog | Album page | in the code Editors.cpp |
+| DT-40 | Big image dialog | Album page | done AlbumParts.cpp:130 |
 | DT-41 | Disc versions dialog | Album page | in the code AlbumParts.cpp (Other versions of a disc with tracks, format and source.) |
 | DT-42 | Track credits window | Album page | in the code Sheets.cpp (Album link, performers, sort by name or role.) |
 | DT-43 | Track credits menu | Album page | different Sheets.cpp (Menus and windows instead of pop-overs: Go to entries and the Credits window.) |
 | DT-44 | Credited-on listing dialog | Album page | in the code Pages.cpp (The "N tracks" link on a credit filters the album to that person's tracks.) |
 | DT-45 | Rating menu | Album page | in the code Pages.cpp (Rating menu shows the editorial rating.) |
-| DT-46 | Track info dialog | Album page | in the code Sheets.cpp |
-| DT-47 | Lyrics window | Album page | in the code Sheets.cpp |
+| DT-46 | Track info dialog | Album page | done Sheets.cpp:63 |
+| DT-47 | Lyrics window | Album page | done Sheets.cpp:66 |
 | DT-48 | Load, loading, error and deleted states | Artist page | in the code Pages.cpp (backend statusText) |
 | DT-49 | Photo header, name, native name | Artist page | done Pages.cpp:1385 |
 | DT-50 | "Improve this photo" / "Add a photo" / photo credit | none | excluded (Roon identity: Art Director, a Roon service) |
 | DT-51 | Header buttons: play, heart, listen later, More | Artist page | done Pages.cpp:1390 |
 | DT-52 | Tabs | Artist page | in the code Pages.cpp (one long page instead of tabs) |
 | DT-53 | Biography | Artist page | done Pages.cpp:1410 |
-| DT-54 | Facts: born, died, also known as, around the web, relatives | Artist page | in the code Pages.cpp (Around the web links in the facts.) |
+| DT-54 | Facts: born, died, also known as, around the web, relatives | Artist page | done Pages.cpp:1426 (Around the web links in the facts.) |
 | DT-55 | Genre and tag chips | Artist page | in the code Pages.cpp |
 | DT-56 | Overview: albums in my library | Artist page | in the code Pages.cpp |
-| DT-57 | Top tracks strip | Artist page | in the code Pages.cpp |
+| DT-57 | Top tracks strip | Artist page | done Pages.cpp:1445 |
 | DT-58 | Top tracks "view all" page | Artist page | in the code Pages.cpp |
 | DT-59 | menu_artist_view_all | Artist page | in the code Pages.cpp (View All Tracks and View All Albums.) |
 | DT-60 | Recommended / latest / appearances albums | Artist page | in the code Pages.cpp |
 | DT-61 | Featured collaboration and "Performing the music of" strips | Artist page | in the code Pages.cpp |
 | DT-62 | People strips | Artist page | in the code Pages.cpp |
 | DT-63 | "In their prime" | Artist page | in the code Pages.cpp |
-| DT-64 | Composer: top performers, conductors, ensembles | Artist page | in the code Pages.cpp (Tiles open the artist filtered to this composer.) |
-| DT-65 | Related artists | Artist page | in the code Pages.cpp |
-| DT-66 | Concerts | Artist page | in the code Pages.cpp (Concerts list with "No upcoming concerts.") |
+| DT-64 | Composer: top performers, conductors, ensembles | Artist page | done Pages.cpp:1569 (Tiles open the artist filtered to this composer.) |
+| DT-65 | Related artists | Artist page | done Pages.cpp:1596 |
+| DT-66 | Concerts | Artist page | done Pages.cpp:1549 (Concerts list with "No upcoming concerts.") |
 | DT-67 | Shows tab (nugs releases) | Artist page | in the code Pages.cpp (Loading and empty texts for nugs shows.) |
 | DT-68 | Discography tab: albums view | Artist page | in the code Pages.cpp |
 | DT-69 | Discography tab: recordings view | Artist page | in the code Pages.cpp |
-| DT-70 | Compositions tab | Artist page | in the code Pages.cpp |
+| DT-70 | Compositions tab | Artist page | done Pages.cpp:1331 |
 | DT-71 | All albums page | Artist page | in the code Pages.cpp (Groups expand in place, View menu filters and focuses, badges as text.) |
 | DT-72 | All album versions page | none | n/a (nothing in Roon 2.75 opens it) |
 | DT-73 | Generic view-all page | Artist page | in the code Browser.cpp |
@@ -420,11 +420,11 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-87 | Performer bio selector | Artist page | in the code Info.cpp |
 | DT-88 | Load, loading and error states | Composition page | in the code Pages.cpp (backend statusText) |
 | DT-89 | Title, dates, composers, copy title | Composition page | in the code Pages.cpp |
-| DT-90 | Recording count link and facts line | Composition page | in the code Pages.cpp (Recording count shown; the recordings are on the same page.) |
+| DT-90 | Recording count link and facts line | Composition page | done Pages.cpp:1614 (Recording count shown; the recordings are on the same page.) |
 | DT-91 | Header buttons: play, heart, More | Composition page | in the code Pages.cpp |
 | DT-92 | Tags on the composition | Composition page | in the code Pages.cpp (Remove Tag menu on the composition.) |
-| DT-93 | Description, sources, parts | Composition page | in the code Pages.cpp |
-| DT-94 | Top performers, conductors, ensembles | Composition page | in the code Pages.cpp |
+| DT-93 | Description, sources, parts | Composition page | done Pages.cpp:1636 |
+| DT-94 | Top performers, conductors, ensembles | Composition page | done Pages.cpp:1570 |
 | DT-95 | More of the same form | Composition page | in the code Pages.cpp (View All opens the composer filtered to the form.) |
 | DT-96 | Recordings / albums list header | Composition page | in the code Pages.cpp |
 | DT-97 | Recordings toolbar: view, sort, filters | Composition page | in the code Pages.cpp (Sorts with Ascending, filter and Focus.) |
@@ -595,7 +595,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-22 | Default and valid actions per category | Item menu, play button | in the code ItemMenu.cpp (the backend's per-category defaults and valid actions) |
 | NP-23 | Settings "Play actions" overrides and the empty menu | Item menu, play button | in the code Pages.cpp |
 | NP-24 | Play errors | Item menu, play button | in the code App.cpp (the backend's play errors go to the status line) |
-| NP-25 | Page list, filtering and page switching | Now Playing window | in the code Info.cpp (Left and Right keys change pages.) |
+| NP-25 | Page list, filtering and page switching | Now Playing window | done Info.cpp:88 (Left and Right keys change pages.) |
 | NP-26 | Page icon bar and Customize button | Now Playing window | in the code Info.cpp (page popup and Customize… button instead of the icon bar) |
 | NP-27 | Now playing page: cover art | Now Playing window | done Info.cpp:592 (Lyrics page is there.) |
 | NP-28 | Title, performers, "More..." | Now Playing window | in the code Info.cpp (Credits page is there.) |
@@ -612,16 +612,16 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-39 | "Artist photo" page (type Clean) | Now Playing window | in the code Info.cpp |
 | NP-40 | Gallery strip and PDFs | Now Playing window | in the code Info.cpp (Pictures and PDF buttons.) |
 | NP-41 | Lyrics page | Now Playing window | done Lyrics.cpp (line larger and in the middle, in step with the music; also in the Player) |
-| NP-42 | Credits page | Now Playing window | in the code Info.cpp (Label in credits links to albums.) |
-| NP-43 | Composition page | Now Playing window | in the code Info.cpp (title, Composed by, description texts) |
+| NP-42 | Credits page | Now Playing window | done Info.cpp:603 (Label in credits links to albums.) |
+| NP-43 | Composition page | Now Playing window | done Info.cpp:616 (title, Composed by, description texts) |
 | NP-44 | Review page | Now Playing window | in the code Info.cpp (album review with links and mentions) |
-| NP-45 | Review page: album metadata block | Now Playing window | in the code Pages.cpp (Album facts are in Review.) |
+| NP-45 | Review page: album metadata block | Now Playing window | done Info.cpp:543 (Album facts are in Review.) |
 | NP-46 | "About this album/composition" and "Mentioned in this ..." | Now Playing window | in the code Info.cpp (Texts in every language, titled by language.) |
 | NP-47 | Bio page | Now Playing window | in the code Info.cpp |
 | NP-48 | Bio performer selector menu | Now Playing window | in the code Info.cpp (Performers menu) |
 | NP-49 | Background and blur options per page | Now Playing window | different (No blurred backgrounds on Mac OS 9.) |
 | NP-50 | Rotating album art ("Album art: Cycle through gallery") | Now Playing window | in the code Info.cpp (Pictures rotate.) |
-| NP-51 | Customize dialog | Now Playing window | in the code Info.cpp (Customize pages dialog.) |
+| NP-51 | Customize dialog | Now Playing window | done Info.cpp:513 (Customize pages dialog.) |
 | NP-52 | Track ⋮ menu on Now Playing | Now Playing window | in the code Info.cpp (the track's item and contextual menu) |
 | NP-53 | Close button | Now Playing window | in the code Info.cpp (window close box; "Nothing is playing." when empty) |
 | NP-54 | Phone Now Playing page | none | n/a (no phone layout) |
