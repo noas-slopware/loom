@@ -1547,7 +1547,7 @@ Pages::Blocks Pages::artist()
     }
     if (const Json &c = jget(around, "concerts"); ours && c.is_object()) {
         Block b{.kind = Block::Kind::Tracks, .id = "concerts", .title = "Upcoming Concerts", .rows = asArray(jget(c, "all"))};
-        b.columns = {{"", 90, field("date")}, {"", 180, field("name")}, {"", 140, field("venue")}, {"", 120, field("location")},
+        b.columns = {{"", 90, [](const Json &r) { return dateText(jstr(r, "date")); }}, {"", 180, field("name")}, {"", 140, field("venue")}, {"", 120, field("location")},
                      {"", 60, [](const Json &r) { return std::string(jbool(r, "canceled") ? "canceled" : ""); }}};
         b.open = [](const Json &r, bool) { openInBrowser(jstr(r, "url")); };
         if (b.rows.empty())
