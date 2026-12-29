@@ -1136,26 +1136,26 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-083 | Album fields: Release date, Original release date | Album editor | done Editors.cpp:275 (one text field with a format hint) |
 | ED-084 | Album fields: Recording start date, Recording end date | Album editor | done Editors.cpp:275 |
 | ED-085 | Album field: Credits | Album editor | done Editors.cpp:328 |
-| ED-086 | Album flags: Live, Pick, Contains explicit lyrics, Bootleg, Compilation | Album editor | in the code Editors.cpp |
-| ED-087 | Album field: Multi-part composition grouping | Album editor | in the code Editors.cpp |
-| ED-088 | Album field: Album artwork | Album editor | in the code Editors.cpp (Artwork preview and No image.) |
-| ED-089 | Album field: Disc metadata | Album editor | in the code Editors.cpp |
-| ED-090 | Revert edits button and confirm | Album editor | in the code Editors.cpp |
+| ED-086 | Album flags: Live, Pick, Contains explicit lyrics, Bootleg, Compilation | Album editor | done Editors.cpp:738 |
+| ED-087 | Album field: Multi-part composition grouping | Album editor | done Editors.cpp:275 |
+| ED-088 | Album field: Album artwork | Album editor | done Editors.cpp:241 (Artwork preview and No image.) |
+| ED-089 | Album field: Disc metadata | Album editor | done Editors.cpp:426 |
+| ED-090 | Revert edits button and confirm | Album editor | done Editors.cpp:514 |
 | ED-091 | Help popup "Edit tracks" | Album editor | different Editors.cpp (One-time tips are left out.) |
 | ED-092 | Revert albums dialog | Album editor | done Editors.cpp:508 (Confirms before reverting.) |
 | ED-093 | Track editor shell and tabs | Track editor | done Editors.cpp:777 (Unsaved changes guard.) |
 | ED-094 | Options: "Group tracks" (track grouping editor) | Track editor | done Editors.cpp:494 |
-| ED-095 | Options: Hide tracks / Unhide tracks | Track editor | in the code Editors.cpp |
+| ED-095 | Options: Hide tracks / Unhide tracks | Track editor | done Editors.cpp:461 |
 | ED-096 | Options: Rescan / Re-identify / Re-analyze tracks | Track editor | done Editors.cpp:474 |
 | ED-097 | Options: Delete tracks | Track editor | done Editors.cpp:497 |
-| ED-098 | Preferences tab (tracks) | Track editor | in the code Editors.cpp |
+| ED-098 | Preferences tab (tracks) | Track editor | done Editors.cpp:654 |
 | ED-099 | Track fields: Title, Track number, Media number | Track editor | done Editors.cpp:525 |
 | ED-100 | Track fields: Recording location, start date, end date | Track editor | done Editors.cpp:525 |
-| ED-101 | Track flags: Live, Pick, Contains explicit lyrics | Track editor | in the code Editors.cpp |
-| ED-102 | Track field: Import date | Track editor | in the code Editors.cpp (Import date from creation or modification date.) |
+| ED-101 | Track flags: Live, Pick, Contains explicit lyrics | Track editor | done Editors.cpp:738 |
+| ED-102 | Track field: Import date | Track editor | done Editors.cpp:559 (Import date from creation or modification date.) |
 | ED-103 | Track field: Credits | Track editor | done Editors.cpp:589 |
-| ED-104 | Revert tracks dialog | Track editor | in the code Editors.cpp (Confirms before reverting.) |
-| ED-105 | Multi track editor | Editors | in the code Editors.cpp (Credits add and remove, file dates, differing values marked.) |
+| ED-104 | Revert tracks dialog | Track editor | done Editors.cpp:514 (Confirms before reverting.) |
+| ED-105 | Multi track editor | Editors | done Editors.cpp:600 (Credits add and remove, file dates, differing values marked.) |
 | ED-106 | Multi album editor | Editors | done Editors.cpp:589 (Adds and removes of genres, labels, credits and links.) |
 | ED-107 | "Many" mode (1000 or more) | Editors | in the code Editors.cpp |
 | ED-108 | Performer / artist editor | Editors | done Editors.cpp:275 |
@@ -1173,11 +1173,11 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-120 | Text editor dialog | Editors | in the code Editors.cpp |
 | ED-121 | Edit credits popup | Editors | done Editors.cpp:307 |
 | ED-122 | Role picker | Editors | done Editors.cpp:148 |
-| ED-123 | Create artist popup | Editors | in the code Editors.cpp |
-| ED-124 | Remove objects picker | Editors | in the code Editors.cpp (Multi editor lists values to remove.) |
+| ED-123 | Create artist popup | Editors | done Editors.cpp:116 |
+| ED-124 | Remove objects picker | Editors | done Editors.cpp:572 (Multi editor lists values to remove.) |
 | ED-125 | Disc list | Editors | done Editors.cpp:417 |
-| ED-126 | Disc editor | Editors | in the code Editors.cpp |
-| ED-127 | Identify disc | Editors | in the code Editors.cpp |
+| ED-126 | Disc editor | Editors | done Editors.cpp:424 |
+| ED-127 | Identify disc | Editors | done Editors.cpp:833 |
 | ED-128 | Tag picker | Tag and playlist pickers | done ItemMenu.cpp:76 (Profile and shared choice, filter; ticks apply at once.) |
 | ED-129 | Create tag popup | Tag and playlist pickers | done ItemMenu.cpp:332 |
 | ED-130 | Remove tag popup | Tag and playlist pickers | in the code Pages.cpp (Remove Tag menu on album and composition tags.) |
@@ -1203,11 +1203,11 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-150 | Metadata wizard (identify album) | Identify dialog | done Editors.cpp:1024 |
 | ED-151 | Track grouping editor | Identify dialog | not exercised Editors.cpp:1109 |
 | ED-152 | Albumizer: add tracks | Identify dialog | in the code Editors.cpp |
-| ED-153 | Albumizer: find missing tracks | Identify dialog | in the code Editors.cpp |
+| ED-153 | Albumizer: find missing tracks | Identify dialog | not exercised Editors.cpp:952 |
 | ED-154 | Albumizer: merge discs | Identify dialog | in the code Editors.cpp |
-| ED-155 | Albumizer: move tracks | Identify dialog | in the code Editors.cpp |
+| ED-155 | Albumizer: move tracks | Identify dialog | done Editors.cpp:1228 |
 | ED-156 | Albumizer: confirm fix duplicates | Identify dialog | in the code Editors.cpp |
-| ED-157 | Albumizer: renumber warning | Identify dialog | in the code Editors.cpp |
+| ED-157 | Albumizer: renumber warning | Identify dialog | done Editors.cpp:1248 |
 
 ## Loom's own
 

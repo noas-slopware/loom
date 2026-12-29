@@ -186,13 +186,14 @@ QueueWindow::QueueWindow(Rect where) : Window(Kind::Document, "Queue", where)
     m_table->open = [this](int i, bool) { App::get().backend.call("queueFrom", Json{{"id", jstr(m_table->rows.row(i), "id")}}); };
     m_table->menu = [this](Point p) {
         Entries first = menu();   // playing and moving come first there
-        first.resize(4);
+        first.resize(m_table->selected() > 1 ? 5 : 4);   // removing one is among the item's own
         std::erase_if(first, [](const Entry &e) { return !e.enabled; });
         App::get().item.contextual(chosen(), p, std::move(first));
     };
     m_table->drags = [this] {
         Dragged d{chosen(), m_table};
-        d.rows = d.what.oids;
+        for (const int i : m_table->selection())
+            d.rows.push_back(jstr(m_table->rows.row(i), "id"));
         return d;
     };
     m_table->takes = [](const Dragged &d) { return d.what.kind != "station" && !d.what.oids.empty(); };
@@ -317,11 +318,11 @@ Entries QueueWindow::menu()
     const auto whole = [this](bool coming) {
         std::vector<std::string> ids;
         for (int i = 0; i < m_table->rows.count(); ++i)
-            if (const Json r = m_table->rows.row(i); jstr(r, "kind") != "now" && (jstr(r, "kind") == "upcoming") == coming && !jstr(r, "id").empty())
-                ids.push_back(jstr(r, "id"));
+            if (const Json r = m_table->rows.row(i); jstr(r, "kind") != "now" && (jstr(r, "kind") == "upcoming") == coming && !jstr(r, "trackOid").empty())
+                ids.push_back(jstr(r, "trackOid"));
         const bool some = !ids.empty();
-        return Entries{{.text = "Add to Playlist…", .run = [ids] { pickPlaylist("queue", ids); }, .enabled = some},
-                       {.text = "Add to Tag…", .run = [ids] { pickTags("queue", ids); }, .enabled = some},
+        return Entries{{.text = "Add to Playlist…", .run = [ids] { pickPlaylist("track", ids); }, .enabled = some},
+                       {.text = "Add to Tag…", .run = [ids] { pickTags("track", ids); }, .enabled = some},
                        {.text = "Export…", .run = [coming] { exportItems("queue", "Queue", "queueExport", Json{{"scope", coming ? "upcoming" : "previous"}}); }, .enabled = some}};
     };
     return {{.text = "Play This Now", .run = item("playNow"), .enabled = at.size() == 1 && jstr(one, "kind") != "now"},
@@ -350,13 +351,16 @@ Entries QueueWindow::menu()
 
 Chosen QueueWindow::chosen() const
 {
+    // One is a place in the queue, several are the tracks there.
+    const std::vector<int> at = m_table->selection();
+    const bool one = at.size() == 1;
     Chosen c;
-    for (int i : m_table->selection())
-        if (const std::string id = jstr(m_table->rows.row(i), "id"); !id.empty())
+    for (const int i : at)
+        if (const std::string id = jstr(m_table->rows.row(i), one ? "id" : "trackOid"); !id.empty() && std::find(c.oids.begin(), c.oids.end(), id) == c.oids.end())
             c.oids.push_back(id);
     if (!c.oids.empty()) {
-        c.kind = "queue";
-        c.hint = Json{{"context", "queue"}, {"queueItem", true}};
+        c.kind = one ? "queue" : "track";
+        c.hint = one ? Json{{"context", "queue"}, {"queueItem", true}} : Json{{"context", "tracks"}};
     }
     return c;
 }

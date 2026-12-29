@@ -251,7 +251,7 @@ void addPicture(Rows_ &rows, const std::string &key, const std::string &label, F
         if (k.first == key)
             form->redraw();
     });
-    rows.push_back({.kind = FormRow::Kind::Picture, .label = label, .height = side, .paint = [p, key](const Rect &r) { Images::get().draw({key, side}, rect(r.left, r.top, r.left + side, r.top + side)); },
+    rows.push_back({.kind = FormRow::Kind::Picture, .label = label, .height = side, .paint = [p, key, icon = label == "Photo" ? Icon::Artist : Icon::Album](const Rect &r) { drawCover({key, side}, rect(r.left, r.top, r.left + side, r.top + side), icon); },
                     .press = [key, label](const Rect &r, Point at, const std::function<void()> &) {
                         if (at.h < r.left + side)
                             showPicture(key, label);
@@ -1291,13 +1291,15 @@ void genreEditor(const std::string &oid)
     struct State {
         bool begun = false, parentMine = false, textMine = false;
         std::string parent, parentName, text;
+        Json edit() const { return Json{{"parentCustom", parentMine}, {"parentOid", parent}, {"descriptionCustom", textMine}, {"description", text}}; }
+        Json before;
     };
     auto st = std::make_shared<State>();
     call("loadGenreEdit", Json{{"oid", oid}});
     showForm("Edit Genre", 460, 280, {"genreEdit"}, [st](FormDialog &d) {
         const Json &g = prop("genreEdit");
         const bool there = g.contains("parentCustom") && !jbool(g, "loading") && !jbool(g, "failed");
-        d.enableDefault(there);
+        d.enableDefault(false);
         if (!there)
             return Rows_{note(jbool(g, "failed") ? "Roon didn't send the editor for this genre." : "Loading…")};
         if (!std::exchange(st->begun, true)) {
@@ -1306,7 +1308,9 @@ void genreEditor(const std::string &oid)
             st->parentName = jstr(g, "parentEdit");
             st->textMine = jbool(g, "descriptionCustom");
             st->text = jstr(g, "descriptionEdit");
+            st->before = st->edit();
         }
+        d.enableDefault(st->edit() != st->before);
         const auto source = [&](const char *id, bool State::*mine) {
             return choice(id, "Use", {{"Prefer Roon", false}, {"My Edit", true}}, (*st).*mine, [st, mine, &d](const Json &v) {
                 (*st).*mine = v.get<bool>();
@@ -1339,7 +1343,7 @@ void genreEditor(const std::string &oid)
         return rows;
     }, [st](FormDialog &d) {
         d.button("Save", [st] {
-            call("saveGenreEdit", Json{{"parentCustom", st->parentMine}, {"parentOid", st->parent}, {"descriptionCustom", st->textMine}, {"description", st->text}});
+            call("saveGenreEdit", st->edit());
             return true;
         });
         d.cancelButton();
@@ -1549,7 +1553,11 @@ void askPlaylist(const std::string &title, const std::string &button, const std:
 {
     auto name = std::make_shared<std::string>(called), folder = std::make_shared<std::string>(in);
     showForm(title, 400, 110, {"playlistFolders"}, [name, folder](FormDialog &d) {
-        Rows_ rows{field("name", "Name", *name, [name](const std::string &t) { *name = base::trimmed(t); })};
+        d.enableDefault(!name->empty());
+        Rows_ rows{field("name", "Name", *name, [name, &d](const std::string &t) {
+            *name = base::trimmed(t);
+            d.enableDefault(!name->empty());
+        })};
         if (const auto places = playlistPlaces(); places.size() > 1)
             rows.push_back(choice("folder", "In", places, *folder, [folder, &d](const Json &v) {
                 *folder = v.is_string() ? v.get<std::string>() : std::string();
@@ -1558,10 +1566,8 @@ void askPlaylist(const std::string &title, const std::string &button, const std:
         return rows;
     }, [=](FormDialog &d) {
         d.button(button, [=] {
-            if (name->empty()) {
-                ask("Enter a valid name.", "", {{"OK"}});
+            if (name->empty())
                 return false;
-            }
             done(*name, *folder);
             return true;
         });

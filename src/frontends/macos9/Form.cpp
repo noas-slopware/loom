@@ -190,7 +190,7 @@ void Form::lay()
     m_left = 90;
     for (const FormRow &row : m_rows)
         if (row.kind != Kind::Head && row.kind != Kind::Check && !row.label.empty())
-            m_left = std::max(m_left, textWidth(row.label + ":", kThemeSystemFont) + 14);
+            m_left = std::max(m_left, textWidth(row.label + ":", kThemeSystemFont) + kEdge + kGap);
     m_left = std::clamp(m_left, m_width * 3 / 10, std::max(90, m_width / 2));
     const int left = controlLeft();
     for (const FormRow &row : m_rows) {
@@ -229,7 +229,7 @@ void Form::lay()
             l.helpTop = y + l.height + 2;
             l.height += 2 + wrapText({{row.help}}, wide ? m_width - 2 * kEdge : room, 0, l.help, l.helpScript, cut) * kTextLine;
         }
-        if (row.kind != Kind::Head && row.kind != Kind::Check && labelBreak(row.label + ":", left - 10))
+        if (row.kind != Kind::Head && row.kind != Kind::Check && labelBreak(row.label + ":", left - kEdge - kGap))
             l.height = std::max(l.height, 2 * kLabelLine + 4);
         y += l.height + (row.kind == Kind::Check ? 4 : kGap);
         m_laid.push_back(std::move(l));
@@ -388,8 +388,8 @@ void Form::drawRow(size_t i, const Rect &r)
         else
             ForeColor(blackColor);
         const std::string label = row.label + ":";
-        const size_t cut = labelBreak(label, controlLeft() - 10);
-        const auto line = [&](const std::string &text, int top) { drawText(text, rect(r.left + 4, top, r.left + controlLeft() - 6, top + 18), kThemeSystemFont, teFlushRight); };
+        const size_t cut = labelBreak(label, controlLeft() - kEdge - kGap);
+        const auto line = [&](const std::string &text, int top) { drawText(text, rect(r.left + 4, top, r.left + controlLeft() - kGap, top + 18), kThemeSystemFont, teFlushRight); };
         line(cut ? label.substr(0, cut) : label, y + 2);
         if (cut)
             line(label.substr(cut + 1), y + 2 + kLabelLine);

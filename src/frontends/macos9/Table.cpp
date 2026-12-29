@@ -563,9 +563,21 @@ bool Table::click(const EventRecord &e, Point p)
     const bool title = columnsMoved && p.v < frame.top + kHeader + 4;
     const std::string was = title ? layoutText() : std::string();
     const base::Guard here = m_life.guard();   // sorting may lead to another page
+    // A plain click on one of several chosen rows leaves only that one, as in the Finder. The Data Browser keeps them for a drag.
+    const int i = e.modifiers & (shiftKey | cmdKey | controlKey) ? -1 : rowAt(p);
+    const bool oneOf = i >= 0 && p.h < frame.right - 16 && selected() > 1 && IsDataBrowserItemSelected(m_ref, itemOf(i));
     HandleControlClick(m_ref, p, e.modifiers, reinterpret_cast<ControlActionUPP>(-1));
-    if (title && here && layoutText() != was)
+    if (!here)
+        return true;
+    if (title && layoutText() != was)
         columnsMoved();
+    if (Point up; oneOf && here) {
+        GetMouse(&up);
+        if (std::abs(up.h - p.h) < 4 && std::abs(up.v - p.v) < 4) {
+            const DataBrowserItemID id = itemOf(i);
+            SetDataBrowserSelectedItems(m_ref, 1, &id, kDataBrowserItemsAssign);
+        }
+    }
     return true;
 }
 

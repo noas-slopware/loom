@@ -29,11 +29,11 @@ void call(const std::string &method, const Json &args = Json::object()) { Backen
 
 std::string plainKind(const std::string &k) { return k == "composer" ? "artist" : k; }
 
-// {oid} for one, {oids} for more, neither for the open page's own.
+// {oid} for one, {oids} for more, neither for the open page's own. A folder is always a list: the tracks in it.
 Json target(const std::string &kind, const std::vector<std::string> &oids)
 {
     Json a{{"kind", kind}};
-    if (oids.size() > 1)
+    if (oids.size() > 1 || (kind == "folder" && !oids.empty()))
         a["oids"] = oids;
     else
         a["oid"] = oids.empty() ? std::string() : oids[0];
@@ -142,6 +142,7 @@ void ItemMenu::about(Chosen c)
     m_now = std::move(c);
     m_answer.reset();
     m_wait.clear();
+    m_then.clear();
     m_open = false;
     m_now.kind.empty() ? m_soon.stop() : m_soon.start();
 }
@@ -166,6 +167,7 @@ void ItemMenu::contextual(Chosen c, Point where, Entries first)
     }
     m_now = std::move(c);
     m_answer.reset();
+    m_then.clear();
     m_where = where;
     m_soon.stop();
     request();
@@ -193,8 +195,9 @@ void ItemMenu::answered()
     const Json &tm = Backend::get().prop("trackMenu");
     if (m_wait.empty() || jstr(tm, "req") != m_wait || !jget(tm, "menu").is_object())
         return;
-    auto answer = std::make_shared<Answer>(tm, m_now.oids);
-    if (!m_now.all.empty())
+    const bool others = !m_now.all.empty() || m_now.kind == "folder";   // the tracks it stands for
+    auto answer = std::make_shared<Answer>(tm, others ? std::vector<std::string>() : m_now.oids);
+    if (others)
         for (const Json &o : asArray(jget(tm, "oids")))
             answer->oids.push_back(o.is_string() ? o.get<std::string>() : std::to_string(o.get<uint64_t>()));
     if (answer->oids.empty() && !jstr(tm, "oid").empty())
@@ -204,6 +207,21 @@ void ItemMenu::answered()
     m_answer = std::move(answer);
     if (std::exchange(m_open, false))
         openAt(m_where);
+    if (const std::string text = std::exchange(m_then, {}); !text.empty()) {
+        for (const Entry &e : build(m_answer))
+            if (e.text == text && e.enabled && e.run)
+                return e.run();
+        SysBeep(30);
+    }
+}
+
+void ItemMenu::whenReady(const std::string &text)
+{
+    m_then = text;
+    if (m_soon.isActive()) {
+        m_soon.stop();
+        request();
+    }
 }
 
 Entries ItemMenu::entries() const
@@ -297,7 +315,7 @@ Entries ItemMenu::build(const std::shared_ptr<const Answer> &answer)
         out.push_back({.text = "Copy…", .run = [oids] { copyPlaylists(oids); }});
     }
     if (canMerge(ck, oids.size()))
-        out.push_back({.text = ck == "work" ? "Merge Compositions…" : ck == "composer" ? "Merge Composers…" : "Merge Artists…", .run = [ck, answer] { mergeItems(ck, answer->oids); }});
+        out.push_back({.text = kind == "work" ? "Merge Compositions…" : kind == "composer" ? "Merge Composers…" : "Merge Artists…", .run = [kind, answer] { mergeItems(kind, answer->oids); }});
     if (ck == "album" && oids.size() >= 2 && oids.size() <= 30)
         out.push_back({.text = "Group Alternate Versions…", .run = [oids] {
                            ask("Group these " + std::to_string(oids.size()) + " albums as versions of the same album?", "They appear as a single cover then. The others are under Versions in the album’s own menu.",
@@ -397,7 +415,7 @@ void addTo(const std::string &kind, const std::vector<std::string> &oids, const 
             args["excludeDuplicates"] = true;
         act(kind, oids, made ? "newPlaylist" : "playlist", args);
     };
-    if (oids.empty() || kind == "tag" || kind == "genre") {
+    if (oids.empty() || kind == "tag" || kind == "genre" || kind == "folder") {
         add(false);
         return;
     }
@@ -441,13 +459,13 @@ void newPlaylist(const std::string &in)
 
 void pickPlaylist(const std::string &kind, const std::vector<std::string> &oids)
 {
-    auto d = std::make_unique<Dialog>("Add to Playlist", 400, 300);
+    auto d = std::make_unique<Dialog>("Add to Playlist", 420, 300);
     Dialog *raw = d.get();
     auto *order = raw->add<PopUp>([](int) {});
     auto *find = raw->add<TextField>();
     auto *findLabel = raw->add<Label>(kThemeSmallSystemFont, teFlushRight);
     findLabel->set("Filter:");
-    auto *list = raw->add<Table>(std::vector<Column>{{"Playlist", 220, [](const Json &r) { return jstr(r, "title"); }}, {"Contents", 130, [](const Json &r) { return jstr(r, "subtitle"); }}});
+    auto *list = raw->add<Table>(std::vector<Column>{{"Playlist", 230, [](const Json &r) { return jstr(r, "title"); }}, {"Contents", 140, [](const Json &r) { return jstr(r, "subtitle"); }}});
     const auto recent = std::make_shared<bool>(true);
     const auto folder = std::make_shared<std::string>();   // "": all of them
     const auto again = std::make_shared<std::function<void()>>();
@@ -506,7 +524,7 @@ void pickPlaylist(const std::string &kind, const std::vector<std::string> &oids)
         order->place(box(r.left, r.top + 1, 90, 20));
         within->show(!asArray(Backend::get().prop("playlistFolders")).empty());
         within->place(box(r.left + 96, r.top + 1, within->width(), 20));
-        findLabel->place(rect(r.right - 210, r.top + 3, r.right - 164, r.top + 19));
+        findLabel->place(rect(r.right - 212, r.top + 3, r.right - 166, r.top + 19));
         find->place(rect(r.right - 160, r.top, r.right, r.top + 22));
         list->place(rect(r.left, r.top + 30, r.right, r.bottom));
     };

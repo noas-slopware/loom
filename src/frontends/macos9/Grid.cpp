@@ -230,7 +230,7 @@ void Grid::repaint(int i)
     const Port port(window.port());
     const Rect r = inner(), c = cellBox(i);
     Rect seen = c;
-    OffsetRect(&seen, r.left, short(r.top - offset()));
+    OffsetRect(&seen, r.left, short(r.top - offset() - 3));   // the ring around a chosen cover starts three pixels above its cell
     if (!SectRect(&seen, &r, &seen) || !shown() || !IsWindowVisible(window.ref()) || IsWindowCollapsed(window.ref()))
         return;
     const Clip clip(seen);

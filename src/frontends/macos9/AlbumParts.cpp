@@ -338,7 +338,7 @@ void mergeItems(const std::string &kind, const std::vector<std::string> &oids)
     const bool works = kind == "work";
     const ListDialog l = listDialog(works ? "Merge Compositions" : kind == "composer" ? "Merge Composers" : "Merge Artists", 480, 280,
                                     {{works ? "Composition" : "Artist", 240, [](const Json &r) { return jstr(r, "title").empty() ? jstr(r, "name") : jstr(r, "title"); }},
-                                     {works ? "Recordings" : "Albums", 180, [](const Json &r) {
+                                     {works ? "Recordings" : kind == "composer" ? "Compositions" : "Albums", 180, [](const Json &r) {
                                           for (const char *k : {"albums", "recordings", "compositions"})
                                               if (jget(r, k).is_string() && !jstr(r, k).empty())
                                                   return jstr(r, k);

@@ -1126,6 +1126,8 @@ Chosen Browser::chosen() const
         }
     }
     Chosen c;
+    if (page == "folders")   // the storage: a folder's tracks are the business of the folder it is in
+        return c;
     if (rows.empty()) {   // the page itself
         const std::string oid = page == "playlist" ? jstr(m_place.args, "oid") : page == "genre" ? jstr(b.prop("genre"), "oid") : page == "tag" ? jstr(b.prop("tagInfo"), "oid") : std::string();
         if ((page == "album" || page == "artist" || page == "work" || !oid.empty()) && (!m_page->shown() || (m_pages.mine() && !m_page->blank()))) {
@@ -1141,6 +1143,13 @@ Chosen Browser::chosen() const
                                                                 {"folder", "folder"}, {"home", "home"}, {"search", "search"}, {"tag", "tagItem"}};
     const auto context = contexts.find(page);
     c.hint = Json{{"context", context == contexts.end() ? "grid" : context->second}};
+    if (page == "folder" && std::any_of(rows.begin(), rows.end(), [](const Json &r) { return jstr(r, "kind") == "folder"; })) {
+        c.kind = "folder";
+        for (const Json &r : rows)
+            if ((jstr(r, "kind") == "folder" || jstr(r, "kind") == "track") && !jstr(r, "oid").empty())
+                c.oids.push_back(jstr(r, "oid"));
+        return c.oids.empty() ? Chosen() : c;
+    }
     for (const Json &r : rows) {   // of one kind: the first one's
         std::string kind = m_page->shown() || m_spec->kind.empty() ? jstr(r, "kind") : m_spec->kind;
         const bool ofAlbum = kind == "albumTrack";

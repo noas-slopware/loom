@@ -669,6 +669,10 @@ Entries App::fileMenu()
         for (Entry &x : item.entries())
             if (x.text == text)
                 e = x, e.text = as;
+        if (key && item.pending()) {
+            e.enabled = true;
+            e.run = [this, text = std::string(text)] { item.whenReady(text); };
+        }
         e.key = key;
         return e;
     };

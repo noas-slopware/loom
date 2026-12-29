@@ -33,6 +33,8 @@ public:
     void contextual(Chosen c, Point where, Entries first = {});  // opened when the answer is there; `first` above it
     Entries entries() const;
     bool ready() const { return m_answer != nullptr; }
+    bool pending() const { return !m_answer && !m_now.kind.empty(); }
+    void whenReady(const std::string &text);   // a shortcut can be faster than the answer: that entry runs once it is there
 
 private:
     void openAt(Point where);
@@ -46,7 +48,7 @@ private:
 
     Chosen m_now;
     std::shared_ptr<const Answer> m_answer;   // about m_now
-    std::string m_wait;
+    std::string m_wait, m_then;
     int m_count = 0;
     bool m_open = false;
     Point m_where{};
