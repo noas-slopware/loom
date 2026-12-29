@@ -704,7 +704,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
             m_roon.setPlaylistImprover(Json{{"oid", std::to_string(p)}, {"loading", false}, {"total", 0}});
         }
         const auto life = m_life.guard();
-        auto got = [this, life, p](const CallResult &r) {
+        auto got = [this, life, p, counted = trCount > 0 || onlyDuplicates](const CallResult &r) {
             if (!life || m_playlistOid != p)
                 return;
             const Value v = r.success ? m_session->graph().decodeReturnValue(r.payload) : Value();
@@ -746,6 +746,15 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
                         row[k] = std::move(cols[k]);
                 row["subtitle"] = std::format("{}. {}", at + 1, jstr(row, "subtitle"));
                 return row;
+            }, [this, p, counted](const Json &rows) {
+                // TIDAL's mixes come without a TrackCount and a length: those of the tracks that came.
+                if (counted || rows.empty() || m_playlistOid != p)
+                    return;
+                int64_t length = 0;
+                for (const Json &r : rows)
+                    length += jint(r, "length");
+                m_roon.props().merge("playlistInfo", Json{{"tracks", int(rows.size())}, {"length", length},
+                                                          {"subtitle", playlistSubtitle(int(rows.size()), length)}});
             });
         };
         if (onlyDuplicates) {
