@@ -298,14 +298,14 @@ void openVersions(const std::string &key)
 void discVersions(int disc, const std::string &albumKey)
 {
     call("discVersions", Json{{"disc", disc}, {"key", albumKey}});
-    const ListDialog l = listDialog("Other Versions", 560, 240, {{"Album", 200, [](const Json &r) { return jstr(r, "title"); }},
-                                                                 {"Version", 100, [](const Json &r) { return jstr(r, "version"); }},
-                                                                 {"Tracks", 60, [](const Json &r) { return jstr(r, "tracksText"); }},
-                                                                 {"Format", 120, [](const Json &r) { return jstr(r, "formatText").empty() ? jstr(r, "format") : jstr(r, "formatText"); }},
-                                                                 {"From", 90, wherefrom}}, false);
-    const auto fill = [l] {
+    const ListDialog l = listDialog("Other Versions", 628, 240, {{"Album", 190, [](const Json &r) { return jstr(r, "title"); }},
+                                                                 {"Version", 90, [](const Json &r) { return jstr(r, "version"); }},
+                                                                 {"Tracks", 70, [](const Json &r) { return jstr(r, "tracksText"); }},
+                                                                 {"Format", 146, [](const Json &r) { return jstr(r, "formatText").empty() ? jstr(r, "format") : jstr(r, "formatText"); }},
+                                                                 {"From", 84, wherefrom}}, false);
+    const auto fill = [l, disc] {
         const Json &v = jget(prop("album"), "discVersions");
-        l.note->set(jbool(v, "loading") ? "Loading…" : jstr(v, "status") == "notfound" ? "This album was not found." : jstr(v, "title"));
+        l.note->set(jbool(v, "loading") ? "Loading…" : jstr(v, "status") == "notfound" ? "This album was not found." : "Disc " + std::to_string(disc) + " is an album of its own.");
         l.table->rows.setList(asArray(jget(v, "rows")));
     };
     const auto open = [l] {
