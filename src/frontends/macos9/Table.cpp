@@ -209,6 +209,7 @@ void Table::refill()
     else if (m_count < was)
         RemoveDataBrowserItems(m_ref, kDataBrowserNoItem, UInt32(ids.size()), ids.data(), kDataBrowserItemNoProperty);
     m_quiet = false;
+    m_selected = -1;
     later();
     if (selectionChanged)
         selectionChanged();
@@ -262,6 +263,8 @@ pascal OSStatus Table::data(ControlRef, DataBrowserItemID, DataBrowserPropertyID
 pascal void Table::notify(ControlRef c, DataBrowserItemID item, DataBrowserItemNotification what)
 {
     Table *self = of(c);
+    if (what == kDataBrowserSelectionSetChanged || what == kDataBrowserItemSelected || what == kDataBrowserItemDeselected || what == kDataBrowserItemRemoved)
+        self->m_selected = -1;
     if (self->m_quiet)
         return;
     base::Loop &loop = base::Loop::instance();
@@ -434,8 +437,11 @@ std::vector<int> Table::selection() const
 
 int Table::selected() const
 {
-    UInt32 n = 0;
-    return GetDataBrowserItemCount(m_ref, kDataBrowserNoItem, false, kDataBrowserItemIsSelected, &n) == noErr ? int(n) : 0;
+    if (m_selected < 0) {   // the menus ask several times for every key, and the browser goes through all rows
+        UInt32 n = 0;
+        m_selected = GetDataBrowserItemCount(m_ref, kDataBrowserNoItem, false, kDataBrowserItemIsSelected, &n) == noErr ? int(n) : 0;
+    }
+    return m_selected;
 }
 
 void Table::selectAll(const std::vector<int> &rows)
@@ -443,7 +449,10 @@ void Table::selectAll(const std::vector<int> &rows)
     std::vector<DataBrowserItemID> ids;
     for (const int i : rows)
         ids.push_back(itemOf(i));
-    ids.empty() ? SetDataBrowserSelectedItems(m_ref, 0, nullptr, kDataBrowserItemsAssign) : SetDataBrowserSelectedItems(m_ref, UInt32(ids.size()), ids.data(), kDataBrowserItemsAssign);
+    if (ids.empty())
+        clearSelection();
+    else
+        SetDataBrowserSelectedItems(m_ref, UInt32(ids.size()), ids.data(), kDataBrowserItemsAssign);
 }
 void Table::select(int i)
 {
@@ -452,7 +461,12 @@ void Table::select(int i)
         reveal(i);
 }
 
-void Table::clearSelection() { SetDataBrowserSelectedItems(m_ref, 0, nullptr, kDataBrowserItemsAssign); }
+// No items stand for all of them, but only when removing: assigning none changes nothing.
+void Table::clearSelection()
+{
+    SetDataBrowserSelectedItems(m_ref, 0, nullptr, kDataBrowserItemsRemove);
+    m_selected = -1;
+}
 
 // Not RevealDataBrowserItem: that one stops short of the row in a long list.
 void Table::reveal(int i, int above)

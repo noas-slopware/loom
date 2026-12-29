@@ -140,7 +140,7 @@ void ItemMenu::about(Chosen c)
     if (c == m_now)
         return;
     m_now = std::move(c);
-    m_menu = Json::object();
+    m_answer.reset();
     m_wait.clear();
     m_open = false;
     m_now.kind.empty() ? m_soon.stop() : m_soon.start();
@@ -148,7 +148,7 @@ void ItemMenu::about(Chosen c)
 
 void ItemMenu::openAt(Point where)
 {
-    Entries all = std::move(m_first), item = build(m_menu);
+    Entries all = std::move(m_first), item = m_answer ? build(m_answer) : Entries{};
     if (!all.empty() && !item.empty())
         all.push_back(line());
     all.insert(all.end(), std::make_move_iterator(item.begin()), std::make_move_iterator(item.end()));
@@ -165,7 +165,7 @@ void ItemMenu::contextual(Chosen c, Point where, Entries first)
         return;
     }
     m_now = std::move(c);
-    m_menu = Json::object();
+    m_answer.reset();
     m_where = where;
     m_soon.stop();
     request();
@@ -193,8 +193,15 @@ void ItemMenu::answered()
     const Json &tm = Backend::get().prop("trackMenu");
     if (m_wait.empty() || jstr(tm, "req") != m_wait || !jget(tm, "menu").is_object())
         return;
-    m_menu = tm;
-    m_menu["hint"] = m_now.hint;
+    auto answer = std::make_shared<Answer>(tm, m_now.oids);
+    if (!m_now.all.empty())
+        for (const Json &o : asArray(jget(tm, "oids")))
+            answer->oids.push_back(o.is_string() ? o.get<std::string>() : std::to_string(o.get<uint64_t>()));
+    if (answer->oids.empty() && !jstr(tm, "oid").empty())
+        answer->oids = {jstr(tm, "oid")};
+    answer->menu.erase("oids");
+    answer->menu["hint"] = m_now.hint;
+    m_answer = std::move(answer);
     if (std::exchange(m_open, false))
         openAt(m_where);
 }
@@ -202,25 +209,23 @@ void ItemMenu::answered()
 Entries ItemMenu::entries() const
 {
     if (ready())
-        return build(m_menu);
+        return build(m_answer);
     return {{.text = m_now.kind.empty() ? "Nothing Selected" : "One Moment…", .run = {}, .enabled = false}};
 }
 
-Entries ItemMenu::build(const Json &tm) const
+Entries ItemMenu::build(const std::shared_ptr<const Answer> &answer)
 {
+    const Json &tm = answer->menu;
+    const std::vector<std::string> &oids = answer->oids;
     const Json &menu = jget(tm, "menu"), &head = jget(menu, "header");
     const std::string kind = jstr(tm, "kind"), ck = plainKind(kind), heart = jstr(head, "heart");
-    std::vector<std::string> oids = m_now.oids;
-    if (!m_now.all.empty())
-        for (const Json &o : asArray(jget(tm, "oids")))
-            oids.push_back(o.is_string() ? o.get<std::string>() : std::to_string(o.get<uint64_t>()));
-    if (oids.empty() && !jstr(tm, "oid").empty())
-        oids = {jstr(tm, "oid")};
     const std::string oid = oids.empty() ? std::string() : oids[0];
     Entries out;
-    for (const Json &p : asArray(jget(menu, "play"))) {
+    for (const Json &p : jget(menu, "play")) {
         const std::string how = jstr(p, "how");
-        out.push_back({.text = capitals(jstr(p, "label")) + (how == "queue" ? queueTime() : ""), .run = [tm, kind, oid, oids, how] {
+        out.push_back({.text = capitals(jstr(p, "label")) + (how == "queue" ? queueTime() : ""), .run = [answer, kind, oid, how] {
+                           const Json &tm = answer->menu;
+                           const std::vector<std::string> &oids = answer->oids;
                            const Json &hint = jget(tm, "hint");
                            const bool from = how.ends_with("FromHere");
                            if (from && hint.contains("trackIndex"))
@@ -242,11 +247,13 @@ Entries ItemMenu::build(const Json &tm) const
     if (!out.empty())
         out.push_back(line());
     if (!heart.empty())
-        out.push_back({.text = "Favorite", .run = [ck, oids, heart] { act(ck, oids, heart); }, .checked = heart != "favorite"});
-    for (const Json &q : asArray(jget(menu, "quick"))) {
+        out.push_back({.text = "Favorite", .run = [ck, answer, heart] { act(ck, answer->oids, heart); }, .checked = heart != "favorite"});
+    for (const Json &q : jget(menu, "quick")) {
         const std::string id = jstr(q, "id");
         const bool selected = jbool(q, "selected");
-        out.push_back({.text = capitals(jstr(q, "label")) + (id == "playlist" || id == "tag" ? "…" : ""), .run = [tm, id, kind, ck, oid, oids, selected] {
+        out.push_back({.text = capitals(jstr(q, "label")) + (id == "playlist" || id == "tag" ? "…" : ""), .run = [answer, id, kind, ck, oid, selected] {
+                           const Json &tm = answer->menu;
+                           const std::vector<std::string> &oids = answer->oids;
                            if (id == "library" && kind == "station") {
                                const auto change = [oid](bool on) { call("stationLibrary", Json{{"oid", oid}, {"add", on}}); };
                                if (selected)
@@ -272,14 +279,14 @@ Entries ItemMenu::build(const Json &tm) const
                        }, .enabled = jbool(q, "enabled")});
     }
     bool first = true;
-    for (const Json &e : asArray(jget(menu, "entries"))) {
+    for (const Json &e : jget(menu, "entries")) {   // not asArray: that is a copy, and each names all the ids
         if (leftOut(e, kind))
             continue;
         if (std::exchange(first, false) && !out.empty())
             out.push_back(line());
         const std::string id = jstr(e, "id");
         const bool names = id == "goArtist" || id == "goComposer" || id == "goPerformer" || id == "goWork";   // somebody's or something's
-        out.push_back({.text = (names && jstr(e, "label") != "Go to composition" ? jstr(e, "label") : capitals(jstr(e, "label"))) + (id == "addTag" ? "…" : ""), .run = [tm, e, oids] { runEntry(tm, e, oids); }});
+        out.push_back({.text = (names && jstr(e, "label") != "Go to composition" ? jstr(e, "label") : capitals(jstr(e, "label"))) + (id == "addTag" ? "…" : ""), .run = [answer, e = &e] { runEntry(answer->menu, *e, answer->oids); }});
     }
     if (ck == "playlist" && oids.size() > 1) {
         bool own = true;
@@ -291,7 +298,7 @@ Entries ItemMenu::build(const Json &tm) const
         out.push_back({.text = "Copy…", .run = [oids] { copyPlaylists(oids); }});
     }
     if (canMerge(ck, oids.size()))
-        out.push_back({.text = ck == "work" ? "Merge Compositions…" : ck == "composer" ? "Merge Composers…" : "Merge Artists…", .run = [ck, oids] { mergeItems(ck, oids); }});
+        out.push_back({.text = ck == "work" ? "Merge Compositions…" : ck == "composer" ? "Merge Composers…" : "Merge Artists…", .run = [ck, answer] { mergeItems(ck, answer->oids); }});
     if (ck == "album" && oids.size() >= 2 && oids.size() <= 30)
         out.push_back({.text = "Group Alternate Versions…", .run = [oids] {
                            ask("Group these " + std::to_string(oids.size()) + " albums as versions of the same album?", "They appear as a single cover then. The others are under Versions in the album’s own menu.",

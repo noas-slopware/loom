@@ -169,6 +169,7 @@ struct FocusPanel {
         return out;
     }
 
+    Json shown;   // the rows of the column list
     void columnsChanged()
     {
         Json rows = Json::array();
@@ -177,10 +178,15 @@ struct FocusPanel {
             const auto n = std::count_if(applied.begin(), applied.end(), [&](const Json &x) { return jstr(x, "column") == jstr(c, "id"); });
             rows.push_back(Json{{"id", jstr(c, "id")}, {"title", jstr(c, "id") == "inspector2" ? "Covers, counts" : jstr(c, "title")}, {"n", n ? std::to_string(n) : std::string()}});
         }
+        if (rows == shown)
+            return;   // the counts come one after another while the library is read
         const auto was = columns->selection();
+        const std::string id = was.empty() ? column : jstr(columns->rows.row(was[0]), "id");
+        shown = rows;
         columns->rows.setList(rows);
+        const auto at = std::find_if(rows.begin(), rows.end(), [&](const Json &r) { return jstr(r, "id") == id; });
         if (!rows.empty())
-            columns->select(was.empty() ? 0 : std::min(was[0], int(rows.size()) - 1));
+            columns->select(at == rows.end() ? 0 : int(at - rows.begin()));
     }
 
     // The genres with the subgenres of the open ones under them.

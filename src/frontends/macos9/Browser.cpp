@@ -444,8 +444,7 @@ void Browser::showPlace(const Place &p)
     }
     m_back->enable(canBack());
     m_forward->enable(canForward());
-    if (p.page == "search")
-        m_search->set(jstr(p.args, "terms"));
+    m_search->set(p.page == "search" ? jstr(p.args, "terms") : std::string());
     m_grid->setNoted(m_spec && (m_spec->kind == "album" || m_spec->page == "playlists"));
     m_grid->icon = !m_spec ? Icon::Album : m_spec->kind == "artist" ? Icon::Artist : m_spec->kind == "playlist" || m_spec->kind == "mix" ? Icon::Playlist : m_spec->kind == "album" ? Icon::Album : Icon::Genre;
     m_list->mark(p.page == "playlist" ? "playlist:" + jstr(p.args, "oid") : p.page);
@@ -1162,7 +1161,7 @@ bool Browser::choseAll() const
 {
     const Rows *r = rows();
     const int n = !r ? 0 : m_table ? m_table->selected() : int(m_grid->selection().size());
-    return n && n == r->total();
+    return n && n == r->total() && r->filter().empty();   // not what a filter left
 }
 
 bool Browser::hasFilter() const

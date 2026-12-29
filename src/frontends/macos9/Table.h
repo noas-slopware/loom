@@ -88,6 +88,7 @@ private:
     bool m_none = false;
     std::string m_about;
     int m_count = 0, m_from = 0, m_to = -1;   // rows drawn that hadn't come
+    mutable int m_selected = -1;   // -1: not counted
     bool m_pending = false, m_quiet = false;
     std::vector<ImageKey> m_pictures;   // the ones drawn last that hadn't come
     std::string m_sort, m_typed;

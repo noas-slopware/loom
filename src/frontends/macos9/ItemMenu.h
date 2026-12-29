@@ -7,6 +7,7 @@
 #include "base/Loop.h"
 #include "base/Signal.h"
 
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -31,16 +32,20 @@ public:
     void about(Chosen c);                    // asked for once the selection has stood still
     void contextual(Chosen c, Point where, Entries first = {});  // opened when the answer is there; `first` above it
     Entries entries() const;
-    bool ready() const { return !m_menu.empty(); }
+    bool ready() const { return m_answer != nullptr; }
 
 private:
     void openAt(Point where);
     void request();
     void answered();
-    Entries build(const Json &answer) const;
+    struct Answer {   // shared by every entry: a Select All has thousands of ids
+        Json menu;
+        std::vector<std::string> oids;
+    };
+    static Entries build(const std::shared_ptr<const Answer> &answer);
 
     Chosen m_now;
-    Json m_menu = Json::object();   // the answer about m_now
+    std::shared_ptr<const Answer> m_answer;   // about m_now
     std::string m_wait;
     int m_count = 0;
     bool m_open = false;
