@@ -40,7 +40,7 @@ working in QEMU against a real Core; `different <file> (<how>)` when Mac OS 9 ha
 | SH-29 | Sidebar keys 1 to 9, 0, - and ? | Menu bar keys, type to select | different App.cpp (Command-digit is for windows; sources are in the Go menu and source list.) |
 | SH-30 | Keyboard shortcuts help | Menu bar keys, type to select | done App.cpp:292 (Keyboard Shortcuts dialog) |
 | SH-31 | Page filter key / and Focus key (listed in tooltips) | Menu bar keys, type to select | done App.cpp:730 (Filter This Page Shift-Cmd-F, Focus Cmd-J (:678)) |
-| SH-103 | Tooltips with key hints | Menu bar keys, type to select | done Window.cpp:13 (Balloon Help replaces tooltips (Window.cpp:14); key equivalents show in the menus) |
+| SH-103 | Tooltips with key hints | Menu bar keys, type to select | done Window.cpp:13 (Balloon Help replaces tooltips, shown while Help > Show Balloons is on (Window.cpp:29); key equivalents show in the menus) |
 | SH-32 | Top bar title: click scrolls the page to the top | Browser header | different Scroller.cpp (Home key replaces header click to top.) |
 | SH-33 | Search icon and search popup with autocomplete | Browser header | different Browser.cpp (Suggestions only on the Search page.) |
 | SH-34 | Back button | Browser header | done Browser.cpp:222 (Back button, enabled by history (:276)) |

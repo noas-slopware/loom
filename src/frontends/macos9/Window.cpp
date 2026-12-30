@@ -10,7 +10,22 @@ namespace loom::macos9 {
 
 namespace {
 
-// Balloon Help: the system asks what is under the pointer while the user has balloons on.
+// Help > Show Balloons. CarbonLib asks for help texts whether it is on or not and has no call to tell; InterfaceLib has.
+bool balloonsOn()
+{
+    using Get = Boolean (*)();
+    static const Get get = [] {
+        CFragConnectionID lib;
+        Ptr main, address = nullptr;
+        Str255 error;
+        if (GetSharedLibrary(reinterpret_cast<ConstStr63Param>("\014InterfaceLib"), kPowerPCCFragArch, kFindCFrag, &lib, &main, error) == noErr)
+            FindSymbol(lib, reinterpret_cast<ConstStr255Param>("\015HMGetBalloons"), &address, nullptr);
+        return reinterpret_cast<Get>(address);
+    }();
+    return get && get();
+}
+
+// Balloon Help: what is under the pointer.
 pascal OSStatus helpFor(WindowRef ref, Point at, HMContentRequest request, HMContentProvidedType *provided, HMHelpContentRec *c)
 {
     static CFStringRef text = nullptr;
@@ -19,6 +34,8 @@ pascal OSStatus helpFor(WindowRef ref, Point at, HMContentRequest request, HMCon
     if (request != kHMSupplyContent)
         return noErr;
     *provided = kHMContentNotProvided;
+    if (!balloonsOn())
+        return noErr;
     const Window *w = Window::of(ref);
     if (!w)
         return noErr;
