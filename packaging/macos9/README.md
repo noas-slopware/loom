@@ -15,6 +15,7 @@ Everything else lives in `$LOOM_OS9` (`~/.local/share/loom-macos9` when that isn
 | `Retro68-build/` | the toolchain: `bash ../Retro68/build-toolchain.bash --no-68k --universal --ninja`, run in there |
 | `medialibs/src-*` | zlib 1.3.1, libjpeg-turbo 3.2.1, libpng 1.6.59, libwebp 1.6.0, TagLib 2.3.2, libtiff 4.7.2 and giflib 5.2.2, as `src-zlib`, `src-jpeg`, `src-png`, `src-webp`, `src-taglib`, `src-tiff` and `src-gif` |
 | `mbedtls/src` | Mbed TLS 3.6.8 |
+| `raat-endpoint/` | [raat-endpoint](https://github.com/noas-slopware/raat-endpoint) 1.0.0. `src/daemon2/raat-os9/` stands in for its loop, sockets and outputs |
 
 nlohmann/json comes from the build machine (`NLOHMANN` when it isn't `/usr/include/nlohmann`).
 

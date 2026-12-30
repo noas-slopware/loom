@@ -25,6 +25,21 @@ void raatLogCallback(int level, const char *msg, void *userdata)
 }
 #endif
 
+// The library has its own thread where there are threads; elsewhere it lives on Loom's loop (raat-os9/).
+#ifdef LOOM_OS9
+constexpr const char *kModel = "Loom Legacy";
+#ifdef LOOM_HAS_RAAT_ENDPOINT
+int startEndpoint(const raat_endpoint_config_t &cfg) { return raat_endpoint_init(&cfg); }
+void stopEndpoint() { raat_endpoint_shutdown(); }
+#endif
+#else
+constexpr const char *kModel = "Loom Desktop";
+#ifdef LOOM_HAS_RAAT_ENDPOINT
+int startEndpoint(const raat_endpoint_config_t &cfg) { return raat_endpoint_start(&cfg); }
+void stopEndpoint() { raat_endpoint_stop(); }   // joins the endpoint thread: no log callback after this
+#endif
+#endif
+
 bool hasPipeWire()
 {
 #ifdef LOOM_HAS_RAAT_ENDPOINT
@@ -108,7 +123,7 @@ void RaatEndpointManager2::stop()
 {
 #ifdef LOOM_HAS_RAAT_ENDPOINT
     if (m_running) {
-        raat_endpoint_stop();   // joins the endpoint thread: no log callback after this
+        stopEndpoint();
         m_running = false;
         m_managerPort = 0;
         m_soodPort = 0;
@@ -170,7 +185,7 @@ void RaatEndpointManager2::applyState()
     cfg.data_dir = dataDir.c_str();
     cfg.name = name.c_str();
     cfg.vendor = "Loom";
-    cfg.model = "Loom Desktop";
+    cfg.model = kModel;
     cfg.backend = (m_backend == "pipewire" && raat_endpoint_has_pipewire()) ? RAAT_BACKEND_PIPEWIRE : RAAT_BACKEND_ALSA;
     cfg.log_level = RAAT_LOG_WARN;
     cfg.log_cb = &raatLogCallback;
@@ -181,8 +196,8 @@ void RaatEndpointManager2::applyState()
             cfg.raatflector_token = m_raatflectorToken.c_str();
     }
 
-    // raat_endpoint_start copies every string before it returns.
-    const int rc = raat_endpoint_start(&cfg);
+    // The strings are copied before it returns.
+    const int rc = startEndpoint(cfg);
     if (rc != 0) {
         m_running = false;
         m_error = std::format("Failed to start RAAT endpoint (code {}).", rc);

@@ -5,14 +5,16 @@ set -o pipefail
 . "$(dirname "$0")/env.sh"
 N=$1; shift
 O=${OUT:-$B/build/o}; mkdir -p "$O" $B/tmp; export O TMPDIR=$B/tmp
-export DEFS="-DLOOM_OS9 -DTARGET_API_MAC_CARBON=1 -D__TM_GMTOFF=tm_gmtoff -D__TM_ZONE=tm_zone -DLOOM_VERSION=\"${VERSION:-0}\" -DMBEDTLS_CONFIG_FILE=\"base/os9/MbedConfig.h\" $FLAGS"
+export DEFS="-DLOOM_OS9 -DLOOM_HAS_RAAT_ENDPOINT -DTARGET_API_MAC_CARBON=1 -D__TM_GMTOFF=tm_gmtoff -D__TM_ZONE=tm_zone -DLOOM_VERSION=\"${VERSION:-0}\" -DMBEDTLS_CONFIG_FILE=\"base/os9/MbedConfig.h\" $FLAGS"
 export DIRS="-I$W/src/base/os9/compat -I$W/src -I$B/build/inc -I$B/mbedtls/src/include -I$B/medialibs/out/include"
+export RAAT="-I$W/src/daemon2/raat-os9/include -I$B/raat-endpoint/src"
 # Header only, and made for any system; the build machine's will do.
 mkdir -p $B/build/gen $B/build/inc; ln -sfn "${NLOHMANN:-/usr/include/nlohmann}" $B/build/inc/nlohmann
 one() {
     local f=$1 n opt=-Os
     n=${f#"$W"/}; n=${n//\//_}
     case $f in *ExportCover2.cpp) opt=-O2;; esac   # pixels
+    case $f in */raat-os9/*) opt="$opt $RAAT";; */RaatEndpointManager2.cpp) opt="$opt -I$B/raat-endpoint/src";; esac
     $CACHE $CXX -std=gnu++23 $opt $CPU -carbon $DEFS $DIRS -c "$f" -o "$O/$n.o" > "$O/$n.log" 2>&1 || { echo "FAIL $n"; grep -m2 error "$O/$n.log"; }
 }
 export -f one
@@ -28,7 +30,7 @@ E=$(printf '%s\n' "${FILES[@]}" | xargs -P "${JOBS:-$(nproc)}" -I{} bash -c 'one
 [ -z "$E" ] || { echo "$E"; exit 1; }
 cd $B/build || exit 1
 OBJ=(); for f in "${FILES[@]}"; do n=${f#"$W"/}; OBJ+=("$O/${n//\//_}.o"); done
-$CXX -carbon -Wl,--gc-sections -o $N.xcoff "${OBJ[@]}" $B/mbedtls/o/*.o $B/medialibs/fs/*.o -L$B/medialibs/out/lib \
+$CXX -carbon -Wl,--gc-sections -o $N.xcoff "${OBJ[@]}" $B/mbedtls/o/*.o $B/raat-endpoint/o/*.o $B/medialibs/fs/*.o -L$B/medialibs/out/lib \
     -ltag -ltiff -ljpeg -llibpng16_static -lwebpdecoder -lgif -lzlibstatic $LIBS > $N.link.log 2>&1 ||
     { grep -E 'undefined|error|multiple' $N.link.log | head -20; echo "FAIL link"; exit 1; }
 $T/bin/MakePEF $N.xcoff -o $N.pef &&

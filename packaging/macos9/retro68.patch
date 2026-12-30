@@ -81,3 +81,16 @@ index 647871e1b..6504e232e 100644
  	    }
  
  	  break;
+diff --git a/build-toolchain.bash b/build-toolchain.bash
+index e7fad7a49..7e2f5e306 100755
+--- a/build-toolchain.bash
++++ b/build-toolchain.bash
+@@ -294,7 +294,7 @@ if [ $SKIP_THIRDPARTY != true ]; then
+ 		# Build gcc for PPC
+ 		mkdir -p gcc-build-ppc
+ 		cd gcc-build-ppc
+-		export target_configargs="--disable-nls --enable-libstdcxx-dual-abi=yes --disable-libstdcxx-verbose"
++		export target_configargs="--enable-newlib-io-long-long --enable-newlib-io-c99-formats --disable-nls --enable-libstdcxx-dual-abi=yes --disable-libstdcxx-verbose"
+ 		$SRC/gcc/configure --target=powerpc-apple-macos --prefix=$PREFIX \
+ 			--enable-languages=c,c++ --disable-libssp --disable-lto MAKEINFO=missing
+ 		make -j$BUILD_JOBS

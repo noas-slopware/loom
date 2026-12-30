@@ -1,0 +1,4 @@
+#ifndef RAAT_OS9_IF_H
+#define RAAT_OS9_IF_H
+enum { IFF_UP = 1, IFF_BROADCAST = 2, IFF_LOOPBACK = 8, IFF_MULTICAST = 0x1000 };
+#endif

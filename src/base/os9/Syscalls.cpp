@@ -619,6 +619,7 @@ int fchmodat(int, const char *, mode_t, int) { return 0; }
 int chmod(const char *, mode_t) { return 0; }
 int flock(int, int) { return 0; }
 uid_t getuid(void) { return 0; }
+uid_t geteuid(void) { return 0; }
 int gethostname(char *name, size_t n)
 {
     std::snprintf(name, n, "Macintosh");

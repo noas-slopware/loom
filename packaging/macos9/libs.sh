@@ -1,6 +1,6 @@
 #!/bin/bash
 # libs.sh [names]: the libraries for Mac OS 9, from the sources in $LOOM_OS9/medialibs/src-* and mbedtls/src. Prints problems only.
-# Names: zlib jpeg png webp taglib tiff gif fs mbedtls.
+# Names: zlib jpeg png webp taglib tiff gif fs mbedtls raat.
 . "$(dirname "$0")/env.sh"
 M=$B/medialibs; mkdir -p $M $B/tmp; export TMPDIR=$B/tmp
 TC=$(find $T -name 'retrocarbon.toolchain.cmake' | head -1)
@@ -50,4 +50,8 @@ for f in fs_dir fs_ops; do $CXX -std=gnu++17 -Os $CPU -include $O/fix.h -I$O -I$
 
 want mbedtls && { cd $B/mbedtls && mkdir -p o gen && ls src/library/*.c | xargs -P "$(nproc)" -n1 bash -c 'n=$(basename $0 .c); $CACHE $CC -O2 $CPU -carbon ${DBG:-} -DTARGET_API_MAC_CARBON=1 "-DMBEDTLS_CONFIG_FILE=\"base/os9/MbedConfig.h\"" -I$W/src -Isrc/include -Isrc/library -c $0 -o o/$n.o 2>o/$n.log || { echo "FAIL $n"; grep -m1 -E "error[: ]" o/$n.log; }'
 [ -s gen/Roots.cpp ] || python3 -I $W/tools/os9-roots.py /etc/ssl/certs/ca-certificates.crt gen/Roots.cpp; echo "ok   mbedtls"; }
+# The RAAT endpoint: all of it but what src/daemon2/raat-os9 replaces.
+want raat && { cd $B/raat-endpoint && mkdir -p o && { printf 'src/%s.c\n' lib util ll stream session lbuffer lstream luv loutput devserver manager sood third_party/cjson/cJSON; ls src/third_party/lua-5.3.6/*.c | grep -vE '/luac?\.c$'; } |
+  xargs -P "$(nproc)" -n1 bash -c 'n=$(basename $0 .c); case $0 in */lua-*) n=lua_$n; X=-DLUA_COMPAT_5_2;; */cjson/*) X=;; *) X="-I$W/src/daemon2/raat-os9/include -include raat_os9.h";; esac
+    $CACHE $CC -std=gnu11 -Os -w $CPU -carbon -DTARGET_API_MAC_CARBON=1 $X -Isrc -c $0 -o o/$n.o 2>o/$n.log || { echo "FAIL $n"; grep -m3 -E "error[: ]" o/$n.log; }'; echo "ok   raat"; }
 true

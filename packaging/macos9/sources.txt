@@ -26,6 +26,10 @@ src/daemon2/Ipc.cpp
 src/daemon2/Models.cpp
 src/daemon2/PropStore.cpp
 src/daemon2/LateFree.cpp
+src/daemon2/RaatEndpointManager2.cpp
+src/daemon2/raat-os9/Loop.cpp
+src/daemon2/raat-os9/Net.cpp
+src/daemon2/raat-os9/Output.cpp
 src/daemon2/live/AlertTexts2.cpp
 src/daemon2/live/ExportCover2.cpp
 src/daemon2/live/ExportNaming2.cpp

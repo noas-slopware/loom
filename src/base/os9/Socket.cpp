@@ -582,6 +582,8 @@ void UdpSocket::receive()
 
 // ---- names and interfaces ------------------------------------------------------------------------
 
+long startOpenTransport() { return openTransport(); }
+
 bool isIpv4Literal(const std::string &host)
 {
     InetHost h;

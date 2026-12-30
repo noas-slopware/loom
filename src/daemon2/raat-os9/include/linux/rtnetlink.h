@@ -1,0 +1,4 @@
+#ifndef RAAT_OS9_RTNETLINK_H
+#define RAAT_OS9_RTNETLINK_H
+enum { RTMGRP_IPV4_IFADDR = 0x10 };
+#endif
