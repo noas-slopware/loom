@@ -67,6 +67,12 @@ std::vector<uint64_t> oidList(const Json &args, const char *key = "oids")
     return out;
 }
 
+size_t countDistinct(std::vector<uint64_t> v)
+{
+    std::sort(v.begin(), v.end());
+    return size_t(std::unique(v.begin(), v.end()) - v.begin());
+}
+
 Json oidsJson(const std::vector<uint64_t> &oids)
 {
     Json a = Json::array();
@@ -139,12 +145,16 @@ std::vector<uint64_t> LiveSource2::selectionObjects(const std::string &kind, con
     if (!m_session)
         return out;
     const ObjectGraph &g = m_session->graph();
+    std::vector<uint64_t> asked = oidList(args);
+    for (uint64_t &o : asked)
+        o = menuTarget(kind, o);
+    // A set of thousands of ids costs more than sorting them once to see that none comes twice.
     std::set<uint64_t> seen;
-    for (uint64_t o : oidList(args)) {
-        const uint64_t t = menuTarget(kind, o);
-        if (t && g.object(t) && seen.insert(t).second)
+    const bool twice = countDistinct(asked) != asked.size();
+    out.reserve(asked.size());
+    for (uint64_t t : asked)
+        if (t && g.object(t) && (!twice || seen.insert(t).second))
             out.push_back(t);
-    }
     return out;
 }
 
@@ -189,7 +199,8 @@ bool LiveSource2::handleSelectionCommand(const std::string &command, const Json 
                 if (const std::string k = stableKey(g.object(o)); !k.empty())
                     exceptKeys.insert(k);
             }
-            std::erase_if(oids, [&](uint64_t o) { return exceptOids.contains(o) || exceptKeys.contains(stableKey(g.object(o))); });
+            if (!exceptOids.empty())
+                std::erase_if(oids, [&](uint64_t o) { return exceptOids.contains(o) || exceptKeys.contains(stableKey(g.object(o))); });
             // Nothing else holds what GetSelected sent: keep it while the menu, editor or dialog that follows names it (until
             // the next Select all or selectionBarClear).
             for (uint64_t o : std::exchange(m_selectionHeld, std::vector<uint64_t>{}))
@@ -253,8 +264,7 @@ bool LiveSource2::handleSelectionCommand(const std::string &command, const Json 
     // Every named item must still be there: a selection is never acted on in part.
     auto resolved = [&](const std::string &k, std::vector<uint64_t> &out) {
         out = selectionObjects(k, args);
-        const std::vector<uint64_t> asked = oidList(args);
-        const size_t distinct = std::set<uint64_t>(asked.begin(), asked.end()).size();
+        const size_t distinct = countDistinct(oidList(args));
         if (out.empty() || out.size() < distinct) {
             m_roon.notify("Some of the selected items aren't loaded any more; select them again.");
             return false;
@@ -592,7 +602,7 @@ void LiveSource2::selectionMenu(const std::string &kind, const std::vector<uint6
         for (const Json &e : asArray(jget(menu, "entries")))
             if (jstr(e, "id") != "export")
                 kept.push_back(e);
-        menu["entries"] = kept;
+        menu["entries"] = std::move(kept);
     }
     Json m = Json::object();
     m["kind"] = kind;
@@ -600,10 +610,10 @@ void LiveSource2::selectionMenu(const std::string &kind, const std::vector<uint6
     m["count"] = int(oids.size());
     m["selection"] = true;
     m["title"] = jstr(jget(menu, "header"), "title");
-    m["menu"] = menu;
+    m["menu"] = std::move(menu);
     if (jhas(hint, "req"))
         m["req"] = jget(hint, "req");   // whose answer this is, as in the menu of one item
-    m_roon.setTrackMenu(m);
+    m_roon.setTrackMenu(std::move(m));
     m_roon.props().resend("trackMenu");   // answers every itemMenu, also one equal to the last (issue #18)
 }
 
