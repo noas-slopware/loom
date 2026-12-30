@@ -67,6 +67,9 @@ void flowAppend(GtkWidget *flowBox, GtkWidget *child);
 // GNOME HIG: a popover becomes an adaptive dialog (a bottom sheet at phone widths). While the window is narrow, showing `popover`
 // presents its content in an AdwDialog titled `title` instead; the content's own popdown calls close the dialog.
 void adaptivePopover(GtkWidget *popover, const std::string &title);
+// A presented dialog of a fixed width takes the height its content needs now (a line came or went). On its own it keeps the height it opened
+// with, and on a phone that is the height for the desktop's width.
+void dialogFitHeight(AdwDialog *dialog);
 void setMargins(GtkWidget *w, int top, int end, int bottom, int start);
 void setMargins(GtkWidget *w, int all);
 // The page gutter on both sides (24 px, 12 on a phone, following the window), `top` and `bottom` above and below: for a block that sits in the page
@@ -84,6 +87,9 @@ std::string initials(const std::string &name);
 // AdwAvatar with the image and Roon's initials.
 GtkWidget *avatar(const std::string &name, const std::string &imageKey, int size);
 void avatarSet(GtkWidget *avatar, const std::string &name, const std::string &imageKey);
+
+// `child` as wide as it is given and as tall as it is wide (taller when the child needs it).
+GtkWidget *squareBox(GtkWidget *child);
 
 // --- links -----------------------------------------------------------------------------------
 std::string href(const std::string &kind, const std::string &key);   // loom://<kind>/<key>

@@ -37,24 +37,19 @@ LoomDialog {
         visible: root.imp[key] !== undefined && root.imp[key] !== null
         width: parent ? parent.width : 0
         readonly property bool stacked: width < 420
-        height: visible ? (stacked ? pfText.implicitHeight + g.implicitHeight + Style.spacingS : Math.max(44, pfText.implicitHeight + Style.spacingS)) : 0
+        height: visible ? (stacked ? pfText.height + g.height + Style.spacingM : Math.max(44, pfText.implicitHeight + Style.spacingS)) : 0
         LineText {
             id: pfText
-            anchors.left: parent.left
-            anchors.right: pf.stacked ? parent.right : g.left
-            anchors.rightMargin: pf.stacked ? 0 : Style.spacingM
-            anchors.top: pf.stacked ? parent.top : undefined
-            anchors.verticalCenter: pf.stacked ? undefined : parent.verticalCenter
+            width: pf.stacked ? parent.width : g.x - Style.spacingM
+            y: pf.stacked ? 0 : (parent.height - height) / 2
             text: pf.text
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
         }
         ConnectedButtonGroup {
             id: g
-            anchors.right: pf.stacked ? undefined : parent.right
-            anchors.left: pf.stacked ? parent.left : undefined
-            anchors.bottom: pf.stacked ? parent.bottom : undefined
-            anchors.verticalCenter: pf.stacked ? undefined : parent.verticalCenter
+            x: pf.stacked ? 0 : parent.width - width
+            y: pf.stacked ? pfText.height + Style.spacingXS : (parent.height - height) / 2
             buttonHeight: Style.buttonHeightXS
             value: !!root.imp[pf.key]
             options: pf.options
@@ -70,24 +65,19 @@ LoomDialog {
         visible: root.imp[key] !== undefined
         width: parent ? parent.width : 0
         readonly property bool stacked: width < 420
-        height: visible ? (stacked ? pkText.implicitHeight + c.implicitHeight + Style.spacingS : Math.max(48, pkText.implicitHeight + Style.spacingS)) : 0
+        height: visible ? (stacked ? pkText.height + c.height + Style.spacingM : Math.max(48, pkText.implicitHeight + Style.spacingS)) : 0
         LineText {
             id: pkText
-            anchors.left: parent.left
-            anchors.right: pk.stacked ? parent.right : c.left
-            anchors.rightMargin: pk.stacked ? 0 : Style.spacingM
-            anchors.top: pk.stacked ? parent.top : undefined
-            anchors.verticalCenter: pk.stacked ? undefined : parent.verticalCenter
+            width: pk.stacked ? parent.width : c.x - Style.spacingM
+            y: pk.stacked ? 0 : (parent.height - height) / 2
             text: pk.text
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
         }
         ChoiceField {
             id: c
-            anchors.right: pk.stacked ? undefined : parent.right
-            anchors.left: pk.stacked ? parent.left : undefined
-            anchors.bottom: pk.stacked ? parent.bottom : undefined
-            anchors.verticalCenter: pk.stacked ? undefined : parent.verticalCenter
+            x: pk.stacked ? 0 : parent.width - width
+            y: pk.stacked ? pkText.height + Style.spacingXS : (parent.height - height) / 2
             fieldWidth: pk.stacked ? pk.width : 230
             options: pk.options
             value: root.imp[pk.key]

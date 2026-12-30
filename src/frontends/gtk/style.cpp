@@ -69,6 +69,20 @@ button.meta-link { padding-left: 0; padding-right: 10px; }
 .shelf-scroller > viewport > box { padding: 0; }
 .shelf-empty { padding: $l $m; border-radius: 12px; background-color: alpha(currentColor, 0.05); }
 
+/* Continue Listening */
+.continue-card { border-radius: 8px; background-color: mix(@window_bg_color, @accent_bg_color, 0.14); }
+.continue-tile:hover .continue-card { background-color: mix(@window_bg_color, @accent_bg_color, 0.20); }
+.continue-face { padding: 2px; border-radius: 9999px; background-color: mix(@window_bg_color, @accent_bg_color, 0.14); }
+.continue-tile:hover .continue-face { background-color: mix(@window_bg_color, @accent_bg_color, 0.20); }
+.continue-ring { color: @accent_bg_color; }
+.continue-tile .cell-title { font-weight: 600; }
+
+/* the first page of a PDF */
+.document-page { outline: 1px solid alpha(currentColor, 0.18); }
+
+/* a row whose second line says what went wrong */
+.failed-row .subtitle { color: @error_color; opacity: 1; }
+
 /* pages */
 .page-body { margin: $gutter; }
 .narrow .page-body { margin: $gutter_narrow; }

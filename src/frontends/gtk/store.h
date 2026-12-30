@@ -95,6 +95,9 @@ public:
 
     // --- commands ---
     void call(const std::string &method, const J &args = J());
+    // A call whose outcome comes in prop callResult {call, seq, ok, text}: done runs once with it, or with (false, "") when loomd goes
+    // away first; not at all once owner is gone.
+    void callAnswered(gpointer owner, const std::string &method, const J &args, std::function<void(bool ok, const std::string &text)> done);
     std::function<void(const std::string &method, JsonObject *args)> onCall;   // sees every command sent (the "Added to ..." toasts)
     void setProp(const std::string &name, const Jv &value);
     void setSetting(const std::string &key, const Jv &value);

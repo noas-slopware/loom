@@ -106,6 +106,14 @@ GtkWidget *importSettingsPrefs()
     importChoice(albums, "Product code", "AlbumPreferLocalProductCode", two);
     importChoice(albums, "Catalog number", "AlbumPreferLocalCatalogNumber", two);
     GtkWidget *discs = group(page, "Metadata preferences for discs");
+    GtkWidget *display = comboRow(discs, "Display disc metadata", nullptr, {{"Display", "display"}, {"Hide", "hide"}},
+                                  [] { return std::string(jbool(importInfo(), "DisplayDiscMetadata", true) ? "display" : "hide"); },
+                                  [](const std::string &v) { importChange("DisplayDiscMetadata", Jv(v == "display")); }, {"libraryMaintenance"});
+    gtk_widget_set_name(display, "import-DisplayDiscMetadata");
+    st().watch(display, "libraryMaintenance", [display] {   // a Core without it says nothing about it
+        JsonNode *n = jmember(importInfo(), "DisplayDiscMetadata");
+        gtk_widget_set_visible(display, n && JSON_NODE_HOLDS_VALUE(n) && json_node_get_value_type(n) == G_TYPE_BOOLEAN);
+    });
     importChoice(discs, "Disc artwork", "DiscPreferLocalImage", three);
     importChoice(discs, "Disc title", "DiscPreferLocalTitle", two);
     importChoice(discs, "Disc year", "DiscPreferLocalReleaseDate", two);
@@ -764,6 +772,156 @@ void analysisModeDialog()
     presentOver(d);
 }
 
+// The rows of a group that are made again only when what they show has changed: an answer about something else in the same prop leaves
+// them, with their ticks and the keyboard focus, alone.
+struct SigRows {
+    std::string sig;
+    std::vector<GtkWidget *> rows;
+    void set(GtkWidget *g, std::vector<GtkWidget *> next)
+    {
+        for (GtkWidget *r : rows)
+            adw_preferences_group_remove(ADW_PREFERENCES_GROUP(g), r);
+        rows = std::move(next);
+        for (GtkWidget *r : rows)
+            adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), r);
+    }
+};
+
+// What "Clean up library" can forget, a tick for each kind of file.
+void cleanUpGroup(GtkWidget *page, AdwDialog *d)
+{
+    GtkWidget *g = group(page, nullptr);
+    auto shown = std::make_shared<SigRows>();
+    st().watch(g, "libraryMaintenance", [g, d, shown] {
+        JsonArray *lines = jarr(jobj(maint(), "cleanUp"), "rows");
+        std::string sig = lines ? "rows" : "loading";
+        for (guint i = 0; i < jlen(lines); ++i)
+            sig += J(jat(lines, i)).text();
+        if (sig == shown->sig)
+            return;
+        shown->sig = sig;
+        std::vector<GtkWidget *> rows;
+        auto ticks = std::make_shared<std::map<std::string, GtkWidget *>>();
+        gint64 files = 0;
+        for (guint i = 0; i < jlen(lines); ++i)
+            files += jint(jat(lines, i), "count", 0);
+        for (guint i = 0; files > 0 && i < jlen(lines); ++i) {
+            JsonObject *l = jat(lines, i);
+            const std::string split = jstr(l, "split"), key = jstr(l, "key");
+            const bool any = jint(l, "count", 0) > 0;
+            GtkWidget *row = actionRow(jstr(l, "label"), split + (split.empty() ? "" : "\n") + jstr(l, "detail"));
+            adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(row), 0);
+            adw_action_row_set_title_lines(ADW_ACTION_ROW(row), 0);
+            gtk_widget_set_name(row, ("library-cleanup-" + key).c_str());
+            GtkWidget *ck = gtk_check_button_new();
+            gtk_check_button_set_active(GTK_CHECK_BUTTON(ck), any);
+            adw_action_row_add_prefix(ADW_ACTION_ROW(row), ck);
+            adw_action_row_set_activatable_widget(ADW_ACTION_ROW(row), ck);
+            gtk_widget_set_sensitive(row, any);
+            if (any)
+                (*ticks)[key] = ck;
+            rows.push_back(row);
+        }
+        if (!lines) {
+            GtkWidget *r = actionRow("Loading");
+            adw_action_row_add_prefix(ADW_ACTION_ROW(r), adw_spinner_new());
+            rows.push_back(r);
+        } else if (ticks->empty()) {
+            rows.push_back(actionRow("Nothing to clean up."));
+        } else {
+            GtkWidget *clean = adw_button_row_new();
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(clean), "Clean up library");
+            gtk_widget_add_css_class(clean, "destructive-action");
+            gtk_widget_set_name(clean, "library-cleanup");
+            on(clean, "activated", [d, ticks] {
+                J a;
+                for (const auto &[k, ck] : *ticks)
+                    a.set(k.c_str(), bool(gtk_check_button_get_active(GTK_CHECK_BUTTON(ck))));
+                st().call("libraryCleanUp", a);
+                adw_dialog_close(d);
+            });
+            rows.push_back(clean);
+        }
+        shown->set(g, std::move(rows));
+    });
+}
+
+// The albums those files belong to, and the list as a spreadsheet.
+void lostAlbumsGroup(GtkWidget *page)
+{
+    GtkWidget *g = group(page, "Albums with deleted or unavailable files");
+    gtk_widget_set_name(g, "library-lost-albums");
+    GtkWidget *save = actionRow("Export this list");
+    adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(save), 0);
+    GtkWidget *excel = rowButton("Export to Excel", [] { st().call("maintenanceExport"); });
+    gtk_widget_set_name(excel, "library-export");
+    adw_action_row_add_suffix(ADW_ACTION_ROW(save), excel);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), save);
+    st().watchMany(save, {"libraryMaintenance", "coreFeatures"}, [save, excel] {
+        JsonObject *ex = jobj(maint(), "export");
+        const std::string text = jstr(ex, "text");
+        gtk_widget_set_visible(save, jbool(st().propObj("coreFeatures"), "maintenanceExport"));
+        setSubtitle(save, text.empty() ? "An Excel file in your desktop folder." : text);
+        gtk_widget_set_sensitive(excel, !jbool(ex, "busy"));
+        if (jstr(ex, "state") == "failed")
+            gtk_widget_add_css_class(save, "failed-row");
+        else
+            gtk_widget_remove_css_class(save, "failed-row");
+    });
+
+    auto shown = std::make_shared<SigRows>();
+    auto limit = std::make_shared<guint>(5);
+    auto fill = std::make_shared<std::function<void()>>();
+    std::weak_ptr<std::function<void()>> again = fill;
+    *fill = [g, shown, limit, again] {
+        JsonArray *albums = jarr(jobj(maint(), "cleanUp"), "albums");
+        const guint n = jlen(albums), upTo = std::min(n, *limit);
+        const std::string note = jstr(jobj(maint(), "cleanUp"), "note");
+        std::string sig = std::to_string(upTo) + "/" + std::to_string(n) + note;
+        for (guint i = 0; i < upTo; ++i)
+            sig += J(jat(albums, i)).text();
+        if (sig == shown->sig)
+            return;
+        shown->sig = sig;
+        gtk_widget_set_visible(g, n > 0);
+        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g), note.empty() ? nullptr : esc(note).c_str());
+        std::vector<GtkWidget *> rows;
+        for (guint i = 0; i < upTo; ++i) {
+            JsonObject *a = jat(albums, i);
+            const std::string artist = jstr(a, "artist"), more = jstr(a, "more");
+            std::string detail = jstr(a, "text"), tracks;
+            JsonArray *names = jarr(a, "tracks");
+            for (guint t = 0; t < jlen(names); ++t)
+                tracks += (tracks.empty() ? "" : ", ") + jstrAt(names, t);
+            if (!more.empty())
+                tracks += (tracks.empty() ? "" : ", ") + more;
+            if (!tracks.empty())
+                detail += (detail.empty() ? "" : "\n") + tracks;
+            GtkWidget *row = actionRow(jstr(a, "title") + (artist.empty() ? "" : " by " + artist), detail);
+            adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(row), 0);
+            adw_action_row_set_title_lines(ADW_ACTION_ROW(row), 0);
+            rows.push_back(row);
+        }
+        if (upTo < n) {
+            GtkWidget *more = adw_button_row_new();
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(more), ("Show " + std::to_string(std::min(100u, n - upTo)) + " more").c_str());
+            gtk_widget_set_name(more, "library-lost-more");
+            on(more, "activated", [g, shown, limit, again, upTo] {
+                *limit = upTo + 100;
+                auto fill = again.lock();
+                if (!fill)
+                    return;
+                keepScroll(g, *fill);
+                if (upTo < shown->rows.size())
+                    gtk_widget_grab_focus(shown->rows[upTo]);   // the button is gone: go on at the first of the new rows
+            });
+            rows.push_back(more);
+        }
+        shown->set(g, std::move(rows));
+    };
+    st().watch(g, "libraryMaintenance", [fill] { (*fill)(); });
+}
+
 // dialog_library_maintenance
 void maintenanceDialog()
 {
@@ -771,6 +929,7 @@ void maintenanceDialog()
     AdwDialog *d = adw_dialog_new();
     adw_dialog_set_title(d, "Library maintenance");
     adw_dialog_set_content_width(d, 520);
+    adw_dialog_set_content_height(d, 680);
     GtkWidget *tv = adw_toolbar_view_new();
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
     GtkWidget *page = adw_preferences_page_new();
@@ -778,53 +937,8 @@ void maintenanceDialog()
           "Roon stores information about every file that it has indexed. This enables files to be tracked even if they are moved around, temporarily unavailable, "
           "or if your storage configuration changes.\n\nOver time, it's possible for information about unavailable or deleted files to pile up in the database, "
           "impacting performance. In some cases, it also may be useful to instruct Roon to forget about files prior to re-importing them.");
-    GtkWidget *g = group(page, nullptr);
-    dynamicRows(g, {"libraryMaintenance"}, [d](std::vector<GtkWidget *> &rows) {
-        JsonObject *c = jobj(maint(), "counts");
-        struct Line {
-            const char *key, *one, *many, *desc;
-        };
-        static const Line lines[] = {
-            {"deleted", "Clean up 1 deleted file", "Clean up %d deleted files", "These files have been deleted via Roon, from the filesystem, or removed from a streaming service."},
-            {"unconfigured", "Clean up 1 file that is not Associated with a storage location", "Clean up %d files that are not Associated with a storage location",
-             "These files are unavailable because the storage location that they were Associated with no longer exists."},
-            {"disabled", "Clean up 1 file that is Associated with a disabled Storage location", "Clean up %d files that are Associated with disabled Storage locations",
-             "These files are unavailable because the storage location or account that they were associated is disabled."},
-        };
-        auto ticks = std::make_shared<std::map<std::string, GtkWidget *>>();
-        for (const Line &l : lines) {
-            const int n = int(jint(c, l.key, 0));
-            if (n <= 0)
-                continue;
-            char buf[160];
-            std::snprintf(buf, sizeof buf, n == 1 ? l.one : l.many, n);
-            GtkWidget *row = actionRow(buf, l.desc);
-            adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(row), 0);
-            adw_action_row_set_title_lines(ADW_ACTION_ROW(row), 0);
-            GtkWidget *ck = gtk_check_button_new();
-            gtk_check_button_set_active(GTK_CHECK_BUTTON(ck), TRUE);
-            adw_action_row_add_prefix(ADW_ACTION_ROW(row), ck);
-            adw_action_row_set_activatable_widget(ADW_ACTION_ROW(row), ck);
-            (*ticks)[l.key] = ck;
-            rows.push_back(row);
-        }
-        if (ticks->empty()) {
-            rows.push_back(actionRow("Nothing to clean up."));
-            return;
-        }
-        GtkWidget *clean = adw_button_row_new();
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(clean), "Clean up library");
-        gtk_widget_add_css_class(clean, "destructive-action");
-        gtk_widget_set_name(clean, "library-cleanup");
-        on(clean, "activated", [d, ticks] {
-            J a;
-            for (const auto &[k, ck] : *ticks)
-                a.set(k.c_str(), bool(gtk_check_button_get_active(GTK_CHECK_BUTTON(ck))));
-            st().call("libraryCleanUp", a);
-            adw_dialog_close(d);
-        });
-        rows.push_back(clean);
-    });
+    cleanUpGroup(page, d);
+    lostAlbumsGroup(page);
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), page);
     adw_dialog_set_child(d, tv);
     presentOver(d);

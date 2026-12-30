@@ -1,6 +1,6 @@
 // loom-gtk: native GNOME frontend for Loom (GTK4 + libadwaita), talking to loomd over IPC v1.
 // Screenshot CLI (renders without touching the Core): --page <id> [--key <k>] [--scroll <px>]
-// [--delay <ms>] [--dark] --screenshot <out.png>. --page nowplaying|queue|lyrics|credits opens the
+// [--delay <ms>] [--size <WxH>] [--dark] --screenshot <out.png>. --page nowplaying|queue|lyrics|credits opens the
 // Now Playing sheet on that tab.
 #include <cstdlib>
 #include <filesystem>
@@ -1182,6 +1182,8 @@ int main(int argc, char **argv)
         }
         else if (arg("--screenshot"))
             a->shot.out = argv[++i];
+        else if (arg("--size"))
+            std::sscanf(argv[++i], "%dx%d", &a->shot.width, &a->shot.height);
         else if (arg("--delay"))
             a->shot.delayMs = std::max(200, std::atoi(argv[++i]));
         else if (arg("--scroll"))

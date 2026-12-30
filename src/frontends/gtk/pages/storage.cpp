@@ -782,6 +782,39 @@ GtkWidget *storagePage()
     adw_preferences_page_set_name(ADW_PREFERENCES_PAGE(page), "storage");
     adw_preferences_page_set_title(ADW_PREFERENCES_PAGE(page), "Storage");
     adw_preferences_page_set_icon_name(ADW_PREFERENCES_PAGE(page), "drive-harddisk-symbolic");
+    // What Roon OS says about its drives, where there is something
+    GtkWidget *trouble = group(page, "Storage problems");
+    gtk_widget_set_name(trouble, "storage-problems");
+    dynamicRows(trouble, {"storage"}, [trouble](std::vector<GtkWidget *> &rows) {
+        JsonObject *s = st().propObj("storage");
+        JsonArray *issues = jarr(s, "issues");
+        gtk_widget_set_visible(trouble, jlen(issues) > 0);
+        for (guint i = 0; i < jlen(issues); ++i) {
+            JsonObject *is = jat(issues, i);
+            const std::string drive = jstr(is, "drive"), text = jstr(is, "text"), key = jstr(is, "key");
+            const bool snoozed = jbool(is, "snoozed");
+            GtkWidget *row = actionRow(jstr(is, "title"), drive + (drive.empty() || text.empty() ? "" : "\n") + text);
+            adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(row), 0);
+            gtk_widget_set_name(row, ("storage-issue-" + key).c_str());
+            if (jstr(is, "severity") == "error" && !snoozed)
+                gtk_widget_add_css_class(row, "failed-row");
+            GtkWidget *later = rowButton(snoozed ? "Reminder tomorrow" : "Remind me tomorrow", [key] { st().call("storageIssueSnooze", J{{"key", key}}); });
+            gtk_widget_set_name(later, ("storage-snooze-" + key).c_str());
+            gtk_widget_set_sensitive(later, !snoozed);
+            gtk_widget_set_margin_start(later, sp::s);
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row), later);
+            rows.push_back(row);
+        }
+        const std::string url = jstr(s, "issuesUrl");
+        if (jlen(issues) && !url.empty()) {
+            GtkWidget *row = actionRow("Open Roon OS Storage settings");
+            gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("adw-external-link-symbolic"));
+            on(row, "activated", [url] { app().openUri(url); });
+            gtk_widget_set_name(row, "storage-issues-url");
+            rows.push_back(row);
+        }
+    });
     GtkWidget *g = group(page, "Folders", kIntro);
     GtkWidget *add = rowButton("Add folder", [] { openForm(nullptr); }, {"suggested-action"});
     gtk_widget_set_name(add, "storage-add");

@@ -819,7 +819,7 @@ void buildShell(App &a)
     loadStyle();
     a.win = ADW_APPLICATION_WINDOW(adw_application_window_new(GTK_APPLICATION(a.gapp)));
     gtk_window_set_title(GTK_WINDOW(a.win), a.name());
-    gtk_window_set_default_size(GTK_WINDOW(a.win), 1280, 820);
+    gtk_window_set_default_size(GTK_WINDOW(a.win), a.shot.width > 0 ? a.shot.width : 1280, a.shot.height > 0 ? a.shot.height : 820);
     gtk_widget_set_size_request(GTK_WIDGET(a.win), 360, 400);
 
     a.toasts = ADW_TOAST_OVERLAY(adw_toast_overlay_new());

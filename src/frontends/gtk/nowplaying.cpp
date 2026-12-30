@@ -86,33 +86,84 @@ void openLoudnessInfo(GtkWidget *anchor)
     gtk_popover_popup(GTK_POPOVER(pop));
 }
 
+void openDocument(const std::string &url, const std::string &id)
+{
+    app().openUri(url);
+    if (!id.empty() && jbool(S().propObj("coreFeatures"), "auxFilePreview"))
+        S().call("documentOpened", J{{"id", id}});
+}
+
+namespace {
+// The first page, whole, where the document's icon is until it has come (and stays when there is none).
+GtkWidget *documentPage(const std::string &preview)
+{
+    constexpr int kWidth = 52, kHeight = 68;
+    GtkWidget *holder = gtk_center_box_new();
+    gtk_widget_set_size_request(holder, kWidth, -1);
+    GtkWidget *icon = gtk_image_new_from_icon_name("text-x-generic-symbolic");
+    gtk_image_set_pixel_size(GTK_IMAGE(icon), 24);
+    gtk_widget_add_css_class(icon, "accent");
+    gtk_center_box_set_center_widget(GTK_CENTER_BOX(holder), icon);
+    if (!preview.empty())
+        app().art.load(preview, 0, "", G_OBJECT(holder), [holder](GdkTexture *tex) {
+            const double w = gdk_texture_get_width(tex), h = gdk_texture_get_height(tex), scale = std::min(kWidth / w, kHeight / h);
+            // drawn to its small size with mipmaps: a page of text scaled this far down is a grey mess without them
+            graphene_rect_t box = GRAPHENE_RECT_INIT(0, 0, float(std::max(1.0, std::round(w * scale))), float(std::max(1.0, std::round(h * scale))));
+            GtkSnapshot *snap = gtk_snapshot_new();
+            gtk_snapshot_append_scaled_texture(snap, tex, GSK_SCALING_FILTER_TRILINEAR, &box);
+            GdkPaintable *small = gtk_snapshot_free_to_paintable(snap, &box.size);
+            GtkWidget *page = gtk_picture_new_for_paintable(small);
+            g_object_unref(small);
+            gtk_widget_add_css_class(page, "document-page");
+            gtk_widget_set_halign(page, GTK_ALIGN_CENTER);
+            gtk_widget_set_valign(page, GTK_ALIGN_CENTER);
+            gtk_center_box_set_center_widget(GTK_CENTER_BOX(holder), page);
+        });
+    return holder;
+}
+} // namespace
+
 void openDocumentPicker(GtkWidget *anchor, JsonArray *documents)
 {
     GtkWidget *pop = gtk_popover_new();
+    adaptivePopover(pop, jlen(documents) == 1 ? "1 PDF" : std::to_string(jlen(documents)) + " PDFs");
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
+    gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(sw), TRUE);
     gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(sw), 420);
-    GtkWidget *box = vbox(sp::xs);
+    GtkWidget *box = vbox(sp::s);
     setMargins(box, sp::s);
     for (guint i = 0; i < jlen(documents); ++i) {
         JsonObject *d = jat(documents, i);
         GtkWidget *row = hbox(sp::m);
+        gtk_widget_set_size_request(row, -1, 44);
+        gtk_box_append(GTK_BOX(row), documentPage(jstr(d, "preview")));
         GtkWidget *t = vbox(0);
         gtk_widget_set_hexpand(t, TRUE);
+        gtk_widget_set_valign(t, GTK_ALIGN_CENTER);
         const std::string name = jstr(d, "fileName").empty() ? jstr(d, "title") : jstr(d, "fileName");
         const std::string sub = jstr(d, "relativePath").empty() ? jstr(d, "subtitle") : jstr(d, "relativePath");
-        gtk_box_append(GTK_BOX(t), label(name, {"heading"}));
-        if (!sub.empty())
-            gtk_box_append(GTK_BOX(t), label(sub, {"dim-label", "caption"}));
+        GtkWidget *title = label(name, {"heading"});
+        gtk_box_append(GTK_BOX(t), title);
+        GtkWidget *path = sub.empty() ? nullptr : label(sub, {"dim-label", "caption"});
+        if (path)
+            gtk_box_append(GTK_BOX(t), path);
+        for (GtkWidget *l : {title, path})
+            if (l) {
+                gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_MIDDLE);
+                gtk_label_set_max_width_chars(GTK_LABEL(l), 40);
+                gtk_widget_set_tooltip_text(l, gtk_label_get_text(GTK_LABEL(l)));
+            }
         gtk_box_append(GTK_BOX(row), t);
         GtkWidget *open = gtk_button_new_with_label("Open file");
         gtk_widget_set_valign(open, GTK_ALIGN_CENTER);
         gtk_widget_set_name(open, ("document-open-" + std::to_string(i)).c_str());
-        const std::string url = jstr(d, "url");
-        onClick(open, [pop, url] {
+        const std::string url = jstr(d, "url"), id = jstr(d, "id");
+        gtk_widget_set_sensitive(open, !url.empty());
+        onClick(open, [pop, url, id] {
             gtk_popover_popdown(GTK_POPOVER(pop));
-            app().openUri(url);
+            openDocument(url, id);
         });
         gtk_box_append(GTK_BOX(row), open);
         gtk_box_append(GTK_BOX(box), row);

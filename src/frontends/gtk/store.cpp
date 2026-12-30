@@ -337,6 +337,37 @@ void Store::onEvent(gpointer owner, const std::string &event, std::function<void
     addListener(owner, std::move(l));
 }
 
+void Store::callAnswered(gpointer owner, const std::string &method, const J &args, std::function<void(bool ok, const std::string &text)> done)
+{
+    if (!connected()) {
+        done(false, "");
+        return;
+    }
+    // callResult keeps the last answer: only a newer one is this call's.
+    const gint64 before = jint(propObj("callResult"), "seq", 0);
+    auto ids = std::make_shared<std::vector<guint>>();
+    auto finish = [this, ids, done = std::move(done)](bool ok, const std::string &text) {
+        for (guint id : *ids)
+            removeListener(id);
+        done(ok, text);
+    };
+    Listener answer, lost;
+    answer.key = "prop:callResult";
+    answer.fn = [this, method, before, finish] {
+        JsonObject *r = propObj("callResult");
+        if (jstr(r, "call") == method && jint(r, "seq", 0) > before)
+            finish(jbool(r, "ok"), jstr(r, "text"));
+    };
+    lost.key = "event:connection";
+    lost.evfn = [this, finish](JsonObject *) {
+        if (!connected())
+            finish(false, "");
+    };
+    ids->push_back(addListener(owner, std::move(answer)));
+    ids->push_back(addListener(owner, std::move(lost)));
+    call(method, args);
+}
+
 void Store::watchModel(gpointer owner, const std::string &id, std::function<void(const ModelChange &)> fn)
 {
     Listener l;

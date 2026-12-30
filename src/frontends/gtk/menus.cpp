@@ -249,7 +249,7 @@ const char *entryIcon(const std::string &id)
         {"goPerformer", "avatar-default-symbolic"}, {"goWork", "audio-x-generic-symbolic"},
         {"fileInfo", "dialog-information-symbolic"}, {"export", "document-save-symbolic"}, {"goFolder", "folder-open-symbolic"},
         {"viewTracks", "audio-x-generic-symbolic"}, {"viewAlbums", "media-optical-cd-audio-symbolic"},
-        {"edit", "document-edit-symbolic"},
+        {"edit", "document-edit-symbolic"}, {"setPlayCount", "view-list-ordered-symbolic"},
         {"hideEssentials", "view-conceal-symbolic"}, {"showEssentials", "view-reveal-symbolic"},
         {"deleteTag", "user-trash-symbolic"}, {"reportJunk", "dialog-warning-symbolic"},
         {"move", "folder-symbolic"}, {"copy", "edit-copy-symbolic"}, {"saveLocal", "document-save-symbolic"},
@@ -468,6 +468,7 @@ void entryChosen(Menu *m, const J &entry)
         app().toast("Copied to clipboard.");
         return;
     }
+    if (id == "setPlayCount") { openPlayCount(jstr(e, "oid"), title, jint(e, "plays", 0)); return; }
     if (id == "addTag") { openTagPicker(anchor, kind == "queue" ? "queue" : ck, oid); return; }
     if (id == "removeFromTag") {
         S().call("loadTagsFor", J{{"kind", ck}, {"oid", oid}});

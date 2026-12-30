@@ -77,6 +77,19 @@ std::string valueText(JsonNode *n)
     return jstr(n);
 }
 
+// A yes / no field's two words.
+std::pair<const char *, const char *> boolWords(const FieldState *f)
+{
+    return f->key == "displayDiscMetadata" ? std::pair{"Display", "Hide"} : std::pair{"Yes", "No"};
+}
+
+std::string layerText(const FieldState *f, JsonNode *n)
+{
+    if (n && JSON_NODE_HOLDS_VALUE(n) && json_node_get_value_type(n) == G_TYPE_BOOLEAN)
+        return json_node_get_boolean(n) ? boolWords(f).first : boolWords(f).second;
+    return valueText(n);
+}
+
 bool fieldChanged(const FieldState *f)
 {
     if (f->kind == "strings" || f->kind == "performers")
@@ -141,10 +154,10 @@ GtkWidget *layerMenu(Editor *e, FieldState *f, JsonObject *u)
         bool has;
         std::string value;
     };
-    const Layer layers[] = {{"meta", "Prefer Roon data", f->hasMeta, valueText(jmember(u, "meta"))},
-                            {"file", "Prefer file data", f->hasFile, valueText(jmember(u, "file"))},
-                            {"base", "Prefer best", f->canBase, valueText(jmember(u, "base"))},
-                            {"edit", "Edit", true, valueText(jmember(u, "edit"))}};
+    const Layer layers[] = {{"meta", "Prefer Roon data", f->hasMeta, layerText(f, jmember(u, "meta"))},
+                            {"file", "Prefer file data", f->hasFile, layerText(f, jmember(u, "file"))},
+                            {"base", "Prefer best", f->canBase, layerText(f, jmember(u, "base"))},
+                            {"edit", "Edit", true, layerText(f, jmember(u, "edit"))}};
     for (const Layer &l : layers) {
         if (!l.has)
             continue;
@@ -1052,7 +1065,7 @@ void buildEdit(Editor *e, JsonObject *info)
                 ch.push_back({jstrAt(cs, i), strNode(jstrAt(cs, i))});
             row = choiceRow(e, f, u, ch);
         } else if (kind == "bool")
-            row = choiceRow(e, f, u, {{"Yes", boolNode(true)}, {"No", boolNode(false)}});
+            row = choiceRow(e, f, u, {{boolWords(f).first, boolNode(true)}, {boolWords(f).second, boolNode(false)}});
         else if (kind == "image")
             row = imageRow(e, f, u);
         else if (kind == "grouping")

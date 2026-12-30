@@ -37,6 +37,7 @@ struct LoomSquare {
     GtkWidget *child;
     int lastWidth;
     guint idle;
+    bool text;   // squareBox: the child has text, which may need more height than the width gives
 };
 struct LoomSquareClass {
     GtkWidgetClass parent_class;
@@ -55,6 +56,8 @@ static void loom_square_measure(GtkWidget *w, GtkOrientation o, int forSize, int
             return;
         }
         gtk_widget_measure(self->child, o, -1, min, nat, nullptr, nullptr);
+        if (self->text)
+            *nat = *min;   // a long line ends with an ellipsis instead of widening the square
         return;
     }
     // A parent that measures its height before it knows the width (a shelf's row) passes -1: the width it has now is the best answer
@@ -63,6 +66,11 @@ static void loom_square_measure(GtkWidget *w, GtkOrientation o, int forSize, int
     if (w_ <= 0 && ADW_IS_AVATAR(self->child))
         w_ = adw_avatar_get_size(ADW_AVATAR(self->child));
     *min = *nat = std::max(0, w_);
+    if (self->text) {
+        int need = 0;
+        gtk_widget_measure(self->child, o, -1, &need, nullptr, nullptr, nullptr);
+        *min = *nat = std::max(*min, need);
+    }
 }
 static void loom_square_allocate(GtkWidget *w, int width, int height, int baseline)
 {
@@ -407,6 +415,21 @@ struct SheetState {
 };
 } // namespace
 
+void dialogFitHeight(AdwDialog *dialog)
+{
+    GtkWidget *child = adw_dialog_get_child(dialog);
+    if (!child)
+        return;
+    int width = gtk_widget_get_width(child);
+    if (width <= 0)   // just presented
+        width = std::min(adw_dialog_get_content_width(dialog), gtk_widget_get_width(GTK_WIDGET(app().win)));
+    if (width <= 0)
+        return;
+    int need = 0;
+    gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, width, nullptr, &need, nullptr, nullptr);
+    adw_dialog_set_content_height(dialog, need);
+}
+
 void adaptivePopover(GtkWidget *pop, const std::string &title)
 {
     if (!app().shot.out.empty())
@@ -717,6 +740,13 @@ GtkWidget *avatar(const std::string &name, const std::string &imageKey, int size
     GtkWidget *av = adw_avatar_new(size, nullptr, TRUE);
     avatarSet(av, name, imageKey);
     return av;
+}
+
+GtkWidget *squareBox(GtkWidget *child)
+{
+    GtkWidget *sq = loomSquareNew(child);
+    reinterpret_cast<LoomSquare *>(sq)->text = true;
+    return sq;
 }
 
 // ============================================================================================

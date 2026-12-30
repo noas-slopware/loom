@@ -357,7 +357,7 @@ GtkWidget *prefsPage(MEditor *e, int count)
 {
     struct P {
         const char *key, *title;
-        int set;   // 0 Roon / file, 1 + best, 2 import date
+        int set;   // 0 Roon / file, 1 + best, 2 import date, 3 display / hide
     };
     static const P tracks[] = {{"title", "Title", 0}, {"mediaNumber", "Media number", 0}, {"trackNumber", "Track number", 0},
                                {"performanceLocation", "Recording location", 0}, {"performanceStartDate", "Recording start date", 0},
@@ -389,6 +389,10 @@ GtkWidget *prefsPage(MEditor *e, int count)
             gtk_string_list_append(items, "Prefer file creation date");
             gtk_string_list_append(items, "Prefer Roon import time");
             pr.values = {"modification", "creation", "roon"};
+        } else if (set == 3) {
+            gtk_string_list_append(items, "Display");
+            gtk_string_list_append(items, "Hide");
+            pr.values = {"display", "hide"};
         } else {
             gtk_string_list_append(items, "Prefer Roon");
             gtk_string_list_append(items, "Prefer file");
@@ -412,6 +416,12 @@ GtkWidget *prefsPage(MEditor *e, int count)
     } else {
         for (const P &p : albums)
             add(g, p.key, p.title, p.set);
+        if (jbool(S().propObj("coreFeatures"), "displayDiscMetadata")) {
+            GtkWidget *discs = adw_preferences_group_new();
+            adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(discs), ("Set preference for the discs of " + n + " albums:").c_str());
+            adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(discs));
+            add(discs, "displayDiscMetadata", "Disc metadata", 3);
+        }
         GtkWidget *g2 = adw_preferences_group_new();
         adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g2), ("Set preference for the tracks of " + n + " albums").c_str());
         adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g2));

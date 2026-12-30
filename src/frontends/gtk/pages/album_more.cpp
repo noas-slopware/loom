@@ -482,23 +482,24 @@ GtkWidget *albumReleaseInformation(JsonObject *a)
     return g;
 }
 
-GtkWidget *albumDiscExtras(JsonObject *a, int disc)
+GtkWidget *albumDiscCover(JsonObject *a, int disc)
 {
-    JsonObject *dm = jobj(jobj(a, "discHeaders"), std::to_string(disc).c_str());
-    GtkWidget *box = hbox(sp::s);
-    const std::string image = jstr(dm, "image");
-    if (!image.empty()) {
-        GtkWidget *art = cover(image, 40);
-        gtk_widget_set_cursor_from_name(art, "pointer");
-        gtk_widget_set_tooltip_text(art, "Disc cover");
-        gtk_widget_set_name(art, ("disc-cover-" + std::to_string(disc)).c_str());
-        onActivate(art, [image] { openDiscCover(image); });
-        gtk_box_append(GTK_BOX(box), art);
-    }
-    const std::string member = jstr(dm, "memberAlbumKey");
-    if (!member.empty())
-        gtk_box_append(GTK_BOX(box), linkButton("Other versions", ("disc-versions-" + std::to_string(disc)).c_str(), [disc, member] { openDiscVersions(disc, member); }));
-    return gtk_widget_get_first_child(box) ? box : nullptr;
+    const std::string image = jstr(jobj(jobj(a, "discHeaders"), std::to_string(disc).c_str()), "image");
+    if (image.empty())
+        return nullptr;
+    GtkWidget *art = cover(image, 40);
+    gtk_widget_set_cursor_from_name(art, "pointer");
+    gtk_widget_set_tooltip_text(art, "Disc cover");
+    gtk_widget_set_name(art, ("disc-cover-" + std::to_string(disc)).c_str());
+    onActivate(art, [image] { openDiscCover(image); });
+    return art;
+}
+
+GtkWidget *albumDiscVersions(JsonObject *a, int disc)
+{
+    const std::string member = jstr(jobj(jobj(a, "discHeaders"), std::to_string(disc).c_str()), "memberAlbumKey");
+    return member.empty() ? nullptr
+                          : linkButton("Other versions", ("disc-versions-" + std::to_string(disc)).c_str(), [disc, member] { openDiscVersions(disc, member); });
 }
 
 GtkWidget *albumVersionExtras(JsonObject *v)

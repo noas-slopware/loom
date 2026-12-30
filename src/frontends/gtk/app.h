@@ -36,6 +36,7 @@ struct ShotOptions {
     std::string page, key, out;
     int delayMs = 2500;
     int scrollY = 0;
+    int width = 0, height = 0;   // --size: the window's default size
     bool dark = false;
 };
 

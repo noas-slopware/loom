@@ -64,11 +64,17 @@ GtkWidget *statTiles(JsonObject *stats)
     return fb;
 }
 
+bool nothingRecent()
+{
+    JsonObject *h = S().propObj("home"), *rc = jobj(h, "recents");
+    return rc ? !jlen(jarr(rc, "played")) && !jlen(jarr(rc, "added")) : !jlen(jarr(h, "recentPlayed")) && !jlen(jarr(h, "recentAdded"));
+}
+
 GtkWidget *recentShelf(JsonObject *h, std::string *tab)
 {
     JsonObject *rc = jobj(h, "recents");
     JsonArray *played = rc ? jarr(rc, "played") : jarr(h, "recentPlayed"), *added = rc ? jarr(rc, "added") : jarr(h, "recentAdded");
-    if (!jlen(played) && !jlen(added))
+    if (nothingRecent() && !continueSession())
         return nullptr;
     Shelf s = shelf("Recent activity", [tab] { app().go("homemore", {{"field", *tab == "played" ? "recentPlayed" : "recentAdded"}, {"title", "Recent activity"}, {"kind", "activity"}}); });
     GtkWidget *tg = adw_toggle_group_new();
@@ -98,7 +104,33 @@ GtkWidget *recentShelf(JsonObject *h, std::string *tab)
     };
     placeToggle();
     onCollapsedChanged(tg, placeToggle);
-    auto fill = [s, played, added, tab] {
+    // Roon's Continue Listening goes first in the Played row. It changes in place: the row keeps its place and the keyboard focus.
+    auto tile = [s, tab] {
+        GtkWidget *first = gtk_widget_get_first_child(s.row);
+        GtkWidget *old = first && g_object_get_data(G_OBJECT(first), "continue-session") ? first : nullptr;
+        JsonObject *session = *tab == "played" ? continueSession() : nullptr;
+        const std::string now = session ? J(session).text() : "";
+        if (old ? now == static_cast<const char *>(g_object_get_data(G_OBJECT(old), "continue-session")) : !session)
+            return;
+        GtkWidget *next = old ? gtk_widget_get_next_sibling(old) : first;
+        const bool focused = old && gtk_widget_get_focus_child(s.row) == old;
+        if (session) {
+            GtkWidget *fresh = continueTile(session, [] { return g_homeSel && g_homeSel->on(); });
+            g_object_set_data_full(G_OBJECT(fresh), "continue-session", g_strdup(now.c_str()), g_free);
+            int w = -1;
+            if (GtkWidget *like = old ? old : next)
+                gtk_widget_get_size_request(like, &w, nullptr);
+            if (w > 0 && !windowCollapsed())
+                gtk_widget_set_size_request(fresh, w, -1);
+            gtk_box_prepend(GTK_BOX(s.row), fresh);
+            next = fresh;
+        }
+        if (focused && next)
+            gtk_widget_child_focus(next, GTK_DIR_TAB_FORWARD);
+        if (old)
+            gtk_box_remove(GTK_BOX(s.row), old);
+    };
+    auto fill = [s, played, added, tab, tile] {
         s.clear();
         JsonArray *rows = *tab == "played" ? played : added;
         for (guint i = 0; i < jlen(rows); ++i) {
@@ -141,8 +173,10 @@ GtkWidget *recentShelf(JsonObject *h, std::string *tab)
             };
             s.add(cell->widget());
         }
+        tile();
     };
     fill();
+    S().watch(s.root, "continueListening", tile, false);
     on(tg, "notify::active-name", [tg, tab, fill] {
         *tab = adw_toggle_group_get_active_name(ADW_TOGGLE_GROUP(tg));
         g_key_file_set_string(app().state, "home", "recentsTab", tab->c_str());   // Roon's overview_recents_tab
@@ -1307,7 +1341,7 @@ AdwNavigationPage *pageHome(const NavArgs &args)
             return top;
         }, true);
         // The recents shelf switches its own tab (recentTab) in place; its data is both lists.
-        lz->add("recents", homeSig({"recentPlayed", "recentAdded"}, n), 300, [recentTab] { return recentShelf(S().propObj("home"), recentTab); }, true);
+        lz->add("recents", homeSig({"recentPlayed", "recentAdded"}, n + (nothingRecent() && continueSession() ? "+" : "")), 300, [recentTab] { return recentShelf(S().propObj("home"), recentTab); }, true);
         // Roon's order: the Qobuz and TIDAL playlist rows come after the Discover tile, Qobuz first. Both watch their own shelf.
         lz->add("qobuz", propSig("services"), 300, [] { return servicePlaylists("qobuz", "GetAllEditorPickPlaylists", "Qobuz Playlists"); });
         lz->add("tidal", propSig("services"), 300, [] { return servicePlaylists("tidal", "GetRecommendedPlaylists", "TIDAL Playlists"); });
@@ -1335,6 +1369,10 @@ AdwNavigationPage *pageHome(const NavArgs &args)
         lz->end();
     };
     S().watchMany(holder, {"home", "listenLaterOnHome", "services"}, render);
+    S().watch(holder, "continueListening", [render] {   // the tile is all there is in Recent activity: the shelf comes and goes with it
+        if (nothingRecent())
+            render();
+    }, false);
     auto *first = new bool(true);
     g_object_set_data_full(G_OBJECT(holder), "first", first, +[](gpointer d) { delete static_cast<bool *>(d); });
     p.onLayout(holder, [render, first](bool) {

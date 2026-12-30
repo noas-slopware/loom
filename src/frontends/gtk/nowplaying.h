@@ -36,8 +36,10 @@ GtkWidget *npBioHeader();
 GtkWidget *npBioFacts();
 // "Mentioned in this review" / "Mentioned in this biography": tiles of the mentions of a text entry.
 GtkWidget *npMentions(const std::string &heading, JsonArray *mentions);
-// popup_document_picker: the album's PDFs with "Open file".
+// popup_document_picker: the album's PDFs, each with its first page where the Core has one, and "Open file".
 void openDocumentPicker(GtkWidget *anchor, JsonArray *documents);
+// Opens a PDF of the Core, and tells loomd (id: a document's `id`, a folder row's `oid`), which draws its first page for the next time.
+void openDocument(const std::string &url, const std::string &id);
 // menu_loudness_info at `anchor`.
 void openLoudnessInfo(GtkWidget *anchor);
 // A label's album browser (Roon's credit role "Label": the album browser with the Label Focus).

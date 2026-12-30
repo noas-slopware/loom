@@ -33,6 +33,7 @@ add_executable(loom-gtk
     edit.cpp edit_multi.cpp editparts.h editparts.cpp wizards.h identify.cpp exportshare.cpp sharecard.cpp socialshare.h socialshare.cpp yearonrecord.h yearonrecord_story.h yearonrecord.cpp yearonrecord_pages.cpp yearonrecord_card.cpp yearonrecord_sound.cpp albumizer.cpp pickers2.cpp
     selection.h selection.cpp selectionbars.cpp
     deleteflow.cpp
+    copyedits.cpp playcount.cpp
     lyrics.h lyrics.cpp
     player.h player.cpp
     zonesetup.cpp
@@ -59,7 +60,7 @@ add_executable(loom-gtk
     pages/pages.h
     pages/common.cpp
     pages/home.cpp
-    pages/home_more.h pages/home_more.cpp
+    pages/home_more.h pages/home_more.cpp pages/continuetile.cpp
     pages/discover.cpp
     pages/albums.cpp
     pages/focus.cpp pages/focus.h

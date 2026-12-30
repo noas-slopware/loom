@@ -10,6 +10,8 @@ namespace loom::gtk {
 
 std::string relativeTime(const std::string &iso);   // Roon's "Just now", "N minutes ago", ..., then a date
 GtkWidget *homeDiscoverTile();
+JsonObject *continueSession();   // what Continue Listening shows now, or nullptr (nothing left over, switched off, or a Core that does not have it)
+GtkWidget *continueTile(JsonObject *session, std::function<bool()> asleep);   // asleep: clicks do nothing (while Home selects)
 void openListeningDetails(int first, int last, const std::string &tab = "Genres");
 GtkWidget *genresForYou(JsonArray *rows);
 GtkWidget *recommendedArtists(JsonArray *rows);

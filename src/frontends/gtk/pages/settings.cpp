@@ -494,6 +494,18 @@ void thresholdRow(GtkWidget *g, const char *title, const char *key, const std::v
     });
 }
 
+// The switch is the Core's, for everybody; a Core without Continue Listening has no group.
+void continueListeningGroup(GtkWidget *page)
+{
+    GtkWidget *g = group(page, "Continue Listening");
+    gtk_widget_set_name(g, "general-continue-listening");
+    GtkWidget *row = switchRow(g, "Show Continue Listening on Home", "For every profile on this Roon Server, in Roon and Roon ARC.",
+              [] { return jbool(st().propObj("continueListening"), "enabled"); },
+              [](bool on) { st().call("continueListeningSet", J{{"on", on}}); }, {"continueListening"});
+    gtk_widget_set_name(row, "setting-continue-listening");
+    st().watch(g, "continueListening", [g] { gtk_widget_set_visible(g, jbool(st().propObj("continueListening"), "supported")); });
+}
+
 void listenLaterGroup(GtkWidget *page)
 {
     GtkWidget *g = group(page, "Listen Later", "Move content to the Played section after either:");
@@ -598,6 +610,8 @@ GtkWidget *generalPage()
         if (st().feature("essentials"))
             artistPageGroup(page);
         sortGroup(page);
+        if (!st().arcMode())
+            continueListeningGroup(page);
         listenLaterGroup(page);
         if (st().feature("coreAdmin"))
             streamingGroup(page);

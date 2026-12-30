@@ -48,7 +48,9 @@ GtkWidget *albumCompleteBanners(JsonObject *album);      // "View complete album
 void albumDiscRuler(GtkWidget *overlay, GtkScrolledWindow *scroller, GtkWidget *content, GtkWidget *stack, bool narrow, JsonObject *album);
 GtkWidget *albumMoreSections(JsonObject *album);         // collaborators, similar performers, Explore <genre>, nugs shows
 GtkWidget *albumReleaseInformation(JsonObject *album);   // the Credits tab's Release information
-GtkWidget *albumDiscExtras(JsonObject *album, int disc); // the disc header's cover, song count and "Other versions"
+// The disc header's cover and its "Other versions"; nullptr for a disc without.
+GtkWidget *albumDiscCover(JsonObject *album, int disc);
+GtkWidget *albumDiscVersions(JsonObject *album, int disc);
 GtkWidget *albumVersionExtras(JsonObject *version);      // Storage location, Add to library
 void openFullscreenImage(const std::string &imageKey);   // dialog_album_fullscreen
 

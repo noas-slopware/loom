@@ -47,6 +47,11 @@ void openMetadataEditor(const std::string &kind, const std::string &oid);
 // Roon's multi editor (2 or more tracks / albums): editLoad {kind, oids} -> editInfo {multi: true}. `target` = {kind, oids}.
 void openMultiEditor(const std::string &kind, const J &target);
 
+// "Set play count" of a track (playcount.cpp): starts at `plays`.
+void openPlayCount(const std::string &oid, const std::string &title, gint64 plays);
+// The open album's edits onto another of its `versions` in the library (copyedits.cpp).
+void openCopyEdits(const std::string &from, JsonArray *versions);
+
 // Pickers.
 // `target` set: a list of items ({oids} or {page, all, except}) instead of one oid.
 void openPlaylistPicker(const std::string &kind, const std::string &oid, const J &args, bool canCreate, const J *target = nullptr);

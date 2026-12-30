@@ -8,6 +8,7 @@
 #include "../menus.h"
 #include "../selection.h"
 #include "table.h"
+#include "../nowplaying.h"
 
 #include <algorithm>
 #include <memory>
@@ -216,7 +217,7 @@ void openAuxFile(JsonObject *r)
     if (base.empty() || jstr(r, "auxFileId").empty())
         return;
     if (jstr(r, "auxType") != "image") {
-        app().openUri(base + "/auxfile/" + jstr(r, "auxFileId"));
+        openDocument(base + "/auxfile/" + jstr(r, "auxFileId"), jstr(r, "oid"));
         return;
     }
     std::vector<std::string> urls;

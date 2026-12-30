@@ -58,10 +58,10 @@ void fillAlerts(GtkWidget *list, GtkWidget *empty)
         const bool complete = jbool(a, "complete");
         const std::string detail = jstr(a, "detail");
         JsonObject *action = jobj(a, "action");
-        JsonObject *prog = jobj(a, "progress");
+        JsonObject *prog = jobj(a, "progress"), *snooze = jobj(a, "snooze");
 
         GtkWidget *row;
-        const bool expandable = !detail.empty() || action || kind == "bgworkStale";
+        const bool expandable = !detail.empty() || action || snooze || kind == "bgworkStale";
         if (expandable) {
             row = adw_expander_row_new();
             adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
@@ -98,6 +98,13 @@ void fillAlerts(GtkWidget *list, GtkWidget *empty)
                     onClick(sched, [] { openSettings("core/library"); });
                     gtk_box_append(GTK_BOX(btns), sched);
                 }
+            }
+            if (snooze) {
+                GtkWidget *later = gtk_button_new_with_label(jstr(snooze, "label").c_str());
+                gtk_widget_set_name(later, ("alert-snooze-" + id).c_str());
+                JsonObject *c = jobj(snooze, "call");
+                onClick(later, [command = jstr(c, "command"), args = J(jobj(c, "args"))] { S().call(command, args); });
+                gtk_box_append(GTK_BOX(btns), later);
             }
             if (action) {
                 GtkWidget *go = gtk_button_new_with_label(jstr(action, "label").c_str());

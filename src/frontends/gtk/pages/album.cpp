@@ -478,21 +478,32 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
         if (!list || (multi && disc != lastDisc)) {
             if (multi) {
                 JsonObject *dm = jobj(jobj(a, "discHeaders"), std::to_string(disc).c_str());
-                GtkWidget *head = hbox(sp::m);
+                GtkWidget *line = hbox(sp::m), *head = line, *buttons = line;
+                if (narrow) {   // a phone has no room for the buttons beside the title
+                    head = vbox(sp::xs);
+                    gtk_box_append(GTK_BOX(head), line);
+                    buttons = hbox(sp::s);
+                    gtk_box_append(GTK_BOX(head), buttons);
+                }
                 gtk_widget_add_css_class(head, "disc-header");
                 gtk_widget_set_name(head, ("disc-header-" + std::to_string(disc)).c_str());
                 GtkWidget *texts = vbox(0);
                 gtk_widget_set_hexpand(texts, TRUE);
                 const std::string dt = jstr(dm, "title");
-                gtk_box_append(GTK_BOX(texts), label("Disc " + std::to_string(disc) + (dt.empty() ? "" : ": " + dt), {"heading"}));
+                GtkWidget *name = label("Disc " + std::to_string(disc) + (dt.empty() ? "" : ": " + dt), {"heading"});
+                gtk_label_set_wrap(GTK_LABEL(name), TRUE);
+                gtk_label_set_wrap_mode(GTK_LABEL(name), PANGO_WRAP_WORD_CHAR);
+                gtk_box_append(GTK_BOX(texts), name);
                 const gint64 tc = jint(dm, "tracks", 0), secs = jint(dm, "lengthSeconds", 0);
                 const std::string dd = jstr(dm, "date");
                 if (tc > 0)
                     gtk_box_append(GTK_BOX(texts), label((dd.empty() ? "" : dd + " · ") + std::to_string(tc) + (tc == 1 ? " song" : " songs") + (secs > 0 ? " · " + fmtTime(double(secs)) : ""),
                                                          {"dim-label", "caption"}));
-                if (GtkWidget *dx = albumDiscExtras(a, disc))
-                    gtk_box_prepend(GTK_BOX(head), dx);
-                gtk_box_append(GTK_BOX(head), texts);
+                if (GtkWidget *art = albumDiscCover(a, disc))
+                    gtk_box_append(GTK_BOX(line), art);
+                gtk_box_append(GTK_BOX(line), texts);
+                if (GtkWidget *others = albumDiscVersions(a, disc))
+                    gtk_box_append(GTK_BOX(buttons), others);
                 GtkWidget *pd = gtk_button_new();
                 GtkWidget *pc = adw_button_content_new();
                 adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(pc), "media-playback-start-symbolic");
@@ -501,7 +512,7 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
                 addClasses(pd, {"pill-small"});
                 gtk_widget_set_valign(pd, GTK_ALIGN_CENTER);
                 onClick(pd, [disc] { S().call("playAlbumDisc", J{{"disc", disc}, {"how", "now"}}); });
-                gtk_box_append(GTK_BOX(head), pd);
+                gtk_box_append(GTK_BOX(buttons), pd);
                 gtk_box_append(GTK_BOX(box), head);
             }
             list = boxedList();
@@ -802,6 +813,18 @@ GtkWidget *versionsTab(JsonObject *a)
     gtk_widget_set_visible(bar, canGroup && libraryOids.size() >= 2);
     gtk_box_append(GTK_BOX(box), bar);
     sync();
+    bool open = false;
+    for (guint i = 0; i < jlen(versions); ++i)
+        open |= jbool(jat(versions, i), "library") && jbool(jat(versions, i), "current");
+    if (open && libraryOids.size() >= 2) {   // for the open album when it is one of them; the dialog lists the others
+        GtkWidget *copy = gtk_button_new_with_label("Copy edits to another version");
+        addClasses(copy, {"pill-small"});
+        gtk_widget_set_halign(copy, GTK_ALIGN_START);
+        gtk_widget_set_name(copy, "versions-copy-edits");
+        S().watch(copy, "coreFeatures", [copy] { gtk_widget_set_visible(copy, jbool(S().propObj("coreFeatures"), "copyAlbumEdits")); });
+        onClick(copy, [held = J(a)] { openCopyEdits(jstr(held.obj(), "oid"), jarr(held.obj(), "versions")); });
+        gtk_box_append(GTK_BOX(box), copy);
+    }
     if (jlen(versions) <= 1)
         gtk_box_append(GTK_BOX(box), label("No other versions", {"dim-label"}));
     for (bool lib : {true, false}) {
