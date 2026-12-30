@@ -31,6 +31,7 @@ is the layer for Mac OS 9 below it. `RaatEndpointManager2` starts and stops it, 
 | Pause and resume, another track, another set-up, a Server that vanishes and comes back | each starts with its first sample, the clock goes on |
 | Being found, on an Ethernet of the emulator's own | joins 239.255.90.90 and leaves it at the end, announces itself there and to the subnet, answers a Server's question in 1 to 5 ms |
 | Another address in the TCP/IP control panel, by hand and back to DHCP | Open Transport closes every socket and loads TCP/IP anew; the zone starts again on the new address 2.3 s after it left the old one, announces itself and takes connections. Loom itself connects to its Server again |
+| A Power Mac G4 (Mirrored Drive Doors) with a USB DAC, from a real Server | plays, by ear |
 
 ## Limits
 
@@ -40,7 +41,5 @@ is the layer for Mac OS 9 below it. `RaatEndpointManager2` starts and stops it, 
 
 ## Not checked
 
-- A Mac with two outputs, such as a USB DAC next to the built-in one: the emulator has only one.
-- A real Server: every test here used a made-up one or recorded sessions.
 - A DHCP server that hands out another address while Loom runs.
-- A real Mac: its built-in output's rates, whether the volume leaves the samples alone, and the load on a G3.
+- Numbers from a real Mac: the rates its outputs offer, whether the volume leaves the samples alone, gaps over hours, and the load on a G3.
