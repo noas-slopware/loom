@@ -3,6 +3,9 @@
 #include "base/IniSettings.h"
 #include "base/Log.h"
 #include "base/Paths.h"
+#ifdef LOOM_OS9
+#include "base/Socket.h"
+#endif
 #include "base/Strings.h"
 #include "base/System.h"
 
@@ -98,6 +101,12 @@ RaatEndpointManager2::RaatEndpointManager2(DaemonState &state)
         if (cmd == "setRaatEndpoint")
             configure(args);
     }));
+#ifdef LOOM_OS9
+    m_conns.push_back(networkReloaded().scoped([this] {
+        if (m_running || !m_error.empty())
+            applyState();
+    }));
+#endif
     publish();
 }
 

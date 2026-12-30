@@ -23,12 +23,36 @@ constexpr size_t kReadBlock = 32 * 1024;
 constexpr size_t kReadPerTurn = 64 * 1024, kPart = 2048;
 constexpr uint64_t kTurnUsec = 25000;
 
+// Another address in the TCP/IP control panel: Open Transport takes TCP/IP away, and every endpoint with it, and loads it
+// anew a moment later. It says so to its clients, at interrupt level.
+volatile unsigned char g_unloaded = 0;
+Loop::Source *g_reloaded = nullptr;
+
+pascal void stackNews(void *, OTEventCode code, OTResult, void *)
+{
+    if (code == kOTStackIsUnloading) {
+        g_unloaded = 1;
+    } else if (code == kOTStackWasLoaded && g_unloaded) {   // not the first time, when an endpoint of ours loads it
+        g_unloaded = 0;
+        g_reloaded->signal();
+    }
+}
+
 OSStatus openTransport()
 {
     static const OSStatus status = [] {
         const OSStatus e = InitOpenTransportInContext(kInitOTForApplicationMask, nullptr);
-        if (e == noErr)
-            std::atexit([] { CloseOpenTransportInContext(nullptr); });
+        if (e != noErr)
+            return e;
+        g_reloaded = new Loop::Source([] { networkReloaded().emit(); });
+        static UInt8 name[] = "\pLoom";
+        const OSStatus client = OTRegisterAsClientInContext(name, NewOTNotifyUPP(stackNews), nullptr);
+        if (client != noErr)
+            logWarning("loom: no news about the network: Open Transport error {}", long(client));
+        std::atexit([] {
+            OTUnregisterAsClientInContext(nullptr);
+            CloseOpenTransportInContext(nullptr);
+        });
         return e;
     }();
     return status;
@@ -571,8 +595,11 @@ void UdpSocket::receive()
             OTRcvUDErr(m_ep, nullptr);
             continue;
         }
-        if (e != noErr)
-            return;   // kOTNoDataErr: all read
+        if (e != noErr) {
+            if (e != kOTNoDataErr && e != kOTLookErr)
+                close();   // taken away with TCP/IP; the next question opens another one
+            return;
+        }
         if (onDatagram) {
             const auto cb = onDatagram;
             cb(Bytes(reinterpret_cast<const char *>(packet), u.udata.len), dotted(from.fHost), from.fPort);
@@ -583,6 +610,12 @@ void UdpSocket::receive()
 // ---- names and interfaces ------------------------------------------------------------------------
 
 long startOpenTransport() { return openTransport(); }
+
+Signal<> &networkReloaded()
+{
+    static auto *signal = new Signal<>;
+    return *signal;
+}
 
 bool isIpv4Literal(const std::string &host)
 {

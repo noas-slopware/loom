@@ -102,6 +102,8 @@ private:
 
 // Opens Open Transport for this application, once; 0 or its error. For code that calls it directly.
 long startOpenTransport();
+// TCP/IP was taken away and is back, maybe with another address. What was open before is closed for good.
+Signal<> &networkReloaded();
 bool isIpv4Literal(const std::string &host);
 // The broadcast address of every interface that is up.
 std::vector<std::string> ipv4BroadcastAddresses();

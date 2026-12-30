@@ -30,15 +30,16 @@ is the layer for Mac OS 9 below it. `RaatEndpointManager2` starts and stops it, 
 | The application blocked for 4 s meanwhile | no gap either |
 | Pause and resume, another track, another set-up, a Server that vanishes and comes back | each starts with its first sample, the clock goes on |
 | Being found, on an Ethernet of the emulator's own | joins 239.255.90.90 and leaves it at the end, announces itself there and to the subnet, answers a Server's question in 1 to 5 ms |
+| Another address in the TCP/IP control panel, by hand and back to DHCP | Open Transport closes every socket and loads TCP/IP anew; the zone starts again on the new address 2.3 s after it left the old one, announces itself and takes connections. Loom itself connects to its Server again |
 
 ## Limits
 
 - A menu held for more than about 5 s leaves a gap; after 10 s the Server drops the connection and has to find the zone again. The
   Server keeps up to 5.4 s in flight (14.3).
 - Grouping with other zones needs `sync` and drift correction, which raat-endpoint only records so far.
-- A new network address is only noticed when the zone is turned off and on again.
 
 ## Not checked
 
 - A real Server: every test here used a made-up one or recorded sessions.
+- A DHCP server that hands out another address while Loom runs.
 - A real Mac: its built-in output's rates, whether the volume leaves the samples alone, and the load on a G3.
