@@ -197,7 +197,7 @@ and Stop.
 - **Editors**: one form instead of tabs. The button right of a field holds where its value comes from. Pictures come from a file or
   from an address. A description opens in a window of its own, with many lines. For several albums or tracks, Sources… says
   for each field whether Roon's metadata or the files' is preferred.
-- **Choose a Roon Server**: name, state, version, system and address of each, Look Again, Enter Address…, Help.
+- **Choose a Roon Server**: name, state, version and address of each, above them the system of the chosen one and when it was last seen, Look Again, Enter Address…, Help.
 - **Zones**: the volume limits' advice is a line in the window, with Set Limits….
 
 ## What Mac OS 9 does instead
@@ -217,7 +217,7 @@ and Stop.
 | The import heat map | a list of years |
 | Files dropped on the window | also on Loom's icon (`odoc`) |
 | A link | the browser set in the Internet control panel |
-| Loom's own RAAT output | a later stage |
+| Loom's own RAAT output | "Let Roon play on this Mac" in Preferences: Audio ([how](macos9-output.md)) |
 | Loom ARC | not in this port. Settings > Roon ARC stays, it belongs to the Core |
 
 **Sharing.** A link or a text can be copied, a picture card copied or saved. Mastodon and Bluesky are not in this port.

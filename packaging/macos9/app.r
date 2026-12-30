@@ -1,5 +1,6 @@
 #include "Processes.r"
 #include "CodeFragments.r"
+#include "MacTypes.r"
 
 resource 'cfrg' (0) {
 	{
@@ -61,4 +62,12 @@ data 'BNDL' (128) {
 	"Loom" $"0000 0001"
 	"ICN#" $"0000 0000 0080"
 	"FREF" $"0003 0000 0080 0001 0081 0002 0082 0003 0083"
+};
+
+/* The Finder's Get Info. */
+resource 'vers' (1) {
+	VERS_MAJOR, VERS_MINOR, VERS_STAGE, VERS_BUILD, 0, VERS_SHORT, VERS_SHORT
+};
+resource 'vers' (2) {
+	VERS_MAJOR, VERS_MINOR, VERS_STAGE, VERS_BUILD, 0, VERS_SHORT, "Loom Legacy"
 };
