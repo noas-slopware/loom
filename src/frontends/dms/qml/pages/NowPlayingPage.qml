@@ -17,6 +17,10 @@ Item {
     property var bar                         // the PlayerBar: its state, popups and calls
     property real queueRoom: 0               // what the queue pane takes at the right
     property bool artHeld: false             // the cover is on its way from the player (Main)
+    // On its way everything moves and grows with the cover, as one piece; the background stays where it is.
+    property real flyScale: 1
+    property point flyTo: Qt.point(0, 0)
+    transform: [Scale { xScale: root.flyScale; yScale: root.flyScale }, Translate { x: root.flyTo.x; y: root.flyTo.y }]
     readonly property Item coverItem: cover
     readonly property var controls: fullControls
     signal close
@@ -202,6 +206,11 @@ Item {
     readonly property real heroInfoW: low ? groupW - lowCover - lowGap : colW
     readonly property real lowH: heroInfo.implicitHeight + Style.spacingL + fullControls.implicitHeight
     readonly property real lowY: bodyTop + Math.max(0, (bodyH - lowH) / 2)
+    // Where the cover and the track stand. What moves there on a page change starts from these and never from another
+    // piece's running value, which would start its move again on every frame.
+    readonly property real coverW: !column ? 72 : hero && low ? lowCover : colArt
+    readonly property real infoX: low ? groupX + lowCover + lowGap : colX
+    readonly property real infoY: low ? lowY : colY + colArt + Style.spacingL
 
     // The page: on its card, or under the header row of a narrow window.
     readonly property bool onCard: split && current !== "Disc" && current !== "Clean"
@@ -221,9 +230,14 @@ Item {
     Timer { id: settle; interval: Style.expressiveDurations.expressiveDefaultSpatial + 50; onTriggered: root.moving = false }
 
     // --- background ---------------------------------------------------------------------------
-    Rectangle { anchors.fill: parent; color: Ui.windowSurface }
+    Rectangle {
+        anchors.fill: parent
+        color: Ui.windowSurface
+        transform: [Translate { x: -root.flyTo.x; y: -root.flyTo.y }, Scale { xScale: 1 / root.flyScale; yScale: 1 / root.flyScale }]
+    }
     NowPlayingBackdrop {
         anchors.fill: parent
+        transform: [Translate { x: -root.flyTo.x; y: -root.flyTo.y }, Scale { xScale: 1 / root.flyScale; yScale: 1 / root.flyScale }]
         radius: 0
         imageKey: root.np.image || ""
         photoKey: root.artistBackground && root.column ? (root.artist.banner || root.artist.image || "") : ""
@@ -327,13 +341,13 @@ Item {
         requestSize: 1000
         opacity: root.artHeld ? 0 : 1
         radius: root.column ? Style.cornerRadiusXL : Style.cornerRadiusL
-        x: !root.column ? root.gutter : root.hero && root.low ? root.groupX : root.colX + (root.colW - width) / 2
-        y: !root.column ? root.bodyTop : root.hero && root.low ? root.bodyTop + (root.bodyH - width) / 2 : root.colY
-        width: !root.column ? 72 : root.hero && root.low ? root.lowCover : root.colArt
+        x: !root.column ? root.gutter : root.hero && root.low ? root.groupX : root.colX + (root.colW - root.coverW) / 2
+        y: !root.column ? root.bodyTop : root.hero && root.low ? root.bodyTop + (root.bodyH - root.coverW) / 2 : root.colY
+        width: root.coverW
         height: width
-        Behavior on x { enabled: root.moving; NumberAnimation { duration: Style.expressiveDurations.expressiveDefaultSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.expressiveCurves.expressiveDefaultSpatial } }
-        Behavior on y { enabled: root.moving; NumberAnimation { duration: Style.expressiveDurations.expressiveDefaultSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.expressiveCurves.expressiveDefaultSpatial } }
-        Behavior on width { enabled: root.moving; NumberAnimation { duration: Style.expressiveDurations.expressiveDefaultSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.expressiveCurves.expressiveDefaultSpatial } }
+        Behavior on x { enabled: root.moving; Move {} }
+        Behavior on y { enabled: root.moving; Move {} }
+        Behavior on width { enabled: root.moving; Move {} }
     }
 
     // --- Now playing: the info block ----------------------------------------------------------
@@ -344,9 +358,10 @@ Item {
         opacity: root.column ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Style.expressiveDurations.expressiveEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.expressiveCurves.expressiveEffects } }
         width: root.heroInfoW
-        x: root.low ? root.groupX + root.lowCover + root.lowGap : root.colX
-        y: root.low ? root.lowY : root.colY + root.colArt + Style.spacingL
-        Behavior on x { enabled: root.moving; NumberAnimation { duration: Style.expressiveDurations.expressiveDefaultSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.expressiveCurves.expressiveDefaultSpatial } }
+        x: root.infoX
+        y: root.infoY
+        Behavior on x { enabled: root.moving; Move {} }
+        Behavior on y { enabled: root.moving; Move {} }
         spacing: Style.spacingS
 
         // An audio input (Roon Connect, line in): its icon, name and the X that stops the zone.
@@ -588,9 +603,12 @@ Item {
         shown: root.visible && !root.artHeld
         lyricsOpen: root.current === "Lyrics"
         onToggleLyrics: root.toggleLyrics()
-        width: root.column ? heroInfo.width : root.avail
-        x: root.column ? heroInfo.x : root.gutter
-        y: !root.column ? root.height - root.gutter - root.alertSlot - implicitHeight : heroInfo.y + heroInfo.implicitHeight + Style.spacingL
+        width: root.column ? root.heroInfoW : root.avail
+        x: root.column ? root.infoX : root.gutter
+        y: !root.column ? root.height - root.gutter - root.alertSlot - implicitHeight : root.infoY + heroInfo.implicitHeight + Style.spacingL
+        Behavior on x { enabled: root.moving; Move {} }
+        Behavior on y { enabled: root.moving; Move {} }
+        Behavior on width { enabled: root.moving; Move {} }
     }
     function toggleLyrics() { selectPage(current === "Lyrics" ? "Nowplaying" : "Lyrics"); }
 
@@ -903,6 +921,7 @@ Item {
     Lazy { id: customize; NpCustomizeDialog {} }
 
     // --- pieces -------------------------------------------------------------------------------
+    component Move: NumberAnimation { duration: Style.expressiveDurations.expressiveDefaultSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.expressiveCurves.expressiveDefaultSpatial }
     component PageSlot: Item {
         id: slot
         property string type

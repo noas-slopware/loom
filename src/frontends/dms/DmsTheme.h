@@ -27,16 +27,16 @@ class DmsTheme : public QObject {
 
     Q_PROPERTY(QColor primary READ primary NOTIFY paletteChanged)
     Q_PROPERTY(QColor onPrimary READ onPrimary NOTIFY paletteChanged)
-    Q_PROPERTY(QColor primaryContainer READ primaryContainer NOTIFY paletteChanged)
-    Q_PROPERTY(QColor onPrimaryContainer READ onPrimaryContainer NOTIFY paletteChanged)
+    Q_PROPERTY(QColor primaryContainer READ primaryContainer NOTIFY containersChanged)
+    Q_PROPERTY(QColor onPrimaryContainer READ onPrimaryContainer NOTIFY containersChanged)
     Q_PROPERTY(QColor secondary READ secondary NOTIFY paletteChanged)
     Q_PROPERTY(QColor onSecondary READ onSecondary NOTIFY paletteChanged)
-    Q_PROPERTY(QColor secondaryContainer READ secondaryContainer NOTIFY paletteChanged)
-    Q_PROPERTY(QColor onSecondaryContainer READ onSecondaryContainer NOTIFY paletteChanged)
+    Q_PROPERTY(QColor secondaryContainer READ secondaryContainer NOTIFY containersChanged)
+    Q_PROPERTY(QColor onSecondaryContainer READ onSecondaryContainer NOTIFY containersChanged)
     Q_PROPERTY(QColor tertiary READ tertiary NOTIFY paletteChanged)
     Q_PROPERTY(QColor onTertiary READ onTertiary NOTIFY paletteChanged)
-    Q_PROPERTY(QColor tertiaryContainer READ tertiaryContainer NOTIFY paletteChanged)
-    Q_PROPERTY(QColor onTertiaryContainer READ onTertiaryContainer NOTIFY paletteChanged)
+    Q_PROPERTY(QColor tertiaryContainer READ tertiaryContainer NOTIFY containersChanged)
+    Q_PROPERTY(QColor onTertiaryContainer READ onTertiaryContainer NOTIFY containersChanged)
     Q_PROPERTY(QColor error READ error NOTIFY paletteChanged)
     Q_PROPERTY(QColor onError READ onError NOTIFY paletteChanged)
     Q_PROPERTY(QColor errorContainer READ errorContainer NOTIFY paletteChanged)
@@ -60,6 +60,10 @@ class DmsTheme : public QObject {
     Q_PROPERTY(QColor inversePrimary READ inversePrimary NOTIFY paletteChanged)
     Q_PROPERTY(QColor shadow READ shadow NOTIFY paletteChanged)
     Q_PROPERTY(QColor surfaceTint READ surfaceTint NOTIFY paletteChanged)
+
+    // The shell doesn't use the palette's container roles as they are: it derives them, and their text, from the surfaces they
+    // stand on (its Common/Theme.qml). DuxBackends.qml does the same with the library's code and hands them over here.
+    Q_PROPERTY(QVariantMap containers READ containers WRITE setContainers NOTIFY containersChanged)
 
     Q_PROPERTY(bool fromShell READ fromShell NOTIFY paletteChanged)
     // "shell" follows Dux Modular Shell's light/dark, or "light" / "dark".
@@ -104,19 +108,22 @@ class DmsTheme : public QObject {
 public:
     explicit DmsTheme(QObject *parent = nullptr);
 
-    QColor color(const QString &role) const;
+    // A role as it is in the palette.
+    Q_INVOKABLE QColor color(const QString &role) const;
+    QVariantMap containers() const { return m_containers; }
+    void setContainers(const QVariantMap &containers);
     QColor primary() const { return color(QStringLiteral("primary")); }
     QColor onPrimary() const { return color(QStringLiteral("on_primary")); }
-    QColor primaryContainer() const { return color(QStringLiteral("primary_container")); }
-    QColor onPrimaryContainer() const { return color(QStringLiteral("on_primary_container")); }
+    QColor primaryContainer() const { return m_containers.value(QStringLiteral("primaryContainer"), color(QStringLiteral("primary_container"))).value<QColor>(); }
+    QColor onPrimaryContainer() const { return m_containers.value(QStringLiteral("onPrimaryContainer"), color(QStringLiteral("on_primary_container"))).value<QColor>(); }
     QColor secondary() const { return color(QStringLiteral("secondary")); }
     QColor onSecondary() const { return color(QStringLiteral("on_secondary")); }
-    QColor secondaryContainer() const { return color(QStringLiteral("secondary_container")); }
-    QColor onSecondaryContainer() const { return color(QStringLiteral("on_secondary_container")); }
+    QColor secondaryContainer() const { return m_containers.value(QStringLiteral("secondaryContainer"), color(QStringLiteral("secondary_container"))).value<QColor>(); }
+    QColor onSecondaryContainer() const { return m_containers.value(QStringLiteral("onSecondaryContainer"), color(QStringLiteral("on_secondary_container"))).value<QColor>(); }
     QColor tertiary() const { return color(QStringLiteral("tertiary")); }
     QColor onTertiary() const { return color(QStringLiteral("on_tertiary")); }
-    QColor tertiaryContainer() const { return color(QStringLiteral("tertiary_container")); }
-    QColor onTertiaryContainer() const { return color(QStringLiteral("on_tertiary_container")); }
+    QColor tertiaryContainer() const { return m_containers.value(QStringLiteral("tertiaryContainer"), color(QStringLiteral("tertiary_container"))).value<QColor>(); }
+    QColor onTertiaryContainer() const { return m_containers.value(QStringLiteral("onTertiaryContainer"), color(QStringLiteral("on_tertiary_container"))).value<QColor>(); }
     QColor error() const { return color(QStringLiteral("error")); }
     QColor onError() const { return color(QStringLiteral("on_error")); }
     QColor errorContainer() const { return color(QStringLiteral("error_container")); }
@@ -175,6 +182,7 @@ public:
 
 signals:
     void paletteChanged();
+    void containersChanged();
     void typographyChanged();
     void shapeChanged();
     void tooltipDelayChanged();
@@ -191,6 +199,7 @@ private:
     QFileSystemWatcher m_watcher;
     QTimer m_debounce;
     QHash<QString, QColor> m_palette;
+    QVariantMap m_containers;
     QString m_forcedMode;
     bool m_isLight = true;
     bool m_fromShell = false;

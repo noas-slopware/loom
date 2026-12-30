@@ -8,7 +8,6 @@ import qs.DCommon.Widgets
 // progress colour. Arrow keys step 5 seconds, Page Up / Down a tenth, Home goes to the start.
 Item {
     id: root
-    property real position: 0      // seconds
     property real length: 0        // seconds
     property bool playing: false
     property bool shown: true      // false: covered, nothing moves
@@ -20,7 +19,8 @@ Item {
     // Where the finger is, then where it asked to go until the zone's own position gets there.
     property real _dragRatio: -1
     property real _asked: -1
-    readonly property real _own: length > 0 ? Math.max(0, Math.min(1, position / length)) : 0
+    readonly property real _own: length > 0 ? Math.max(0, Math.min(1, clock.position / length)) : 0
+    PlayClock { id: clock; active: root.shown && root.visible && (root.Window.window?.visible ?? false); playing: root.playing; length: root.length; travel: root.width * Screen.devicePixelRatio }
     readonly property real ratio: _dragRatio >= 0 ? _dragRatio : _asked >= 0 ? _asked : _own
     on_OwnChanged: if (_asked >= 0 && Math.abs(_own - _asked) * length < 2.5) _asked = -1
     onLengthChanged: _asked = -1
@@ -91,7 +91,7 @@ Item {
         clip: true
         WaveCanvas { barColor: Style.primary }
     }
-    Rectangle { visible: root.hasWave; x: Math.max(0, root.ratio * root.width - 1); width: 2; height: root.height; radius: 1; color: Style.primary }
+    Rectangle { visible: root.hasWave; antialiasing: true; x: Math.max(0, root.ratio * root.width - 1); width: 2; height: root.height; radius: 1; color: Style.primary }
 
     M3WaveProgress {
         anchors.fill: parent

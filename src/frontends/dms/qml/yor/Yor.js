@@ -24,7 +24,7 @@ function fileName(year, eyebrow) {
 }
 
 // Each page's colours, from the theme's roles. `soft` is quieter text, `accent` figures and marks, `fill` a tonal box on the page,
-// `deco` the big shape behind it. `t` is Theme.
+// `deco` the big shape behind it. `t` is Theme; the containers are the palette's own, bright as they are (t.color).
 var schemes = {
     opening: "primary", timeWellSpent: "bold", topArtist: "tertiary", soundedLike: "surface", yourComposer: "secondary",
     creditedPerformer: "primary", genres: "surface", shelf: "tertiary", startToFinish: "secondary", biggestMonth: "boldTertiary",
@@ -38,20 +38,20 @@ function scheme(kind, t) {
     if (!t.isLightMode) {
         // In the dark a page is the surface with a tint of its role; the accent is the lighter colour of the role's pair, since a
         // palette may have either of them pale.
-        if (which === "surface") return dark(t.surface, 0, t.primary, t.primaryContainer);
-        if (which === "credits") return dark(t.surfaceContainerLowest, 0, t.primary, t.primaryContainer);
-        if (which === "secondary") return dark(t.surface, 0.16, t.secondary, t.secondaryContainer);
+        if (which === "surface") return dark(t.surface, 0, t.primary, t.color("primary_container"));
+        if (which === "credits") return dark(t.surfaceContainerLowest, 0, t.primary, t.color("primary_container"));
+        if (which === "secondary") return dark(t.surface, 0.16, t.secondary, t.color("secondary_container"));
         const tertiary = which === "tertiary" || which === "boldTertiary";
-        return dark(t.surface, which.startsWith("bold") ? 0.3 : 0.16, tertiary ? t.tertiary : t.primary, tertiary ? t.tertiaryContainer : t.primaryContainer);
+        return dark(t.surface, which.startsWith("bold") ? 0.3 : 0.16, tertiary ? t.tertiary : t.primary, tertiary ? t.color("tertiary_container") : t.color("primary_container"));
     }
     switch (which) {
-    case "bold": return make(t.primary, t.onPrimary, t.primaryContainer, t.onPrimaryContainer);
-    case "boldTertiary": return make(t.tertiary, t.onTertiary, t.tertiaryContainer, t.onTertiaryContainer);
-    case "tertiary": return make(t.tertiaryContainer, t.onTertiaryContainer, t.tertiary, t.onTertiary);
-    case "secondary": return make(t.secondaryContainer, t.onSecondaryContainer, t.secondary, t.onSecondary);
+    case "bold": return make(t.primary, t.onPrimary, t.color("primary_container"), t.color("on_primary_container"));
+    case "boldTertiary": return make(t.tertiary, t.onTertiary, t.color("tertiary_container"), t.color("on_tertiary_container"));
+    case "tertiary": return make(t.color("tertiary_container"), t.color("on_tertiary_container"), t.tertiary, t.onTertiary);
+    case "secondary": return make(t.color("secondary_container"), t.color("on_secondary_container"), t.secondary, t.onSecondary);
     case "surface": return make(t.surface, t.onSurface, t.primary, t.onPrimary);
     case "credits": return make(t.inverseSurface, t.inverseOnSurface, t.inversePrimary, t.inverseSurface);
-    default: return make(t.primaryContainer, t.onPrimaryContainer, t.primary, t.onPrimary);
+    default: return make(t.color("primary_container"), t.color("on_primary_container"), t.primary, t.onPrimary);
     }
     function dark(base, amount, role, container) {
         const colour = c => Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);

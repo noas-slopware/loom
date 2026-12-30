@@ -142,9 +142,17 @@ void DmsTheme::loadShape()
 
     m_shellSettings.clear();
     for (const char *key : {"enableRippleEffects", "scrollbarsEnabled", "scrollShadowsEnabled", "sectionDividerOpacity", "springBounce",
-                            "switchStateIcons", "textRenderType", "textRenderQuality"})
+                            "switchStateIcons", "textRenderType", "textRenderQuality", "containerSaturation"})
         if (const QJsonValue v = s.value(QLatin1String(key)); !v.isUndefined())
             m_shellSettings.insert(QLatin1String(key), v.toVariant());
+}
+
+void DmsTheme::setContainers(const QVariantMap &containers)
+{
+    if (containers == m_containers)
+        return;
+    m_containers = containers;
+    emit containersChanged();
 }
 
 void DmsTheme::setTextScale(qreal scale)

@@ -13,7 +13,8 @@ Item {
     property var bar
     readonly property bool hasTrack: !!bar.np.title
     readonly property real length: bar.np.length || 0
-    readonly property real ratio: length > 0 ? Math.max(0, Math.min(1, Roon.position / length)) : 0
+    readonly property real ratio: length > 0 ? Math.max(0, Math.min(1, clock.position / length)) : 0
+    PlayClock { id: clock; active: root.visible && root.bar.opacity > 0 && (root.Window.window?.visible ?? false); playing: root.bar.playing; length: root.length; travel: (root.width - root.height) * Screen.devicePixelRatio }
     readonly property real coverSize: Style.buttonHeightM - Style.spacingS
     readonly property real inset: (height - coverSize) / 2
     readonly property real corner: Style.fullRadius(width, height)

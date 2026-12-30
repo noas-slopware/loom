@@ -148,7 +148,6 @@ Window {
                 anchors.leftMargin: Style.spacingM
                 anchors.rightMargin: Style.spacingM
                 length: root.bar.np.length || 0
-                position: Roon.position
                 playing: root.bar.playing
                 shown: root.visible
                 waveform: Roon.waveform

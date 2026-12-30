@@ -160,8 +160,7 @@ void Lyrics::clear()
     m_pinnedLine = -1;
     m_floorMs = 0;
     m_seekTargetMs = -1;
-    m_clock.invalidate();
-    m_seekGuard.invalidate();
+    m_seekGuard.invalidate();   // the clock runs on: only the text is gone, and progress bars read it too (nowMs)
     m_next.stop();
     emit changed();
     if (m_current != -1) {

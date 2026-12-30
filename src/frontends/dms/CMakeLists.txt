@@ -66,6 +66,7 @@ qt_add_qml_module(loom-dms
         qml/widgets/ExplicitBadge.qml
         qml/widgets/MixCard.qml
         qml/widgets/PlaylistCard.qml
+        qml/widgets/PlayClock.qml
         qml/widgets/TrackCell.qml
         qml/widgets/GenreTile.qml
         qml/widgets/SignalDot.qml

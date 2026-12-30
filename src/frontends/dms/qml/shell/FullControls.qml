@@ -37,7 +37,6 @@ Column {
         DSeekbar {
             width: parent.width
             length: root.bar.np.length || 0
-            position: Roon.position
             playing: root.bar.playing
             shown: root.shown
             waveform: Roon.waveform

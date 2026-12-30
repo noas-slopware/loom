@@ -6,6 +6,8 @@ NowPlayingPage {
     topInset: topBar.height
     bar: player
     artHeld: win.reveal < 1
+    flyScale: flight.grown
+    flyTo: flight.shift
     queueRoom: win.compact ? 0 : queuePane.width > 0 ? queuePane.width + win.inset : 0
     onClose: win.closeNowPlaying()
     onOpenKaraoke: win.karaokeOpen = true

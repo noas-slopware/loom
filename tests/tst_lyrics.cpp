@@ -72,6 +72,19 @@ private slots:
         QCOMPARE(l.current(), -1);
     }
 
+    // A track without lyrics still plays: the progress bars read this clock.
+    void clockRunsWithoutLyrics()
+    {
+        Lyrics l;
+        l.setPosition(81000, true);
+        l.clear();
+        QTRY_VERIFY_WITH_TIMEOUT(l.nowMs() > 81000, 1000);
+        l.setPosition(90000, false);
+        const qint64 at = l.nowMs();
+        QTest::qWait(20);
+        QCOMPARE(l.nowMs(), at);
+    }
+
     void exactTickReanchorsAndMidSecondIgnored()
     {
         const QJsonObject r = QJsonDocument::fromJson(R"json({"found":true,"synced":[

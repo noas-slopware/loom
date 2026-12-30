@@ -1692,8 +1692,8 @@ ApplicationWindow {
         onOpenNowPlaying: win.toggleNowPlaying()
     }
 
-    // Now Playing over everything: the player's surface grows into the window, the view fades in on it, and the cover flies
-    // from the player's to the view's.
+    // Now Playing over everything: the player's surface grows into the window, and the cover flies from the player's to the
+    // view's with the view around it, which fades in on the way.
     Rectangle {
         id: growing
         z: 30
@@ -1746,7 +1746,10 @@ ApplicationWindow {
         readonly property real k: win.reveal
         function place(it) { return it ? it.mapToItem(win.contentItem, 0, 0) : Qt.point(0, 0); }
         readonly property point a: { k; return place(from); }
-        readonly property point b: { k; return place(to); }
+        // In the view's own terms: the view is on its way too.
+        readonly property point b: { k; return to ? to.mapToItem(fullView.item, 0, 0) : Qt.point(0, 0); }
+        readonly property real grown: visible && to.width > 0 ? width / to.width : 1
+        readonly property point shift: visible ? Qt.point(x - b.x * grown, y - b.y * grown) : Qt.point(0, 0)
         visible: k > 0 && k < 1 && !!from && !!to && !!player.np.title
         fade: false
         imageKey: visible ? to.imageKey : ""

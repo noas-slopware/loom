@@ -164,7 +164,6 @@ Item {
             DSeekbar {
                 width: parent.width - 2 * (40 + Style.spacingS)
                 length: root.bar.np.length || 0
-                position: Roon.position
                 playing: root.bar.playing
                 shown: !root.covered
                 waveform: Roon.waveform
