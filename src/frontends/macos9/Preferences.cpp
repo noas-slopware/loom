@@ -42,6 +42,7 @@ FormRow pref(const char *label, const std::string &key, const char *help = "") {
 
 struct State {
     std::set<std::string> devices;   // groups of audio devices shown whole
+    bool roonOs = false;             // looked for
     std::string category;            // Play Actions
 };
 
@@ -54,27 +55,42 @@ void orderedList(const std::string &title, const std::string &help, std::set<std
     Dialog *raw = d.get();
     auto *text = raw->add<Paragraph>(help);
     auto *list = raw->add<CheckList>();
-    const auto fill = [list, get, name] {
+    // The backend may give the ones that are off back after the others: here every line stays where it is.
+    auto all = std::make_shared<Json>(Json::array());
+    const auto draw = [list, name, all] {
         std::vector<CheckList::Line> lines;
-        for (const Json &x : get())
+        for (const Json &x : *all)
             lines.push_back({name(x), "", jbool(x, "enabled") ? 1 : 0});
         list->set(std::move(lines));
     };
-    list->picked = [](int) {};   // a line is chosen to be moved without turning it off
-    list->toggle = [get, set](int i) {
-        Json all = get();
-        if (size_t(i) < all.size()) {
-            all[size_t(i)]["enabled"] = !jbool(all[size_t(i)], "enabled");
-            set(all);
-        }
+    const auto fill = [get, name, all, draw] {
+        const auto on = [name](const Json &from) {
+            std::vector<std::string> out;
+            for (const Json &x : from)
+                if (jbool(x, "enabled"))
+                    out.push_back(name(x));
+            return out;
+        };
+        if (const Json now = get(); now.size() != all->size() || on(now) != on(*all))
+            *all = now;
+        draw();
     };
-    const auto move = [list, get, set](int by) {
-        return [list, get, set, by] {
-            Json all = get();
+    list->picked = [](int) {};   // a line is chosen to be moved without turning it off
+    list->toggle = [set, draw, all](int i) {
+        if (size_t(i) >= all->size())
+            return;
+        Json &x = (*all)[size_t(i)];
+        x["enabled"] = !jbool(x, "enabled");
+        draw();
+        set(Json(*all));
+    };
+    const auto move = [list, set, draw, all](int by) {
+        return [list, set, draw, all, by] {
             const int at = list->current(), to = at + by;
-            if (at < int(all.size()) && to >= 0 && to < int(all.size())) {
-                std::swap(all[size_t(at)], all[size_t(to)]);
-                set(all);   // the list stays at the line, if it moved: those that are off have no order
+            if (at >= 0 && at < int(all->size()) && to >= 0 && to < int(all->size())) {
+                std::swap((*all)[size_t(at)], (*all)[size_t(to)]);
+                draw();   // which leaves the mark on the line that moved
+                set(Json(*all));
             }
             return false;
         };
@@ -312,7 +328,7 @@ Rows_ services(State &, FormDialog &)
     return rows;
 }
 
-Rows_ setup(State &, FormDialog &)
+Rows_ setup(State &st, FormDialog &)
 {
     const Json &s = jget(prop("serverSettings"), "setup"), &account = jget(prop("serverSettings"), "account");
     const bool in = jstr(account, "status") == "LoggedIn";
@@ -341,7 +357,11 @@ Rows_ setup(State &, FormDialog &)
         rows.push_back(choice("updates", "Updates", {{"Automatic: compatible updates", "AutoCompatible"}, {"Automatic: all updates", "AutoAlways"}, {"Ask before every update", "AskAlways"}}, jget(u, "mode"), [](const Json &v) { call("coreSetUpdateMode", Json{{"mode", v}}); }));
     rows.push_back(head("Roon OS"));
     const Json &os = prop("roonOs");
-    rows.push_back(buttons({{jbool(os, "searching") ? "Searching…" : "Find Roon OS", [] { call("roonOsScan"); }, !jbool(os, "searching")}}));
+    rows.push_back(buttons({{jbool(os, "searching") ? "Searching…" : "Find Roon OS", [&st] {
+                                 st.roonOs = true;
+                                 call("roonOsScan");
+                             }, !jbool(os, "searching")}}, "", jbool(os, "searching") ? "Make sure your Nucleus or Roon OS Server is turned on and connected to your network."
+                                                               : st.roonOs && asArray(jget(os, "items")).empty() ? "No Roon OS device was found." : ""));
     for (const Json &d : asArray(jget(os, "items"))) {
         std::string more = jstr(d, "ip");
         for (const auto &[label, key] : {std::pair{", version ", "version"}, {", serial number ", "serial"}})

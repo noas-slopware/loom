@@ -265,13 +265,20 @@ void Table::later()
     }, m_life.guard());
 }
 
+int Table::room() const { return std::max(kPitch, heightOf(frame) - kHeader - 2); }
+
 void Table::placed()
 {
     ControlView::placed();
     if (!shown() || EmptyRect(&frame))
         return;
+    // A list that got taller doesn't stay past its end.
+    UInt32 top = 0, across = 0;
+    GetDataBrowserScrollPosition(m_ref, &top, &across);
+    if (const int most = std::max(0, m_count * kPitch - room()); int(top) > most)
+        SetDataBrowserScrollPosition(m_ref, UInt32(most), across);
     // Narrow columns (times, counts) keep their width, the others share the rest as they did before.
-    const int room = widthOf(frame) - metric(kThemeMetricScrollBarWidth) - 4;
+    const int wide = widthOf(frame) - metric(kThemeMetricScrollBarWidth) - 4;
     int all = 0, fixed = 0;
     std::vector<UInt16> widths(m_columns.size());
     for (size_t i = 0; i < widths.size(); ++i) {
@@ -280,9 +287,9 @@ void Table::placed()
         GetDataBrowserTableViewNamedColumnWidth(m_ref, kFirst + i, &widths[i]);
         (m_columns[i].width <= 64 ? fixed : all) += widths[i];
     }
-    if (all <= 0 || room <= fixed || all + fixed == room)
+    if (all <= 0 || wide <= fixed || all + fixed == wide)
         return;
-    const int share = room - fixed;
+    const int share = wide - fixed;
     int left = share;
     size_t last = 0;
     for (size_t i = 0; i < widths.size(); ++i)
@@ -517,7 +524,7 @@ void Table::reveal(int i, int above)
         return;
     UInt32 top = 0, left = 0;
     GetDataBrowserScrollPosition(m_ref, &top, &left);
-    const int room = std::max(kPitch, heightOf(frame) - kHeader - 2), y = i * kPitch;
+    const int room = this->room(), y = i * kPitch;
     int to = int(top);
     if (above >= 0)
         to = y - above * kPitch;

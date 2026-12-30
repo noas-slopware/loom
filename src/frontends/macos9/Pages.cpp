@@ -1200,7 +1200,7 @@ Pages::Blocks Pages::album()
     if (mixed)
         t.columns.push_back({"", 84, field("format")});
     if (std::any_of(t.rows.begin(), t.rows.end(), [](const Json &r) { return jbool(r, "hasLyrics") || jbool(r, "hasLrc"); }))
-        t.columns.push_back({"", 48, [](const Json &r) { return std::string(jbool(r, "hasLyrics") || jbool(r, "hasLrc") ? "Lyrics" : ""); }});
+        t.columns.push_back({"", 54, [](const Json &r) { return std::string(jbool(r, "hasLyrics") || jbool(r, "hasLrc") ? "Lyrics" : ""); }});
     t.columns.push_back({"", 32, [](const Json &r) { return std::string(jbool(r, "favorite") ? "♥" : ""); }, {}, teCenter});
     t.columns.push_back({"", 58, [](const Json &r) { const int n = jint(r, "plays"); return n > 0 ? count(n, "play", "plays") : std::string(); }, {}, teFlushRight});
     t.columns.push_back({"", 56, [](const Json &r) { return timeOf(r); }, {}, teFlushRight});
@@ -2082,7 +2082,7 @@ Pages::Blocks Pages::home()
         const Start starts[] = {{"Your files", "Roon will monitor folders for new music. Your files are left in the folder and won’t be copied or modified in any way.", "Storage…", [] { preferences("Storage"); }},
                                 {"Add some music", "To start building your library, add albums from TIDAL or Qobuz to it, or your local music.", "Services…", [] { preferences("Services"); }},
                                 {"Play some music", "As you listen to music, your Roon Server learns what you love and makes recommendations just for you. They will appear here.", "Search", [] { App::get().open("search", Json::object(), false); }}};
-        out.push_back({.kind = Block::Kind::Text, .id = "empty", .text = plain("You need to add music to start experiencing Loom!")});
+        out.push_back({.kind = Block::Kind::Text, .id = "empty", .text = plain("You need to add music to start experiencing Loom Legacy!")});
         for (const Start &s : starts) {
             out.push_back({.kind = Block::Kind::Text, .id = s.title, .title = s.title, .text = plain(s.text)});
             out.push_back({.kind = Block::Kind::Buttons, .id = s.button, .actions = {{.title = s.button, .run = s.run}}});

@@ -118,6 +118,8 @@ private:
     Page *m_page;
     Pages m_pages;
     std::string m_show;   // a track to select in the album that opens
+    std::string m_from;   // the section the page is for: it stays at the top while others arrive above it, until somebody scrolls
+    int m_fromAt = 0;     // where the page was put for it
     int m_offset = 0;   // of a page made of blocks that isn't there yet
     std::map<std::string, Table *> m_tables;   // by page: each has its own columns
     Table *m_table = nullptr;

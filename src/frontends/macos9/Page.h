@@ -98,6 +98,7 @@ public:
     bool blank() const { return m_blocks.empty(); }
     std::vector<Json> selection() const;   // with their kind in "kind"
     void clearSelection();
+    int topOf(const std::string &block) const;   // -1: it isn't there
     bool revealRow(const std::string &block, const std::string &oid, bool select = true);
     // All of a block's covers are shown; before, it needs only the first. `needsRows`: that changed for a block with too few.
     bool whole(const std::string &block) const { return m_toggled.contains(block + "+"); }

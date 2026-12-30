@@ -91,6 +91,7 @@ private:
     const std::vector<Column> m_made;
     bool m_none = false;
     std::string m_about;
+    int room() const;   // for rows, in points
     int m_count = 0, m_from = 0, m_to = -1;   // rows drawn that hadn't come
     mutable int m_selected = -1;   // -1: not counted
     bool m_pending = false, m_quiet = false;

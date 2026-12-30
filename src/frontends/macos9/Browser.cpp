@@ -566,6 +566,8 @@ void Browser::showPlace(const Place &p)
     focus(grid ? static_cast<View *>(m_grid) : blocks ? static_cast<View *>(m_page) : m_table);
     m_offset = p.offset;
     m_show = p.offset || p.page != "album" ? "" : jstr(p.args, "track");
+    m_from = p.offset || p.page != "artist" || jstr(p.args, "form").empty() ? "" : "worksview";
+    m_fromAt = m_page->offset();
     if (blocks)
         remake();
     changed({"sorts", "browserViews", "albumsView"});
@@ -583,7 +585,12 @@ void Browser::remake()
     if (!Pages::has(m_place.page))
         return;
     m_page->empty = m_pages.waiting();
+    if (m_page->offset() != m_fromAt)
+        m_from.clear();
     m_page->set(m_pages.blocks());
+    if (const int top = m_from.empty() || !m_pages.mine() ? -1 : m_page->topOf(m_from); top >= 0)
+        m_page->scrollTo(top);
+    m_fromAt = m_page->offset();
     if (m_offset) {   // back to where the page was left, once it is long enough
         m_page->scrollTo(m_offset);
         if (m_page->offset() == m_offset)

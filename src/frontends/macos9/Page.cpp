@@ -708,6 +708,14 @@ std::vector<Json> Page::selection() const
 
 void Page::clearSelection() { setSelection({}); }
 
+int Page::topOf(const std::string &block) const
+{
+    for (size_t b = 0; b < m_blocks.size() && b < m_laid.size(); ++b)
+        if (m_blocks[b].id == block)
+            return m_laid[b].top;
+    return -1;
+}
+
 bool Page::revealRow(const std::string &block, const std::string &oid, bool select)
 {
     for (size_t b = 0; b < m_blocks.size(); ++b)
