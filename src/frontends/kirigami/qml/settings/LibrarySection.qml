@@ -41,7 +41,6 @@ ColumnLayout {
         Roon.muse("importSettingsLoad");
         Roon.muse("libraryMappingsLoad");
     }
-    function n(v, one, many) { return v === 1 ? one : many.replace("N", String(v)); }
     function open(comp, name) { if (Router.window) Router.window.pushNav(comp, name, {}, {}); }
 
     // ---- hours and the speed choices
@@ -164,26 +163,20 @@ ColumnLayout {
             text: root.counts.total !== undefined ? root.counts.available + " of " + root.counts.total + " files available" : "Loading…"
             description: "Clean up stale data in your library database."
         }
-        FormCard.FormDelegateSeparator { visible: (root.counts.deleted || 0) > 0 }
-        FormCard.FormTextDelegate {
-            visible: (root.counts.deleted || 0) > 0
-            text: root.n(root.counts.deleted, "Clean up 1 deleted file", "Clean up N deleted files")
-            textItem.wrapMode: Text.Wrap
-            description: "These files have been deleted via Roon, from the filesystem, or removed from a streaming service."
-        }
-        FormCard.FormDelegateSeparator { visible: (root.counts.unconfigured || 0) > 0 }
-        FormCard.FormTextDelegate {
-            visible: (root.counts.unconfigured || 0) > 0
-            text: root.n(root.counts.unconfigured, "Clean up 1 file that is not associated with a storage location", "Clean up N files that are not associated with a storage location")
-            textItem.wrapMode: Text.Wrap
-            description: "These files are unavailable because the storage location that they were associated with no longer exists."
-        }
-        FormCard.FormDelegateSeparator { visible: (root.counts.disabled || 0) > 0 }
-        FormCard.FormTextDelegate {
-            visible: (root.counts.disabled || 0) > 0
-            text: "Clean up " + root.counts.disabled + " files that are associated with disabled storage locations"
-            textItem.wrapMode: Text.Wrap
-            description: "These files are unavailable because the storage location or account that they were associated with is disabled."
+        Repeater {
+            model: Ui.listOf((root.lm.cleanUp || {}).rows)
+            delegate: ColumnLayout {
+                id: junkRow
+                required property var modelData
+                Layout.fillWidth: true
+                spacing: 0
+                FormCard.FormDelegateSeparator {}
+                FormCard.FormTextDelegate {
+                    text: junkRow.modelData.label
+                    textItem.wrapMode: Text.Wrap
+                    description: [junkRow.modelData.split, junkRow.modelData.detail].filter(x => !!x).join("\n")
+                }
+            }
         }
         FormCard.FormDelegateSeparator {}
         FormCard.FormButtonDelegate {
@@ -191,6 +184,55 @@ ColumnLayout {
             icon.name: "edit-clear-all"
             enabled: root.junk > 0
             onClicked: cleanConfirm.open()
+        }
+    }
+
+    // The albums those files belong to, and the list as a spreadsheet.
+    FormCard.FormHeader { title: "Albums with deleted or unavailable files"; visible: lost.visible }
+    FormCard.FormCard {
+        id: lost
+        readonly property var rows: Ui.listOf((root.lm.cleanUp || {}).albums)
+        readonly property string note: (root.lm.cleanUp || {}).note || ""
+        readonly property var saved: root.lm.export || ({})
+        readonly property bool canExport: Roon.coreFeatures.maintenanceExport === true
+        property int shown: 5
+        visible: rows.length > 0
+        FormCard.FormSectionText { visible: lost.note !== ""; text: lost.note }
+        FormCard.FormButtonDelegate {
+            visible: lost.canExport
+            text: "Export to Excel"
+            description: lost.saved.text || "An Excel file in your desktop folder."
+            descriptionItem.color: lost.saved.state === "failed" ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
+            icon.name: "document-export"
+            trailingLogo.visible: false
+            enabled: !lost.saved.busy
+            onClicked: Roon.muse("maintenanceExport")
+        }
+        Repeater {
+            model: lost.rows.slice(0, lost.shown)
+            delegate: ColumnLayout {
+                id: lostRow
+                required property var modelData
+                required property int index
+                Layout.fillWidth: true
+                spacing: 0
+                FormCard.FormDelegateSeparator { visible: lostRow.index > 0 || lost.canExport || lost.note !== "" }
+                FormCard.FormTextDelegate {
+                    text: lostRow.modelData.title + (lostRow.modelData.artist ? " by " + lostRow.modelData.artist : "")
+                    textItem.wrapMode: Text.Wrap
+                    textItem.textFormat: Text.PlainText
+                    descriptionItem.textFormat: Text.PlainText
+                    description: [lostRow.modelData.text, Ui.listOf(lostRow.modelData.tracks).concat(lostRow.modelData.more || []).join(", ")].filter(x => !!x).join("\n")
+                }
+            }
+        }
+        FormCard.FormDelegateSeparator { visible: lost.rows.length > lost.shown }
+        FormCard.FormButtonDelegate {
+            visible: lost.rows.length > lost.shown
+            text: "Show " + Math.min(100, lost.rows.length - lost.shown) + " more"
+            icon.name: "go-down"
+            trailingLogo.visible: false
+            onClicked: lost.shown += 100
         }
     }
 

@@ -221,6 +221,15 @@ FormCard.FormCardPage {
             }
         }
     }
+    // FormCardPage scrolls to whatever gets the focus. A button that goes off while it has the focus ("Export to Excel", "Remind me
+    // tomorrow") leaves it to the Loader its section is in, and the page jumped to that section's top.
+    function ensureVisible(item, xOffset, yOffset) {
+        if (item instanceof Loader)
+            return;
+        const f = page.flickable, y = item.y + (yOffset || 0);
+        if (y < f.contentY || y + item.height > f.contentY + f.height)
+            f.contentY = Math.max(0, Math.min(f.contentHeight - f.height, item.height <= f.height ? Math.round(y + item.height / 2 - f.height / 2) : y));
+    }
     Loader {
         id: body
         Layout.fillWidth: true
@@ -593,6 +602,19 @@ FormCard.FormCardPage {
                 }
             }
 
+            // ------------------------------------------------------------------ Continue Listening (a switch of the Core, for everybody)
+            FormCard.FormHeader { title: "Continue Listening"; visible: goOnCard.visible }
+            FormCard.FormCard {
+                id: goOnCard
+                readonly property var cl: Roon.continueListening || ({})
+                visible: !Roon.arcMode && cl.supported === true
+                FormCard.FormSwitchDelegate {
+                    text: "Show Continue Listening on Home"
+                    description: "For every profile on this Roon Server, in Roon and Roon ARC."
+                    Binding on checked { value: goOnCard.cl.enabled === true }
+                    onToggled: Roon.muse("continueListeningSet", { on: checked })
+                }
+            }
 
         }
     }

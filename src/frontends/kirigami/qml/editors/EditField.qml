@@ -66,6 +66,9 @@ ColumnLayout {
         const p = labelsLike ? session.listPref(fieldKey) : pref;
         return p === "edit" ? "Your edit" : p === "file" ? "Your file" : p === "base" ? "Prefer best" : "Roon";
     }
+    // A bool's two words.
+    readonly property string yes: fieldKey === "displayDiscMetadata" ? "Display" : "Yes"
+    readonly property string no: fieldKey === "displayDiscMetadata" ? "Hide" : "No"
     readonly property string placeKind: fieldKey === "birthPlace" || fieldKey === "deathPlace" ? "places"
                                       : fieldKey === "country" ? "countries" : ""
 
@@ -73,7 +76,7 @@ ColumnLayout {
         if (U.blank(v))
             return "";
         if (kind === "bool")
-            return v ? "Yes" : "No";
+            return v ? yes : no;
         if (kind === "datetime")
             return String(v).replace("T", " ");
         if (kind === "grouping")
@@ -268,7 +271,7 @@ ColumnLayout {
     Component {
         id: cBool
         Controls.Switch {
-            text: checked ? "Yes" : "No"
+            text: checked ? root.yes : root.no
             checked: !!root.shown
             onToggled: root.session.setUnit(root.fieldKey, "edit", checked)
         }

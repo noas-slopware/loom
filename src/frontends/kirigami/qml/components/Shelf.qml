@@ -22,6 +22,7 @@ ColumnLayout {
     property bool keepWhenEmpty: false
     property bool showArrows: true            // ‹ › in the header (a phone swipes instead)
     default property alias extra: extraRow.data
+    property Component lead: null             // a cell before the model's first one, not one of its rows
     // A shelf builds its covers only while it is within about a screen of the page's view: a Home with a
     // dozen shelves used to build all of them (hundreds of cells) before the first frame. The row
     // keeps its height meanwhile, so nothing moves when it fills in.
@@ -162,6 +163,9 @@ ColumnLayout {
         orientation: ListView.Horizontal
         model: root.near ? root.model : null
         spacing: Kirigami.Units.largeSpacing
+        header: root.near ? root.lead : null
+        // It comes and goes while the shelf shows: one still at its start stays there.
+        onHeaderItemChanged: if (contentX < root.itemWidth / 2) Qt.callLater(positionViewAtBeginning)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         cacheBuffer: width

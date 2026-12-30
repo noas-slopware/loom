@@ -97,6 +97,7 @@ qt_add_qml_module(loom-kirigami
         qml/album/AlbumFocus.qml
         qml/album/AlbumCredits.qml
         qml/album/AlbumVersions.qml
+        qml/album/CopyEditsDialog.qml
         qml/album/AlbumSections.qml
         qml/album/AlbumGalleryDialog.qml
         qml/album/ImageViewer.qml
@@ -116,6 +117,7 @@ qt_add_qml_module(loom-kirigami
         qml/menus/MenuPlaylistPicker.qml
         qml/menus/MenuTagPicker.qml
         qml/menus/MenuTrackSheet.qml
+        qml/menus/PlayCountDialog.qml
         qml/settings/SettingsFieldsDialog.qml
         qml/settings/SettingsOrderedDialog.qml
         qml/settings/SettingsAlbumDisplayDialog.qml
@@ -227,7 +229,6 @@ qt_add_qml_module(loom-kirigami
         qml/shell/NpBioSelector.qml
         qml/shell/NpPerformersMenu.qml
         qml/shell/NpLoudnessDialog.qml
-        qml/shell/NpDocumentPicker.qml
         qml/shell/NpGalleryStrip.qml
         qml/shell/NpAlbumMeta.qml
         qml/shell/NpArtistFacts.qml
@@ -235,6 +236,7 @@ qt_add_qml_module(loom-kirigami
         qml/shell/MiniPlayer.qml
         qml/shell/SignalPathPopup.qml
         qml/components/SignalDot.qml
+        qml/components/CallAnswer.qml
         qml/components/ContextTrigger.qml
         qml/components/SignalDotButton.qml
         qml/components/SignalPathContent.qml
@@ -305,6 +307,7 @@ qt_target_qml_sources(loom-kirigami QML_FILES
     qml/MovePlaysDialog.qml
     qml/UpdateBanner.qml
     qml/RecentCell.qml
+    qml/ContinueCell.qml
     qml/ViewAllPage.qml
 )
 qt_target_qml_sources(loom-kirigami QML_FILES

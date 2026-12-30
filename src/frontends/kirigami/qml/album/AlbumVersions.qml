@@ -11,6 +11,7 @@ import LoomKirigami
 ColumnLayout {
     id: root
     property var versions: []
+    property string oid                        // the open album
     property bool narrow: false
     property var selected: []                  // library versions ticked for "Group selected versions" (oids)
 
@@ -35,6 +36,15 @@ ColumnLayout {
         text: "Group selected versions"
         onClicked: { Roon.muse("versionsGroup", { oids: root.selected }); root.selected = []; }
     }
+    // For the open album when it is one of the library's; the dialog lists the others.
+    Controls.Button {
+        readonly property var rows: root.versions.filter(v => !!v.library)
+        visible: Roon.coreFeatures.copyAlbumEdits === true && rows.length > 1 && rows.some(v => !!v.current)
+        icon.name: "edit-copy"
+        text: "Copy edits to another version"
+        onClicked: copyEdits.openFor(root.oid, rows)
+    }
+    CopyEditsDialog { id: copyEdits }
     Controls.Label {
         visible: root.versions.length === 0
         text: "No other versions."

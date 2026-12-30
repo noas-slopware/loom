@@ -12,7 +12,6 @@ Kirigami.ScrollablePage {
     id: page
     property var navArgs: ({})
     property string tab: "tracks"
-    property var versionSel: []                // library versions ticked for "Group selected versions" (oids)
     property bool focusOpen: false             // the Focus panel (Ctrl+G)
     property var creditedPerson: ({})          // the credits tile that opened the credited-on listing
 
@@ -714,9 +713,8 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             visible: page.loaded && page.tab === "versions"
             versions: page.versions
+            oid: page.a.oid || ""
             narrow: page.narrow
-            selected: page.versionSel
-            onSelectedChanged: page.versionSel = selected
         }
 
         // ---------------------------------------------------------------- Sections under the list

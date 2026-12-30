@@ -110,6 +110,13 @@ QtObject {
         return ({ playing: "Playing", paused: "Paused", loading: "Loading…", stopped: "Stopped" })[state] || "Stopped";
     }
 
+    // An album's PDF. Telling loomd lets it give the Core a picture of the first page, where the Core takes one and has none.
+    function openDocument(url, id) {
+        Qt.openUrlExternally(url);
+        if (id && Roon.coreFeatures.auxFilePreview === true)
+            Roon.muse("documentOpened", { id: String(id) });
+    }
+
     // Any CJK in a string means it never gets a serif face (Roon does the same).
     readonly property var cjkPattern: /[\u1100-\u11FF\u2E80-\u2FDF\u3000-\u303F\u3040-\u30FF\u3100-\u312F\u3130-\u318F\u3190-\u31FF\u3200-\u32FF\u3300-\u33FF\u3400-\u4DBF\u4E00-\u9FFF\uA960-\uA97F\uAC00-\uD7FF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]|[\uD840-\uD87F][\uDC00-\uDFFF]/
     function hasCjk(text) {

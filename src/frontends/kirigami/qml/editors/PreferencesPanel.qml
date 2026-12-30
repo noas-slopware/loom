@@ -8,6 +8,7 @@ import LoomKirigami
 // plus a checkmark that clears the choice; albums also "Set preference for the tracks of N albums" and the import date
 // ("Prefer file modification date" / "Prefer file creation date" / "Prefer Roon import time").
 // `prefs` is {key: "meta" | "file" | "base" | "modification" | "creation" | "roon"}; setPref(key, value) / clearPref(key) tell the host.
+// `withDiscs` adds "Set preference for the discs of N albums" ("display" | "hide"), several albums only.
 // `canUse(key, value)` lets a single editor grey the layers a field doesn't have; `withTracks` shows the tracks-of-albums group.
 ColumnLayout {
     id: root
@@ -15,6 +16,7 @@ ColumnLayout {
     property int count: 2
     property var prefs: ({})
     property bool withTracks: true
+    property bool withDiscs: false
     property var canUse: function (key, value) { return true; }
     signal setPref(string key, string value)
     signal clearPref(string key)
@@ -74,6 +76,18 @@ ColumnLayout {
     Repeater {
         model: root.isAlbum && root.withTracks ? root.albumTrackRows : []
         delegate: PrefRow { required property var modelData; row: modelData }
+    }
+    Controls.Label {
+        Layout.topMargin: Kirigami.Units.largeSpacing
+        Layout.fillWidth: true
+        visible: root.isAlbum && root.withDiscs
+        text: "Set preference for the discs of " + root.count + " " + root.noun + ":"
+        font.weight: Font.DemiBold
+        wrapMode: Text.Wrap
+    }
+    PrefRow {
+        visible: root.isAlbum && root.withDiscs
+        row: ({ key: "displayDiscMetadata", label: "Disc metadata", opts: [{ v: "display", t: "Display" }, { v: "hide", t: "Hide" }] })
     }
 
     // One field: its label, the links, and the checkmark that clears the choice.

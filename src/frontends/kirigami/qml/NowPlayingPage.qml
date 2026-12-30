@@ -1156,7 +1156,7 @@ Kirigami.Page {
 
     NpPerformersMenu { id: performers }
     NpLoudnessDialog { id: loudness }
-    NpDocumentPicker { id: docPicker }
+    DocumentPickerDialog { id: docPicker }
     QueuePartsDialog { id: npParts }
     SheetMenu {
         id: partMenu

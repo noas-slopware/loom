@@ -35,6 +35,8 @@ public:
     void loadInto(GtkPicture *picture, const std::string &key, int size = 300, const std::string &aspect = "1by1");
     // Now Playing's background: the blurred cover (Backdrop.h), made in a worker thread once per cover.
     void loadBackdrop(GtkPicture *picture, const std::string &key);
+    // Whether a guard is on the page in front, whose pictures are fetched before the others'. A test sets its own.
+    std::function<bool(GObject *)> shown;
 
 private:
     struct Request {
@@ -57,9 +59,11 @@ public:   // named by the decode job
         std::list<Waiter> waiters;
         SoupMessage *msg = nullptr;   // the request in flight (its status says whether to retry)
         int tries = 0;
+        bool core = false;   // one of the Core's own pictures, not one from the web
     };
 private:
     void launch(Fetch *f);
+    void next();
     void decode(Fetch *f, GBytes *bytes, guint status);   // takes bytes
     void start(const Request &r);
     static void onFetchDone(GObject *src, GAsyncResult *res, gpointer userData);
@@ -71,7 +75,9 @@ private:
     std::string m_artBase;
     std::unordered_map<std::string, GdkTexture *> m_cache;
     std::list<std::string> m_order;
-    std::unordered_map<std::string, Fetch *> m_inflight;
+    std::unordered_map<std::string, Fetch *> m_inflight;   // the waiting ones too
+    std::list<Fetch *> m_waiting;                          // in the order they were asked for
+    int m_running[2] = {};                                 // from the web, from the Core
     std::list<Request> m_deferred;
 };
 

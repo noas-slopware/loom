@@ -8,6 +8,7 @@ namespace loom::gtk {
 
 namespace {
 constexpr size_t kCacheMax = 400;
+constexpr int kAtOnce = 6;   // from the Core, and as many from the web
 
 void addGuard(GObject **slot)
 {
@@ -23,7 +24,8 @@ void dropGuard(GObject **slot)
 
 ArtLoader::ArtLoader(const char *folder)
 {
-    m_session = SOUP_SESSION(g_object_new(SOUP_TYPE_SESSION, "max-conns-per-host", 6, nullptr));
+    m_session = SOUP_SESSION(g_object_new(SOUP_TYPE_SESSION, "max-conns-per-host", kAtOnce, "max-conns", 2 * kAtOnce, nullptr));
+    shown = [](GObject *o) { return GTK_IS_WIDGET(o) && gtk_widget_get_mapped(GTK_WIDGET(o)); };
     // Pictures stay on disk between runs, so a start or a page shown again doesn't fetch them from the Core again (#20). The
     // Core answers with Cache-Control max-age and an ETag. A test run (base/TestIsolation.h) keeps its own folder.
     const char *test = g_getenv("LOOM_TEST_CACHE_DIR");
@@ -43,6 +45,11 @@ void ArtLoader::saveCache()
 
 ArtLoader::~ArtLoader()
 {
+    for (Fetch *f : m_waiting) {
+        for (Waiter &w : f->waiters)
+            dropGuard(&w.guard);
+        delete f;
+    }
     for (auto &[k, tex] : m_cache)
         g_object_unref(tex);
     m_cache.clear();
@@ -154,12 +161,50 @@ void ArtLoader::launch(Fetch *f)
         finishFetch(f, nullptr, 404);
         return;
     }
-    f->msg = soup_message_new("GET", f->url.c_str());
-    if (!f->msg) {
-        finishFetch(f, nullptr, 404);
-        return;
-    }
-    soup_session_send_and_read_async(m_session, f->msg, G_PRIORITY_DEFAULT, nullptr, &ArtLoader::onFetchDone, f);
+    f->core = !m_artBase.empty() && f->url.starts_with(m_artBase);
+    m_waiting.push_back(f);
+    next();
+}
+
+// Which picture is fetched next is decided when there is room for it, not when it was asked for: a page opened while another one's
+// pictures are on their way doesn't wait for them. First what is on the page in front, then the rest, each in the order they were
+// asked for. A picture nobody is there for any more is not fetched.
+void ArtLoader::next()
+{
+    for (const bool core : {true, false})
+        while (m_running[core] < kAtOnce) {
+            auto pick = m_waiting.end();
+            for (auto it = m_waiting.begin(); it != m_waiting.end();) {
+                Fetch *f = *it;
+                f->waiters.remove_if([](const Waiter &w) { return !w.guard; });
+                if (f->waiters.empty()) {
+                    m_inflight.erase(f->url);
+                    delete f;
+                    it = m_waiting.erase(it);
+                    continue;
+                }
+                if (f->core == core) {
+                    if (std::any_of(f->waiters.begin(), f->waiters.end(), [this](const Waiter &w) { return shown(w.guard); })) {
+                        pick = it;
+                        break;
+                    }
+                    if (pick == m_waiting.end())
+                        pick = it;
+                }
+                ++it;
+            }
+            if (pick == m_waiting.end())
+                break;
+            Fetch *f = *pick;
+            m_waiting.erase(pick);
+            f->msg = soup_message_new("GET", f->url.c_str());
+            if (!f->msg) {
+                finishFetch(f, nullptr, 404);
+                continue;
+            }
+            ++m_running[core];
+            soup_session_send_and_read_async(m_session, f->msg, G_PRIORITY_DEFAULT, nullptr, &ArtLoader::onFetchDone, f);
+        }
 }
 
 void ArtLoader::cache(const std::string &url, GdkTexture *tex)
@@ -215,6 +260,7 @@ void ArtLoader::onFetchDone(GObject *src, GAsyncResult *res, gpointer userData)
 {
     auto *f = static_cast<Fetch *>(userData);
     ArtLoader *self = f->self;
+    --self->m_running[f->core];
     GError *err = nullptr;
     GBytes *bytes = soup_session_send_and_read_finish(SOUP_SESSION(src), res, &err);
     const guint status = f->msg ? soup_message_get_status(f->msg) : 0;
@@ -223,11 +269,13 @@ void ArtLoader::onFetchDone(GObject *src, GAsyncResult *res, gpointer userData)
     g_clear_object(&f->msg);
     if (bytes && g_bytes_get_size(bytes) > 0 && status >= 200 && status < 300) {
         self->decode(f, bytes, status);
+        self->next();
         return;
     }
     if (bytes)
         g_bytes_unref(bytes);
     self->finishFetch(f, nullptr, status);
+    self->next();
 }
 
 void ArtLoader::finishFetch(Fetch *f, GdkTexture *tex, guint status)

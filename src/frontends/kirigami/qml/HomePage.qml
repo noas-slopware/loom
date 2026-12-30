@@ -361,8 +361,20 @@ Kirigami.ScrollablePage {
             readonly property var played: (page.h.recents && page.h.recents.played) ? page.h.recents.played : (page.h.recentPlayed || [])
             readonly property var added: (page.h.recents && page.h.recents.added) ? page.h.recents.added : (page.h.recentAdded || [])
             model: page.recentTab === "added" ? added : played
-            // Hidden when both lists are empty.
-            visible: played.length + added.length > 0
+            // Roon's Continue Listening goes before the first cover of Played.
+            readonly property var cl: Roon.continueListening || ({})
+            readonly property bool goOn: !Roon.arcMode && cl.supported === true && cl.enabled === true && !!cl.session
+            // Hidden when there is nothing in either tab.
+            visible: played.length + added.length > 0 || goOn
+            lead: goOn && page.recentTab !== "added" ? goOnComp : null
+            Component {
+                id: goOnComp
+                Item {
+                    implicitWidth: recent.itemWidth + recent.list.spacing
+                    implicitHeight: goOnCell.implicitHeight
+                    ContinueCell { id: goOnCell; width: recent.itemWidth; selectMode: homeSel.active }
+                }
+            }
             onMore: root.openHomeMore(page.recentTab === "added" ? "recentAdded" : "recentPlayed", "Recent activity")
             PageTabs {
                 currentId: page.recentTab === "added" ? "added" : "played"

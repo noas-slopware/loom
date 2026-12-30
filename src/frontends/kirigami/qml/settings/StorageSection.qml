@@ -12,6 +12,7 @@ ColumnLayout {
     spacing: 0
     readonly property var info: Roon.storage || ({})
     readonly property var itunes: info.itunes || ({})
+    readonly property var issues: Ui.listOf(info.issues)
     property var legacyLocation: null
 
     // Screenshot / deep-link hook: open one of this section's dialogs by name.
@@ -62,6 +63,74 @@ ColumnLayout {
         if (l.offlineReason === "DriveNotReady")
             return "This drive is not available. Check the drive or " + edit + " if it's been moved.";
         return "This directory is not available. Check the directory or " + edit + " if it's been moved.";
+    }
+
+    // What Roon OS says about its drives, where there is something.
+    FormCard.FormHeader { title: "Storage problems"; visible: root.issues.length > 0 }
+    FormCard.FormCard {
+        visible: root.issues.length > 0
+        Repeater {
+            model: root.issues
+            delegate: ColumnLayout {
+                id: issue
+                required property var modelData
+                required property int index
+                readonly property bool loud: modelData.severity === "error" && !modelData.snoozed
+                Layout.fillWidth: true
+                spacing: 0
+                FormCard.FormDelegateSeparator { visible: issue.index > 0 }
+                FormCard.AbstractFormDelegate {
+                    Layout.fillWidth: true
+                    hoverEnabled: false
+                    background: null
+                    contentItem: RowLayout {
+                        spacing: Kirigami.Units.largeSpacing
+                        Kirigami.Icon {
+                            Layout.alignment: Qt.AlignTop
+                            Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                            Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                            source: issue.modelData.severity === "error" ? "dialog-error" : "dialog-warning"
+                            opacity: issue.modelData.snoozed ? 0.5 : 1
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            Controls.Label { Layout.fillWidth: true; text: issue.modelData.title || ""; wrapMode: Text.Wrap }
+                            Controls.Label {
+                                Layout.fillWidth: true
+                                visible: text !== ""
+                                text: issue.modelData.drive || ""
+                                elide: Text.ElideRight
+                                font: Ui.smallFont
+                                color: Kirigami.Theme.disabledTextColor
+                            }
+                            Controls.Label {
+                                Layout.fillWidth: true
+                                visible: text !== ""
+                                text: issue.modelData.text || ""
+                                wrapMode: Text.Wrap
+                                font: Ui.smallFont
+                                color: issue.loud ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
+                            }
+                            Controls.Button {
+                                Layout.topMargin: Kirigami.Units.smallSpacing
+                                icon.name: "chronometer"
+                                text: issue.modelData.snoozed ? "Reminder tomorrow" : "Remind me tomorrow"
+                                enabled: !issue.modelData.snoozed
+                                onClicked: Roon.muse("storageIssueSnooze", { key: issue.modelData.key })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        FormCard.FormDelegateSeparator { visible: !!root.info.issuesUrl }
+        FormCard.FormButtonDelegate {
+            visible: !!root.info.issuesUrl
+            text: "Open Roon OS Storage settings"
+            icon.name: "internet-services"
+            onClicked: Qt.openUrlExternally(root.info.issuesUrl)
+        }
     }
 
     FormCard.FormHeader { title: "Folders" }

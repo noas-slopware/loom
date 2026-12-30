@@ -22,7 +22,10 @@ FormCard.FormCardPage {
     readonly property var bestChoices: [{ value: "metadata", text: "Prefer Roon metadata" }, { value: "local", text: "Prefer file" }, { value: "best", text: "Prefer best" }]
     readonly property var creditChoices: [{ value: "metadata", text: "Prefer Roon metadata" }, { value: "local", text: "Prefer file" }, { value: "merge", text: "Merge Roon and file" }]
     readonly property var dateChoices: [{ value: "file_creation_time", text: "File creation time" }, { value: "file_modification_time", text: "File modification time" }, { value: "roon_import_time", text: "Roon import timestamp" }]
-    function choicesFor(kind) { return kind === "bool" ? boolPair : kind === "best" ? bestChoices : kind === "credit" ? creditChoices : dateChoices; }
+    readonly property var showPair: [{ value: true, text: "Display" }, { value: false, text: "Hide" }]
+    // A Core without it sends no value.
+    readonly property bool discDisplay: typeof imp.DisplayDiscMetadata === "boolean"
+    function choicesFor(kind) { return kind === "bool" ? boolPair : kind === "show" ? showPair : kind === "best" ? bestChoices : kind === "credit" ? creditChoices : dateChoices; }
 
     readonly property var groups: [
         { title: "Genre settings", text: "These settings determine which genres will be displayed within Roon.", rows: [
@@ -39,10 +42,10 @@ FormCard.FormCardPage {
             { k: "AlbumPreferLocalCountry", kind: "bool", label: "Country" },
             { k: "AlbumPreferLocalProductCode", kind: "bool", label: "Product code" },
             { k: "AlbumPreferLocalCatalogNumber", kind: "bool", label: "Catalog number" }] },
-        { title: "Metadata preferences for discs", rows: [
+        { title: "Metadata preferences for discs", rows: (discDisplay ? [{ k: "DisplayDiscMetadata", kind: "show", label: "Display disc metadata" }] : []).concat([
             { k: "DiscPreferLocalImage", kind: "best", label: "Disc artwork" },
             { k: "DiscPreferLocalTitle", kind: "bool", label: "Disc title" },
-            { k: "DiscPreferLocalReleaseDate", kind: "bool", label: "Disc year" }] },
+            { k: "DiscPreferLocalReleaseDate", kind: "bool", label: "Disc year" }]) },
         { title: "Metadata preferences for tracks", rows: [
             { k: "TrackPreferLocalTitle", kind: "bool", label: "Track's title" },
             { k: "TrackPreferLocalLyrics", kind: "bool", label: "Lyrics" },

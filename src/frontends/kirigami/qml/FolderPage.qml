@@ -271,7 +271,7 @@ Kirigami.ScrollablePage {
             }
             viewer.show(urls, at);
         } else {
-            Qt.openUrlExternally(auxUrl(r));
+            Ui.openDocument(auxUrl(r), r.oid);
         }
     }
     // Screenshot hook: the events of a double click on the first track row (click, double click, click); a synthetic tap has no double click.
@@ -830,9 +830,17 @@ Kirigami.ScrollablePage {
                     }
                 }
                 // "Open file" on a document (folder_browser_open_file), the image viewer on a picture.
+                // The table has room for an icon there, like the tracks' ⋮.
                 Controls.Button {
                     visible: row.openable
+                    Layout.preferredWidth: page.compact ? implicitWidth : page.moreWidth
+                    flat: !page.compact
+                    icon.name: page.compact ? "" : row.rd.auxType === "image" ? "view-preview" : "document-open"
+                    display: page.compact ? Controls.AbstractButton.TextOnly : Controls.AbstractButton.IconOnly
                     text: row.rd.auxType === "image" ? "View" : "Open file"
+                    Controls.ToolTip.visible: !page.compact && ClientOptions.tooltips && hovered
+                    Controls.ToolTip.text: text
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: page.openAux(row.index)
                 }
                 Item { visible: !row.isTrack && !row.openable; Layout.preferredWidth: page.compact ? 0 : page.moreWidth }

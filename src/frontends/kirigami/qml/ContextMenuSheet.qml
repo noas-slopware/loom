@@ -88,6 +88,12 @@ Item {
         desktopMenu.close();
         drawer.close();
     }
+    // The closing drawer gives the focus back to the page: a dialog that opens with its field focused waits for that.
+    property var afterDrawer: null
+    function closeMenuThen(next) {
+        closeMenu();
+        if (drawer.visible) afterDrawer = next; else next();
+    }
 
     // Screenshot / deep-link hook: open a menu or picker for something real (read-only).
     // track | tidal | album | artist | playlist | queue | queueall | tags | playlists | sheet-info
@@ -271,6 +277,7 @@ Item {
     Loader { id: shareLoader; active: false; sourceComponent: ShareLinkDialog {} }
     Loader { id: exportLoader; active: false; sourceComponent: QueueExportDialog {} }
     MenuTrackSheet { id: trackSheet }
+    PlayCountDialog { id: playCount }
 
     // ---------------------------------------------------------------------------------- entries
     // Breeze icons for Roon's entry ids (the labels are Roon's; the icons are the toolkit's).
@@ -279,7 +286,7 @@ Item {
         lyrics: "view-media-lyrics", credits: "user-identity", goAlbum: "media-album-cover", goArtist: "view-media-artist",
         goComposer: "view-media-artist", goPerformer: "view-media-artist", goWork: "view-media-track", fileInfo: "documentinfo",
         export: "document-export", goFolder: "folder-open", viewTracks: "view-media-track", viewAlbums: "media-album-cover",
-        edit: "document-edit", hideEssentials: "view-hidden", showEssentials: "view-visible",
+        edit: "document-edit", setPlayCount: "view-media-playcount", hideEssentials: "view-hidden", showEssentials: "view-visible",
         deleteTag: "edit-delete", reportJunk: "dialog-warning", move: "folder-symbolic", copy: "edit-copy", saveLocal: "document-save",
         saveMix: "document-save", deletePlaylist: "edit-delete", removeQueue: "list-remove", dismiss: "list-remove",
         ban: "dialog-cancel", unban: "dialog-ok-apply", contributeEssentials: "internet-services",
@@ -294,7 +301,8 @@ Item {
         for (let i = 0; i < src.length; i++) {
             const e = src[i];
             out.push({ id: e.id, label: e.label || "", icon: host.icons[e.id] || "", call: e["call"] ? e["call"] : null, link: e["open"] ? e["open"] : null,
-                       checkable: !!e.checkable, checked: !!e.checked, enabled: e.enabled !== false, picker: e.picker || "", copy: e.copy || "" });
+                       checkable: !!e.checkable, checked: !!e.checked, enabled: e.enabled !== false, picker: e.picker || "", copy: e.copy || "",
+                       oid: e.oid || "", plays: e.plays || 0 });
         }
         if (!menu)
             return out;
@@ -462,6 +470,10 @@ Item {
             host.closeMenu();
             host.edit(k, oid);
             return;
+        case "setPlayCount":
+            const track = host.name();
+            host.closeMenuThen(() => playCount.openFor(String(entry.oid), track, entry.plays));
+            return;
         case "move": host.openMovePlaylist(oid); return;
         case "copy": plDialogs.openCopyPlaylist(oid); return;   // Roon: the folder browser as "Copy playlist" / "Copy here"
         case "deletePlaylist": host.confirmDeletePlaylist(oid, host.name()); return;
@@ -612,6 +624,7 @@ Item {
         onEntryTriggered: entry => host.trigger(entry)
         onQuickChosen: id => host.quick(id)
         onHeartClicked: host.heart()
+        onClosed: { const next = host.afterDrawer; host.afterDrawer = null; if (next) next(); }
     }
 
     // Go to folder resolves in the Core, then the folder opens here.

@@ -369,6 +369,7 @@ SheetDialog {
                 kind: root.isAlbum ? "album" : "track"
                 count: root.count
                 withTracks: true
+                withDiscs: Roon.coreFeatures.displayDiscMetadata === true
                 prefs: root.prefs
                 onSetPref: (key, v) => root.setPref(key, v)
                 onClearPref: key => root.setPref(key, "")

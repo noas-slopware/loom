@@ -159,12 +159,19 @@ SheetDialog {
                             value: row.modelData.progress ? row.modelData.progress.done : 0
                         }
                         RowLayout {
-                            visible: !!row.modelData.action || row.modelData.kind === "bgworkStale"
+                            visible: !!row.modelData.action || !!row.modelData.snooze || row.modelData.kind === "bgworkStale"
                             spacing: Kirigami.Units.smallSpacing
                             Controls.Button {
                                 visible: !!row.modelData.action
                                 text: row.modelData.action ? row.modelData.action.label : ""
                                 onClicked: dlg.act(row.modelData.action)
+                            }
+                            // Storage problems: "Remind me tomorrow", a call loomd names.
+                            Controls.Button {
+                                visible: !!row.modelData.snooze
+                                text: row.modelData.snooze ? row.modelData.snooze.label : ""
+                                flat: true
+                                onClicked: Roon.muse(row.modelData.snooze.call.command, row.modelData.snooze.call.args)
                             }
                             Controls.Button {
                                 visible: row.modelData.kind === "bgworkStale"
