@@ -149,11 +149,12 @@ void updateClock(output_t *o)
     }
 }
 
-Component soundOutput()
+// The Mac's only output, or null when there are several (a USB one next to the built-in one).
+Component onlyOutput()
 {
     ComponentDescription want{};
     want.componentType = kSoundOutputDeviceType;
-    return FindNextComponent(nullptr, &want);
+    return CountComponents(&want) == 1 ? FindNextComponent(nullptr, &want) : nullptr;
 }
 
 struct __attribute__((packed)) InfoList {
@@ -161,13 +162,14 @@ struct __attribute__((packed)) InfoList {
     Handle values;
 };
 
+// Asked of the output that plays, the one chosen in the Sound control panel (no component).
 template <typename T>
-std::vector<T> available(Component c, OSType what, bool &range)
+std::vector<T> available(OSType what, bool &range)
 {
     InfoList list{};
     std::vector<T> out;
     range = false;
-    if (GetSoundOutputInfo(c, what, &list) != noErr || !list.values)
+    if (GetSoundOutputInfo(nullptr, what, &list) != noErr || !list.values)
         return out;
     range = list.count == 0;   // then the least and the most
     const auto *v = reinterpret_cast<const T *>(*list.values);
@@ -379,11 +381,12 @@ int platform_scan(pdev_t **out, int *n, const pdev_t *, int)
 {
     *out = nullptr;
     *n = 0;
-    const Component c = soundOutput();
-    if (!c)
+    ComponentDescription want{};
+    want.componentType = kSoundOutputDeviceType;
+    if (!CountComponents(&want))
         return 0;
     bool range, unused;
-    std::vector<UnsignedFixed> offered = available<UnsignedFixed>(c, siSampleRateAvailable, range);
+    std::vector<UnsignedFixed> offered = available<UnsignedFixed>(siSampleRateAvailable, range);
     std::vector<int> rates;
     if (range && offered.size() == 2)
         for (const int r : {44100, 48000}) {
@@ -398,21 +401,23 @@ int platform_scan(pdev_t **out, int *n, const pdev_t *, int)
         rates.push_back(44100);
     std::sort(rates.begin(), rates.end());
     rates.erase(std::unique(rates.begin(), rates.end()), rates.end());
-    const std::vector<short> channels = available<short>(c, siChannelAvailable, unused);
+    const std::vector<short> channels = available<short>(siChannelAvailable, unused);
     const bool stereo = channels.empty() || std::find(channels.begin(), channels.end(), 2) != channels.end();
 
     auto *d = static_cast<pdev_t *>(xcalloc(1, sizeof(pdev_t)));
-    ComponentDescription is{};
-    Handle name = NewHandle(0);
     std::string text;
-    if (GetComponentInfo(c, &is, name, nullptr, nullptr) == noErr && GetHandleSize(name) > 0) {
-        HLock(name);
-        text = macText(reinterpret_cast<ConstStr255Param>(*name));
+    if (const Component c = onlyOutput()) {
+        ComponentDescription is{};
+        Handle name = NewHandle(0);
+        if (GetComponentInfo(c, &is, name, nullptr, nullptr) == noErr && GetHandleSize(name) > 0) {
+            HLock(name);
+            text = macText(reinterpret_cast<ConstStr255Param>(*name));
+        }
+        DisposeHandle(name);
     }
-    DisposeHandle(name);
     strlcpy0(d->id, "hw:CARD=Mac,DEV=0", sizeof d->id);
     strlcpy0(d->card_id, "Mac", sizeof d->card_id);
-    strlcpy0(d->name, text.empty() ? "Built-in" : text.c_str(), sizeof d->name);
+    strlcpy0(d->name, text.empty() ? "Sound Output" : text.c_str(), sizeof d->name);
     strlcpy0(d->longname, d->name, sizeof d->longname);
     strlcpy0(d->driver, "Sound Manager", sizeof d->driver);
     strlcpy0(d->mixername, "Sound Manager", sizeof d->mixername);

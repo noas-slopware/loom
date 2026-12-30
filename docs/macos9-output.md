@@ -17,7 +17,7 @@ is the layer for Mac OS 9 below it. `RaatEndpointManager2` starts and stops it, 
   the unlock does it.
 - **The clock** (13.7) counts the frames that were played, smoothed over the callbacks, with `UpTime`. It carries over to the next
   set-up of the same device.
-- **Formats**: the rates come from the output (`siSampleRateAvailable`), always 16 bits and stereo. The Server converts.
+- **Formats**: the rates come from the output that is chosen in the Sound control panel (`siSampleRateAvailable`), always 16 bits and stereo. The Server converts.
 - **Settings**: Preferences: Audio has a switch, off at first, and the name. "Play on This Mac" in the Zone menu is the same switch.
   Without a name of its own the zone is "Loom (<the Mac's name in File Sharing>)". Like any device it has to be enabled in Roon once.
 
@@ -40,6 +40,7 @@ is the layer for Mac OS 9 below it. `RaatEndpointManager2` starts and stops it, 
 
 ## Not checked
 
+- A Mac with two outputs, such as a USB DAC next to the built-in one: the emulator has only one.
 - A real Server: every test here used a made-up one or recorded sessions.
 - A DHCP server that hands out another address while Loom runs.
 - A real Mac: its built-in output's rates, whether the volume leaves the samples alone, and the load on a G3.
