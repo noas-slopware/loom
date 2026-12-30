@@ -29,6 +29,7 @@ is the layer for Mac OS 9 below it. `RaatEndpointManager2` starts and stops it, 
 | Music in the emulated G3, sent as a real Server sends it | 24.9 s arrive bit for bit at the sound card, without a gap |
 | The application blocked for 4 s meanwhile | no gap either |
 | Pause and resume, another track, another set-up, a Server that vanishes and comes back | each starts with its first sample, the clock goes on |
+| Being found, on an Ethernet of the emulator's own | joins 239.255.90.90 and leaves it at the end, announces itself there and to the subnet, answers a Server's question in 1 to 5 ms |
 
 ## Limits
 
@@ -39,5 +40,5 @@ is the layer for Mac OS 9 below it. `RaatEndpointManager2` starts and stops it, 
 
 ## Not checked
 
-- Being found by a Server on the network: the emulator's network doesn't pass multicast on.
+- A real Server: every test here used a made-up one or recorded sessions.
 - A real Mac: its built-in output's rates, whether the volume leaves the samples alone, and the load on a G3.

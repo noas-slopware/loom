@@ -810,18 +810,18 @@ void signIn(const std::string &id)
 void chooseServer()
 {
     call("rescan");
-    const ListDialog l = listDialog("Choose a Roon Server", 612, 260, {{"", 40, [](const Json &r) { return std::string(jstr(r, "id") == text("coreId") ? "✓" : ""); }, {}, teCenter},
-                                                                       {"Name", 158, [](const Json &r) { return jstr(r, "name"); }},
-                                                                       {"Status", 76, [](const Json &r) {
-                                                                            const int64_t seen = base::jint64(r, "lastSeenMs");
-                                                                            return jstr(r, "statusText") + (jstr(r, "status") == "connectionFailed" && seen ? ", last seen " + dayAndTime(seen) : "");
-                                                                        }},
-                                                                       {"Version", 164, [](const Json &r) { return jstr(r, "version"); }},
-                                                                       {"System", 48, [](const Json &r) { return jstr(r, "osVersion"); }},
-                                                                       {"Address", 96, [](const Json &r) { return jstr(r, "host"); }}}, false);
+    const ListDialog l = listDialog("Choose a Roon Server", 628, 260, {{"", 38, [](const Json &r) { return std::string(jstr(r, "id") == text("coreId") ? "✓" : ""); }, {}, teCenter},
+                                                                       {"Name", 148, [](const Json &r) { return jstr(r, "name"); }},
+                                                                       {"Status", 112, [](const Json &r) { return jstr(r, "statusText"); }},
+                                                                       {"Version", 194, [](const Json &r) { return jstr(r, "version") + (jstr(r, "osVersion").empty() ? "" : ", " + jstr(r, "osVersion")); }},
+                                                                       {"Address", 104, [](const Json &r) { return jstr(r, "host"); }}}, false);
     const auto fill = [l] {
         const Json cores = asArray(prop("cores"));
-        l.note->set(cores.empty() ? "No Roon Server found. Make sure it is running and on the same network, or enter its address." : "Servers on your network");
+        std::string note = cores.empty() ? "No Roon Server found. Make sure it is running and on the same network, or enter its address." : "Servers on your network";
+        for (const Json &r : cores)
+            if (const int64_t seen = base::jint64(r, "lastSeenMs"); seen && jstr(r, "status") == "connectionFailed")
+                note += ". " + jstr(r, "name") + " was last seen " + dayAndTime(seen);
+        l.note->set(note);
         l.table->rows.setList(cores);
     };
     const auto connect = [l](const Json &r) {
