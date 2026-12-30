@@ -273,6 +273,23 @@ void albumVersions()
         return false;
     });
     l.dialog->needs(l.table);
+    if (jbool(prop("coreFeatures"), "copyAlbumEdits")) {
+        l.dialog->sideButton("Copy Edits…", [l] {
+            const Json to = chosenRow(l.table);
+            const std::string from = jstr(prop("album"), "oid");
+            const Json all = asArray(jget(prop("album"), "versions"));
+            const bool mine = std::any_of(all.begin(), all.end(), [&](const Json &r) { return jstr(r, "oid") == from && jbool(r, "library"); });
+            if (!mine || !jbool(to, "library") || jstr(to, "oid") == from || l.table->selection().size() != 1)
+                ask("Edits can be copied from the version with the check mark to another one in your library.", "Select that one version first.", {{"OK"}});
+            else
+                ask("Copy this version’s edits to “" + jstr(to, "title") + "”" + (jstr(to, "version").empty() ? "" : " (" + jstr(to, "version") + ")") + "?",
+                    "Title, artist, original release and recording dates, performers, credits, genres, tags and flags are copied. Edits the other version already has are kept.\n"
+                    "The version name, its release date, label, catalog number, images and track edits are not copied.",
+                    {{"Copy", [from, oid = jstr(to, "oid")] { call("albumCopyEdits", Json{{"from", from}, {"to", oid}}); }}, {"Cancel"}});
+            return false;
+        });
+        l.dialog->needs(l.table);
+    }
     l.dialog->watch(std::set<std::string>{"album"}, fill);
     l.dialog->layout();
     fill();

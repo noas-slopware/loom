@@ -152,6 +152,10 @@ Rows_ general(State &, FormDialog &)
         App::get().prefs.setValue("folderCovers", on);
         App::get().prefs.sync();
     }));
+    if (const Json &go = prop("continueListening"); jbool(go, "supported")) {
+        rows.push_back(head("Home"));
+        rows.push_back(check("Show Continue Listening on Home", jbool(go, "enabled"), [](bool on) { call("continueListeningSet", Json{{"on", on}}); }, "For every profile on this Roon Server, in Roon and Roon ARC."));
+    }
     rows.push_back(head("Album page"));
     rows.push_back(setting("Show track numbers", "showTrackNumbers"));
     rows.push_back(setting("Show playlist links", "showPlaylistLinks"));
@@ -216,6 +220,18 @@ Rows_ storage(State &, FormDialog &)
     const Json &s = prop("storage");
     Rows_ rows = {head("Folders", "Roon will monitor folders for new music. Your files are left in the folder and won't be copied or modified in any way, unless you explicitly choose to add or delete them from your library."),
                   buttons({{"Add Folder…", [] { chooseCoreFolder(false, [](const std::string &entry, const std::string &) { storageOptions(Json::object(), entry); }); }}, {"Add Network Share…", [] { addShare(); }}})};
+    if (const Json &issues = jget(s, "issues"); issues.is_array() && !issues.empty()) {
+        Rows_ problems;
+        for (const Json &i : issues) {
+            problems.push_back(head((jstr(i, "severity") == "error" ? "Error: " : "Attention: ") + jstr(i, "title"), jstr(i, "text")));
+            std::vector<Action> what;
+            if (const std::string url = jstr(s, "issuesUrl"); !url.empty())
+                what.push_back({"Open Roon OS Storage Settings", [url] { openInBrowser(url); }});
+            what.push_back({"Remind Me Tomorrow", [key = jstr(i, "key")] { call("storageIssueSnooze", Json{{"key", key}}); }, !jbool(i, "snoozed")});
+            problems.push_back(buttons(std::move(what)));
+        }
+        rows.insert(rows.begin(), problems.begin(), problems.end());
+    }
     for (const Json &l : asArray(jget(s, "locations"))) {
         const std::string oid = jstr(l, "oid"), path = jstr(l, "path");
         static const std::map<std::string, std::string> reasons = {
@@ -557,6 +573,34 @@ void showMerged(const std::string &title, const std::string &list, const std::st
     fill();
 }
 
+// The albums those files belong to.
+void cleanUpAlbums()
+{
+    const ListDialog l = listDialog("Albums with Deleted or Unavailable Files", 560, 300, {{"Album", 180, [](const Json &r) { return jstr(r, "title"); }},
+                                                                                           {"Artist", 130, [](const Json &r) { return jstr(r, "artist"); }},
+                                                                                           {"Tracks", 210, [](const Json &r) {
+                                                                                                std::string out;
+                                                                                                for (const Json &t : asArray(jget(r, "tracks")))
+                                                                                                    out += (out.empty() ? "" : ", ") + (t.is_string() ? t.get<std::string>() : "");
+                                                                                                return out + (jstr(r, "more").empty() ? "" : " " + jstr(r, "more"));
+                                                                                            }}}, false);
+    const auto fill = [l] {
+        const Json &all = prop("libraryMaintenance"), &list = jget(all, "cleanUp"), &file = jget(all, "export");
+        l.note->set(!jstr(file, "text").empty() ? jstr(file, "text") : jstr(list, "note"));
+        l.table->rows.setList(asArray(jget(list, "albums")));
+        l.dialog->enable("Export to Excel", !jbool(file, "busy"));
+    };
+    l.dialog->button("Done", {});
+    if (jbool(prop("coreFeatures"), "maintenanceExport"))
+        l.dialog->sideButton("Export to Excel", [] {
+            call("maintenanceExport");
+            return false;
+        });
+    l.dialog->watch(std::set<std::string>{"libraryMaintenance"}, fill);
+    l.dialog->layout();
+    fill();
+}
+
 // What the library still knows of files that aren't there, each kind with its number: only the ones that are checked go.
 void cleanUp()
 {
@@ -571,11 +615,19 @@ void cleanUp()
     call("maintenanceLoad");
     auto ticked = std::make_shared<std::set<std::string>>();   // none at first, as in Roon
     const auto counted = [](const char *key) { return jint(jget(prop("libraryMaintenance"), "counts"), key); };
-    showForm("Clean Up Library", 440, 260, {"libraryMaintenance"}, [ticked, counted](FormDialog &) {
+    const auto split = [](const std::string &key) {   // " 3 tracks, 2 images or PDFs."
+        for (const Json &r : asArray(jget(jget(prop("libraryMaintenance"), "cleanUp"), "rows")))
+            if (jstr(r, "key") == key && !jstr(r, "split").empty())
+                return " " + jstr(r, "split") + ".";
+        return std::string();
+    };
+    showForm("Clean Up Library", 440, 280, {"libraryMaintenance"}, [ticked, counted, split](FormDialog &) {
         Rows_ rows = {note("Roon forgets these files, with their edits and history. If the files come back, they are new to it.")};
         for (const Kind &k : kinds)
             if (const int n = counted(k.key); n > 0)
-                rows.push_back(check(n == 1 ? std::string(k.one) : std::vformat(k.more, std::make_format_args(n)), ticked->contains(k.key), [ticked, key = k.key](bool on) { on ? void(ticked->insert(key)) : void(ticked->erase(key)); }, k.help));
+                rows.push_back(check(n == 1 ? std::string(k.one) : std::vformat(k.more, std::make_format_args(n)), ticked->contains(k.key), [ticked, key = k.key](bool on) { on ? void(ticked->insert(key)) : void(ticked->erase(key)); }, k.help + split(k.key)));
+        if (!asArray(jget(jget(prop("libraryMaintenance"), "cleanUp"), "albums")).empty())
+            rows.push_back(buttons({{"Show Albums…", [] { cleanUpAlbums(); }}}));
         if (rows.size() == 1)
             rows = {note(jget(prop("libraryMaintenance"), "counts").is_object() ? "Nothing to clean up." : "One moment…")};
         return rows;
@@ -858,7 +910,7 @@ struct Panel {
 const std::vector<Panel> &panels()
 {
     static const std::vector<Panel> all = {
-        {"General", general, {"serverSettings", "coreName", "prefs", "corePrefs", "composerCredits", "artistExtras", "showTrackNumbers", "showPlaylistLinks", "showTagLinks", "subgenreOrder", "playlistsSort", "railPlaylistsSort", "listenLaterOnHome", "listenLaterPrefs"}, {"essentialsHiddenCount"}},
+        {"General", general, {"serverSettings", "coreName", "prefs", "corePrefs", "composerCredits", "artistExtras", "continueListening", "showTrackNumbers", "showPlaylistLinks", "showTagLinks", "subgenreOrder", "playlistsSort", "railPlaylistsSort", "listenLaterOnHome", "listenLaterPrefs"}, {"essentialsHiddenCount"}},
         {"Storage", storage, {"storage"}},
         {"Services", services, {"serviceLogins"}},
         {"Setup", setup, {"serverSettings", "roonOs", "prefs"}},
@@ -866,7 +918,7 @@ const std::vector<Panel> &panels()
         {"Profiles", profiles, {"profiles", "profileId"}},
         {"Play Actions", playActions, {"playActions"}},
         {"Library", library, {"libraryMaintenance", "libraryMappings", "libraryStatus"}, {"maintenanceLoad", "importSettingsLoad", "libraryMappingsLoad"}},
-        {"Audio", [](State &s, FormDialog &d) { return audioRows(s.devices, [&d] { d.redo(); }); }, {"audioDevices", "serverSettings"}},
+        {"Audio", [](State &s, FormDialog &d) { return audioRows(s.devices, [&d] { d.redo(); }); }, {"audioDevices", "raatEndpoint", "serverSettings"}},
         {"Displays", [](State &, FormDialog &) { return displayRows(); }, {"displays", "webDisplayUrl", "currentZone"}},
         {"Backups", backups, {"backups"}},
         {"Extensions", extensions, {"extensions", "autoApproveExtensions"}},

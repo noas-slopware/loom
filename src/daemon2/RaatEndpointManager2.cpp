@@ -187,6 +187,8 @@ void RaatEndpointManager2::applyState()
     cfg.vendor = "Loom";
     cfg.model = kModel;
     cfg.backend = (m_backend == "pipewire" && raat_endpoint_has_pipewire()) ? RAAT_BACKEND_PIPEWIRE : RAAT_BACKEND_ALSA;
+    if (envInt("LOOM_DRY_RUN") == 1)   // it plays for who knows its port, and no Server hears of it
+        cfg.no_sood = cfg.no_multicast = true;
     cfg.log_level = RAAT_LOG_WARN;
     cfg.log_cb = &raatLogCallback;
     cfg.log_ud = this;

@@ -97,7 +97,7 @@ working in QEMU against a real Core; `different <file> (<how>)` when Mac OS 9 ha
 | SH-85 | Duplicate files found | Import dialog (drop on a window or the icon) | not exercised Transfer.cpp:164 (Duplicates list is there.) |
 | SH-86 | Import location picker | Import dialog (drop on a window or the icon) | not exercised Transfer.cpp:113 (Import dialog shows location, free space, offline reason and Storage….) |
 | SH-87 | Systray / taskbar labels | none | n/a (Mac OS 9 has no tray) |
-| SH-88 | Other host labels | Apple menu, menu bar | not exercised Devices.cpp:343 ("This Mac" for the local host) |
+| SH-88 | Other host labels | Apple menu, menu bar | not exercised Devices.cpp:350 ("This Mac" for the local host) |
 | SH-89 | App menu entries "About" and "Help" (init.broo:338-348) | Apple menu, menu bar | done App.cpp:641 (About in the Apple menu; Roon's Help link excluded) |
 | SH-90 | Album documents picker | Apple menu, menu bar | not exercised AlbumParts.cpp:197 (album documents menu (used at Pages.cpp:614) opens each in the browser) |
 | SH-91 | Matter menu shells | none | n/a (system menus) |
@@ -771,7 +771,7 @@ working in QEMU against a real Core; `different <file> (<how>)` when Mac OS 9 ha
 | ZN-91 | Add external source control menu | Device Setup dialog | not exercised Devices.cpp:150 |
 | ZN-92 | Find your device | Device Setup dialog | different Devices.cpp (Find Your Device with pop-ups, no product art.) |
 | ZN-93 | Endpoint setting help texts | none | n/a (no text of its own) |
-| ZN-94 | "This PC" group | Preferences: Audio | n/a (local RAAT output on this Mac is a later stage (heading exists at Devices.cpp:308)) |
+| ZN-94 | "This PC" group | Preferences: Audio | not exercised Devices.cpp:350 ("This Mac", when the Mac plays itself) |
 | ZN-95 | "Connected to Roon Server" group | Preferences: Audio | done Devices.cpp:343 |
 | ZN-133 | Scan for devices | Preferences: Audio | not exercised Devices.cpp:379 |
 | ZN-96 | Device tile | Preferences: Audio | done Devices.cpp:379 (Tile shows zone name when enabled, with IP and details.) |
@@ -980,7 +980,7 @@ working in QEMU against a real Core; `different <file> (<how>)` when Mac OS 9 ha
 | ST-93 | Enable Squeezebox support | Preferences: Setup | not exercised Preferences.cpp:330 |
 | ST-94 | HQPlayer | Preferences: Setup | not exercised Preferences.cpp:332 (HQPlayer description.) |
 | ST-95 | Subnet for Linn streaming | Preferences: Setup | not exercised Preferences.cpp:337 |
-| ST-96 | Enable local RAATServer | none | n/a (a later stage) |
+| ST-96 | Enable local RAATServer | Preferences: Audio, Zone menu | done Devices.cpp:345 ("Let Roon play on this Mac") |
 | ST-100 | Intro | Preferences: Roon ARC | done Preferences.cpp:362 |
 | ST-101 | Status block | Preferences: Roon ARC | done Preferences.cpp:362 |
 | ST-102 | Tailscale remote access | Preferences: Roon ARC | not exercised Preferences.cpp:391 |
@@ -1208,6 +1208,18 @@ working in QEMU against a real Core; `different <file> (<how>)` when Mac OS 9 ha
 | ED-156 | Albumizer: confirm fix duplicates | Identify dialog | done Editors.cpp:1163 |
 | ED-157 | Albumizer: renumber warning | Identify dialog | done Editors.cpp:1248 |
 
+## What the Core gained up to 2.76
+
+| ID | Feature | Where | Status |
+|---|---|---|---|
+| NC-01 | Continue Listening on Home, and its switch | Home, Preferences: General | not exercised Pages.cpp:2107 (the switch and the look of the block were seen, a session to go on with was not) |
+| NC-02 | "Copy edits to another version" | Versions dialog | not exercised AlbumParts.cpp:277 (the test build refuses the call) |
+| NC-03 | Disc metadata display | Import Settings, album editor, Sources | done Library.cpp:250 (Sources for several albums: Editors.cpp:657; saving is refused by the test build) |
+| NC-04 | Library maintenance's album list and its export | Clean Up Library | done Preferences.cpp:577 (the export is refused by the test build) |
+| NC-05 | Storage problems | Activity, Preferences: Storage | not exercised Preferences.cpp:230 (seen with made-up problems; Activity: Info.cpp:248) |
+| NC-06 | Previews of an album's PDFs | Album page | different AlbumParts.cpp:197 (PDFs open from a menu by name; nothing on Mac OS 9 draws their first page) |
+| NC-07 | "Set play count" | A track's menu | not exercised ItemMenu.cpp:71 (the test build refuses the call) |
+
 ## Loom's own
 
 | Feature | Where | Status |
@@ -1218,4 +1230,4 @@ working in QEMU against a real Core; `different <file> (<how>)` when Mac OS 9 ha
 | Album credits page | Album page | in the code Pages.cpp |
 | Loom ARC | none | n/a (not in this port) |
 | Dux Modular Shell's lyrics engine, its theme and its plugin | none | n/a (belongs to that desktop) |
-| Loom's RAAT endpoint | none | n/a (a later stage) |
+| Loom's RAAT endpoint | Preferences: Audio, Zone menu | done Devices.cpp:345 (see macos9-output.md) |

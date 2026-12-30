@@ -13,6 +13,10 @@
 
 namespace loom::daemon2 {
 
+#ifdef LOOM_OS9
+// Nothing draws PDFs there, so there is no pdftoppm to come here with.
+void firstPageJpeg(loom::base::Loop &, const std::string &, const std::string &, std::function<void(const std::string &)>) {}
+#else
 namespace {
 
 constexpr const char *kLongSide = "900";   // pixels: a preview is shown as a cover
@@ -46,5 +50,6 @@ void firstPageJpeg(loom::base::Loop &loop, const std::string &pdftoppm, const st
         loop.post([jpeg = drawn(pdftoppm, url), done = std::move(done)] { done(jpeg); });
     }).detach();
 }
+#endif
 
 } // namespace loom::daemon2

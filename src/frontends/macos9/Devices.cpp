@@ -339,6 +339,13 @@ Entries deviceMenu(const Json &d)
 std::vector<FormRow> audioRows(std::set<std::string> &open, const std::function<void()> &redo)
 {
     Rows_ rows;
+    const Json &mac = prop("raatEndpoint");
+    const std::string error = jstr(mac, "error"), name = jstr(mac, "effectiveName");
+    rows.push_back(head("Play on This Mac"));
+    rows.push_back(check("Let Roon play on this Mac", jbool(mac, "enabled"), [](bool on) { call("setRaatEndpoint", Json{{"enabled", on}}); },
+                         !error.empty() ? error : jbool(mac, "running") ? "Roon knows this Mac as “" + name + "”. The first time, enable it below." : "It becomes a zone like any other audio device."));
+    if (jbool(mac, "enabled"))
+        rows.push_back(field("raatName", "Name", name, [](const std::string &n) { call("setRaatEndpoint", Json{{"name", base::trimmed(n)}}); }));
     for (const Json &g : asArray(prop("audioDevices"))) {
         const std::string host = jbool(g, "isCore") ? "Connected to Roon Server" : jbool(g, "isThisMachine") ? "This Mac" : jstr(g, "host").empty() ? "Networked & Other" : jstr(g, "host");
         rows.push_back(head(host, jbool(g, "isCore") ? "These devices are connected to your Roon Server directly." : ""));
@@ -385,7 +392,7 @@ std::vector<FormRow> audioRows(std::set<std::string> &open, const std::function<
         if (!last.empty())
             rows.push_back(buttons(std::move(last)));
     }
-    if (rows.empty())
+    if (asArray(prop("audioDevices")).empty())
         rows.push_back(note("No audio devices found."));
     const Json &set = jget(prop("serverSettings"), "setup"), &squeeze = jget(set, "squeezebox");
     if (jbool(squeeze, "supported") && !jbool(squeeze, "enabled")) {

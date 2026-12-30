@@ -245,6 +245,8 @@ std::vector<Block> activityBlocks()
                                else
                                    preferences(capitals(target.substr(target.find('/') + 1)));
                            }}}});
+        if (const Json &later = jget(a, "snooze"), &c = jget(later, "call"); !jstr(later, "label").empty() && out.back().kind == Block::Kind::Buttons)
+            out.back().actions.push_back({capitals(jstr(later, "label")), [command = jstr(c, "command"), args = jget(c, "args")] { call(command, args); }});
     }
     if (const std::string next = jstr(jget(alerts, "nextScheduled"), "text"); !next.empty())
         out.push_back({.kind = Block::Kind::Text, .id = "next", .title = "Background work", .text = plain(next)});

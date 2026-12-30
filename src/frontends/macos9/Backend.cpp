@@ -12,7 +12,7 @@ namespace {
 Backend *g_backend;
 }
 
-Backend::Backend(const std::string &settingsFile) : state(settingsFile), m_controller(state), m_live(state, m_controller)
+Backend::Backend(const std::string &settingsFile) : state(settingsFile), m_controller(state), m_live(state, m_controller), m_raat(state)
 {
     m_live.setDiscographyWindow(32);   // a row of covers
     g_backend = this;

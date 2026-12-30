@@ -67,6 +67,38 @@ bool leftOut(const Json &e, const std::string &kind)
     return id.starts_with("arc") || id == "contributeEssentials" || (id == "edit" && !canEdit(kind));
 }
 
+// How often this profile has played a track.
+void setPlayCount(const std::string &oid, const std::string &title, int plays)
+{
+    auto made = std::make_unique<Dialog>("Set Play Count", 380, 122);
+    Dialog *d = made.get();
+    auto *label = d->add<Paragraph>("Times this profile has played “" + title + "”:");
+    auto *field = d->add<TextField>();
+    field->set(std::to_string(plays));
+    const auto number = [field] {
+        const auto n = base::parseInt32(base::trimmed(field->text()));
+        return n && *n >= 0 ? *n : -1;
+    };
+    d->button("Set", [oid, number] {
+        call("trackPlayCount", Json{{"oid", oid}, {"count", number()}});
+        return true;
+    });
+    d->cancelButton();
+    d->sideButton("Use Recorded Plays", [oid] {
+        call("trackPlayCount", Json{{"oid", oid}, {"count", nullptr}});
+        return true;
+    });
+    field->changed = [d, number] { d->enableDefault(number() >= 0); };
+    d->arrange = [label, field](Rect r) {
+        const int h = label->fit(widthOf(r));
+        label->place(box(r.left, r.top, widthOf(r), h));
+        field->place(rect(r.left, r.top + h + 6, r.left + 90, r.top + h + 28));
+    };
+    App::get().show(std::move(made));
+    d->focus(field);
+    field->selectAll();
+}
+
 void runEntry(const Json &tm, const Json &e, const std::vector<std::string> &oids)
 {
     App &app = App::get();
@@ -103,6 +135,8 @@ void runEntry(const Json &tm, const Json &e, const std::vector<std::string> &oid
         const size_t n = std::max<size_t>(1, oids.size());
         ask(n == 1 ? "Are you sure you want to delete the playlist “" + title + "”?" : "Are you sure you want to delete " + std::to_string(n) + " playlists?", n == 1 ? "Playlists from your hard drive will be permanently deleted. Playlists from streaming services will be removed from that service." : "Deleting playlists cannot be undone.",
             {{"Cancel"}, {"Delete", [oids, oid, n] { n == 1 ? call("deletePlaylist", Json{{"oid", oid}}) : call("deletePlaylists", Json{{"oids", oids}}); }}});
+    } else if (id == "setPlayCount") {
+        setPlayCount(jstr(e, "oid").empty() ? oid : jstr(e, "oid"), title, jint(e, "plays"));
     } else if (id == "copy") {
         copyToFolder(oid, title + " (copy)");
     } else if (id == "move") {
@@ -304,7 +338,7 @@ Entries ItemMenu::build(const std::shared_ptr<const Answer> &answer)
             out.push_back(line());
         const std::string id = jstr(e, "id");
         const bool names = id == "goArtist" || id == "goComposer" || id == "goPerformer" || id == "goWork";   // somebody's or something's
-        out.push_back({.text = (names && jstr(e, "label") != "Go to composition" ? jstr(e, "label") : capitals(jstr(e, "label"))) + (id == "addTag" ? "…" : ""), .run = [answer, e = &e] { runEntry(answer->menu, *e, answer->oids); }});
+        out.push_back({.text = (names && jstr(e, "label") != "Go to composition" ? jstr(e, "label") : capitals(jstr(e, "label"))) + (id == "addTag" || id == "setPlayCount" ? "…" : ""), .run = [answer, e = &e] { runEntry(answer->menu, *e, answer->oids); }});
     }
     if (ck == "playlist" && oids.size() > 1) {
         size_t own = 0;   // a service's, as on Home, are not among them

@@ -238,7 +238,7 @@ namespace {
 
 struct Import {
     const char *label, *key;
-    char kind = 'c';   // h: title, n: note, f: check box, c: Roon or file, b: or the best, m: or both, d: import date, t: text
+    char kind = 'c';   // h: title, n: note, f: check box, c: Roon or file, b: or the best, m: or both, d: import date, t: text, o: check box, where the Server has it
 };
 const Import kImport[] = {
     {"Genre settings", "", 'h'}, {"These settings determine which genres will be displayed within Roon.", "", 'n'},
@@ -247,6 +247,7 @@ const Import kImport[] = {
     {"Part grouping", "AlbumPreferLocalPerformanceGrouping"}, {"Original release date", "AlbumPreferLocalOriginalReleaseDate"}, {"Release date", "AlbumPreferLocalReleaseDate"}, {"Labels", "AlbumPreferLocalLabels"},
     {"Country", "AlbumPreferLocalCountry"}, {"Product code", "AlbumPreferLocalProductCode"}, {"Catalog number", "AlbumPreferLocalCatalogNumber"},
     {"Metadata preferences for discs", "", 'h'}, {"Disc artwork", "DiscPreferLocalImage", 'b'}, {"Disc title", "DiscPreferLocalTitle"}, {"Disc year", "DiscPreferLocalReleaseDate"},
+    {"Display disc metadata", "DisplayDiscMetadata", 'o'},
     {"Metadata preferences for tracks", "", 'h'}, {"Title", "TrackPreferLocalTitle"}, {"Lyrics", "TrackPreferLocalLyrics"}, {"Timecode lyrics", "TrackPreferLocalLRC"}, {"Track number", "TrackPreferLocalTrackNumber"},
     {"Media number", "TrackPreferLocalMediaNumber"}, {"Recording location", "TrackPreferLocalPerformanceLocation"}, {"Recording start date", "TrackPreferLocalPerformanceStartDate"},
     {"Recording end date", "TrackPreferLocalPerformanceEndDate"}, {"Main performers", "TrackPreferLocalMainPerformerCredits", 'm'}, {"Other performers", "TrackPreferLocalPerformerCredits", 'm'},
@@ -282,6 +283,9 @@ void importSettings()
                 rows.push_back(head(i.label));
             } else if (i.kind == 'n') {
                 rows.push_back(note(i.label));
+            } else if (i.kind == 'o') {
+                if (now.is_boolean())
+                    rows.push_back(check(i.label, now.get<bool>(), set));
             } else if (i.kind == 'f') {
                 rows.push_back(check(i.label, jbool(info, i.key), set));
             } else if (i.kind == 't') {

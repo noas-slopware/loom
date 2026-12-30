@@ -151,6 +151,8 @@ App::App() : prefs(base::paths::stateDir() + "/Mac OS.conf"), backend(base::path
         // Roon's dialogs for playlist folders stay open with these; the names are asked for one at a time here.
         if (const Json &r = backend.prop("callResult"); names.contains("callResult") && !base::jbool(r, "ok") && jstr(r, "call").find("laylistFolder") != std::string::npos && !jstr(r, "text").empty())
             ask(jstr(r, "text"), "", {{"OK"}});
+        if (const Json &r = backend.prop("callResult"); names.contains("callResult") && (jstr(r, "call") == "albumCopyEdits" || jstr(r, "call") == "trackPlayCount") && !jstr(r, "text").empty())
+            ask(jstr(r, "text"), "", {{"OK"}}, !base::jbool(r, "ok"));
         if (const Json &r = backend.prop("callResult"); names.contains("callResult") && base::jbool(r, "ok") && jstr(r, "call") == "versionsGroup" && !jstr(r, "albumKey").empty())
             openVersions(jstr(r, "albumKey"));
         if (names.contains("shareLinkOpen"))
@@ -852,6 +854,8 @@ Entries App::zoneMenu()
     for (const Json &o : sleepers)
         out.push_back({.text = sleepers.size() == 1 ? "Standby" : "Standby: " + jstr(o, "name"), .run = [this, id = jstr(o, "id")] { backend.call("standby", Json{{"output", id}}); }, .checked = jbool(o, "isStandby")});
     out.push_back({.text = "Displays…", .run = [] { displays(); }});
+    const bool here = jbool(backend.prop("raatEndpoint"), "enabled");
+    out.push_back({.text = "Play on This Mac", .run = [this, here] { backend.call("setRaatEndpoint", Json{{"enabled", !here}}); }, .checked = here});
     out.push_back(line());
     out.push_back({.text = "Pause All Zones", .run = [this] { backend.call("pauseAllZones"); }});
     return out;

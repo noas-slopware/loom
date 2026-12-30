@@ -31,8 +31,10 @@ src/daemon2/raat-os9/Loop.cpp
 src/daemon2/raat-os9/Net.cpp
 src/daemon2/raat-os9/Output.cpp
 src/daemon2/live/AlertTexts2.cpp
+src/daemon2/live/DocumentPreview2.cpp
 src/daemon2/live/ExportCover2.cpp
 src/daemon2/live/ExportNaming2.cpp
+src/daemon2/live/FeatureTexts2.cpp
 src/daemon2/live/Http1.cpp
 src/daemon2/live/HttpFetchOs9.cpp
 src/daemon2/live/ItemMenu2.cpp
@@ -50,6 +52,7 @@ src/daemon2/live/LiveDiscover2.cpp
 src/daemon2/live/LiveEdit2.cpp
 src/daemon2/live/LiveEditors2.cpp
 src/daemon2/live/LiveExport2.cpp
+src/daemon2/live/LiveFeatures2.cpp
 src/daemon2/live/LiveFocus2.cpp
 src/daemon2/live/LiveHomeMore2.cpp
 src/daemon2/live/LiveIdentify2.cpp

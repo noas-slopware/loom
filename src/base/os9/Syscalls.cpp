@@ -620,9 +620,22 @@ int chmod(const char *, mode_t) { return 0; }
 int flock(int, int) { return 0; }
 uid_t getuid(void) { return 0; }
 uid_t geteuid(void) { return 0; }
+// The name from the File Sharing control panel, a string of the System file.
 int gethostname(char *name, size_t n)
 {
-    std::snprintf(name, n, "Macintosh");
+    static const std::string mac = [] {
+        char utf8[256] = {};
+        if (const StringHandle h = GetString(-16413); h && *h && (*h)[0]) {
+            Str255 s;
+            BlockMoveData(*h, s, (*h)[0] + 1);
+            if (const CFStringRef text = CFStringCreateWithPascalString(nullptr, s, CFStringEncoding(GetScriptManagerVariable(smSysScript)))) {
+                CFStringGetCString(text, utf8, sizeof utf8, kCFStringEncodingUTF8);
+                CFRelease(text);
+            }
+        }
+        return std::string(*utf8 ? utf8 : "Macintosh");
+    }();
+    std::snprintf(name, n, "%s", mac.c_str());
     return 0;
 }
 ssize_t readlink(const char *, char *, size_t)

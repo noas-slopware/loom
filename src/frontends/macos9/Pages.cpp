@@ -546,6 +546,8 @@ void Pages::changed(const std::set<std::string> &names)
     }
     if ((m_kind == "home" || m_kind == "service") && names.contains("services"))
         m_soon.start();
+    if (m_kind == "home" && names.contains("continueListening"))
+        m_soon.start();
     if (m_kind == "artist" && (names.contains("artistExtras") || names.contains("artistLibrarySort")))
         m_soon.start();
     if (m_kind == "liveradio" && names.contains("liveRadio"))
@@ -2092,6 +2094,19 @@ Pages::Blocks Pages::home()
                 shelf(id, method, 30);
                 add(out, covers(id, title, rowsOf("shelf:" + std::string(id) + "/" + method, 30), "playlist", Icon::Playlist));
             }
+    if (const Json &on = jget(b.prop("continueListening"), "session"); on.is_object() && !on.empty()) {
+        std::string image = jstr(on, "image");
+        for (const Json &p : asArray(jget(on, "portraits")))
+            if (!jstr(p, "image").empty()) {
+                image = jstr(p, "image");
+                break;
+            }
+        Block c{.kind = Block::Kind::Head, .id = "continue", .image = image, .name = "Continue Listening", .icon = jbool(on, "radio") ? Icon::Radio : Icon::Album, .side = 80};
+        c.lines.push_back(plain(jstr(on, "text")));
+        c.lines.push_back(plain(joined({jstr(on, "countText"), (jbool(on, "arc") ? "from Roon ARC on " : "from ") + jstr(on, "zoneName")})));
+        c.actions = {{"Continue", [] { call("continueListeningPlay"); }}, {"Dismiss", [] { call("continueListeningDismiss"); }}};
+        out.push_back(std::move(c));
+    }
     const Json &recents = jget(h, "recents");
     const std::string tab = chosen("recents", "played");
     if (Block r = covers("recents", "Recent activity", jget(recents, tab.c_str()), ""); !asArray(jget(recents, "played")).empty() || !asArray(jget(recents, "added")).empty()) {

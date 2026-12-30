@@ -654,6 +654,9 @@ Json bare(const Json &v)
     return jget(v, "performer").is_object() ? Json{{"performer", who(jget(v, "performer"))}, {"role", jstr(v, "role")}} : who(v);
 }
 
+const std::vector<Option> kDiscMetadata = {{"Unchanged", ""}, {"Show", "display"}, {"Hide", "hide"}};
+bool offersDiscMetadata(const std::string &kind) { return kind == "album" && jbool(prop("coreFeatures"), "displayDiscMetadata"); }
+
 // Whether Roon's metadata or the files' is preferred, field by field.
 void sourcePreferences(const std::string &kind, const std::vector<std::string> &oids)
 {
@@ -665,6 +668,11 @@ void sourcePreferences(const std::string &kind, const std::vector<std::string> &
         for (const auto &[key, label] : kind == "album" ? std::vector(std::begin(kAlbumFields), std::end(kAlbumFields)) : std::vector(std::begin(kTrackFields), std::end(kTrackFields)))
             rows.push_back(choice(key, label, {{"Unchanged", ""}, {"Prefer Roon", "meta"}, {"Prefer File", "file"}}, jstr(*prefs, key), [prefs, &d, key = std::string(key)](const Json &v) {
                 v == "" ? void(prefs->erase(key)) : void((*prefs)[key] = v);
+                d.redo();
+            }));
+        if (offersDiscMetadata(kind))
+            rows.push_back(choice("displayDiscMetadata", "Disc metadata", kDiscMetadata, jstr(*prefs, "displayDiscMetadata"), [prefs, &d](const Json &v) {
+                v == "" ? void(prefs->erase("displayDiscMetadata")) : void((*prefs)["displayDiscMetadata"] = v);
                 d.redo();
             }));
         return rows;
@@ -704,8 +712,8 @@ void metadataEditor(const std::string &kind, const std::vector<std::string> &oid
         };
         if (many) {
             rows.push_back(note("Set the preference for all of them: Roon's metadata or the file's."));
-            const auto line = [&](const char *key, const char *label) {
-                rows.push_back(choice(key, label, {{"Unchanged", ""}, {"Prefer Roon", "meta"}, {"Prefer File", "file"}}, jstr(*pending, key), [pending, &d, key](const Json &v) {
+            const auto line = [&](const char *key, const char *label, const std::vector<Option> &options = {{"Unchanged", ""}, {"Prefer Roon", "meta"}, {"Prefer File", "file"}}) {
+                rows.push_back(choice(key, label, options, jstr(*pending, key), [pending, &d, key](const Json &v) {
                     v == "" ? void(pending->erase(key)) : void((*pending)[key] = v);
                     d.redo();
                 }));
@@ -716,6 +724,8 @@ void metadataEditor(const std::string &kind, const std::vector<std::string> &oid
             else
                 for (const auto &[key, label] : kTrackFields)
                     line(key, label);
+            if (offersDiscMetadata(kind))
+                line("displayDiscMetadata", "Disc metadata", kDiscMetadata);
         } else if (multi) {
             // As the editor for one of them has it.
             static const std::vector<std::string> first = {"title", "performedBy", "mainPerformers", "version", "type", "trackNumber", "mediaNumber", "genres", "labels", "country", "productCode", "catalogNumber", "releaseDate", "originalReleaseDate",

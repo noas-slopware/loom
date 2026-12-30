@@ -5,6 +5,7 @@
 #include "base/Signal.h"
 #include "daemon2/Controller.h"
 #include "daemon2/DaemonState.h"
+#include "daemon2/RaatEndpointManager2.h"
 #include "daemon2/live/LiveSource2.h"
 
 #include <set>
@@ -30,8 +31,16 @@ public:
     ~Backend();
     static Backend &get();
 
-    void start() { m_live.start(); }
-    void stop() { m_live.shutdown(); }
+    void start()
+    {
+        m_raat.startIfEnabled();
+        m_live.start();
+    }
+    void stop()
+    {
+        m_raat.stop();
+        m_live.shutdown();
+    }
 
     const Json &prop(std::string_view name) const { return state.props.get(name); }
     // list:<name> and shelf:<key> are made on first use. nullptr: not there (yet), see `modelSet` of state.models.
@@ -52,6 +61,7 @@ private:
 
     daemon2::Controller m_controller;
     daemon2::LiveSource2 m_live;
+    daemon2::RaatEndpointManager2 m_raat;   // this Mac as a zone
     std::set<std::string> m_changed;
     base::Lifetime m_life;
 };
