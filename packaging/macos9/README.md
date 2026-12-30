@@ -29,8 +29,11 @@ bash packaging/macos9/build.sh NAME main.cpp [...]     # $LOOM_OS9/build/NAME.bi
 The app itself:
 
 ```sh
-LIBS="-lQuickTimeLib -lTextension" CREATOR=Loom bash packaging/macos9/build.sh LoomLegacy $(cat packaging/macos9/interface.txt)
+LIBS="-lQuickTimeLib -lTextension" CREATOR=Loom TITLE="Loom Legacy" bash packaging/macos9/build.sh LoomLegacy $(cat packaging/macos9/interface.txt)
 ```
+
+A release has the tag `legacy-v…`, with the version of the Loom it was made from. `bash packaging/macos9/licenses.sh` writes
+`$LOOM_OS9/build/LoomLegacy-licenses.txt`, the notices of everything that is linked into the app. It goes next to it.
 
 `sources.txt` lists the parts of Loom that go in, `interface.txt` the windows and views. `build.sh` takes `VERSION`, `FLAGS` (compiler flags), `LIBS` (`-lQuickTimeLib`) and `JOBS`.
 
