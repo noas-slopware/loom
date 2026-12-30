@@ -29,6 +29,7 @@ public:
     std::function<bool()> mayCancel;     // false: it asks first, and cancels again itself
     std::function<void()> beforePress;   // of any button; of Cancel only when it may ask
     void enableDefault(bool on);
+    void enable(const std::string &title, bool on);   // the button with this title
     void press(size_t i);
     void cancel();
     bool canCancel() const { return m_cancel >= 0; }
@@ -44,6 +45,7 @@ private:
         Button *button;
         std::function<bool()> run;
         bool side;
+        std::string title;
         Table *needs = nullptr;
     };
     std::vector<Choice> m_choices;

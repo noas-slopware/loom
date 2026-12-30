@@ -403,13 +403,9 @@ void profileDialog(const Json &p)
     const std::string oid = jstr(p, "oid").empty() ? jstr(p, "id") : jstr(p, "oid");
     const std::string was = jstr(p, "image");
     showForm(oid.empty() ? "New Profile" : "Edit Profile", 420, oid.empty() ? 160 : 326, {}, [st, oid, was](FormDialog &d) {
-        d.enableDefault(!base::trimmed(st->name).empty());
         FormRow birth = field("birth", "Birth date", st->birth, [st](const std::string &t) { st->birth = base::trimmed(t); });
         birth.help = "YYYY-MM-DD, or empty. Your age and birthday are used to improve and personalize music recommendations. Roon never shares your age with anyone.";
-        Rows_ rows = {field("name", "Name", st->name, [st, &d](const std::string &t) {
-                          st->name = t;
-                          d.enableDefault(!base::trimmed(t).empty());
-                      }), birth};
+        Rows_ rows = {needed(field("name", "Name", st->name, [st](const std::string &t) { st->name = t; }), d), birth};
         if (!oid.empty()) {
             const std::string shown = !st->picture.empty() ? "file:" + st->picture : st->noPicture ? "" : was;
             if (!shown.empty())

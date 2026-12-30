@@ -255,6 +255,7 @@ bool Window::handle(const EventRecord &e)
             View *v = m_views[i].get();
             if (!v->shown() || !PtInRect(p, &v->frame))
                 continue;
+            v->pressed(p);
             if (v->takesFocus())
                 focus(v);
             if (IsShowContextualMenuClick(&e))

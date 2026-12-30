@@ -33,6 +33,7 @@ public:
     virtual void paint() {}
     virtual void over() {}   // on top of a control, after the Control Manager drew it
     virtual void placed() {}
+    virtual void pressed(Point) {}   // a click on it is coming, and the focus with it
     virtual bool click(const EventRecord &, Point) { return false; }
     virtual void contextual(const EventRecord &, Point) {}
     virtual bool key(const EventRecord &, char) { return false; }

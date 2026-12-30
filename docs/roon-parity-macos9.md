@@ -33,7 +33,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-21 | Ctrl+Y: History | Menu bar keys, type to select | done App.cpp:756 (History in the Go menu (menu only)) |
 | SH-22 | Ctrl+, : Settings | Menu bar keys, type to select | done App.cpp:736 (Preferences, Cmd-;) |
 | SH-23 | Ctrl+I: edit the thing on the page | Menu bar keys, type to select | done App.cpp:702 (Item menu navigation and actions are there.) |
-| SH-24 | Transport keys: SPACE / MEDIAPLAYPAUSE play-pause, MEDIAPLAY, MEDIAPAUSE, ^J / MEDIAPREVIOUSTRACK / MEDIAREVERSE previous, ^K / MEDIANEXTTRACK / ME... | Menu bar keys, type to select | in the code App.cpp (Space, Cmd-arrows, Cmd-. for stop; media keys n/a) |
+| SH-24 | Transport keys: SPACE / MEDIAPLAYPAUSE play-pause, MEDIAPLAY, MEDIAPAUSE, ^J / MEDIAPREVIOUSTRACK / MEDIAREVERSE previous, ^K / MEDIANEXTTRACK / ME... | Menu bar keys, type to select | done App.cpp:788 (Space, Cmd-arrows, Cmd-. for stop; media keys n/a) |
 | SH-25 | Hardware media keys and system volume keys | none | n/a (Mac OS 9 has no media keys an application can take) |
 | SH-26 | Ctrl+Up / Ctrl+Down volume, Ctrl+M mute (+ volume feedback panel) | Menu bar keys, type to select | done App.cpp:131 (Volume steps respect soft and hard limits.) |
 | SH-27 | Escape | Menu bar keys, type to select | done Dialog.cpp:132 (Escape cancels dialogs (also Cmd-.)) |
@@ -100,7 +100,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-87 | Systray / taskbar labels | none | n/a (Mac OS 9 has no tray) |
 | SH-88 | Other host labels | Apple menu, menu bar | not exercised Devices.cpp:343 ("This Mac" for the local host) |
 | SH-89 | App menu entries "About" and "Help" (init.broo:338-348) | Apple menu, menu bar | done App.cpp:641 (About in the Apple menu; Roon's Help link excluded) |
-| SH-90 | Album documents picker | Apple menu, menu bar | in the code AlbumParts.cpp (album documents menu (used at Pages.cpp:614) opens each in the browser) |
+| SH-90 | Album documents picker | Apple menu, menu bar | not exercised AlbumParts.cpp:197 (album documents menu (used at Pages.cpp:614) opens each in the browser) |
 | SH-91 | Matter menu shells | none | n/a (system menus) |
 | SH-92 | Connection and startup help links | none | excluded (Roon identity: marketing / legal) |
 | SH-93 | Sidebar and support links | none | excluded (Roon identity: marketing / legal) |
@@ -391,7 +391,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-58 | Top tracks "view all" page | Artist page | done Pages.cpp:1463 |
 | DT-59 | menu_artist_view_all | Artist page | done Pages.cpp:1413 (View All Tracks and View All Albums.) |
 | DT-60 | Recommended / latest / appearances albums | Artist page | done Pages.cpp:1232 |
-| DT-61 | Featured collaboration and "Performing the music of" strips | Artist page | in the code Pages.cpp |
+| DT-61 | Featured collaboration and "Performing the music of" strips | Artist page | done Pages.cpp:1617 |
 | DT-62 | People strips | Artist page | done Pages.cpp:1572 |
 | DT-63 | "In their prime" | Artist page | done Pages.cpp:1574 |
 | DT-64 | Composer: top performers, conductors, ensembles | Artist page | done Pages.cpp:1569 (Tiles open the artist filtered to this composer.) |
@@ -416,7 +416,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-83 | Drops web view PoC | none | n/a (dev/test) |
 | DT-84 | Drops modal PoC | none | n/a (dev/test) |
 | DT-85 | Drops lifecycle PoC | none | n/a (dev/test) |
-| DT-86 | Artist picker popup | Artist page | in the code Editors.cpp |
+| DT-86 | Artist picker popup | Artist page | done Editors.cpp:110 |
 | DT-87 | Performer bio selector | Artist page | in the code Info.cpp |
 | DT-88 | Load, loading and error states | Composition page | not exercised Pages.cpp:592 (backend statusText) |
 | DT-89 | Title, dates, composers, copy title | Composition page | done Pages.cpp:1306 |
@@ -578,7 +578,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-05 | Play / Pause | Player window | done Player.cpp:232 (Play/Pause button, Space; Stop is Cmd-.) |
 | NP-06 | Stop button | Player window | done Player.cpp:286 (Stop is the Player button for streams, and in Controls.) |
 | NP-07 | Next | Player window | done Player.cpp:102 (Next button, Cmd-Right) |
-| NP-08 | Skip and Back placeholders | Player window | in the code App.cpp (Skip replaces Next for skip-only streams.) |
+| NP-08 | Skip and Back placeholders | Player window | not exercised App.cpp:788 (Skip replaces Next for skip-only streams.) |
 | NP-09 | Transport enable/disable from zone flags | Player window | done Player.cpp:285 (buttons follow the zone's can* flags) |
 | NP-10 | Signal-path dot in the footer | Player window | done Player.cpp:232 (Transport commands in Controls.) |
 | NP-11 | Seek bar with waveform | Player window | done Info.cpp:300 (waveform seek bar in Now Playing (as macos9-ui.md places it), plain seek slider in the Player) |
@@ -588,11 +588,11 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-15 | Footer Queue button | Player window | done App.cpp:787 (Window > Queue (Cmd-4)) |
 | NP-16 | Footer zone button | Player window | done Player.cpp:64 (zone popup; the zone's commands are in the Zone menu) |
 | NP-17 | Footer volume button | Player window | different Zones.cpp (Level and Muted show in the Zones list column; volume feedback in the status line.) |
-| NP-18 | Hotkeys named by the footer and volume tooltips | Player window | in the code App.cpp (key equivalents are on the menu items) |
+| NP-18 | Hotkeys named by the footer and volume tooltips | Player window | done App.cpp:788 (key equivalents are on the menu items) |
 | NP-19 | Phone mini player: panel, play/pause/stop | none | n/a (no phone layout) |
 | NP-20 | Phone mini player: progress strip, zone, volume | none | n/a (no phone layout) |
-| NP-21 | Play menu entries and texts | Item menu, play button | in the code ItemMenu.cpp (Play actions include queue times.) |
-| NP-22 | Default and valid actions per category | Item menu, play button | in the code ItemMenu.cpp (the backend's per-category defaults and valid actions) |
+| NP-21 | Play menu entries and texts | Item menu, play button | done ItemMenu.cpp:82 (Play actions include queue times.) |
+| NP-22 | Default and valid actions per category | Item menu, play button | done ItemMenu.cpp:82 (the backend's per-category defaults and valid actions) |
 | NP-23 | Settings "Play actions" overrides and the empty menu | Item menu, play button | in the code Pages.cpp |
 | NP-24 | Play errors | Item menu, play button | in the code App.cpp (the backend's play errors go to the status line) |
 | NP-25 | Page list, filtering and page switching | Now Playing window | done Info.cpp:88 (Left and Right keys change pages.) |
@@ -600,7 +600,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-27 | Now playing page: cover art | Now Playing window | done Info.cpp:592 (Lyrics page is there.) |
 | NP-28 | Title, performers, "More..." | Now Playing window | done Info.cpp:517 (Credits page is there.) |
 | NP-29 | Album line, show date and location | Now Playing window | done Info.cpp:592 (album link and show date/location) |
-| NP-30 | Favorite heart | Now Playing window | in the code App.cpp |
+| NP-30 | Favorite heart | Now Playing window | not exercised App.cpp:816 |
 | NP-31 | "Add album to library" link | Now Playing window | in the code Info.cpp (Add Album to Library when it isn't in it) |
 | NP-32 | Radio: picked by Roon Radio, thumbs | Now Playing window | not exercised Info.cpp:677 (Picked by Roon Radio with I Like It and Skip It.) |
 | NP-33 | Work parts: "Part X of Y", chips, "N more..." | Now Playing window | in the code Queue.cpp (Play Now and Play From Here.) |
@@ -608,9 +608,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-35 | Dynamic range and the loudness menu | Now Playing window | done Info.cpp:736 (Dynamic range with Learn more) |
 | NP-36 | Internet radio channel on Now Playing | Now Playing window | done Info.cpp:712 (Station facts, Add/Remove My Live Radio and link.) |
 | NP-37 | Audio input on Now Playing (Roon Connect, line input) | Now Playing window | not exercised Info.cpp:376 (Audio input source and Stop.) |
-| NP-38 | Disc page | Now Playing window | in the code Info.cpp (Disc art page.) |
+| NP-38 | Disc page | Now Playing window | done Info.cpp:37 (Disc art page.) |
 | NP-39 | "Artist photo" page (type Clean) | Now Playing window | done Info.cpp:36 |
-| NP-40 | Gallery strip and PDFs | Now Playing window | in the code Info.cpp (Pictures and PDF buttons.) |
+| NP-40 | Gallery strip and PDFs | Now Playing window | not exercised Info.cpp:651 (Pictures and PDF buttons.) |
 | NP-41 | Lyrics page | Now Playing window | done Lyrics.cpp (line larger and in the middle, in step with the music; also in the Player) |
 | NP-42 | Credits page | Now Playing window | done Info.cpp:603 (Label in credits links to albums.) |
 | NP-43 | Composition page | Now Playing window | done Info.cpp:616 (title, Composed by, description texts) |
@@ -620,7 +620,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-47 | Bio page | Now Playing window | done Info.cpp:582 |
 | NP-48 | Bio performer selector menu | Now Playing window | done Info.cpp:37 (Performers menu) |
 | NP-49 | Background and blur options per page | Now Playing window | different (No blurred backgrounds on Mac OS 9.) |
-| NP-50 | Rotating album art ("Album art: Cycle through gallery") | Now Playing window | in the code Info.cpp (Pictures rotate.) |
+| NP-50 | Rotating album art ("Album art: Cycle through gallery") | Now Playing window | not exercised Info.cpp:450 (Pictures rotate.) |
 | NP-51 | Customize dialog | Now Playing window | done Info.cpp:513 (Customize pages dialog.) |
 | NP-52 | Track ⋮ menu on Now Playing | Now Playing window | done Info.cpp:380 (the track's item and contextual menu) |
 | NP-53 | Close button | Now Playing window | done Info.cpp:376 (window close box; "Nothing is playing." when empty) |
@@ -662,7 +662,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-89 | Mute per endpoint | Player and Zones windows, volume | done Zones.cpp:27 (Mute checkbox per output) |
 | NP-90 | Mute all / UnMute all | Player and Zones windows, volume | done App.cpp:590 (Controls > Mute mutes/unmutes every output of the zone) |
 | NP-91 | Fixed and unavailable controls | Player and Zones windows, volume | done Zones.cpp:26 (Level column says Fixed, Unavailable or Not available.) |
-| NP-92 | Standby and zone buttons row | Player and Zones windows, volume | in the code App.cpp (Zone menu entries are there.) |
+| NP-92 | Standby and zone buttons row | Player and Zones windows, volume | done App.cpp:842 (Zone menu entries are there.) |
 | NP-93 | Volume limits nag | Player and Zones windows, volume | done Zones.cpp:62 (Volume limits strip with Set Limits….) |
 | NP-94 | Volume limits tip | Player and Zones windows, volume | different (One-time tip left out.) |
 | NP-95 | Volume OSD | Player and Zones windows, volume | different App.cpp (Volume feedback in the status line.) |
@@ -926,7 +926,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-22 | Editorial sources | Preferences: General | done Preferences.cpp:131 |
 | ST-23 | dialog_metadata_localization_preferences | Preferences: General | different Preferences.cpp (Move Up and Move Down instead of drag.) |
 | ST-24 | dialog_metadata_content_preferences | Preferences: General | different Preferences.cpp (Move Up and Move Down instead of drag.) |
-| ST-25 | Album page preferences: track numbers, playlist links, track tag links | Preferences: General | in the code Pages.cpp (Track numbers, playlist and tag lines on the album page.) |
+| ST-25 | Album page preferences: track numbers, playlist links, track tag links | Preferences: General | done Pages.cpp:797 (Track numbers, playlist and tag lines on the album page.) |
 | ST-26 | Show library counts for recordings | Preferences: General | done Pages.cpp:794 (Recording counts follow the setting.) |
 | ST-27 | Artist page preferences: Essentials | Preferences: General | done Preferences.cpp:122 |
 | ST-28 | Show Drops creation suggestions | Preferences: General | done Preferences.cpp:155 |
@@ -938,23 +938,23 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-34 | MQA preference | Preferences: General | done Preferences.cpp:147 |
 | ST-40 | Dialog with live preview | Preferences: album display | different Preferences.cpp (Check boxes without a preview tile.) |
 | ST-41 | Listen later, favorite and banned badges | Preferences: album display | done Pages.cpp:385 (Listen Later, favorite and banned in the cover note.) |
-| ST-42 | Pick badge and rating | Preferences: album display | in the code Pages.cpp (Pick and rating stars in the cover note.) |
+| ST-42 | Pick badge and rating | Preferences: album display | done Pages.cpp:379 (Pick and rating stars in the cover note.) |
 | ST-43 | In library, TIDAL, explicit and compilation badges | Preferences: album display | done Pages.cpp:393 (In library, TIDAL, explicit and compilation in the cover note.) |
 | ST-44 | Qobuz, KKBOX, nugs and MQA badges | Preferences: album display | in the code Pages.cpp (Qobuz, KKBOX, nugs and MQA in the cover note.) |
-| ST-45 | Live and bootleg badges | Preferences: album display | in the code Pages.cpp (Live and Bootleg in the cover note.) |
+| ST-45 | Live and bootleg badges | Preferences: album display | done Pages.cpp:388 (Live and Bootleg in the cover note.) |
 | ST-46 | Album format and dynamic range | Preferences: album display | done Pages.cpp:389 (Format with dynamic range in the cover note.) |
-| ST-47 | Album version | Preferences: album display | in the code Pages.cpp (Version in the cover note.) |
+| ST-47 | Album version | Preferences: album display | done Pages.cpp:397 (Version in the cover note.) |
 | ST-50 | Folders list | Preferences: Storage | done Preferences.cpp:201 |
 | ST-51 | Row status lines | Preferences: Storage | done Preferences.cpp:227 (Status, counts and offline sentences; Edit button.) |
 | ST-52 | iTunes Libraries (legacy) section | Preferences: Storage | not exercised Preferences.cpp:238 |
-| ST-53 | Location menu | Preferences: Storage | in the code Preferences.cpp |
+| ST-53 | Location menu | Preferences: Storage | done Preferences.cpp:228 |
 | ST-54 | Remove folder confirmation | Preferences: Storage | not exercised Preferences.cpp:230 |
 | ST-55 | Add folder | Preferences: Storage | not exercised Preferences.cpp:201 |
 | ST-56 | dialog_edit_location (Add / Edit storage location) | Preferences: Storage | done Library.cpp:185 (Choose button changes the folder when editing.) |
 | ST-57 | Ignored paths | Preferences: Storage | done Library.cpp:185 (Several patterns separated by semicolons.) |
 | ST-58 | Automatic rescan interval and Schedule | Preferences: Storage | in the code Library.cpp (Rescan interval and schedule for network shares only.) |
 | ST-59 | Folder chooser | Preferences: Storage | different Library.cpp (Folders-only list with Up button and path; Add Network Share is in Storage.) |
-| ST-60 | New folder | Preferences: Storage | in the code Library.cpp (errors come as backend messages) |
+| ST-60 | New folder | Preferences: Storage | not exercised Library.cpp:106 (errors come as backend messages) |
 | ST-61 | win_confirm_legacy_itunes_remove | Preferences: Storage | not exercised Preferences.cpp ("I understand" check box.) |
 | ST-62 | Add network share | Preferences: Storage | done Library.cpp:223 |
 | ST-63 | dialog_settings_folders (Folders dialog from the importer) | Preferences: Storage | in the code Transfer.cpp (Open Preferences goes to Storage.) |
@@ -964,7 +964,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-70 | Service status lists | Preferences: Services | done Preferences.cpp:286 |
 | ST-71 | Sign in / sign out / edit account of a service | Preferences: Services | not exercised Library.cpp:752 |
 | ST-72 | Streaming quality and "Sync library now" (inside the account dialog) | Preferences: Services | not exercised Preferences.cpp:287 |
-| ST-73 | Scrobble tracks from Live Radio | Preferences: Services | in the code Preferences.cpp |
+| ST-73 | Scrobble tracks from Live Radio | Preferences: Services | done Preferences.cpp:292 |
 | ST-80 | Accept connections from remotes | Preferences: Setup | not exercised Preferences.cpp:329 |
 | ST-81 | Find Roon OS | Preferences: Setup | done Preferences.cpp:344 (Name or model, version, serial, Open button, Searching state.) |
 | ST-82 | Server name | Preferences: Setup | done Preferences.cpp:324 |
@@ -990,7 +990,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-105 | Listening port, Reset, advanced | Preferences: Roon ARC | not exercised Preferences.cpp:375 (Hostname, MAC, IPv6 and IPv4.) |
 | ST-106 | dialog_roon_mobile_confirm_deauthorize | none | n/a (nothing in Roon 2.75 opens it) |
 | ST-110 | Profile list and select | Preferences: Profiles | done Preferences.cpp:459 |
-| ST-111 | New profile | Preferences: Profiles | in the code Preferences.cpp (Birth date explanation and validation.) |
+| ST-111 | New profile | Preferences: Profiles | done Preferences.cpp:405 (Birth date explanation and validation.) |
 | ST-112 | Edit profile | Preferences: Profiles | done Preferences.cpp:405 (Picture add and remove; Last.fm and ListenBrainz are under Services.) |
 | ST-113 | Delete profile | Preferences: Profiles | not exercised Preferences.cpp (Full warning, cannot be undone.) |
 | ST-120 | Play actions pane | Preferences: Play Actions | done Preferences.cpp:468 |
@@ -1042,7 +1042,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-207 | Copyright info | none | excluded (Roon identity: marketing / legal) |
 | ST-208 | The Team | none | excluded (Roon Labs' team list: Loom shows its own credits) |
 | ST-209 | Software serial and developer unlock | none | n/a (dev/test) |
-| ST-210 | Keyboard shortcuts list | Help > Keyboard Shortcuts | in the code App.cpp (made from the menus) |
+| ST-210 | Keyboard shortcuts list | Help > Keyboard Shortcuts | done App.cpp:292 (made from the menus) |
 | ST-220 | Settings help | none | excluded (Roon identity: marketing / legal) |
 | ST-221 | Playlist folder delete | Preferences | not exercised PageBar.cpp (Counts and "permanently deleted" warning.) |
 | ST-222 | Live Radio "Add station" chooser | Preferences | different PageBar.cpp (Add Station and Browse Live Radio are two buttons instead of a chooser.) |
@@ -1089,7 +1089,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-036 | Entry dismiss "Dismiss from this list" (#31) | Item menu, contextual menu | not exercised ItemMenu.cpp:70 |
 | ED-037 | Entries ban / unban "Ban this track" / "Unban this ..." (#32) | Item menu, contextual menu | not exercised ItemMenu.cpp:70 |
 | ED-038 | Queue header ⋮ entries (queue picker, tag, export) | Item menu, contextual menu | done Queue.cpp:346 (Add to Playlist, Add to Tag and Export for upcoming or played.) |
-| ED-039 | Queue ⋮ radio switches and debug id (phone layout) | Item menu, contextual menu | in the code Queue.cpp (in the desktop Roon Radio submenu) |
+| ED-039 | Queue ⋮ radio switches and debug id (phone layout) | Item menu, contextual menu | not exercised Queue.cpp:305 (in the desktop Roon Radio submenu) |
 | ED-040 | Bar shell: count, clear, Escape | Item menu, status line | done App.cpp:731 (Count in status line; Select None is Shift-Command-A.) |
 | ED-041 | Count drop-down "Select all" / "Select none" | Item menu, status line | done Grid.cpp:76 (also Grid.cpp:326 and Browser.cpp:774 (whole query)) |
 | ED-042 | Play split button and its menu | Item menu, status line | done ItemMenu.cpp:244 |

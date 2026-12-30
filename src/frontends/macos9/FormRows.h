@@ -25,6 +25,8 @@ inline FormRow field(std::string id, std::string label, std::string text, std::f
 {
     return {.kind = FormRow::Kind::Text, .id = std::move(id), .label = std::move(label), .text = std::move(text), .secret = secret, .entered = std::move(fn)};
 }
+// A text the dialog can't do without: its default button waits for it.
+FormRow needed(FormRow row, Dialog &d);
 inline FormRow number(std::string id, std::string label, double value, double least, double most, std::string unit, std::function<void(double)> fn)
 {
     return {.kind = FormRow::Kind::Number, .id = std::move(id), .label = std::move(label), .unit = std::move(unit), .value = value, .least = least, .most = most, .set = std::move(fn)};

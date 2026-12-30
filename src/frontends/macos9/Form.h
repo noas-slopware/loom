@@ -29,7 +29,8 @@ struct FormRow {
     std::function<void(int)> chosen = {};
     std::string text = {}, unit = {};                   // Text; Note, Fact: the text itself
     bool secret = false;
-    std::function<void(const std::string &)> entered = {};
+    std::function<void(const std::string &)> entered = {};   // when the field is left
+    std::function<void(const std::string &)> typing = {};    // at every change until then
     double value = 0, least = 0, most = 0, step = 1;    // Number, Slide
     std::function<void(double)> set = {};
     std::vector<Action> actions = {};                   // Buttons
@@ -60,6 +61,8 @@ protected:
     void scrolled() override;
 
 private:
+    void typed();
+    void pressed(Point p) override;
     struct Laid {
         int top, height, control, helpTop;   // `control`: the height of its first part
         std::vector<Piece> label, help;
@@ -87,6 +90,8 @@ private:
     void act(const std::function<void()> &run);
     int m_editing = -1;
     int m_down = -1;      // the button that is pressed
+    int m_moved = 0;      // how far what is being clicked went when the text before it was taken
+    bool m_gone = false;  // it isn't there anymore
     TextField *m_field;
 };
 

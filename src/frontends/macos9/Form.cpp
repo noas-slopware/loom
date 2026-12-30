@@ -78,6 +78,15 @@ Form::Form(Window &w) : Scroller(w), m_field(w.add<TextField>())
     m_field->passesReturn = dynamic_cast<Dialog *>(&w);
     m_field->tabbed = [this](bool back) { return editNext(back); };
     m_field->left = [this] { stopEditing(true); };
+    m_field->changed = [this] { typed(); };
+}
+
+void Form::typed()
+{
+    if (m_editing < 0)
+        return;
+    if (const auto typing = m_rows[size_t(m_editing)].typing)
+        typing(m_field->text());
 }
 
 bool Form::editNext(bool back)
@@ -133,6 +142,7 @@ void Form::set(std::vector<FormRow> rows)
             m_field->show(false);
         else
             scrolled();
+        typed();
     }
     contentChanged();
 }
@@ -419,9 +429,34 @@ void Form::drawRow(size_t i, const Rect &r)
 
 // ---- the mouse
 
+// Taking the text that was being typed can make the rows anew, with a line more or less: the click is still for what was
+// under the mouse.
+void Form::pressed(Point p)
+{
+    m_moved = 0;
+    m_gone = false;
+    const int v = p.v - inner().top + offset();
+    size_t at = 0;
+    while (at < m_laid.size() && (v < m_laid[at].top || v >= m_laid[at].top + m_laid[at].height))
+        ++at;
+    if (m_editing < 0 || at >= m_laid.size())
+        return;
+    const std::string key = rowKey(m_rows, at);
+    const int top = m_laid[at].top - offset();
+    stopEditing(true);
+    for (size_t i = 0; i < m_rows.size() && i < m_laid.size(); ++i)
+        if (rowKey(m_rows, i) == key) {
+            m_moved = m_laid[i].top - offset() - top;
+            return;
+        }
+    m_gone = true;
+}
+
 bool Form::clickContent(const EventRecord &e, Point p)
 {
-    stopEditing(true);
+    if (std::exchange(m_gone, false))
+        return true;
+    p.v = short(p.v + m_moved);
     for (size_t i = 0; i < m_laid.size(); ++i) {
         const FormRow &row = m_rows[i];
         if (p.v < m_laid[i].top || p.v >= m_laid[i].top + m_laid[i].control || !row.enabled)
@@ -493,6 +528,8 @@ void Form::press(size_t i, size_t button)
     const Port port(window.port());
     Rect b = buttonBoxes(i)[button];
     OffsetRect(&b, inner().left, short(inner().top - offset()));
+    Rect under = b;   // the mouse
+    OffsetRect(&under, 0, short(-m_moved));
     const Action a = m_rows[i].actions[button];
     if (a.menu) {
         Point at = {b.bottom, b.left};
@@ -504,7 +541,7 @@ void Form::press(size_t i, size_t button)
     while (StillDown()) {
         Point p;
         GetMouse(&p);
-        const bool now = PtInRect(p, &b);
+        const bool now = PtInRect(p, &under);
         if (const int down = now ? int(button) : -1; down != m_down) {
             m_down = down;
             redrawContent(m_laid[i].top - 2, m_laid[i].top + m_laid[i].height + 2);

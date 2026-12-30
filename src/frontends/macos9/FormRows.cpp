@@ -17,6 +17,13 @@ std::vector<Option> optionsOf(const Json &list)
     return out;
 }
 
+FormRow needed(FormRow row, Dialog &d)
+{
+    row.typing = [&d](const std::string &t) { d.enableDefault(!base::trimmed(t).empty()); };
+    row.typing(row.text);
+    return row;
+}
+
 FormRow choice(std::string id, std::string label, const std::vector<Option> &options, const Json &now, std::function<void(const Json &)> fn)
 {
     FormRow row{.kind = FormRow::Kind::Choice, .id = std::move(id), .label = std::move(label)};

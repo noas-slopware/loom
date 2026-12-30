@@ -62,7 +62,8 @@ void chooseCoreFolder(bool dropbox, std::function<void(const std::string &, cons
     call("storageDrives", Json{{"dropbox", dropbox}});
     const ListDialog l = listDialog("Choose a Folder on the Server", 420, 300, {{"Name", 220, [](const Json &r) { return jstr(r, "name"); }}, {"", 130, [](const Json &r) { return jstr(r, "more"); }}}, false);
     const auto inside = [] { return jget(prop("storageBrowse"), "entries").is_array() || !jstr(prop("storageBrowse"), "drive").empty(); };
-    const auto fill = [l, inside] {
+    const auto look = [l, inside] { l.dialog->enable("Remove Drive…", !inside() && jbool(chosenRow(l.table), "share")); };   // a network share that was added once can go again
+    const auto fill = [l, inside, look] {
         const Json &b = prop("storageBrowse");
         Json rows = Json::array();
         if (inside()) {
@@ -78,7 +79,11 @@ void chooseCoreFolder(bool dropbox, std::function<void(const std::string &, cons
         l.table->rows.setList(std::move(rows));
         l.note->set(!inside() ? "Drives" : jbool(b, "restricted") ? "Using this folder is not recommended in Roon." : jstr(b, "path"));
         l.dialog->enableDefault(inside());
+        l.dialog->enable("Up", inside());
+        l.dialog->enable("New Folder…", inside());
+        look();
     };
+    l.table->selectionChanged = look;
     l.table->open = [l](int i, bool) {
         const Json r = l.table->rows.row(i);
         call("storageEntries", Json{{"drive", jstr(r, "drive")}, {"entry", jstr(r, "entry")}});
@@ -89,34 +94,25 @@ void chooseCoreFolder(bool dropbox, std::function<void(const std::string &, cons
         return true;
     });
     l.dialog->cancelButton("Cancel", releaseFolders);
-    l.dialog->sideButton("Up", [inside, dropbox] {
+    l.dialog->sideButton("Up", [dropbox] {
         const Json &b = prop("storageBrowse");
-        if (inside() && !jbool(b, "isRoot"))
+        if (!jbool(b, "isRoot"))
             call("storageEntries", Json{{"drive", jstr(b, "drive")}, {"entry", jstr(b, "entry")}, {"up", 1}});
         else
             call("storageDrives", Json{{"dropbox", dropbox}});
         return false;
     });
-    l.dialog->sideButton("New Folder…", [inside] {
-        if (inside())
-            askText("New Folder", "Name:", "untitled folder", "Create", [drive = jstr(prop("storageBrowse"), "drive"), entry = jstr(prop("storageBrowse"), "entry")](const std::string &n) {
-                call("storageNewFolder", Json{{"drive", drive}, {"entry", entry}, {"name", base::trimmed(n)}});
-            });
-        else
-            SysBeep(1);
+    l.dialog->sideButton("New Folder…", [] {
+        askText("New Folder", "Name:", "untitled folder", "Create", [drive = jstr(prop("storageBrowse"), "drive"), entry = jstr(prop("storageBrowse"), "entry")](const std::string &n) {
+            call("storageNewFolder", Json{{"drive", drive}, {"entry", entry}, {"name", base::trimmed(n)}});
+        });
         return false;
     });
-    // A network share that was added once can go again.
-    l.dialog->sideButton("Remove Drive…", [l, inside] {
+    l.dialog->sideButton("Remove Drive…", [l] {
         const Json r = chosenRow(l.table);
-        if (inside() || !jbool(r, "share")) {
-            SysBeep(1);
-            return false;
-        }
         ask("Are you sure you want to remove " + jstr(r, "name") + "?", "", {{"Cancel"}, {"Remove", [drive = jstr(r, "drive")] { call("storageRemoveShare", Json{{"drive", drive}}); }}});
         return false;
     });
-    l.dialog->needs(l.table);
     l.dialog->watch(std::set<std::string>{"storageBrowse"}, fill);
     l.dialog->layout();
     fill();
@@ -222,18 +218,13 @@ void addShare()
     auto st = std::make_shared<std::map<std::string, std::string>>();
     showForm("Add Network Share", 420, 180, {}, [st](FormDialog &d) {
         const auto line = [&](const char *key, const char *label, bool secret = false) {
-            return field(key, label, (*st)[key], [st, key = std::string(key), &d](const std::string &t) {
-                (*st)[key] = t;
-                d.enableDefault(!base::trimmed((*st)["path"]).empty());
-            }, secret);
+            return field(key, label, (*st)[key], [st, key = std::string(key)](const std::string &t) { (*st)[key] = t; }, secret);
         };
-        FormRow path = line("path", "Network path");
+        FormRow path = needed(line("path", "Network path"), d);
         path.help = "Like //server/share.";
         return Rows_{path, line("username", "User name"), line("password", "Password", true), line("workgroup", "Workgroup")};
     }, [st](FormDialog &d) {
         d.button("Add", [st] {
-            if (base::trimmed((*st)["path"]).empty())
-                return false;
             call("storageAddShare", Json{{"path", (*st)["path"]}, {"username", (*st)["username"]}, {"password", (*st)["password"]}, {"workgroup", (*st)["workgroup"]}});
             return true;
         });

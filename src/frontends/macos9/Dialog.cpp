@@ -50,7 +50,7 @@ void Dialog::button(const std::string &title, std::function<bool()> run)
     auto *b = add<Button>(title, [this, i] { press(i); });
     if (!i)
         b->setDefault(true);
-    m_choices.push_back({b, std::move(run), false});
+    m_choices.push_back({b, std::move(run), false, title});
 }
 
 void Dialog::cancelButton(const std::string &title, std::function<void()> run)
@@ -100,6 +100,13 @@ void Dialog::watch(std::function<bool(const std::set<std::string> &)> which, std
         if (which(names))
             changed();
     });
+}
+
+void Dialog::enable(const std::string &title, bool on)
+{
+    for (const Choice &c : m_choices)
+        if (c.title == title)
+            c.button->enable(on);
 }
 
 void Dialog::enableDefault(bool on)

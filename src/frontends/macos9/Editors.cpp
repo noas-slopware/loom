@@ -781,6 +781,9 @@ void metadataEditor(const std::string &kind, const std::vector<std::string> &oid
             rows.push_back(buttons({{"From Creation Date", take("creation"), known("fromCreation")}, {"From Modification Date", take("modification"), known("fromModification")}}, "",
                                    now.empty() ? "Takes the date from the files." : "Will be the " + now + " date of " + (oids.size() == 1 ? "the file." : "each file.")));
         }
+        for (FormRow &r : rows)
+            if (r.kind == FormRow::Kind::Text)   // the first change counts when it is typed, not when the field is left
+                r.typing = [&d, was = r.text, some = !pending->empty()](const std::string &t) { d.enableDefault(some || t != was); };
         return rows;
     }, [=](FormDialog &d) {
         d.button("Save", [=] {
@@ -1559,11 +1562,7 @@ void askPlaylist(const std::string &title, const std::string &button, const std:
 {
     auto name = std::make_shared<std::string>(called), folder = std::make_shared<std::string>(in);
     showForm(title, 400, 110, {"playlistFolders"}, [name, folder](FormDialog &d) {
-        d.enableDefault(!name->empty());
-        Rows_ rows{field("name", "Name", *name, [name, &d](const std::string &t) {
-            *name = base::trimmed(t);
-            d.enableDefault(!name->empty());
-        })};
+        Rows_ rows{needed(field("name", "Name", *name, [name](const std::string &t) { *name = base::trimmed(t); }), d)};
         if (const auto places = playlistPlaces(); places.size() > 1)
             rows.push_back(choice("folder", "In", places, *folder, [folder, &d](const Json &v) {
                 *folder = v.is_string() ? v.get<std::string>() : std::string();
@@ -1662,12 +1661,8 @@ void addStation()
 {
     const auto url = std::make_shared<std::string>();
     showForm("Add Station", 420, 130, {}, [url](FormDialog &d) {
-        d.enableDefault(!base::trimmed(*url).empty());
         return Rows_{note("Enter the URL of any internet radio stream in MP3, AAC, or FLAC format. You can also enter links to TuneIn stations."),
-                     field("url", "URL", *url, [url, &d](const std::string &t) {
-                         *url = t;
-                         d.enableDefault(!base::trimmed(t).empty());
-                     })};
+                     needed(field("url", "URL", *url, [url](const std::string &t) { *url = t; }), d)};
     }, [url](FormDialog &d) {
         d.button("Continue", [url] {
             if (base::trimmed(*url).empty())
