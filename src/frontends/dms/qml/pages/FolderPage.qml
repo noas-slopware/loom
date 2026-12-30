@@ -499,7 +499,7 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 variant: "tonal"; buttonHeight: Style.buttonHeightXS; iconName: "open_in_new"
                                 text: "Open file"
-                                onClicked: Ui.openExternal(Roon.artBase + "/auxfile/" + row.full.auxFileId)
+                                onClicked: Ui.openDocument(Roon.artBase + "/auxfile/" + row.full.auxFileId, row.full.oid)
                             }
                         }
                         // LB-117: a track's artist, composer and album are links (track_browser_track_artists, the composers, the album).

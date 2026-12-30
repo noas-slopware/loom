@@ -50,6 +50,8 @@ LoomMenu {
     // Edit...: track and album editor, a tag's rename, a genre's editor, a station's editor.
     signal editRequested(string kind, string oid)
     signal renameTag(string oid, string name)
+    // "Set play count" of a track (shell/PlayCountDialog.qml).
+    signal playCountRequested(string oid, string title, int plays)
     signal deleteTag(string oid, string name)
     signal editGenre(string name)
     signal editStation(string key)
@@ -175,6 +177,7 @@ LoomMenu {
         case "viewTracks": return "music_note";
         case "viewAlbums": return "album";
         case "edit": return "edit";
+        case "setPlayCount": return "tag";
         case "hideEssentials": return "visibility_off";
         case "showEssentials": return "visibility";
         case "deleteTag": case "deletePlaylist": return "delete";
@@ -348,6 +351,7 @@ LoomMenu {
         if (id === "share" && !Roon.shareSupport.linkSharing && ["album", "track", "artist"].indexOf(en.call ? en.call.args.kind : root.trackKind) >= 0) { root.shareCardRequested(en.call ? en.call.args.kind : root.trackKind, en.call ? String(en.call.args.oid) : root.trackOid, title, root.head.subtitle || ""); return; }
         if (id === "share" || id === "shareLink") { root.shareRequested(en.call ? en.call.args.kind : root.trackKind, en.call ? String(en.call.args.oid) : root.trackOid, title, { image: root.head.image || "", subtitle: root.head.subtitle || "" }); return; }
         if (id === "export") { root.exportRequested(en.call ? en.call.args.kind : k, en.call ? String(en.call.args.oid) : oid, title); return; }
+        if (id === "setPlayCount") { root.playCountRequested(String(en.oid), title, en.plays || 0); return; }
         if (id === "edit") {
             if (k === "track" || k === "album") root.editRequested(k, root.editOid);
             else if (k === "artist" || k === "composer" || k === "work") root.editRequested(k, oid);

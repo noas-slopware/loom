@@ -120,7 +120,7 @@ TEST_CASE(loomd2Editors)
                                                  {"fields", Json{{"credits", Json{{"adds", Json::array({Json{{"performer", Json{{"name", "Mara Quill"}}},
                                                                                                         {"role", "Mixer"}}})},
                                                                                   {"removes", Json::array()}}}}},
-                                                 {"prefs", Json{{"mainImage", "base"}, {"trackImportDate", "creation"}}}})},  // 10
+                                                 {"prefs", Json{{"mainImage", "base"}, {"trackImportDate", "creation"}, {"displayDiscMetadata", "hide"}}}})},  // 10
         {"artist picker", callArgs("artistPicker", Json{{"filter", "zzzz"}})},                                            // 11
         push("objects again"),                                                                                                 // 12
         {"multi editor 2", callArgs("editLoad", Json{{"kind", "album"}, {"oids", Json::array({"9801", "9803"})}})},            // 13
@@ -163,6 +163,9 @@ TEST_CASE(loomd2Editors)
     // (AlbumEdit{AlbumId 7801, DisplayDiscMetadata (24): EditOptionalVal{EditValue false}}).
     CHECK(jbool(jget(props(17), "coreFeatures"), "displayDiscMetadata") && !jbool(jget(props(14), "coreFeatures"), "displayDiscMetadata"));
     CHECK(!contains(calls(14), "Library::Edit("));
+    // A Core without the feature, a save that does go out (step 10): the rest is sent, the disc preference is left out.
+    CHECK(contains(calls(10), "Library::Edit(Sooloos.Broker.Api.LibraryEdit, Base.ResultCallback)"));
+    CHECK(!contains(calls(10), "01bc7918"));
     CHECK(contains(calls(17), "Library::Edit(Sooloos.Broker.Api.LibraryEdit, Base.ResultCallback)"));
     CHECK(contains(calls(17), "01bc7918"));
 

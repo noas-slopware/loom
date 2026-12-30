@@ -145,7 +145,7 @@ LoomDialog {
                 Row {
                     spacing: Style.spacingS
                     topPadding: visible ? Style.spacingXS : 0
-                    visible: !!row.it.action || row.it.kind === "bgworkStale" || row.hasMore
+                    visible: !!row.it.action || !!row.it.snooze || row.it.kind === "bgworkStale" || row.hasMore
                     LoomButton {
                         visible: !!row.it.action
                         variant: "tonal"
@@ -156,6 +156,14 @@ LoomDialog {
                             root.close();
                             root.openTarget(row.it.action.target || "");
                         }
+                    }
+                    // Storage problems: "Remind me tomorrow", a call loomd names.
+                    LoomButton {
+                        visible: !!row.it.snooze
+                        variant: "text"
+                        buttonHeight: Style.buttonHeightXS
+                        text: row.it.snooze ? row.it.snooze.label : ""
+                        onClicked: Roon.muse(row.it.snooze.call.command, row.it.snooze.call.args)
                     }
                     // Loom's own inline explanation stays next to Roon's info popup.
                     LoomButton {

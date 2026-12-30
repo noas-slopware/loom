@@ -475,6 +475,7 @@ ApplicationWindow {
         // LIB lane hooks: album-rating (hero), album-versions, album-credit-filter, edit-album / edit-track / edit-revert / edit-genre, menu-album-lib / menu-track-lib.
         case "album-versions": navigate("albums", {}); libShot.what = "versions"; libShot.start(); break;
         case "album-credits": navigate("albums", {}); libShot.what = "credits"; libShot.start(); break;
+        case "album-copyedits": case "album-documents": case "track-playcount": navigate("albums", {}); libShot.what = name; libShot.start(); break;
         case "album-creditfilter": navigate("albums", {}); libShot.what = "creditfilter"; libShot.start(); break;
         case "album-hidden": navigate("albums", {}); libShot.what = "hidden"; libShot.start(); break;
         case "edit-album": case "edit-track": case "edit-genre": case "edit-revert": case "edit-file": case "edit-file-fire": navigate("albums", {}); libShot.what = name; libShot.start(); break;
@@ -1146,6 +1147,9 @@ ApplicationWindow {
             const page = pageLoader.item, tr = (Roon.album.tracks || [])[0] || {};
             if (what === "versions") { page.tab = "versions"; page.contentY = 400; }
             else if (what === "credits") page.tab = "credits";
+            else if (what === "album-copyedits") { page.tab = "versions"; page.shotCopyEdits(); }
+            else if (what === "album-documents") page.shotDocuments();
+            else if (what === "track-playcount") playCountDlg.get().begin(tr.oid, tr.title, tr.plays || 0);
             else if (what === "creditfilter") { page.creditFilter = { key: "10186590", name: "Various Artists" }; page.tab = "tracks"; }
             else if (what === "edit-file" || what === "edit-file-fire") { win.openEditor("album", Roon.album.oid); win.editHook(what); }
             else if (what === "edit-genre") { menuGenreEditor.get().genre = "Pop"; menuGenreEditor.get().open(); }
@@ -1912,6 +1916,7 @@ ApplicationWindow {
         onExportRequested: (kind, oid, title) => exportDlg.get().openForItem(kind, oid, title)
         onQueuePicker: what => queuePickerDlg.get().begin(what)
         onEditRequested: (kind, oid) => win.openEditor(kind, oid)
+        onPlayCountRequested: (oid, title, plays) => playCountDlg.get().begin(oid, title, plays)
         onRenameTag: (oid, name) => nameDialog.get().askCall("Rename tag", name, "Save", n => Roon.renameTag(oid, n))
         onDeleteTag: (oid, name) => nameDialog.get().confirmCall("Delete 1 tag", "Are you sure you want to delete the tag \"" + name + "\"?", "Yes", () => Roon.deleteTag(oid))
         onEditGenre: name => { menuGenreEditor.get().genre = name; menuGenreEditor.get().open(); }
@@ -1993,6 +1998,7 @@ ApplicationWindow {
     Lazy { id: deleteDlg; DeleteDialog {} }
     // Edit album… / Edit track… (Ctrl+I): the metadata editor.
     Lazy { id: editorDlg; EditorDialog {} }
+    Lazy { id: playCountDlg; PlayCountDialog {} }
     function openEditor(kind, oid) { if (oid) editorDlg.get().openFor(kind, oid); }
     // Several tracks or albums: Roon's multi editor (the item menu's Edit... of a selection).
     Lazy { id: multiEditDlg; MultiEditorDialog {} }

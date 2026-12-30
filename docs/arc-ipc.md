@@ -176,6 +176,7 @@ the last one that was in ARC mode, with `--arc`.
 | `languagesChanged` `editorialChanged` `prefsChanged` | same | the first two set ARC's `browseSettings`; open pages, lists, Now Playing and the queue are read again |
 | `discoverLoad` `discoverClear` | absent | `discover` |
 | `loomReleaseCheck` | translated | GitHub's newest release; fills `loomRelease` |
+| `continueListeningPlay` `continueListeningDismiss` `continueListeningSet` | absent | `zones`; ARC has its own, `arc:continueFrom` and `arc:dismissContinueListening` |
 | `yearOnRecordOpen` `yearOnRecordClose` `yearOnRecordSavePlaylist` `yearOnRecordPlay` `yearOnRecordListenLater` `yearOnRecordSoundtrack` | absent | `yearOnRecord`; Roon doesn't offer it in ARC |
 | `artistExtrasLoad` `essentialsDeckLoad` `essentialsDeckClear` `essentialsHiddenCount` `essentialsHide` `essentialsListenLater` `essentialsShowAll` | absent | `essentials` |
 | `listeningDetails` `listeningDetailsClear` | absent | `listeningDetails` |
@@ -210,12 +211,12 @@ the last one that was in ARC mode, with `--arc`.
 | `bookmarkAdd` `bookmarkAddPage` `bookmarkDelete` `bookmarkMove` `bookmarkOpen` `bookmarkRename` | absent | `bookmarks` |
 | `itemExport` `exportRun` `exportCancel` `exportRunClear` `exportCleanUp` `exportPauseAll` `exportResumeAll` `spreadsheetExport` | absent | `files` |
 | `importFiles` `importDuplicates` `importDuplicatesDismiss` `importLocationSet` `importSettingsLoad` `importSettingsSet` `importStatusClear` | absent | `files` |
-| `skippedFilesLoad` `skippedFilesExport` | absent | `files` |
+| `skippedFilesLoad` `skippedFilesExport` `documentOpened` | absent | `files` |
 | `albumImages` `albumImagesClear` `albumSetMainImage` `albumPick` `reportJunk` `libHide` `libReAnalyze` `libReIdentify` `libReScan` | absent | `metadataEdit` |
 | `albumizerAddTracks` `albumizerClear` `albumizerFindMissing` `albumizerMergeDiscs` `albumizerMoveDisc` `albumizerMoveTrack` `albumizerMoveTracks` `albumizerOrganize` `albumizerRemoveDiscs` `albumizerRemoveTracks` `albumizerRenumberDiscs` `albumizerRenumberTracks` `albumizerRevert` `albumizerSave` `albumizerSelectDisc` `albumizerSetDisc` `albumizerSetTrack` `albumizerSortAll` `albumizerSortDiscs` `albumizerSortTracks` `albumizerStart` | absent | `metadataEdit` |
 | `identifyAddRow` `identifyBack` `identifyChoose` `identifyClear` `identifyEditRow` `identifyEdition` `identifyMoveFile` `identifyRevertToTags` `identifySave` `identifySearch` `identifyStart` `identifyUseFileTags` `discIdentifyBack` `discIdentifySearch` `discIdentifyStart` `discIdentifyUseFileTags` | absent | `metadataEdit` |
 | `editClear` `editLoad` `editPicker` `editPickerClear` `editRevert` `editSave` `artistPicker` `artistPickerClear` `loadGenreEdit` `saveGenreEdit` | absent | `metadataEdit` |
-| `mergeClear` `mergeCommit` `mergeLoad` `unmerge` `versionsGroup` `versionsMakePrimary` `versionsRemove` | absent | `metadataEdit` |
+| `mergeClear` `mergeCommit` `mergeLoad` `unmerge` `versionsGroup` `versionsMakePrimary` `versionsRemove` `albumCopyEdits` `trackPlayCount` | absent | `metadataEdit` |
 
 ## Calls: Cores, profiles and settings (call)
 
@@ -229,7 +230,7 @@ the last one that was in ARC mode, with `--arc`.
 | `createProfile` `deleteProfile` `editProfile` `renameProfile` `profileScrobbleRadio` | absent | `profileEdit` |
 | `accountSignIn` `accountSignInCode` `accountSignInCancel` `accountSignOut` `accountRetry` `accountRefresh` `accountUseMachine` `accountLater` `onboardingNext` `onboardingBack` `onboardingSkip` `serviceSignIn` `serviceSignInCancel` `serviceSignInClear` `serviceLogin` `serviceSignOut` `serviceRetry` `serviceEnable` | absent | `coreAdmin`; ARC signs in to its own account (`arc:login`) and the services belong to the server |
 | `coreLoad` `corePref` `corePreferredStreamingService` `coreAddHqPlayer` `coreSetEnableServer` `coreSetEnableSqueezebox` `coreSetMachineName` `coreSetSongcastSubnet` `coreSetUpdateMode` `coreVersionCheck` `coreVersionUpdate` `arcSetPort` `arcTestConnectivity` | absent | `coreAdmin` |
-| `maintenanceLoad` `libraryCleanUp` `libraryMappingsLoad` `libraryMappingsClear` `genreMappingHide` `genreMappingReset` `genreMappingSet` `analysisSet` `rescan` `listenLaterThreshold` `serviceSetStreamQuality` `serviceSyncLibrary` | absent | `coreAdmin` |
+| `maintenanceLoad` `maintenanceExport` `storageIssueSnooze` `libraryCleanUp` `libraryMappingsLoad` `libraryMappingsClear` `genreMappingHide` `genreMappingReset` `genreMappingSet` `analysisSet` `rescan` `listenLaterThreshold` `serviceSetStreamQuality` `serviceSyncLibrary` | absent | `coreAdmin` |
 | `storageAdd` `storageAddShare` `storageCloseBrowse` `storageDisable` `storageDrives` `storageEdit` `storageEnable` `storageEntries` `storageNewFolder` `storageRefresh` `storageRemove` `storageRemoveShare` `storageRescan` `storageSetImportLocation` | absent | `coreAdmin` |
 | `backupDelete` `backupDeleteCancel` `backupDeleteClose` `backupDeleteRetry` `backupNowAutomatic` `backupNowManual` `backupRestore` `backupRestoreClear` `backupScheduleAdd` `backupScheduleEdit` `backupScheduleRemove` `backupsFind` | absent | `coreAdmin` |
 | `authorizeExtension` `deauthorizeExtension` `revokeAuthorization` `autoApproveChanged` `extensionSettingsButton` `extensionSettingsClose` `extensionSettingsOpen` `extensionSettingsSave` `roonOsScan` `shellRefresh` | absent | `coreAdmin` |
@@ -292,6 +293,7 @@ default. No next, previous or seek while one plays.
 
 | Prop | State | Notes |
 |---|---|---|
+| `continueListening` | absent | `zones`; ARC has its own, `arc:continueListening` |
 | `album` `artist` `work` `genre` `mix` | translated | see "Where page fields come from" |
 | `home` `homeStatsMore` | translated | no `stats` counts before the browsers are loaded |
 | `loomRelease` | same | the answer to `loomReleaseCheck` |
@@ -338,7 +340,7 @@ default. No next, previous or seek while one plays.
 | `composerCredits` `composersClassicalOnly` `showTrackNumbers` `showPlaylistLinks` `showTagLinks` `homeStatsPeriod` `listenLaterOnHome` | same | |
 | `nowPlayingPages` `nowPlayingLyrics` `nowPlayingFormat` `lyricsFromDms` `lyricsRoonFallback` `playlistsInRail` `railStartsExpanded` `radioPopups` | same | |
 | `mprisStatus` | translated | from `arcd`'s own MPRIS service |
-| `coreVersionMismatch` `corePrefs` `serverSettings` `storage` `storageBrowse` `backups` `libraryMaintenance` `libraryMappings` `listenLaterPrefs` `serviceLogins` `signIn` `onboarding` `roonOs` `extensions` `extensionAuthorizations` `autoApproveExtensions` `manualCoreHost` `webDisplayUrl` | absent | `coreAdmin` |
+| `coreFeatures` `coreVersionMismatch` `corePrefs` `serverSettings` `storage` `storageBrowse` `backups` `libraryMaintenance` `libraryMappings` `listenLaterPrefs` `serviceLogins` `signIn` `onboarding` `roonOs` `extensions` `extensionAuthorizations` `autoApproveExtensions` `manualCoreHost` `webDisplayUrl` | absent | `coreAdmin` |
 | `updates` | absent | `loomUpdates` |
 | `alerts` `coreMessages` | absent | `coreMessages` |
 

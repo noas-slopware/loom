@@ -149,6 +149,9 @@ qt_add_qml_module(loom-dms
         qml/shell/DisplaysDialog.qml
         qml/shell/DisplayRows.qml
         qml/shell/AlertsDialog.qml
+        qml/shell/CopyEditsDialog.qml
+        qml/shell/PlayCountDialog.qml
+        qml/pages/ContinueCell.qml
         qml/shell/ShareDialog.qml
         qml/shell/ExportDialog.qml
         qml/shell/QueuePartsDialog.qml

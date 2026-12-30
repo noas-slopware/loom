@@ -33,7 +33,8 @@ LoomDialog {
         id: pf
         property string key
         property string text
-        visible: root.imp[key] !== undefined
+        property var options: [{ text: "Prefer Roon metadata", value: false }, { text: "Prefer file", value: true }]
+        visible: root.imp[key] !== undefined && root.imp[key] !== null
         width: parent ? parent.width : 0
         readonly property bool stacked: width < 420
         height: visible ? (stacked ? pfText.implicitHeight + g.implicitHeight + Style.spacingS : Math.max(44, pfText.implicitHeight + Style.spacingS)) : 0
@@ -56,7 +57,7 @@ LoomDialog {
             anchors.verticalCenter: pf.stacked ? undefined : parent.verticalCenter
             buttonHeight: Style.buttonHeightXS
             value: !!root.imp[pf.key]
-            options: [{ text: "Prefer Roon metadata", value: false }, { text: "Prefer file", value: true }]
+            options: pf.options
             onSelected: v => root.set(pf.key, v)
         }
     }
@@ -114,6 +115,7 @@ LoomDialog {
     Pref { key: "AlbumPreferLocalProductCode"; text: "Product code" }
     Pref { key: "AlbumPreferLocalCatalogNumber"; text: "Catalog number" }
     Section { text: "Metadata preferences for discs" }
+    Pref { key: "DisplayDiscMetadata"; text: "Display disc metadata"; options: [{ text: "Display", value: true }, { text: "Hide", value: false }] }
     Pick { key: "DiscPreferLocalImage"; text: "Disc artwork"; options: [{ value: "metadata", label: "Prefer Roon metadata" }, { value: "local", label: "Prefer file" }, { value: "best", label: "Prefer best" }] }
     Pref { key: "DiscPreferLocalTitle"; text: "Disc title" }
     Pref { key: "DiscPreferLocalReleaseDate"; text: "Disc year" }

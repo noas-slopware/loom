@@ -41,6 +41,8 @@ DFlickable {
     }
     function pickTrack(t) { const o = String(t.oid || ""); if (o !== "") trackSel.toggle(o, { oid: o }); }
     function closeSelection() { trackSel.close(); }
+    function shotCopyEdits() { copyEdits.get().begin(root.album, (root.album.versions || []).filter(v => v.library)); }
+    function shotDocuments() { albumDocs.get().openWith(root.album.documents || []); }
     function shotPick(n) { trackSel.begin(); for (let i = 0; i < n && i < root.shownTracks.length; i++) root.pickTrack(root.shownTracks[i]); }
     Shortcut { sequence: "Ctrl+A"; enabled: root.selecting && root.visible; onActivated: trackSel.selectAll() }
     Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: trackSel.selectNone() }
@@ -398,6 +400,7 @@ DFlickable {
         // Review + facts (Roon's albummetadata: Length, Type, Format, Dynamic range, Version, Released, Recorded, Added).
         AlbumFacts { id: albumFacts }
         Lazy { id: albumDocs; DocumentDialog {} }
+        Lazy { id: copyEdits; CopyEditsDialog {} }
         // dialog_disc_cover: the disc's image on black, a tap shows it full screen (dialog_album_fullscreen).
         Lazy {
             id: discCover
@@ -574,6 +577,13 @@ DFlickable {
                         onClicked: { Roon.muse("versionsGroup", { oids: parent.parent.parent.libraryRows.map(v => v.oid) }); root.picked = ({}); }
                     }
                 }
+            }
+            // For the open album when it is one of them; the dialog lists the others.
+            LoomButton {
+                visible: Roon.coreFeatures.copyAlbumEdits === true && parent.libraryRows.length > 1 && parent.libraryRows.some(v => v.current)
+                variant: "tonal"; buttonHeight: Style.buttonHeightS; iconName: "content_copy"
+                text: "Copy edits to another version"
+                onClicked: copyEdits.get().begin(root.album, parent.libraryRows)
             }
             Repeater {
                 model: [{ label: "In your library", lib: true }, { label: "Streaming", lib: false }]

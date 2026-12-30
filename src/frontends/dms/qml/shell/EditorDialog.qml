@@ -127,6 +127,8 @@ LoomDialog {
                         entry: root.draft[fl.modelData]
                         images: fl.modelData === "mainImage" ? root.info.images || [] : []
                         importDate: fl.modelData === "importDate"
+                        yes: fl.modelData === "displayDiscMetadata" ? "Display" : "Yes"
+                        no: fl.modelData === "displayDiscMetadata" ? "Hide" : "No"
                         onChanged: e => root.setEntry(fl.modelData, e)
                         onSetFromFile: w => root.importFrom = w
                         onAddImage: imageDlg.get().begin(fl.modelData)

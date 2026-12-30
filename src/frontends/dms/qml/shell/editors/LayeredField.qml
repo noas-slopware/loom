@@ -19,12 +19,15 @@ Rectangle {
     readonly property string pref: entry !== undefined ? entry.pref : (unit.preference || "meta")
     readonly property var current: entry !== undefined ? (entry.pref === "edit" ? entry.value : layerValue(entry.pref)) : unit.value
     readonly property bool edited: entry !== undefined
+    // A bool's two words.
+    property string yes: "Yes"
+    property string no: "No"
     function layerValue(p) { return p === "meta" ? unit.meta : p === "file" ? unit.file : p === "base" ? unit.base : unit.edit; }
     function has(v) { return v !== null && v !== undefined && v !== ""; }
     function show(v) {
         if (!has(v)) return "No value set";
         switch (unit.kind) {
-        case "bool": return v ? "Yes" : "No";
+        case "bool": return v ? yes : no;
         case "image": return v.width ? v.width + " x " + v.height + (v.format ? " " + v.format : "") : (v.upload ? "New image" : "Image");
         case "grouping": return (v.trackCount === 1 ? "1 track" : (v.trackCount || 0) + " tracks") + ", " + (v.performanceCount === 1 ? "1 performance" : (v.performanceCount || 0) + " performances");
         case "datetime": return String(v).replace("T", " ");
@@ -176,7 +179,7 @@ Rectangle {
         ConnectedButtonGroup {
             buttonHeight: Style.buttonHeightXS
             value: !!root.current
-            options: [{ text: "Yes", value: true }, { text: "No", value: false }]
+            options: [{ text: root.yes, value: true }, { text: root.no, value: false }]
             onSelected: v => root.changed({ pref: "edit", value: v })
         }
     }

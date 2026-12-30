@@ -297,6 +297,11 @@ QtObject {
     }
     // "<title> by <artist>", or the title alone when nobody is named.
     function titleBy(title, artist) { return title && artist ? title + " by " + artist : title || artist || ""; }
+    // An album's PDF. Telling loomd lets it give the Core a picture of the first page, where the Core takes one and has none.
+    function openDocument(url, id) {
+        openExternal(url);
+        if (url && id && Roon.coreFeatures.auxFilePreview === true) Roon.muse("documentOpened", { id: String(id) });
+    }
     function openExternal(url) {
         if (!url)
             return;

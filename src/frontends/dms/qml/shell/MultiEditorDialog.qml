@@ -189,7 +189,7 @@ LoomDialog {
     function changedPrefs() {
         const out = {};
         for (const k of Object.keys(prefDraft)) {
-            if (prefDraft[k] !== "meta" && prefDraft[k] !== "file") continue;
+            if (["meta", "file", "display", "hide"].indexOf(prefDraft[k]) < 0) continue;
             // ImportDate takes "roon" (Prefer Roon import time) or "modification" (the file's modification time).
             out[k] = k === "importDate" ? (prefDraft[k] === "meta" ? "roon" : "modification") : prefDraft[k];
         }
@@ -422,6 +422,28 @@ LoomDialog {
                     LoomButton { variant: pref.cur === "meta" ? "tonal" : "text"; text: "Prefer Roon"; buttonHeight: Style.buttonHeightXS; onClicked: pref.pick("meta") }
                     LoomButton { variant: pref.cur === "file" ? "tonal" : "text"; text: "Prefer file"; buttonHeight: Style.buttonHeightXS; onClicked: pref.pick("file") }
                     LoomIconButton { visible: pref.cur !== ""; iconName: "check"; tooltipText: "Clear"; buttonSize: 32; onClicked: pref.pick("") }
+                }
+            }
+        }
+        // Whether the albums' discs show their own title, cover and date.
+        Column {
+            id: discPref
+            visible: root.isAlbum && Roon.coreFeatures.displayDiscMetadata === true
+            width: parent.width
+            spacing: Style.spacingXS
+            readonly property string cur: root.prefDraft.displayDiscMetadata || ""
+            function pick(v) { const d = Object.assign({}, root.prefDraft); if (v === "" || v === cur) delete d.displayDiscMetadata; else d.displayDiscMetadata = v; root.prefDraft = d; }
+            LineText { width: parent.width; topPadding: Style.spacingS; text: "Set preference for the discs of " + (root.info.count || root.editOids.length) + " " + root.noun + ":"; font.weight: Style.fontWeightMedium }
+            Item {
+                width: parent.width; height: 40
+                LineText { anchors.left: parent.left; anchors.right: discBtns.left; anchors.verticalCenter: parent.verticalCenter; text: "Disc metadata" }
+                Row {
+                    id: discBtns
+                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.spacingXS
+                    LoomButton { variant: discPref.cur === "display" ? "tonal" : "text"; text: "Display"; buttonHeight: Style.buttonHeightXS; onClicked: discPref.pick("display") }
+                    LoomButton { variant: discPref.cur === "hide" ? "tonal" : "text"; text: "Hide"; buttonHeight: Style.buttonHeightXS; onClicked: discPref.pick("hide") }
+                    LoomIconButton { visible: discPref.cur !== ""; iconName: "check"; tooltipText: "Clear"; buttonSize: 32; onClicked: discPref.pick("") }
                 }
             }
         }

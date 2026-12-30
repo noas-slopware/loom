@@ -796,6 +796,43 @@ DFlickable {
             visible: root.tab === "storage"
             width: parent.width
             sourceComponent: Column { id: storageCol; visible: root.tab === "storage"; width: parent.width; spacing: 2
+            // --- What Roon OS says about its drives, where there is something --------------------------
+            Column {
+                id: issues
+                readonly property var rows: Ui.listOf((Roon.storage || {}).issues)
+                visible: rows.length > 0
+                width: parent.width
+                spacing: 2
+                SettingsSectionLabel { text: "Storage problems" }
+                Repeater {
+                    model: issues.rows
+                    delegate: SettingRow {
+                        id: issue
+                        required property var modelData
+                        required property int index
+                        first: index === 0
+                        last: index === issues.rows.length - 1 && !osRow.visible
+                        title: modelData.title || ""
+                        detail: [modelData.drive || "", modelData.text || ""].filter(x => x !== "").join("\n")
+                        detailColor: modelData.severity === "error" && !modelData.snoozed ? Style.error : Style.onSurfaceVariant
+                        trailing: LoomButton {
+                            variant: "tonal"; buttonHeight: Style.buttonHeightXS
+                            text: issue.modelData.snoozed ? "Reminder tomorrow" : "Remind me tomorrow"
+                            enabled: !issue.modelData.snoozed
+                            onClicked: Roon.muse("storageIssueSnooze", { key: issue.modelData.key })
+                        }
+                    }
+                }
+                SettingRow {
+                    id: osRow
+                    visible: !!(Roon.storage || {}).issuesUrl
+                    last: true
+                    interactive: true
+                    title: "Open Roon OS Storage settings"
+                    onClicked: Ui.openExternal(Roon.storage.issuesUrl)
+                    trailing: DIcon { name: "open_in_new"; size: Style.iconSize; color: Style.onSurfaceVariant }
+                }
+            }
             // --- Storage (Roon's Settings > Storage): the folders the Core watches -----------------------
             SettingsSectionLabel { id: storageHead; text: "Folders" }
             SettingsNote { text: "Roon will monitor folders for new music. Your files are left in the folder and won't be copied or modified in any way, unless you explicitly choose to add or delete them from your library." }
@@ -1033,6 +1070,17 @@ DFlickable {
                 value: Roon.prefs.compilationSort
                 options: [{ text: "Use album title", value: "title" }, { text: "Use \"Various Artists\"", value: "various" }]
                 onChosen: v => Roon.setPref("compilationSort", v)
+            }
+
+            // Roon's Continue Listening: the switch is the Core's, for everybody.
+            SettingsSectionLabel { visible: goOnRow.visible; text: "Continue Listening" }
+            ToggleRow {
+                id: goOnRow
+                readonly property var cl: Roon.continueListening || ({})
+                visible: !Roon.arcMode && cl.supported === true
+                first: true; last: true
+                title: "Show Continue Listening on Home"; detail: "For every profile on this Roon Server, in Roon and Roon ARC."
+                checked: cl.enabled === true; onToggled: on => Roon.muse("continueListeningSet", { on: on })
             }
 
             // Listen Later preferences
@@ -1743,20 +1791,13 @@ DFlickable {
                     first: true
                     title: (root.counts.available || 0) + " of " + (root.counts.total || 0) + " files available"
                 }
-                SettingRow {
-                    visible: (root.counts.deleted || 0) > 0
-                    title: root.counts.deleted === 1 ? "Clean up 1 deleted file" : "Clean up " + root.counts.deleted + " deleted files"
-                    detail: "These files have been deleted via Loom, from the filesystem, or removed from a streaming service."
-                }
-                SettingRow {
-                    visible: (root.counts.unconfigured || 0) > 0
-                    title: root.counts.unconfigured === 1 ? "Clean up 1 file that is not Associated with a storage location" : "Clean up " + root.counts.unconfigured + " files that are not Associated with a storage location"
-                    detail: "These files are unavailable because the storage location that they were Associated with no longer exists."
-                }
-                SettingRow {
-                    visible: (root.counts.disabled || 0) > 0
-                    title: root.counts.disabled === 1 ? "Clean up 1 file that is Associated with a disabled Storage location" : "Clean up " + root.counts.disabled + " files that are Associated with disabled Storage locations"
-                    detail: "These files are unavailable because the storage location or account that they were associated is disabled."
+                Repeater {
+                    model: Ui.listOf((root.maint.cleanUp || {}).rows)
+                    delegate: SettingRow {
+                        required property var modelData
+                        title: modelData.label
+                        detail: [modelData.split, modelData.detail].filter(x => !!x).join("\n")
+                    }
                 }
                 SettingRow {
                     last: true
@@ -1768,6 +1809,47 @@ DFlickable {
                         text: "Clean up library"
                         enabled: (root.counts.deleted || 0) + (root.counts.unconfigured || 0) + (root.counts.disabled || 0) > 0
                         onClicked: cleanConfirm.get().open()
+                    }
+                }
+                // The albums those files belong to, and the list as a spreadsheet.
+                Column {
+                    id: lost
+                    readonly property var rows: Ui.listOf((root.maint.cleanUp || {}).albums)
+                    readonly property var ex: root.maint.export || ({})
+                    readonly property bool canExport: Roon.coreFeatures.maintenanceExport === true
+                    property int shown: 5
+                    visible: rows.length > 0
+                    width: parent.width
+                    spacing: 2
+                    SettingsSectionLabel { text: "Albums with deleted or unavailable files" }
+                    SettingsNote { visible: text !== ""; text: (root.maint.cleanUp || {}).note || "" }
+                    SettingRow {
+                        id: lostExport
+                        visible: lost.canExport
+                        first: true
+                        title: "Export this list"
+                        detail: lost.ex.text || "An Excel file in your desktop folder."
+                        detailColor: lost.ex.state === "failed" ? Style.error : Style.onSurfaceVariant
+                        trailing: LoomButton { variant: "tonal"; buttonHeight: Style.buttonHeightXS; iconName: "file_download"; text: "Export to Excel"; enabled: !lost.ex.busy; onClicked: Roon.muse("maintenanceExport") }
+                    }
+                    Repeater {
+                        model: lost.rows.slice(0, lost.shown)
+                        delegate: SettingRow {
+                            required property var modelData
+                            required property int index
+                            first: index === 0 && !lostExport.visible
+                            last: index === lost.rows.length - 1
+                            title: Ui.titleBy(modelData.title, modelData.artist)
+                            detail: [modelData.text || "", Ui.listOf(modelData.tracks).concat(modelData.more || []).join(", ")].filter(x => x !== "").join("\n")
+                        }
+                    }
+                    SettingRow {
+                        id: lostMore
+                        visible: lost.rows.length > lost.shown
+                        interactive: true
+                        last: true
+                        title: "Show " + Math.min(100, lost.rows.length - lost.shown) + " more"
+                        onClicked: lost.shown += 100
                     }
                 }
                 SettingsSectionLabel { text: "Skipped files" }

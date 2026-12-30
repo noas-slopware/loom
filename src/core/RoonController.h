@@ -703,6 +703,14 @@ public:
     QVariantMap signIn() const { return m_signIn; }
     void setSignIn(const QVariantMap &m) { if (m != m_signIn) { m_signIn = m; emit signInChanged(); } }
     void setYearOnRecord(const QVariantMap &m) { if (m != m_yearOnRecord) { m_yearOnRecord = m; emit yearOnRecordChanged(); } }
+    // Which of the newer Roon Server features this Core has, and Roon's Continue Listening session: docs/ipc-protocol.md
+    // "Newer Core features (loomd2)". Calls: muse("continueListeningPlay" / "...Dismiss" / "...Set", {on}).
+    Q_PROPERTY(QVariantMap coreFeatures READ coreFeatures NOTIFY coreFeaturesChanged)
+    QVariantMap coreFeatures() const { return m_coreFeatures; }
+    void setCoreFeatures(const QVariantMap &m) { if (m != m_coreFeatures) { m_coreFeatures = m; emit coreFeaturesChanged(); } }
+    Q_PROPERTY(QVariantMap continueListening READ continueListening NOTIFY continueListeningChanged)
+    QVariantMap continueListening() const { return m_continueListening; }
+    void setContinueListening(const QVariantMap &m) { if (m != m_continueListening) { m_continueListening = m; emit continueListeningChanged(); } }
     // Its music, played by loomd: {state: "" | "playing" | "paused", volume 0..1, muted}. Call: muse("yearOnRecordSoundtrack", {...}).
     Q_PROPERTY(QVariantMap yearOnRecordSound READ yearOnRecordSound NOTIFY yearOnRecordSoundChanged)
     QVariantMap yearOnRecordSound() const { return m_yearOnRecordSound; }
@@ -1350,6 +1358,8 @@ signals:
     void onboardingChanged();
     void signInChanged();
     void yearOnRecordChanged();
+    void coreFeaturesChanged();
+    void continueListeningChanged();
     void yearOnRecordSoundChanged();
     void importLocationsChanged();
     void shareLinkOpenChanged();
@@ -1512,6 +1522,8 @@ private:
     QVariantMap m_onboarding;
     QVariantMap m_signIn;
     QVariantMap m_yearOnRecord;
+    QVariantMap m_coreFeatures;
+    QVariantMap m_continueListening;
     QVariantMap m_yearOnRecordSound;
     QVariantMap m_importLocations;
     QVariantMap m_shareLinkOpen;

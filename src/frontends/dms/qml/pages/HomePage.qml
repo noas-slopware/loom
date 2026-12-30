@@ -80,10 +80,12 @@ DFlickable {
         property var play: null
         property string menuAs: ""
         property var extraHint: ({})
+        property bool showCell: true
         signal activated
         width: 184
         height: 184 + 72
         AlbumCell {
+            visible: card.showCell
             width: parent.width
             onAccent: card.onAccent
             imageKey: card.row.image || ""
@@ -280,7 +282,11 @@ DFlickable {
             readonly property var played: rec.played || root.h.recentPlayed || []
             readonly property var added: rec.added || root.h.recentAdded || []
             width: parent.width
-            visible: played.length + added.length > 0
+            // Roon's Continue Listening goes first in the Played row.
+            readonly property var cl: Roon.continueListening || ({})
+            readonly property bool goOn: !Roon.arcMode && cl.supported === true && cl.enabled === true && !!cl.session
+            readonly property var playedCells: goOn ? [{ kind: "continue" }].concat(Ui.listOf(played)) : played
+            visible: played.length + added.length > 0 || goOn
             title: "Recent activity"
             itemWidth: 184
             itemHeight: 184 + 72
@@ -292,10 +298,14 @@ DFlickable {
             }
             showMore: true
             onMoreClicked: root.openMore("Recent activity: " + (root.recentTab === "played" ? "Played" : "Added"), root.recentTab === "played" ? played : added)
-            model: root.recentTab === "played" ? played : added
+            model: root.recentTab === "played" ? playedCells : added
             delegate: CoverCard {
+                id: recentCell
                 required property var modelData
+                readonly property bool goOn: modelData.kind === "continue"
                 row: modelData
+                showCell: !goOn
+                Loader { active: recentCell.goOn; width: 184; height: 184 + 72; enabled: !homeSel.active; sourceComponent: ContinueCell {} }
                 round: modelData.kind === "artist"
                 onActivated: root.openRow(modelData)
                 play: modelData.kind === "track" && modelData.oid ? () => Roon.trackAction(modelData.oid, "now")
