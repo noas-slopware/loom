@@ -339,7 +339,9 @@ void openItem(const Json &row, const std::string &kind, bool apart)
         return;
     const std::string k = kind.empty() ? jstr(row, "kind") : kind, key = jstr(row, "key"), oid = jstr(row, "oid"), title = firstOf(row, {"title", "name"});
     App &app = App::get();
-    if (k == "album" || k == "show")
+    if (const std::string guest = jstr(row, "openFrom"); (k == "album" || k == "show") && !guest.empty())
+        app.open("album", Json{{"key", key}, {"performer", guest}}, apart);   // from the page of an artist who is a guest on it
+    else if (k == "album" || k == "show")
         app.open("album", Json{{"key", key}}, apart);
     else if (k == "artist" || k == "composer")
         app.open("artist", key.empty() ? Json{{"oid", oid}} : Json{{"key", key}}, apart);
@@ -499,7 +501,7 @@ void Pages::load()
     m_fresh = alone || (!want.empty() && jstr(prop(), id.c_str()) == want);
     m_asked.clear();
     if (m_kind == "album")
-        call("openAlbum", Json{{"key", want}});
+        call("openAlbum", m_args.contains("performer") ? Json{{"key", want}, {"performer", jstr(m_args, "performer")}} : Json{{"key", want}});
     else if (m_kind == "artist")
         call("openArtist", m_args);
     else if (m_kind == "work")
@@ -925,15 +927,12 @@ std::map<std::string, bool> partsOf(const std::string &chosen)
 
 } // namespace
 
-// Whose tracks the album page shows. Opened from the albums an artist made with somebody else: that artist's.
+// Whose tracks the album page shows. Opened from the page of an artist who is a guest on it: theirs.
 std::string Pages::whosePart() const
 {
-    std::string theirs;
-    if (const std::string who = jstr(m_args, "with"); !who.empty())
-        for (const Json &c : asArray(jget(prop(), "credited")))
-            if (jstr(c, "key") == who)
-                theirs = jstr(c, "oid");
-    return chosen("part", theirs);
+    const Json &guest = jget(prop(), "openFocus");
+    const std::string who = jstr(m_args, "performer");
+    return chosen("part", !who.empty() && jstr(guest, "key") == who ? jstr(guest, "oid") : std::string());
 }
 
 void Pages::albumFocus()
@@ -1532,8 +1531,6 @@ Pages::Blocks Pages::artist()
         Block b = covers(id, jstr(g, "title"), jget(g, "albums"), "album");
         const int have = int(asArray(jget(g, "albums")).size());
         b.total = size_t(jint(g, "total"));
-        if (!jstr(g, "collaborator").empty())   // their part in it, as Roon opens it
-            b.open = [with = jstr(a, "key")](const Json &row, bool apart) { App::get().open("album", Json{{"key", jstr(row, "key")}, {"with", with}}, apart); };
         add(out, std::move(b));
         if (!jbool(g, "more") || !whole || !whole(id))
             continue;

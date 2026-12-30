@@ -349,7 +349,7 @@ working in QEMU against a real Core; `different <file> (<how>)` when Mac OS 9 ha
 | DT-17 | Genre and tag chips | Album page | done Pages.cpp:125 |
 | DT-18 | Tabs | Album page | done Pages.cpp:767 (sections of one long page instead of tabs) |
 | DT-19 | Track filter | Album page | done Pages.cpp:610 (Filter This Page filters the tracks, with a no-match line.) |
-| DT-20 | Focus panel (^G) | Album page | done Pages.cpp:927 |
+| DT-20 | Focus panel (^G) | Album page | done Pages.cpp:931 |
 | DT-21 | Disc header and disc actions | Album page | done Pages.cpp:1158 (Disc heads with Play disc; Disc Covers and Other Versions of Disc are in the Album menu.) |
 | DT-22 | Track row: number, title, state marks | Album page | done Pages.cpp:1176 |
 | DT-23 | Track credit info lines and playlists/tags | Album page | done Pages.cpp:1176 (Credit, playlist and tag lines under tracks.) |
