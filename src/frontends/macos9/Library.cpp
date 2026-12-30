@@ -813,16 +813,22 @@ void chooseServer()
     const ListDialog l = listDialog("Choose a Roon Server", 628, 260, {{"", 38, [](const Json &r) { return std::string(jstr(r, "id") == text("coreId") ? "✓" : ""); }, {}, teCenter},
                                                                        {"Name", 148, [](const Json &r) { return jstr(r, "name"); }},
                                                                        {"Status", 112, [](const Json &r) { return jstr(r, "statusText"); }},
-                                                                       {"Version", 194, [](const Json &r) { return jstr(r, "version") + (jstr(r, "osVersion").empty() ? "" : ", " + jstr(r, "osVersion")); }},
+                                                                       {"Version", 194, [](const Json &r) { return jstr(r, "version"); }},
                                                                        {"Address", 104, [](const Json &r) { return jstr(r, "host"); }}}, false);
-    const auto fill = [l] {
-        const Json cores = asArray(prop("cores"));
-        std::string note = cores.empty() ? "No Roon Server found. Make sure it is running and on the same network, or enter its address." : "Servers on your network";
-        for (const Json &r : cores)
-            if (const int64_t seen = base::jint64(r, "lastSeenMs"); seen && jstr(r, "status") == "connectionFailed")
-                note += ". " + jstr(r, "name") + " was last seen " + dayAndTime(seen);
-        l.note->set(note);
-        l.table->rows.setList(cores);
+    // The line above the list: what the columns leave out of the chosen one.
+    const auto about = [l] {
+        const Json r = chosenRow(l.table);
+        const int64_t seen = base::jint64(r, "lastSeenMs");
+        std::string more = jstr(r, "osVersion");
+        if (seen && jstr(r, "status") == "connectionFailed")
+            more += (more.empty() ? "last seen " : ", last seen ") + dayAndTime(seen);
+        l.note->set(asArray(prop("cores")).empty() ? "No Roon Server found. Make sure it is running and on the same network, or enter its address."
+                    : more.empty()                 ? "Servers on your network"
+                                                   : jstr(r, "name") + ": " + more);
+    };
+    const auto fill = [l, about] {
+        l.table->rows.setList(asArray(prop("cores")));
+        about();
     };
     const auto connect = [l](const Json &r) {
         if (jstr(r, "id").empty())
@@ -835,6 +841,7 @@ void chooseServer()
             App::get().close(l.dialog);
     };
     l.dialog->button("Connect", [l, connect] { return connect(chosenRow(l.table)); });
+    l.table->selectionChanged = about;
     l.dialog->needs(l.table);
     l.dialog->cancelButton();
     l.dialog->sideButton("Look Again", [] {
