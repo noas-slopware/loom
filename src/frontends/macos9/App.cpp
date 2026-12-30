@@ -118,6 +118,10 @@ App::App() : prefs(base::paths::stateDir() + "/Mac OS.conf"), backend(base::path
     backend.state.message.connect(m_life, [this](const std::string &text) {
         if (text == "HQPlayer added!")
             ask(text, "To configure your HQPlayer zone, open Audio in Preferences.", {{"OK"}, {"Audio…", [] { preferences("Audio"); }}});
+        else if (text.starts_with("No Audio device selected!"))
+            ask("No Audio device selected!", "Choose an output in the Zones window, then try again.", {{"Zones", [this] { showZones(); }}, {"Cancel"}});
+        else if (const std::string_view loading = "Null Tracks: "; text.starts_with(loading))
+            ask(text.substr(loading.size()), "", {{"OK"}});
         else
             message(text);
     });

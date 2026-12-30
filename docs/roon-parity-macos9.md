@@ -1,8 +1,7 @@
 # Loom Legacy: Roon parity
 
 Every row of `roon-parity.md` and where it lives in `macos9-ui.md`. Status: `planned`; `done <file:line>` when it was seen
-working in QEMU against a real Core; `in the code <file>` when the source was read for it row by row, but that row was not
-looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its own way; `not exercised <file:line>` when the code is there but the test build refuses the call or the test server has nothing to try it with
+working in QEMU against a real Core; `different <file> (<how>)` when Mac OS 9 has its own way; `not exercised <file:line>` when the code is there but the test build refuses the call or the test server has nothing to try it with
 (sign-ins, restores, deletions, Core settings); `n/a (<why>)`; `excluded` (Roon account and identity, as in
 `roon-parity.md`). Loom's own extras are at the end.
 
@@ -82,7 +81,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-69 | Notifications popup | Activity window, status line, alerts | not exercised Info.cpp:293 (Messages window: New tag, body, action button, Dismiss) |
 | SH-70 | Message hero | Activity window, status line, alerts | not exercised App.cpp:512 (hero message as an alert, marked seen, action and Close) |
 | SH-71 | Choose a Roon Server | Connect dialog, browser page while connecting | done Library.cpp:817 (Choose Server dialog shows status, version, system, address.) |
-| SH-72 | Need help finding your Roon Server | Connect dialog, browser page while connecting | in the code Library.cpp (Enter Address with validation, Look Again and Help.) |
+| SH-72 | Need help finding your Roon Server | Connect dialog, browser page while connecting | done Library.cpp:836 (Enter Address with validation, Look Again and Help.) |
 | SH-73 | Starting the local server | none | n/a (Loom never starts a server) |
 | SH-74 | Waiting for the local server | Connect dialog, browser page while connecting | not exercised Browser.cpp:1057 (strip "Waiting for your Roon Server" with Choose a Roon Server… (own body text)) |
 | SH-75 | Waiting for a remote server | Connect dialog, browser page while connecting | done Browser.cpp:1057 (update/legacy/upgrade/incompatible form with Core, Update Now/Relaunch, Retry Now, Choose a Server) |
@@ -94,7 +93,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | SH-81 | Audio device setup wizard | First launch dialogs | different Library.cpp (Devices step opens Preferences in a window via Audio….) |
 | SH-82 | New-onboarding test dialog | none | n/a (dev/test) |
 | SH-83 | iOS lock screen warning | none | n/a (iOS only) |
-| SH-84 | Drop files or folders on the window | Import dialog (drop on a window or the icon) | in the code Drag.cpp (Files dropped on a window are imported.) |
+| SH-84 | Drop files or folders on the window | Import dialog (drop on a window or the icon) | done Drag.cpp:45 (Files dropped on a window are imported.) |
 | SH-85 | Duplicate files found | Import dialog (drop on a window or the icon) | not exercised Transfer.cpp:164 (Duplicates list is there.) |
 | SH-86 | Import location picker | Import dialog (drop on a window or the icon) | not exercised Transfer.cpp:113 (Import dialog shows location, free space, offline reason and Storage….) |
 | SH-87 | Systray / taskbar labels | none | n/a (Mac OS 9 has no tray) |
@@ -174,7 +173,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | HM-54 | Discover reload (^R) | Discover page | done Browser.cpp:1290 (Reload button and View > Refresh (Cmd-R)) |
 | HM-55 | Version-incompatible banner | none | n/a (Roon 2.75 never shows it) |
 | HM-56 | Discover view-all grid | none | n/a (design sample, no caller) |
-| HM-57 | Explore genre view-all | Discover page, more | in the code Pages.cpp |
+| HM-57 | Explore genre view-all | Discover page, more | not exercised Pages.cpp:1255 |
 | HM-58 | Listen Later page header and counts | Listen Later page | done Browser.cpp:147 (Item count in the status line.) |
 | HM-59 | Listen Later empty states | Listen Later page | done Browser.cpp:149 (Empty and all-caught-up texts are there.) |
 | HM-60 | Listen Later row | Listen Later page | different Browser.cpp (List columns and menus instead of tiles.) |
@@ -404,7 +403,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | DT-71 | All albums page | Artist page | done Pages.cpp:1291 (Groups expand in place, View menu filters and focuses, badges as text.) |
 | DT-72 | All album versions page | none | n/a (nothing in Roon 2.75 opens it) |
 | DT-73 | Generic view-all page | Artist page | done Pages.cpp:1986 |
-| DT-74 | Other view-all pages | Artist page | in the code Pages.cpp (All these strips are on the page; their missing filter is counted at DT-73.) |
+| DT-74 | Other view-all pages | Artist page | done Pages.cpp:1986 (All these strips are on the page; their missing filter is counted at DT-73.) |
 | DT-75 | Essentials strip (Drops) | Artist page | done Pages.cpp:1411 |
 | DT-76 | Hide / show Essentials | Artist page | not exercised Pages.cpp:1423 (Hide link at Pages.cpp:947; setting at Preferences.cpp:109) |
 | DT-77 | Essentials deck player | Artist page | different Extras.cpp (Menus and windows instead of the card deck: a table with Play, Stop and Listen Later.) |
@@ -594,16 +593,16 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-21 | Play menu entries and texts | Item menu, play button | done ItemMenu.cpp:82 (Play actions include queue times.) |
 | NP-22 | Default and valid actions per category | Item menu, play button | done ItemMenu.cpp:82 (the backend's per-category defaults and valid actions) |
 | NP-23 | Settings "Play actions" overrides and the empty menu | Item menu, play button | done Pages.cpp:718 |
-| NP-24 | Play errors | Item menu, play button | in the code App.cpp (the backend's play errors go to the status line) |
+| NP-24 | Play errors | Item menu, play button | not exercised App.cpp:121 ("No Audio device selected!" and tracks still loading are alerts, the rest goes to the status line) |
 | NP-25 | Page list, filtering and page switching | Now Playing window | done Info.cpp:88 (Left and Right keys change pages.) |
 | NP-26 | Page icon bar and Customize button | Now Playing window | done Info.cpp:370 (page popup and Customize… button instead of the icon bar) |
 | NP-27 | Now playing page: cover art | Now Playing window | done Info.cpp:592 (Lyrics page is there.) |
 | NP-28 | Title, performers, "More..." | Now Playing window | done Info.cpp:517 (Credits page is there.) |
 | NP-29 | Album line, show date and location | Now Playing window | done Info.cpp:592 (album link and show date/location) |
 | NP-30 | Favorite heart | Now Playing window | not exercised App.cpp:816 |
-| NP-31 | "Add album to library" link | Now Playing window | in the code Info.cpp (Add Album to Library when it isn't in it) |
+| NP-31 | "Add album to library" link | Now Playing window | not exercised Info.cpp:680 (Add Album to Library when it isn't in it) |
 | NP-32 | Radio: picked by Roon Radio, thumbs | Now Playing window | not exercised Info.cpp:677 (Picked by Roon Radio with I Like It and Skip It.) |
-| NP-33 | Work parts: "Part X of Y", chips, "N more..." | Now Playing window | in the code Queue.cpp (Play Now and Play From Here.) |
+| NP-33 | Work parts: "Part X of Y", chips, "N more..." | Now Playing window | not exercised Queue.cpp:83 (Play Now and Play From Here.) |
 | NP-34 | Format and quality line | Now Playing window | done Info.cpp:735 (Format fact, following the "Show the track's format" setting) |
 | NP-35 | Dynamic range and the loudness menu | Now Playing window | done Info.cpp:736 (Dynamic range with Learn more) |
 | NP-36 | Internet radio channel on Now Playing | Now Playing window | done Info.cpp:712 (Station facts, Add/Remove My Live Radio and link.) |
@@ -658,7 +657,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | NP-85 | Endpoint list and rename | Player and Zones windows, volume | done Zones.cpp:38 (outputs listed under a grouped zone; renaming in Zone Settings (Devices.cpp:529)) |
 | NP-86 | Level slider | Player and Zones windows, volume | done Player.cpp:64 |
 | NP-87 | + and - buttons | Player and Zones windows, volume | done App.cpp:131 (Limits respected.) |
-| NP-88 | Incremental volume (no level) | Player and Zones windows, volume | in the code App.cpp (Volume feedback in the status line.) |
+| NP-88 | Incremental volume (no level) | Player and Zones windows, volume | not exercised App.cpp:583 (Volume feedback in the status line.) |
 | NP-89 | Mute per endpoint | Player and Zones windows, volume | done Zones.cpp:27 (Mute checkbox per output) |
 | NP-90 | Mute all / UnMute all | Player and Zones windows, volume | done App.cpp:590 (Controls > Mute mutes/unmutes every output of the zone) |
 | NP-91 | Fixed and unavailable controls | Player and Zones windows, volume | done Zones.cpp:26 (Level column says Fixed, Unavailable or Not available.) |
@@ -720,12 +719,12 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ZN-39 | Volume adjustment when loudness is unknown | Zone Settings dialog | done Devices.cpp:618 |
 | ZN-40 | Audio devices of the zone | Zone Settings dialog | different Devices.cpp (One group per endpoint with facts; no product line art.) |
 | ZN-41 | DEVICE INFO link | Zone Settings dialog | different Devices.cpp (Device Info is in the Audio preferences device menu rather than on the zone card.) |
-| ZN-42 | Auto Standby button | Zone Settings dialog | in the code Devices.cpp |
+| ZN-42 | Auto Standby button | Zone Settings dialog | not exercised Devices.cpp:88 |
 | ZN-43 | Volume Limits button | Zone Settings dialog | done Devices.cpp:163 (Volume Limits disabled for Fixed or None.) |
 | ZN-44 | Device Setup button | Zone Settings dialog | done Devices.cpp:163 |
 | ZN-45 | Volume limits tip | Zone Settings dialog | done Zones.cpp:62 (Set Limits button in the Zones window suggests and opens the limits.) |
 | ZN-46 | Auto standby popup | Device Setup dialog | different Devices.cpp (Pop-up menu instead of slider; no device art.) |
-| ZN-47 | Standby delay choices | Device Setup dialog | in the code Devices.cpp |
+| ZN-47 | Standby delay choices | Device Setup dialog | not exercised Devices.cpp:100 |
 | ZN-48 | Volume limits popup frame | Device Setup dialog | different Devices.cpp (Typed number fields instead of a slider; no device art.) |
 | ZN-49 | Comfort limit | Device Setup dialog | done Devices.cpp:113 |
 | ZN-50 | Safety limits | Device Setup dialog | done Devices.cpp:115 |
@@ -780,7 +779,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ZN-98 | Identify the product while enabling (naming flow) | Preferences: Audio | not exercised Devices.cpp:213 |
 | ZN-99 | Status line | Preferences: Audio | done Devices.cpp:379 |
 | ZN-100 | Rename the zone of a device | Preferences: Audio | not exercised Devices.cpp:307 (Rename Zone... in the More menu) |
-| ZN-101 | HDMI display badge | Preferences: Audio | in the code Devices.cpp (text, no badge) |
+| ZN-101 | HDMI display badge | Preferences: Audio | not exercised Devices.cpp:364 (text, no badge) |
 | ZN-102 | Output name and system output text | Preferences: Audio | done Devices.cpp:314 |
 | ZN-103 | Connection caption | Preferences: Audio | done Devices.cpp:343 |
 | ZN-104 | Uncertified Roon Ready device | Preferences: Audio | not exercised Devices.cpp:375 ("(Uncertified)" suffix; explanation in Device Info) |
@@ -843,7 +842,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | MU-24 | "Remove filter" | MUSE window | done Muse.cpp:665 |
 | MU-25 | "Add filter" button and dialog_dsp_add_item | MUSE window | done Muse.cpp:486 (pop-up menu, no icons) |
 | MU-26 | Add-filter type keys and labels | MUSE window | done Muse.cpp:530 (labels come from the backend) |
-| MU-27 | Editor pane when a kind has no panel | MUSE window | in the code Muse.cpp (Intro shown for kinds without a panel.) |
+| MU-27 | Editor pane when a kind has no panel | MUSE window | not exercised Muse.cpp:658 (Intro shown for kinds without a panel.) |
 | MU-30 | Explanation text | MUSE window: headroom | done Muse.cpp:665 |
 | MU-31 | Headroom adjustment (dB) | MUSE window: headroom | done Muse.cpp:302 |
 | MU-32 | Show clipping indicator | MUSE window: headroom | done Muse.cpp:302 |
@@ -894,7 +893,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | MU-77 | Clear selected preset | MUSE window: headphone EQ | done Muse.cpp:650 (Clear is enabled with a selected preset.) |
 | MU-78 | Export to Parametric EQ dialog_ohd_export_to_parametric | MUSE window: headphone EQ | not exercised Muse.cpp:671 |
 | MU-79 | Custom repo dialog_ohd_custom_url and Clear Custom Repo | MUSE window: headphone EQ | not exercised Muse.cpp:735 (Custom repository address field and Clear Custom Repository.) |
-| MU-80 | Load status and errors | MUSE window: headphone EQ | in the code Muse.cpp |
+| MU-80 | Load status and errors | MUSE window: headphone EQ | not exercised Muse.cpp:658 |
 | MU-81 | Attribution | MUSE window: headphone EQ | done Muse.cpp:716 ("Preset created by" and "Distributed by OPRA from Roon".) |
 | MU-82 | Audeze presets list | none | excluded (Roon's Audeze product pictures, client artwork) |
 | MU-83 | Audeze "Customize": mix and filter type | MUSE window: Audeze, Radiance, Sonarworks | done Muse.cpp:302 (generic controls; option descriptions not shown) |
@@ -940,7 +939,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-41 | Listen later, favorite and banned badges | Preferences: album display | done Pages.cpp:385 (Listen Later, favorite and banned in the cover note.) |
 | ST-42 | Pick badge and rating | Preferences: album display | done Pages.cpp:379 (Pick and rating stars in the cover note.) |
 | ST-43 | In library, TIDAL, explicit and compilation badges | Preferences: album display | done Pages.cpp:393 (In library, TIDAL, explicit and compilation in the cover note.) |
-| ST-44 | Qobuz, KKBOX, nugs and MQA badges | Preferences: album display | in the code Pages.cpp (Qobuz, KKBOX, nugs and MQA in the cover note.) |
+| ST-44 | Qobuz, KKBOX, nugs and MQA badges | Preferences: album display | done Pages.cpp:388 (in the cover note; seen with MQA, the other services have no account here) |
 | ST-45 | Live and bootleg badges | Preferences: album display | done Pages.cpp:388 (Live and Bootleg in the cover note.) |
 | ST-46 | Album format and dynamic range | Preferences: album display | done Pages.cpp:389 (Format with dynamic range in the cover note.) |
 | ST-47 | Album version | Preferences: album display | done Pages.cpp:397 (Version in the cover note.) |
@@ -957,9 +956,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-60 | New folder | Preferences: Storage | not exercised Library.cpp:106 (errors come as backend messages) |
 | ST-61 | win_confirm_legacy_itunes_remove | Preferences: Storage | not exercised Preferences.cpp ("I understand" check box.) |
 | ST-62 | Add network share | Preferences: Storage | done Library.cpp:223 |
-| ST-63 | dialog_settings_folders (Folders dialog from the importer) | Preferences: Storage | in the code Transfer.cpp (Open Preferences goes to Storage.) |
-| ST-64 | Add music dialog | Preferences: Storage | in the code Transfer.cpp (Storage button adds a folder.) |
-| ST-65 | Import location picker | Preferences: Storage | in the code Transfer.cpp (Storage button adds a location.) |
+| ST-63 | dialog_settings_folders (Folders dialog from the importer) | Preferences: Storage | done Transfer.cpp:105 (Open Preferences goes to Storage.) |
+| ST-64 | Add music dialog | Preferences: Storage | done Transfer.cpp:118 (Storage button adds a folder.) |
+| ST-65 | Import location picker | Preferences: Storage | done Transfer.cpp:119 (Storage button adds a location.) |
 | ST-66 | popup_filesystementry | none | n/a (nothing in Roon 2.75 opens it) |
 | ST-70 | Service status lists | Preferences: Services | done Preferences.cpp:286 |
 | ST-71 | Sign in / sign out / edit account of a service | Preferences: Services | not exercised Library.cpp:752 |
@@ -984,9 +983,9 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ST-96 | Enable local RAATServer | none | n/a (a later stage) |
 | ST-100 | Intro | Preferences: Roon ARC | done Preferences.cpp:362 |
 | ST-101 | Status block | Preferences: Roon ARC | done Preferences.cpp:362 |
-| ST-102 | Tailscale remote access | Preferences: Roon ARC | in the code Preferences.cpp |
+| ST-102 | Tailscale remote access | Preferences: Roon ARC | not exercised Preferences.cpp:391 |
 | ST-103 | Perform Connectivity Test | Preferences: Roon ARC | not exercised Preferences.cpp:373 |
-| ST-104 | Diagnostics for support | Preferences: Roon ARC | in the code Preferences.cpp |
+| ST-104 | Diagnostics for support | Preferences: Roon ARC | not exercised Preferences.cpp:408 |
 | ST-105 | Listening port, Reset, advanced | Preferences: Roon ARC | not exercised Preferences.cpp:375 (Hostname, MAC, IPv6 and IPv4.) |
 | ST-106 | dialog_roon_mobile_confirm_deauthorize | none | n/a (nothing in Roon 2.75 opens it) |
 | ST-110 | Profile list and select | Preferences: Profiles | done Preferences.cpp:459 |
@@ -1204,7 +1203,7 @@ looked at on its own in QEMU; `different <file> (<how>)` when Mac OS 9 has its o
 | ED-151 | Track grouping editor | Identify dialog | not exercised Editors.cpp:1109 |
 | ED-152 | Albumizer: add tracks | Identify dialog | not exercised Editors.cpp:952 |
 | ED-153 | Albumizer: find missing tracks | Identify dialog | not exercised Editors.cpp:952 |
-| ED-154 | Albumizer: merge discs | Identify dialog | in the code Editors.cpp |
+| ED-154 | Albumizer: merge discs | Identify dialog | done Editors.cpp:1202 |
 | ED-155 | Albumizer: move tracks | Identify dialog | done Editors.cpp:1228 |
 | ED-156 | Albumizer: confirm fix duplicates | Identify dialog | done Editors.cpp:1163 |
 | ED-157 | Albumizer: renumber warning | Identify dialog | done Editors.cpp:1248 |

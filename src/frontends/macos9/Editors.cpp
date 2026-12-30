@@ -1162,6 +1162,7 @@ void groupTracks(const Json &start)
             if (jint(x, "mediaNumber") == current)
                 tracks->rows.setList(asArray(jget(x, "tracks")));
         raw->enableDefault(!all.empty() && !jbool(p, "saving"));
+        raw->enable("Revert…", jbool(p, "isEdited"));
         raw->layout();
         const auto back = [current] { call("albumizerSelectDisc", Json{{"disc", current}}); };
         const Json &fix = jget(p, "confirmFixDuplicates"), &sure = jget(p, "confirmSave");
@@ -1185,19 +1186,20 @@ void groupTracks(const Json &start)
         const auto at = discs->selection();
         const int count = discs->rows.count(), first = at.empty() ? -1 : at[0], media = at.empty() ? 0 : jint(discs->rows.row(first), "mediaNumber");
         Json chosen = Json::array();
-        int moved = 0;
-        for (int i : at) {
+        for (int i : at)
             chosen.push_back(jint(discs->rows.row(i), "mediaNumber"));
-            moved += jint(discs->rows.row(i), "trackCount");
-        }
         const auto move = [first](int by) { return [first, by] { call("albumizerMoveDisc", Json{{"from", first}, {"to", first + by}}); }; };
         Entries into;
         for (const Json &t : asArray(jget(p, "discs"))) {
             Json from = Json::array();
-            for (const Json &c : chosen)
-                if (c != jget(t, "mediaNumber"))
-                    from.push_back(c);
-            into.push_back({.text = "Merge " + counted(moved, "track") + " into " + jstr(t, "title"), .run = [from, to = jint(t, "mediaNumber")] { call("albumizerMergeDiscs", Json{{"discs", from}, {"to", to}}); }, .enabled = !from.empty()});
+            int moved = 0;
+            for (int i : at)
+                if (const Json &x = discs->rows.row(i); jint(x, "mediaNumber") != jint(t, "mediaNumber")) {
+                    from.push_back(jint(x, "mediaNumber"));
+                    moved += jint(x, "trackCount");
+                }
+            if (!from.empty())
+                into.push_back({.text = "Merge " + counted(moved, "track") + " into " + jstr(t, "title"), .run = [from, to = jint(t, "mediaNumber")] { call("albumizerMergeDiscs", Json{{"discs", from}, {"to", to}}); }});
         }
         Entries out = {{.text = "Move Disc Up", .run = move(-1), .enabled = at.size() == 1 && first > 0}, {.text = "Move Disc Down", .run = move(1), .enabled = at.size() == 1 && first + 1 < count},
                        {.text = "Set Disc Number…", .run = [media] { askNumber("Disc Number", "Number:", media, [media](int n) { call("albumizerSetDisc", Json{{"disc", media}, {"mediaNumber", n}}); }); }, .enabled = at.size() == 1},
@@ -1273,8 +1275,7 @@ void groupTracks(const Json &start)
         return false;
     });
     raw->sideButton("Revert…", [] {
-        if (jbool(prop("albumizer"), "isEdited"))
-            ask("Revert all changes made here?", "", {{"Cancel"}, {"Revert", [] { call("albumizerRevert"); }}});
+        ask("Revert all changes made here?", "", {{"Cancel"}, {"Revert", [] { call("albumizerRevert"); }}});
         return false;
     });
     raw->framed = {discs, tracks};
