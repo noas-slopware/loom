@@ -767,7 +767,9 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base, const std::
                 return true;   // not all here yet; the next FLUSH tries again
             std::set<int> discs;
             std::map<int, std::string> discTitles;
-            if (const RoonObject *discList = g.object(al->ref("Discs"))) {
+            // "Disc metadata: Hide": Roon's plain "Disc N" headers, whatever the files or Roon say about the discs.
+            const bool plainDiscs = al->field("HidesDiscMetadata").toBool();
+            if (const RoonObject *discList = plainDiscs ? nullptr : g.object(al->ref("Discs"))) {
                 for (const Value &dm : discList->items) {
                     const int num = dm.get("MediaNumber").toInt();
                     const std::string dt = loom::base::trimmed(dm.get("Title").toString());
@@ -781,7 +783,7 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base, const std::
                 discs.insert(dn);
                 discTrackCounts[dn] += 1;
                 discLengths[dn] += t->field("LengthSeconds").toInt();
-                if (!discTitles.contains(dn)) {
+                if (!plainDiscs && !discTitles.contains(dn)) {
                     const std::string mt = loom::base::trimmed(t->str("MediaTitle"));
                     if (!mt.empty())
                         discTitles[dn] = mt;
@@ -978,6 +980,7 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base, const std::
                 album["genres"] = genres;
                 album["discs"] = int(discs.size());
                 album["multiDisc"] = multiDisc;
+                album["hidesDiscMetadata"] = plainDiscs;
                 Json discHeaders = Json::object();
                 for (int dn : discs) {
                     Json h = Json::object();

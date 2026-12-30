@@ -85,6 +85,7 @@ add_library(loom_daemon2 STATIC
     live/LiveHomeMore2.cpp
     live/LiveBrowse2.cpp
     live/HomeTexts2.h
+    live/FeatureTexts2.h live/FeatureTexts2.cpp live/DocumentPreview2.h live/DocumentPreview2.cpp live/LiveFeatures2.cpp
     live/YearOnRecord2.h live/YearOnRecord2.cpp live/LiveYearOnRecord2.cpp
     live/Soundtrack2.h live/Soundtrack2.cpp live/SoundPipeWire2.cpp
     live/LiveNpEssentials2.h live/LiveNpEssentials2.cpp

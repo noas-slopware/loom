@@ -1498,6 +1498,15 @@ TEST_CASE(gapSignaturesMatchTypeDirectory)
         {libraryRefsCall("ReScan", "AlbumBase", {1}), api + "Library::ReScan(" + en + api + "AlbumBase>, " + res + ")"},
         {libraryRefsCall("ReScan", "TrackBase", {1}), api + "Library::ReScan(" + en + api + "TrackBase>, " + res + ")"},
         {setProfileRating(prof, 1, 7), api + "Library::SetProfileRating(System.Sooid, " + api + "AlbumBase, int?, " + res + ")"},
+        {setProfilePlayCount(prof, 1, 7), api + "Library::SetProfilePlayCount(System.Sooid, " + api + "TrackBase, int?, " + res + ")"},
+        {copyAlbumEdits(1, 2), api + "Library::CopyAlbumEdits(" + api + "AlbumBase, " + api + "AlbumBase, " + res + "<System.Collections.Generic.IList<string>>)"},
+        {exportMaintenanceAlbums(), api + "Library::ExportMaintenanceAlbums(" + res + "<" + api + "DumpToExcelResult>)"},
+        {setAuxFilePreview(1, "x"), api + "Library::SetAuxFilePreview(" + api + "AuxFile, System.Byte[], " + res + ")"},
+        {getContinueListening(prof, "z"), api + "Transport::GetContinueListening(System.Sooid, string, " + res + "<string>)"},
+        {playContinueListening(1, prof, "z"), api + "Transport::PlayContinueListening(" + api + "Zone, System.Sooid, string, " + res + ")"},
+        {dismissContinueListening(prof, "z", 1), api + "Transport::DismissContinueListening(System.Sooid, string, System.DateTime, " + res + ")"},
+        {settingsSetContinueListeningEnabled(true), api + "Settings::SetContinueListeningEnabled(bool)"},
+        {locationsSnoozeStorageIssue("k"), api + "Locations::SnoozeStorageIssue(string)"},
         {getAlternateAlbumVersions({1}), api + "Library::GetAlternateAlbumVersions(" + en + api + "AlbumBase>, " + res + "<System.Collections.Generic.IList<" + api + "AlternateAlbumVersion>>)"},
         {deleteHistory({1}), api + "Library::DeleteHistory(" + en + api + "HistoryPlayBase>)"},
         {moveHistory({1}, 2), api + "Library::MoveHistory(" + en + api + "HistoryPlayBase>, " + api + "Profile, " + res + ")"},
@@ -1563,6 +1572,16 @@ TEST_CASE(gapSignaturesMatchTypeDirectory)
     CHECK(setupCommit().reply && setProfileRating(prof, 1, {}).reply && moveHistory({1}, 2).reply);
 }
 
+// An entry of struct-schemas-extra.json replaces the catalog's whole type: none may hide a member the catalog has.
+TEST_CASE(newerMembersAreKnown)
+{
+    for (const char *type : {"AlbumEdit", "AlbumEditInfo", "LibrarySettingsEdit", "LibrarySettingsInfo"}) {
+        const auto *schema = structSchema(std::string("Sooloos.Broker.Api.") + type);
+        REQUIRE(schema);
+        CHECK_MSG(std::ranges::any_of(*schema, [](const auto &m) { return m.shortName == "DisplayDiscMetadata"; }), type);
+    }
+}
+
 TEST_CASE(gapArgumentBytes)
 {
     using namespace calls;
@@ -1570,6 +1589,10 @@ TEST_CASE(gapArgumentBytes)
     // 901 = 0x8705.
     CHECK_EQ(setProfileRating(prof, 901, 7).args, Args().sooid(prof).data() + fromHex("8705" "01" "07"));
     CHECK_EQ(setProfileRating(prof, 901, std::nullopt).args, Args().sooid(prof).data() + fromHex("8705" "00"));
+    CHECK_EQ(setProfilePlayCount(prof, 901, 7).args, Args().sooid(prof).data() + fromHex("8705" "01" "07"));
+    CHECK_EQ(setProfilePlayCount(prof, 901, std::nullopt).args, Args().sooid(prof).data() + fromHex("8705" "00"));
+    CHECK_EQ(toHex(copyAlbumEdits(901, 7).args), "8705" "07");
+    CHECK(!settingsSetContinueListeningEnabled(true).reply && !locationsSnoozeStorageIssue("k").reply);
     CHECK_EQ(toHex(libraryRefsCall("ReScan", "AlbumBase", {901, 902}).args), "05" "02" "8705" "8706");
     CHECK_EQ(toHex(deleteHistory({901}).args), "03" "01" "8705");
     CHECK_EQ(toHex(moveHistory({901}, 7).args), "03" "01" "8705" "07");
@@ -1691,7 +1714,7 @@ TEST_CASE(gapLibraryEditEncoding)
         const Bytes point = wrap(typeId(dup), BinaryWriter().flexInt(5).flexLong(901).flexInt(0));
         auto ae = [&](uint64_t id, const Bytes &u) {
             BinaryWriter b;
-            b.flexInt(1).flexLong(id).flexInt(25).raw(u).flexInt(0);
+            b.flexInt(1).flexLong(id).flexInt(26).raw(u).flexInt(0);   // DuplicateOf
             return wrap(typeId(api + "AlbumEdit"), b);
         };
         BinaryWriter le;
@@ -1745,17 +1768,17 @@ TEST_CASE(gapStructsAndShelves)
     BinaryWriter lcrit;
     lcrit.flexInt(1).flexInt(1).flexInt(7).boolean(true).integer(100).flexInt(0);
     CHECK_EQ(toHex(bl.args), toHex(Args().sooid(prof).data() + wrap(typeId(api + "RadioBrowseCriteria"), lcrit)));
-    // All 44 members of LibrarySettingsEdit (TypeDirectory.cs:8582), the Disc* ones included.
-    CHECK_EQ(structSchema(api + "LibrarySettingsEdit")->size(), size_t(44));
+    // All 45 members of LibrarySettingsEdit (TypeDirectory.cs of build 1732), DisplayDiscMetadata and the Disc* ones included.
+    CHECK_EQ(structSchema(api + "LibrarySettingsEdit")->size(), size_t(45));
     const Call bs = beginSetup(rem, "RaatAudioDevice", true);
     CHECK_EQ(toHex(bs.args), toHex(wrap(typeId(api + "BeginSetupParameters"), BinaryWriter().flexInt(1).boolean(true).flexInt(0))));
     const Call pm = libraryPerformMaintenance(rem, true, false, true);
     CHECK_EQ(toHex(pm.args), toHex(wrap(typeId(api + "LibraryMaintenance"),
                                         BinaryWriter().flexInt(1).boolean(true).flexInt(2).boolean(false).flexInt(3).boolean(true).flexInt(0))));
-    // LibrarySettingsEdit: only what changed, schema order (UseLocalGenres 2, TrackPreferLocalLyrics 19, ArtistTagDelimiters 43: all 44 members of TypeDirectory.cs:8582).
+    // LibrarySettingsEdit: only what changed, schema order (UseLocalGenres 2, TrackPreferLocalLyrics 20, ArtistTagDelimiters 44 in build 1732).
     const Call es = libraryEditSettings(rem, Json{{"ArtistTagDelimiters", ";"}, {"TrackPreferLocalLyrics", true}, {"UseLocalGenres", false}});
     CHECK_EQ(toHex(es.args), toHex(wrap(typeId(api + "LibrarySettingsEdit"),
-                                        BinaryWriter().flexInt(2).optionalBoolean(false).flexInt(19).optionalBoolean(true).flexInt(43).string(";").flexInt(0))));
+                                        BinaryWriter().flexInt(2).optionalBoolean(false).flexInt(20).optionalBoolean(true).flexInt(44).string(";").flexInt(0))));
     // Autocomplete: Sooid, Terms, MaxCount, IncludeHidden, CancelKey, RequestTimeoutInMs 8000.
     const Call ac = unifiedAutocomplete(rem, prof, "yuru", 12, false, "guid", 8000);
     CHECK_EQ(toHex(ac.args), toHex(wrap(typeId(api + "AutocompleteParameters"),

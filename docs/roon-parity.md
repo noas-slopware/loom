@@ -2561,3 +2561,18 @@ URL), `dms/qml/shell/DisplaysDialog.qml:79` (web display), `dms/qml/widgets/Edit
 `dms/qml/pages/SettingsPage.qml:1473`. GTK opens every URL through `App::openUri` (`gtk/app.cpp:189-194`,
 `gtk_uri_launcher_launch`) with no test-mode check either; one guard there covers all of GTK. Fix: the Kirigami pattern
 (a URL handler for http/https/file that logs in test runs) in DMS's `main.cpp` and an env check in `App::openUri`.
+
+## What the Core gained up to 2.76
+
+Seven features newer than the script this document was read from; read from the client of build 1732 and the server of 1736. The
+contract is `docs/ipc-protocol.md` "Newer Core features (loomd2)". They are not in the summary's counts.
+
+| ID | Feature | Roon: flow, texts, conditions | Core call | loomd | DMS | Kirigami | GTK |
+|---|---|---|---|---|---|---|---|
+| NC-01 | Continue Listening on Home, and its switch | First tile of the "Played" row: "CONTINUE", a ring around up to three artists, "12 tracks left" / "<name> Radio", "from <zone>"; "Continue Listening" and "With A, B, and more" under it. A click goes on in the selected zone, the X dismisses. Settings > General "Continue Listening" (`ContinueListeningSupported`) | `Transport::GetContinueListening(Sooid, string)`, `PlayContinueListening(Zone, Sooid, string)`, `DismissContinueListening(Sooid, string, DateTime)`, `Settings::SetContinueListeningEnabled(bool)` | done (`prop:continueListening`, `call:continueListeningPlay`, `call:continueListeningDismiss`, `call:continueListeningSet`) | missing | missing | missing |
+| NC-02 | "Copy edits to another version" | Versions tab, for an album with other library versions (`SupportsCopyAlbumEdits`): a dialog with the versions; the result as text | `Library::CopyAlbumEdits(AlbumBase, AlbumBase)` | done (`call:albumCopyEdits`) | missing | missing | missing |
+| NC-03 | Disc metadata display | Import settings "Display disc metadata" [Display, Hide]; album editor "Disc metadata" with its revert row; several albums "Set preference for the discs of <albums>" (`SupportsDisplayDiscMetadata`); hidden: plain "Disc N" headers | `Library::EditSettings`, `Library::Edit`, `Album.HidesDiscMetadata` | done (`call:importSettingsSet`, `call:editSave`, `prop:album.hidesDiscMetadata`) | missing | missing | missing |
+| NC-04 | Library maintenance's album list and its export | "Albums with deleted or unavailable files" under the three rows; "Export to Excel" (`SupportsMaintenanceExport`) | `Library::GetMaintenanceInfo`, `Library::ExportMaintenanceAlbums` | done (`prop:libraryMaintenance.cleanUp`, `call:maintenanceExport`) | missing | missing | missing |
+| NC-05 | Storage problems | Alert with "View details" and "Remind me tomorrow"; Settings > Storage "Storage problems" and "Open Roon OS Storage settings" | `Locations.StorageIssues`, `Locations::SnoozeStorageIssue(string)` | done (`prop:storage.issues`, `call:storageIssueSnooze`) | missing | missing | missing |
+| NC-06 | Previews of an album's PDFs | The first page as the document's picture (`AuxFile.PreviewImage`), made when somebody opens it (`SupportsSetAuxFilePreview`) | `Library::SetAuxFilePreview(AuxFile, byte[])` | done (`prop:album.documents`, `call:documentOpened`) | missing | missing | missing |
+| NC-07 | "Set play count" | A track's menu, before "Edit..." (`SupportsSetProfilePlayCount`): "Play count", Save, "Use recorded plays" | `Library::SetProfilePlayCount(Sooid, TrackBase, int?)` | done (`call:trackPlayCount`) | missing | missing | missing |

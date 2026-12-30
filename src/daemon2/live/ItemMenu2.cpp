@@ -180,6 +180,10 @@ Json buildItemMenu(const MenuFacts &f)
         add("viewTracks", "View tracks in library", {{"open", Json{{"page", "tracks"}, {"performer", f.oid}}}});
         add("viewAlbums", "View albums in library", {{"open", Json{{"page", "albums"}, {"performer", f.oid}}}});
     }
+    // Set play count (since 2.76): a library track; the frontend asks for the number (docs "Newer Core features") and sends
+    // trackPlayCount.
+    if (k == "track" && f.libraryObject && f.playCountSupported)
+        add("setPlayCount", "Set play count", {{"oid", subjectOid}, {"plays", f.plays}});
     // 19. Edit...: tracks, albums, artists, composers and works of the library, not on a phone layout (the artist and
     // composition editors: editLoad {kind: artist | composer | work}, LiveEditors2.cpp)
     bool edit = false;

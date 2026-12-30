@@ -196,6 +196,63 @@ Call setProfileRating(const Bytes &profile, uint64_t album, std::optional<int> h
               Args().sooid(profile).ref(album).raw(optInt(halfStars)).data());
 }
 
+Call setProfilePlayCount(const Bytes &profile, uint64_t track, std::optional<int> plays)
+{
+    return mk(kLibrary, "SetProfilePlayCount", {"Sooid", "TrackBase", "int?", kRes},
+              Args().sooid(profile).ref(track).raw(optInt(plays)).data());
+}
+
+Call copyAlbumEdits(uint64_t from, uint64_t to)
+{
+    return mk(kLibrary, "CopyAlbumEdits", {"AlbumBase", "AlbumBase", "ResultCallback<IList<string>>"}, Args().ref(from).ref(to).data());
+}
+
+Call exportMaintenanceAlbums() { return mk(kLibrary, "ExportMaintenanceAlbums", {"ResultCallback<DumpToExcelResult>"}, {}); }
+
+Call setAuxFilePreview(uint64_t auxFile, const Bytes &jpeg)
+{
+    return mk(kLibrary, "SetAuxFilePreview", {"AuxFile", "byte[]", kRes}, Args().ref(auxFile).bytes(jpeg).data());
+}
+
+// A long is written as an oid is.
+Call getTrackLitesById(const std::vector<uint64_t> &trackIds)
+{
+    return mk(kLibrary, "GetTrackLites", {"IEnumerable<long>", "ResultCallback<IList<TrackLite>>"}, Args().refCollection(trackIds).data());
+}
+Call getPerformerLitesById(const std::vector<uint64_t> &performerIds)
+{
+    return mk(kLibrary, "GetPerformerLites", {"IEnumerable<long>", "ResultCallback<IList<PerformerLite>>"},
+              Args().refCollection(performerIds).data());
+}
+Call getAlbumLiteById(uint64_t albumId)
+{
+    return mk(kLibrary, "GetAlbumLite", {"long", "ResultCallback<AlbumLite>"}, Args().int64(albumId).data());
+}
+
+Call getContinueListening(const Bytes &profile, const std::string &askingZoneId)
+{
+    return mk("Transport", "GetContinueListening", {"Sooid", "string", "ResultCallback<string>"},
+              Args().sooid(profile).str(askingZoneId).data());
+}
+Call playContinueListening(uint64_t zone, const Bytes &profile, const std::string &sessionZoneId)
+{
+    return mk("Transport", "PlayContinueListening", {"Zone", "Sooid", "string", kRes},
+              Args().ref(zone).sooid(profile).str(sessionZoneId).data());
+}
+Call dismissContinueListening(const Bytes &profile, const std::string &zoneId, uint64_t startedAt)
+{
+    return mk("Transport", "DismissContinueListening", {"Sooid", "string", "DateTime", kRes},
+              Args().sooid(profile).str(zoneId).int64(startedAt).data());
+}
+Call settingsSetContinueListeningEnabled(bool on)
+{
+    return mk("Settings", "SetContinueListeningEnabled", {"bool"}, Args().boolean(on).data(), false);
+}
+Call locationsSnoozeStorageIssue(const std::string &key)
+{
+    return mk("Locations", "SnoozeStorageIssue", {"string"}, Args().str(key).data(), false);
+}
+
 Call albumPick(Remoting &rem, uint64_t albumId, std::optional<bool> value)
 {
     const EditUnit u = value ? customEdit(*value) : revertEdit();

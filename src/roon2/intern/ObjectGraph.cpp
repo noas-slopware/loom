@@ -668,14 +668,14 @@ std::vector<uint64_t> ObjectGraph::allOids() const
     return out;
 }
 
-ValueList ObjectGraph::decodeListReturn(const Bytes &payload) const
+ValueList ObjectGraph::decodeListReturn(const Bytes &payload, PropType element) const
 {
     ValueList out;
     BinaryReader r(payload);
     r.flexInt();   // body length
     const uint32_t n = r.flexInt();
     for (uint32_t i = 0; i < n && r.ok() && !r.atEnd(); ++i) {
-        Value v = readValue(r, PropType::Object);
+        Value v = readValue(r, element);
         if (!r.ok())
             break;
         out.push_back(std::move(v));

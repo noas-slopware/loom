@@ -17,7 +17,7 @@ Client sends:
 
 Daemon replies:
 ```json
-{"v": 1, "event": "hello", "version": "0.1.0", "protocol": 1, "apiLevel": 2}
+{"v": 1, "event": "hello", "version": "0.1.0", "protocol": 1, "apiLevel": 4}
 ```
 followed immediately by a `snapshot` (for `"full"`) or `state` (for `"mini"`).
 
@@ -25,6 +25,7 @@ followed immediately by a `snapshot` (for `"full"`) or `state` (for `"mini"`).
 on; `protocol` only changes when the wire format itself does. A frontend built for a higher level than the loomd it
 reaches (a loomd without `apiLevel` counts as 1) warns: "loomd is older than this app expects. Update loomd and restart
 it." with both levels. Level 2: everything in this document as of 2026-12-02.
+Level 4: [Newer Core features](#newer-core-features-loomd2) as well.
 
 An upgrade replaces loomd's file on disk while the loomd a frontend started keeps running (it outlives its clients), so
 the old program would keep serving the new frontends until logout. A frontend that may start the user's own loomd (the
@@ -574,6 +575,93 @@ Every page has `kind`, `eyebrow` (its small heading) and `fact` (its one-line su
 - `oid` (the PerformerLite object, what item menus take) is now on: the album page's `credited` tiles, the `performedBy` / `composedBy` / `lyricsBy` / `arrangedBy` / `mainPerformers` entries of track credits (now playing, album tracks, trackSheet, Home `featured.people`) and `album.artists` parts (only when the album's `MainPerformers` list has arrived; a part without an `oid` has only its `key`, the PerformerId, which is not an object id and must not be used for menus).
 - `openAlbum {key, performer?}`: `performer` is the PerformerId (`artist.key`) of the artist page the album is opened from. When they are credited on the album but aren't one of its main performers (the "With ...", Appearances, Production and Compilations groups), the album prop gets `openFocus: {key, oid, name}`, and the page starts with a Focus on them: their tracks, "N tracks with <name>" and "View complete album". Seen in Roon 1732: John Lennon's page opens Young Americans and Abbey Road that way, Double Fantasy without. The artist page's album rows (`libraryGroups`, `discography`, `appearsOn`) of those groups carry `openFrom`, the value to pass as `performer`; rows without it open whole.
 - `saveDailyMix(oid, name?)`: Home daily mix menu "Save daily mix": `Mix::GetItems`, then `Playlists::CreatePlaylistFromMediaIds` named "Daily Mix: <genre>" (the client's `mix_name_for_playlist`; a performer mix uses the performer's name the same way: inferred, the script's own call isn't readable).
+
+## Newer Core features (loomd2)
+
+What the Core gained up to 2.76. Each feature hangs on a flag the Core sends; without it loomd asks and sends nothing, and
+a frontend shows nothing of it. `src/daemon2/live/LiveFeatures2.cpp` unless named otherwise.
+
+`coreFeatures` (prop, always there; all `false` without a session): `{continueListening, copyAlbumEdits, displayDiscMetadata,
+maintenanceExport, auxFilePreview, profilePlayCount}`. A frontend looks here before it offers an entry, a button or a row.
+
+### Continue Listening
+
+What the profile played elsewhere (another zone, or Roon ARC) and did not finish, to go on with in the selected zone.
+
+`continueListening` (prop): `{supported, enabled, session}`. `session` is `null` (nothing to show) or
+
+| Key | Value |
+|---|---|
+| `zoneId`, `zoneName`, `arc` | where it played; `arc`: Roon ARC on a phone (show its logo with the name) |
+| `startedAt`, `state`, `kind`, `title` | as the Core sent them |
+| `line`, `text` | the line under the title: `[{text, strong}]` (artists strong) and the same as one string, "With A, B, and more" or "A Radio" |
+| `countText` | "12 tracks left", "1 track left" or "Miles Davis Radio" |
+| `radio` | it stands for a radio: no progress ring, a radio look |
+| `progress` | 0 to 1, what has played |
+| `portraits` | at most three `{name, image}`; an empty `image` means initials |
+| `image` | a cover, for when there are no portraits |
+
+loomd asks again when the Core says so, and when the profile or the selected zone changes (the Core leaves out a session of
+the zone that asks while it still plays). The tile is published once its pictures are known.
+
+- `continueListeningPlay`: goes on in the selected zone. A failure is a `message`.
+- `continueListeningDismiss`: the tile goes at once.
+- `continueListeningSet {on}`: the Core's switch, for every profile and for Roon ARC too.
+
+The tile is the first one of Home's recently played row, with the title "Continue Listening" and `line` under it. The switch is in
+Settings > General: "Show Continue Listening on Home", "For every profile on this Roon Server, in Roon and Roon ARC".
+
+### Copy edits to another version
+
+`albumCopyEdits {from, to}` (album oids: the open album and one of its `versions` with `library: true`) answers with
+`callResult {call: "albumCopyEdits", ok, status, text}`, `text` ready to show ("Edits copied: artist, credits, genres", or that there
+was nothing to copy). The dialog says: "Choose the version to copy this version's edits to. Title, artist, original release and
+recording dates, performers, credits, genres, tags and flags are copied. Edits the other version already has are kept. The version
+name, its release date, label, catalogue number, images and track edits are not copied."
+
+### Disc metadata
+
+Whether an album's discs show their own title, cover, date and "Other versions" link.
+
+- `album.hidesDiscMetadata`: on, and `discHeaders` hold the disc numbers only. The page is sent again when it changes.
+- One album: the editor field `displayDiscMetadata` ("Disc metadata", a bool that can go back to the default), in `editInfo` only where the
+  Core has it, and the revert row of the same key.
+- Several albums: `editSave`'s `prefs.displayDiscMetadata`: `"display"` or `"hide"`.
+- The library's default: `libraryMaintenance.import.DisplayDiscMetadata` (absent or `null` where the Core lacks it), changed with
+  `importSettingsSet {changes: {DisplayDiscMetadata: true | false}}`. The Core's own default is `true`, and it ignores `null`: "reset" sends `true`.
+
+### Library maintenance
+
+`maintenanceLoad` also fills `libraryMaintenance.cleanUp`:
+
+- `rows`: always three, `{key: "deleted" | "unconfigured" | "disabled", count, label, detail, split}`; `split` tells tracks from images and
+  PDFs ("3 tracks, 2 images or PDFs"), empty where there is nothing to tell. The clean-up itself is still `libraryCleanUp`.
+- `albums`: `{key, title, artist, text, tracks, more}`, the albums those files belong to ("Albums with deleted or unavailable files"); `tracks` are
+  the first titles, `more` is "and 3 more" or empty.
+- `note`: that the list is cut off, or empty.
+
+`maintenanceExport {dir?}` ("Export to Excel"; LiveShare2.cpp) saves the list as `LibraryMaintenance-<ticks>.xlsx` in `dir` (the desktop folder without
+one). `libraryMaintenance.export`: `{busy, state: "busy" | "saved" | "failed", text, path}`.
+
+### Storage problems
+
+What Roon OS says about its drives (LiveStorage2.cpp). `storage.issues`: `{key, kind, severity: "warning" | "error", drive, title, text, snoozed}`, `storage.issuesUrl`: Roon
+OS' own storage page, there with the first issue. `storageIssueSnooze {key}` or `{keys: [...]}` is "Remind me tomorrow".
+
+`alerts.items` has one entry for all that are not snoozed: `{id: "storage-problems", kind: "storageProblems", ..., action: {label: "View details", target:
+"settings/storage"}, snooze: {label: "Remind me tomorrow", call: {command, args}}}`. `snooze` is a second button that sends `call`.
+
+### Document previews
+
+`album.documents[]` have `preview`, the image key of the first page, or empty. The Core draws none itself: Roon makes one when
+somebody opens the document. So a frontend sends `documentOpened {id}` (the row's `id`; a folder row's `oid`) when it opens one; loomd draws the page with
+poppler's `pdftoppm` and stores it, once, if the Core takes previews and has none. Without `pdftoppm` nothing is stored.
+
+### A profile's play count
+
+`trackMenu.menu` has `{id: "setPlayCount", label: "Set play count", oid, plays}` for a track of the library, before "Edit...". The dialog has a number field and
+"Use recorded plays". `trackPlayCount {oid, count}` sets it for the profile in use; `count: null` goes back to the recorded plays. The answer is
+`callResult {call: "trackPlayCount", ok, status, text}`, `text` being what to show under the field when it failed. The open album's `plays` follow.
 
 ## A newer Loom
 

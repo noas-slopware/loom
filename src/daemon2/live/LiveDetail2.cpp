@@ -173,6 +173,7 @@ void LiveSource2::albumDetailExtras(const RoonObject &al, const std::vector<cons
                 rows.push_back(Json::object({{"id", std::to_string(x->oid)}, {"auxFileId", std::to_string(id)},
                                              {"url", std::format("{}/auxfile/{}", m_roon.artBase(), id)},
                                              {"title", x->str("Title")}, {"subtitle", x->str("Subtitle")},
+                                             {"preview", imageOfRef(g, x->field("PreviewImage"))},
                                              {"fileName", slash == std::string::npos ? path : path.substr(slash + 1)},
                                              {"relativePath", path}}));
             }
@@ -185,7 +186,7 @@ void LiveSource2::albumDetailExtras(const RoonObject &al, const std::vector<cons
     }
     // Disc headers: the disc's own cover (Disc.Image), its date, and the album a disc of a box set is (MemberAlbumId: the
     // "Other versions" link of `album_details_disc_header`).
-    if (const RoonObject *discList = g.object(al.ref("Discs"))) {
+    if (const RoonObject *discList = al.field("HidesDiscMetadata").toBool() ? nullptr : g.object(al.ref("Discs"))) {
         Json headers = jget(album, "discHeaders");
         if (!headers.is_object())
             headers = Json::object();

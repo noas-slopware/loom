@@ -66,6 +66,8 @@ bool writeFileAtomic(const std::string &path, std::string_view data, std::option
 // through a pidfd on the calling thread's Loop, so it never lingers as a zombie.
 bool spawnDetached(const std::string &program, const std::vector<std::string> &args, pid_t *pid = nullptr,
                    const std::string &workingDirectory = {});
+// Runs a program to its end; true when it exits with 0. For a worker thread, never the loop's.
+bool runProgram(const std::string &program, const std::vector<std::string> &args);
 // QStandardPaths::findExecutable(): the first executable `name` on $PATH (or in `dirs`), "" if none.
 std::string findExecutable(const std::string &name, const std::vector<std::string> &dirs = {});
 

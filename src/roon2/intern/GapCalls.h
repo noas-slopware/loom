@@ -63,6 +63,27 @@ Call setProfileRating(const Bytes &profile, uint64_t album, std::optional<int> h
 // AlbumEdit.IsPick: on/off as a custom edit, or back to what Roon's metadata says.
 Call albumPick(Remoting &rem, uint64_t albumId, std::optional<bool> value);
 
+// Library::SetProfilePlayCount(Sooid, TrackBase, int? (null: the recorded plays again), ResultCallback).
+Call setProfilePlayCount(const Bytes &profile, uint64_t track, std::optional<int> plays);
+// Library::CopyAlbumEdits(AlbumBase from, AlbumBase to, ResultCallback<IList<string>>): the members it copied.
+Call copyAlbumEdits(uint64_t from, uint64_t to);
+// Library::ExportMaintenanceAlbums(ResultCallback<DumpToExcelResult>).
+Call exportMaintenanceAlbums();
+// Library::SetAuxFilePreview(AuxFile, byte[], ResultCallback): the first page of a document as a JPEG.
+Call setAuxFilePreview(uint64_t auxFile, const Bytes &jpeg);
+// Library::GetTrackLites / GetPerformerLites (IEnumerable<long>), GetAlbumLite(long).
+Call getTrackLitesById(const std::vector<uint64_t> &trackIds);
+Call getPerformerLitesById(const std::vector<uint64_t> &performerIds);
+Call getAlbumLiteById(uint64_t albumId);
+
+// ---- Continue Listening (Transport, Settings). `zoneId`: a ZoneId in hex, "" for none; `startedAt`: DateTime.ToBinary() ----
+Call getContinueListening(const Bytes &profile, const std::string &askingZoneId);
+Call playContinueListening(uint64_t zone, const Bytes &profile, const std::string &sessionZoneId);
+Call dismissContinueListening(const Bytes &profile, const std::string &zoneId, uint64_t startedAt);
+Call settingsSetContinueListeningEnabled(bool on);
+// Locations::SnoozeStorageIssue(string issueKey).
+Call locationsSnoozeStorageIssue(const std::string &key);
+
 // ---- 4 Album versions ---------------------------------------------------------------------------------
 struct VersionAlbum {
     uint64_t albumId = 0;   // AlbumLite.AlbumId

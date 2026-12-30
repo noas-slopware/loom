@@ -451,6 +451,26 @@ private:
     ScopedConnection m_yorFlushConn;   // only while the music is there: a zone starting on this device
     bool m_yorZoneHere = false;
 
+    // ---- LiveFeatures2.cpp (docs "Newer Core features") ----
+    bool handleFeatureCommand(const std::string &command, const Json &args);
+    void publishFeatures();
+    void watchContinueListening();
+    void askContinueListening();
+    void showContinueListening(int seq, const Json &session);
+    void publishContinueListening();
+    void dropContinueListening();
+    void storeDocumentPreview(uint64_t oid);
+    bool refreshDocumentPreview(uint64_t oid);
+    bool refreshAlbumPlays();
+    void exportMaintenance(const std::string &dir);   // LiveShare2.cpp
+    bool m_continueOffered = false, m_continueOn = false;
+    int m_continueSeq = 0;
+    std::string m_continueZone;             // the zone that asked
+    Json m_continueShown;                   // the tile's session, null when there is nothing to continue
+    std::vector<uint64_t> m_continueHeld;
+    Timer m_continueTimer;                  // events and zone changes come in bursts
+    std::set<uint64_t> m_previewsAsked;     // documents (AuxFileId) this session drew a preview for
+
     void publishAlerts();
     void watchAlertEvents();
     void loadDiscover(int birthYear = 0, int maxCount = 0);

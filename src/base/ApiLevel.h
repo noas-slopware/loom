@@ -6,7 +6,7 @@
 
 namespace loom {
 
-inline constexpr int kApiLevel = 3;
+inline constexpr int kApiLevel = 4;
 
 // The warning every frontend shows, in Loom's words.
 inline constexpr const char *kOutdatedDaemonText = "loomd is older than this app expects. Update loomd and restart it.";

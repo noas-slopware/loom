@@ -541,6 +541,9 @@ Json record(const std::string &binary, std::string *log, const std::vector<Step>
     {   // what an `open` starts: a stand-in, never the Loom installed on this machine
         std::ofstream(dir + "/bin/loom-dms") << "#!/bin/sh\n";
         ::chmod((dir + "/bin/loom-dms").c_str(), 0700);
+        // poppler's page drawing, so a document's preview does not depend on what is installed here
+        std::ofstream(dir + "/bin/pdftoppm") << "#!/bin/sh\nfor last; do :; done\nprintf 'a page' > \"$last.jpg\"\n";
+        ::chmod((dir + "/bin/pdftoppm").c_str(), 0700);
     }
     {
         IniSettings s(dir + "/config/noa.codes/Loom.conf");
@@ -747,7 +750,8 @@ void diff(const Json &a, const Json &b, const std::string &path, std::vector<std
 //     props and the home, genre and history keys listed below
 const std::set<std::string> &loomd2Additions()
 {
-    static const std::set<std::string> names{"rating", "ratingMine", "isPick", "text", "year", "albumPick", "albumRating", "prefs/albumPick",
+    static const std::set<std::string> names{"coreFeatures", "continueListening", "issues", "hidesDiscMetadata", "preview",   // docs "Newer Core features"
+                                             "rating", "ratingMine", "isPick", "text", "year", "albumPick", "albumRating", "prefs/albumPick",
                                              "prefs/albumRating", "libraryObject", "localFiles", "contentService", "identified",
                                              "exportSupported", "libraryCopy", "roonPerformerId", "readOnly",
                                              "playlistType", "menu", "partCount", "viewParts", "oid",
@@ -3387,5 +3391,6 @@ TEST_CASE(loomd2Batches7_11_13Pages)
 #include "tst_live2_F.inc"
 #include "tst_live2_account.inc"
 #include "tst_live2_profile.inc"
+#include "tst_live2_features.inc"
 
 HARNESS_MAIN()

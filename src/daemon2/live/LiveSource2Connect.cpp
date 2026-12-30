@@ -163,6 +163,7 @@ void LiveSource2::connectTo(const roon2::CoreInfo &core)
     m_dspZoneKey.clear();
     m_autoPairAttempted.clear();
     m_autoAuthAttempted.clear();
+    m_previewsAsked.clear();
     publishCorePrefs();   // the old Core's values go; the new one's arrive with onReady
     loadListenLaterPrefs();
     publishDisplays();
@@ -201,7 +202,7 @@ uint32_t followedKinds(const std::string &type)
     // Settings tabs, service logins, backups, device setup (LiveCoreSettings.cpp).
     if (ends({".Settings", ".Mobile", ".Accounts", ".Account", ".Transport", ".Backups", ".AutomaticBackupDestination", ".BackupStatus",
               ".ImmediateBackupDestination", ".RestoreStatus", ".Tidal", ".Qobuz", ".KKBox", ".Nugs", ".Dropbox", ".Profile", ".Endpoint",
-              ".AudioDeviceSetup", ".BackgroundWork", "Status", ".Location"})
+              ".AudioDeviceSetup", ".BackgroundWork", "Status", ".Location", ".Locations"})
         || has("BumpMachine"))
         k |= FollowCoreSettings;
     if (ends({".Library"}))
@@ -218,7 +219,7 @@ uint32_t followedKinds(const std::string &type)
         k |= FollowMuse;
     if (ends({".Updates"}))
         k |= FollowUpdates;
-    if (ends({".Location", ".StorageConfig"}) || has("DataList<Sooloos.Broker.Api.Location>"))
+    if (ends({".Location", ".Locations", ".StorageConfig"}) || has("DataList<Sooloos.Broker.Api.Location>"))
         k |= FollowStorage;
     if (ends({".Queue"}))
         k |= FollowQueue;
@@ -253,6 +254,7 @@ void LiveSource2::onReady()
     m_coreSettingsTimer.start();
     m_alertToasts.clear();
     watchAlertEvents();
+    watchContinueListening();
     watchShell();   // bookmarks, Core messages, load status, share links (LiveShell2.cpp)
     if (!m_pendingShareLink.empty())
         openShareLink(std::exchange(m_pendingShareLink, std::string()));

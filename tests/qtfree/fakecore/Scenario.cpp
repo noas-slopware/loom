@@ -167,7 +167,10 @@ SceneMembers extraMembers(const std::string &t)
 {
     if (t == "Library")
         return {{"PreferEditedVersions", PT::NullableBool}, {"MqaPreference", PT::String}, {"IsStreamingContentPreferencesSupportedV2", PT::Bool},
-                {"SupportsEssentials", PT::Bool}};   // declared, never set in the scenario (loomd2Essentials does)
+                {"SupportsEssentials", PT::Bool},    // declared, never set in the scenario (loomd2Essentials does)
+                // the same: what the Core gained up to 2.76 (loomd2NewerFeatures)
+                {"SupportsCopyAlbumEdits", PT::Bool}, {"SupportsDisplayDiscMetadata", PT::Bool}, {"SupportsMaintenanceExport", PT::Bool},
+                {"SupportsSetAuxFilePreview", PT::Bool}, {"SupportsSetProfilePlayCount", PT::Bool}};
     if (t == "Transport")
         return {{"ZoneDisplays", PT::Object},
                 {"RaatServers", PT::Object},
@@ -422,7 +425,7 @@ void defineBrowseTypes(Br &b)
                     {"Type", PT::Int}, {"OriginalReleaseDate", PT::ByteArray}, {"ImportDate", PT::DateTime}, {"ExternalAlbumId", PT::Sooid},
                     {"Source", PT::Int}, {"IsFavorite", PT::ByteArray}, {"Rating", PT::Int}, {"ProfileRating", PT::ByteArray}, {"IsPick", PT::Bool},
                     {"IsHidden", PT::Bool}, {"IsDuplicate", PT::Bool}, {"Discs", PT::Object}, {"AlternateAlbumVersions", PT::Object},
-                    {"AlternateVersionsReady", PT::Bool}});
+                    {"AlternateVersionsReady", PT::Bool}, {"HidesDiscMetadata", PT::Bool}, {"AssociatedDocuments", PT::Object}});
     b.def("Disc", {{"MediaNumber", PT::Int}, {"Title", PT::String}});
     // AlternateAlbumVersion as Roon_Broker_Api_AlternateAlbumVersion_Adapter reads it (Formats, ContentSources and
     // ContentLocations are LengthPrefixed lists; a ContentLocation is an inline object).
@@ -911,6 +914,7 @@ static void addBrowse(FakeCore &core)
                              {"OriginalReleaseDate", dateBlob(1957, 9, 15)}, {"ImportDate", Value(dotnetUtc(1670241600))},
                              {"ExternalAlbumId", Value(sooid16(0x70))}, {"Source", 1}, {"IsFavorite", favorite}, {"Rating", 7}, {"ProfileRating", rating},
                              {"IsPick", true}, {"Discs", ObjRef{5207}}};
+        album.insert(album.end(), core.albumExtra.begin(), core.albumExtra.end());
         if (core.versionsLate)
             o += b->obj(5200, "Album", album);
         album.push_back({"AlternateAlbumVersions", Value(b->inl("AlternateAlbumVersions", {{"LibraryGroupVersions", ObjRef{5274}},
@@ -1137,7 +1141,7 @@ void addCoreObjects(FakeCore &core, std::vector<uint64_t> &rootRefs)
                        {"Progress", PT::Double},
                        {"WasJustUpdated", PT::Bool},
                        {"HasChangeLog", PT::Bool}});
-    s.type("Locations", {{"Locations", PT::Object}, {"DefaultIgnorePatterns", PT::LengthPrefixed}});
+    s.type("Locations", {{"Locations", PT::Object}, {"DefaultIgnorePatterns", PT::LengthPrefixed}, {"StorageIssues", PT::LengthPrefixed}});
     s.type("Location", {{"Category", PT::Int},
                         {"Config", PT::Object},
                         {"LocationId", PT::Sooid},
@@ -1170,7 +1174,9 @@ void addCoreObjects(FakeCore &core, std::vector<uint64_t> &rootRefs)
                                {"IsRoot", PT::Bool},
                                {"IsRestrictedAccess", PT::Bool},
                                {"IsReadOnly", PT::Bool}});
-    s.type("Settings", {{"MachineNameBase", PT::String},
+    s.type("Settings", {{"ContinueListeningSupported", PT::Bool},   // both never set in the scenario
+                        {"ContinueListeningEnabled", PT::Bool},
+                        {"MachineNameBase", PT::String},
                         {"MachineNameDefault", PT::String},
                         {"DeviceClass", PT::Enum},
                         {"DeviceType", PT::Int},

@@ -401,10 +401,8 @@ void watchChild(pid_t pid)
     });
 }
 
-} // namespace
-
-bool spawnDetached(const std::string &program, const std::vector<std::string> &args, pid_t *pidOut,
-                   const std::string &workingDirectory)
+// The process, or -1 (logged): in a new session, with clean signals, and outside an AppImage's own libraries.
+pid_t spawnProgram(const std::string &program, const std::vector<std::string> &args, const std::string &workingDirectory)
 {
     std::vector<char *> argv;
     argv.reserve(args.size() + 2);
@@ -443,12 +441,35 @@ bool spawnDetached(const std::string &program, const std::vector<std::string> &a
     posix_spawnattr_destroy(&attr);
     if (r != 0) {
         logWarning("loom: cannot start {}: {}", program, std::strerror(r));
-        return false;
+        return -1;
     }
+    return pid;
+}
+
+} // namespace
+
+bool spawnDetached(const std::string &program, const std::vector<std::string> &args, pid_t *pidOut,
+                   const std::string &workingDirectory)
+{
+    const pid_t pid = spawnProgram(program, args, workingDirectory);
+    if (pid < 0)
+        return false;
     if (pidOut)
         *pidOut = pid;
     watchChild(pid);
     return true;
+}
+
+bool runProgram(const std::string &program, const std::vector<std::string> &args)
+{
+    const pid_t pid = spawnProgram(program, args, {});
+    if (pid < 0)
+        return false;
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0)
+        if (errno != EINTR)
+            return false;
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
 std::string findExecutable(const std::string &name, const std::vector<std::string> &dirs)

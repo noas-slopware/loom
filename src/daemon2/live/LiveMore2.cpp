@@ -4,6 +4,7 @@
 // "Round 3 additions".
 #include "LiveSource2.h"
 #include "ExportNaming2.h"
+#include "FeatureTexts2.h"
 #include "LiveRows2.h"
 #include "RowExtras2.h"
 #include "daemon2/Ipc.h"
@@ -1055,6 +1056,26 @@ void LiveSource2::publishAlerts()
     }
     // Storage locations that are enabled but offline (library.storage_offline).
     if (const RoonObject *locs = broker ? g.object(broker->ref("Locations")) : nullptr) {
+        // Storage problems nobody has put off: one row for all of them.
+        Json problems = Json::array(), keys = Json::array();
+        bool critical = false;
+        for (const Value &i : g.decodeInlineList(locs->field("StorageIssues").toByteArray())) {
+            const features::StorageProblem p = features::storageProblem(i);
+            if (p.snoozed || p.key.empty())
+                continue;
+            problems.push_back(features::storageProblemRow(p));
+            keys.push_back(p.key);
+            critical |= p.critical;
+        }
+        if (!problems.empty()) {
+            const bool one = problems.size() == 1;
+            add("storage-problems", "storageProblems", critical ? "error" : "warning",
+                one ? jstr(problems[0], "title") : std::format("{} problems", problems.size()),
+                one ? jstr(problems[0], "text") : std::string("View details to see each one."), {}, Json::object(),
+                Json{{"label", "View details"}, {"target", "settings/storage"}});
+            items.back()["snooze"] = Json{{"label", "Remind me tomorrow"},
+                                          {"call", Json{{"command", "storageIssueSnooze"}, {"args", Json{{"keys", keys}}}}}};
+        }
         for (const RoonObject *l : g.resolveItems(g.object(locs->ref("Locations")))) {
             if (l->field("Category").toInt() == 100 && l->field("IsEnabled").toBool() && l->field("IsOnline").isValid()
                 && !l->field("IsOnline").toBool()) {

@@ -100,7 +100,7 @@ public:
     Value decodeReturnValue(const Bytes &payload) const;
     // Decode an IList<T> return: flexInt(bodyLen) + flexInt(count) + count Object values
     // (seen on the wire for Tidal::GetGenres).
-    ValueList decodeListReturn(const Bytes &payload) const;
+    ValueList decodeListReturn(const Bytes &payload, PropType element = PropType::Object) const;
     // A LengthPrefixed list body of inline value structs: flexInt(count) + count Object values.
     ValueList decodeInlineList(const Bytes &body, PropType element = PropType::Object) const;
     // A LengthPrefixed IList<Tuple<string, string>> body (ExtendedTrackInfo.FileTagsMulti, TrackExportInfo.FileTags):

@@ -5,6 +5,7 @@
 // pause all / mute all. Port of src/daemon/LiveCoreSettings.cpp. See docs/ipc-protocol.md "Core settings"
 // and "Zone settings".
 #include "LiveSource2.h"
+#include "FeatureTexts2.h"
 #include "LiveRows2.h"
 #include "RowExtras2.h"
 #include "Xlsx2.h"
@@ -424,7 +425,11 @@ void LiveSource2::loadMaintenance()
     m_session->call(m_session->serviceOid("Library"), c.service, c.method, c.types, c.args, [this, alive](const CallResult &r) {
         if (!alive || !r.success)
             return;
-        const ValueMap m = m_session->graph().decodeReturnValue(r.payload).toMap();
+        const ObjectGraph &g = m_session->graph();
+        const ValueMap m = g.decodeReturnValue(r.payload).toMap();
+        m_maintenance["cleanUp"] = features::maintenanceLists(m, [&g](const Value &blob, bool structs) {
+            return g.decodeInlineList(blob.toByteArray(), structs ? PropType::Object : PropType::String);
+        });
         m_maintenance["counts"] = Json::object({
             {"available", mapValue(m, "AvailableTrackCount").toInt()},
             {"total", mapValue(m, "TotalTrackCount").toInt()},

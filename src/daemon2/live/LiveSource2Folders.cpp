@@ -958,6 +958,9 @@ void LiveSource2::addRoonMenu(Json &m, const std::string &kind, uint64_t oid, co
         f.contentService = content & 128 ? "tidal" : content & 256 ? "qobuz" : content & 2048 ? "kkbox" : content & 4096 ? "nugs" : "";
         f.libraryCopy = !f.libraryObject && (x->field("LibraryTrackId").toULongLong() != 0 || x->field("LibraryAlbumId").toULongLong() != 0);
         f.isShow = x->field("IsShow").toBool();
+        const RoonObject *library = g.object(m_session->serviceOid("Library"));
+        f.playCountSupported = library && library->field("SupportsSetProfilePlayCount").toBool();
+        f.plays = playCountFor(x->field("PlayInfo").toByteArray(), m_session->profileId());
         f.identified = x->field("IsIdentified").toBool();
         f.exportSupported = x->field(kind == "composer" ? "IsComposerExportSupported" : "IsExportSupported").toBool();
         // A recording: Roon reads trackperformances[i].performance.is_export_supported.

@@ -887,7 +887,16 @@ void LiveSource2::refreshAlbumFlags()
     a["isPick"] = al->field("IsPick").toBool();
     a["rating"] = al->field("Rating").isValid() ? al->field("Rating").toInt() : -1;
     a["profileRating"] = profileRatingFor(al->field("ProfileRating").toByteArray(), m_session->profileId());
+    const bool plainDiscs = al->field("HidesDiscMetadata").toBool();
+    const bool discsChange = jhas(m_roon.album(), "hidesDiscMetadata") && jbool(m_roon.album(), "hidesDiscMetadata") != plainDiscs;
+    if (discsChange)
+        a["hidesDiscMetadata"] = plainDiscs;
     m_roon.props().merge("album", std::move(a));
+    if (discsChange) {   // every disc's header is another one now: the page is made again
+        const auto page = m_openPages.find("openAlbum");
+        const std::string key = jstr(m_roon.album(), "key");
+        openAlbum(key, page != m_openPages.end() && jstr(page->second.second, "key") == key ? jstr(page->second.second, "performer") : std::string());
+    }
 }
 
 LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
@@ -987,6 +996,8 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
             m_followZoneTimer.start();
     }));
     m_conns.push_back(m_state.currentZoneChanged.scoped([this] {
+        if (m_continueOn && m_roon.currentZoneId() != m_continueZone && !m_continueTimer.isActive())
+            m_continueTimer.start();   // what there is to continue depends on the zone that asks
         if (m_session && m_session->state() == Session::State::Ready) {
             // Every change of the zones list says so too (a volume, a name): only another Queue is a reason to ask again,
             // what changes inside one comes as its own update (m_queueRefresh).
@@ -1010,6 +1021,9 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
         publishWaveform();
         publishZoneSetup();
     });
+    m_continueTimer.setSingleShot(true);
+    m_continueTimer.setInterval(100);
+    m_continueTimer.setCallback([this] { askContinueListening(); });
     m_storageTimer.setSingleShot(true);
     m_storageTimer.setInterval(150);
     m_storageTimer.setCallback([this] { publishStorage(); });
@@ -1019,6 +1033,7 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
     m_coreSettingsTimer.setCallback([this] {
         if (!m_session || m_session->state() != Session::State::Ready)
             return;
+        publishFeatures();
         publishServerSettings();
         publishServiceLogins();
         followSignIn();
@@ -1301,6 +1316,7 @@ void LiveSource2::restartLibrary()
 // so Settings disables the rows instead of showing the last Core's values.
 void LiveSource2::publishCorePrefs()
 {
+    publishFeatures();
     const RoonObject *lib = m_session && m_session->state() == Session::State::Ready
         ? m_session->graph().object(m_session->serviceOid("Library")) : nullptr;
     if (!lib || !lib->loaded) {

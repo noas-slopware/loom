@@ -227,6 +227,7 @@ const std::vector<Field> &albumFields()
         {"mainImage", "MainImage", UK::OptRef, VK::Image, "Sooloos.Broker.Api.Image", "Album artwork", true},
         {"hidden", "IsUserHidden", UK::OptVal, VK::Bool, "bool", "Hidden"},
         {"rating", "Rating", UK::OptVal, VK::Int, "int", "Rating"},
+        {"displayDiscMetadata", "DisplayDiscMetadata", UK::OptVal, VK::Bool, "bool", "Disc metadata", true},
     };
     return f;
 }
@@ -316,7 +317,7 @@ std::vector<std::pair<std::string, std::string>> revertRows(const std::string &k
             {"recordingStartDate", "Recording start date"}, {"recordingEndDate", "Recording end date"}, {"type", "Album type"},
             {"country", "Country"}, {"productCode", "Product code"}, {"catalogNumber", "Catalog number"},
             {"performanceGrouping", "Multi-part grouping"}, {"pick", "Pick"}, {"live", "Live"}, {"compilation", "Compilation"},
-            {"bootleg", "Bootleg"}, {"explicit", "Explicit"}};
+            {"bootleg", "Bootleg"}, {"explicit", "Explicit"}, {"displayDiscMetadata", "Disc metadata"}};
 }
 
 std::string closedType(const Field &f)
@@ -756,6 +757,9 @@ void EditorsImpl::load(LiveSource2 &s, const std::string &kind, uint64_t oid)
         Json order = Json::array();
         for (const Field &f : fieldsOf(kind)) {
             if (!info.contains(f.member))
+                continue;
+            // Only an album with discs of its own has the choice: the Core sends the unit's edit layer then.
+            if (std::string(f.key) == "displayDiscMetadata" && !vat(vat(info, f.member).toMap(), "HasEditLayer").toBool())
                 continue;
             out[f.key] = unitJson(g, f, vat(info, f.member).toMap(), refs);
             order.push_back(f.key);
@@ -1347,6 +1351,9 @@ std::vector<Call> EditorsImpl::manyPrefCalls(LiveSource2 &s, bool tracks, const 
         albumMs.push_back({"MainImage", u});
     if (const Bytes u = prefUnit("EditOptionalRef<Sooloos.Broker.Api.PerformanceGrouping>", pref("performanceGrouping")); !u.empty() && pref("performanceGrouping") != "base")
         albumMs.push_back({"PerformanceGrouping", u});
+    // "Disc metadata" for all of them: Display / Hide, as an edit of each album.
+    if (const std::string v = pref("displayDiscMetadata"); (v == "display" || v == "hide") && jbool(jget(s.m_roon.props().get("coreFeatures"), "displayDiscMetadata")))
+        albumMs.push_back({"DisplayDiscMetadata", calls::editOptionalValUnit(rem, "bool", calls::quickEdit(v == "display"))});
     std::vector<C::Member> trackMs;
     static const std::vector<std::array<const char *, 3>> trackPrefs{
         {"trackTitle", "Title", "EditRequiredRef<string>"}, {"trackMediaNumber", "MediaNumber", "EditRequiredVal<int>"},

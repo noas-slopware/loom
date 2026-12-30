@@ -138,12 +138,12 @@ TEST_CASE(editStructs)
     const Bytes version = optionalRefSave(rem, "string", {Choice::Meta, Value()});
     const std::string a = body(editStruct(rem, "AlbumEdit", 7, {{"Version", version}, {"Title", title}}));
     CHECK(a.starts_with("0107" "03"));
-    CHECK(a.find("03") < a.find("18"));   // Title (3) before Version (24)
-    // The 2.75 AlbumEdit has Discs (31): a DiscEdit{MediaNumber 2, LinkEdit Identify, MemberAlbumId 9}.
+    CHECK(a.find("03") < a.find("19"));   // Title (3) before Version (25)
+    // AlbumEdit has Discs (31): a DiscEdit{MediaNumber 2, LinkEdit Identify, MemberAlbumId 9}.
     const Bytes disc = discEdit(rem, 2, {}, 0, uint64_t(9));
     CHECK_EQ(body(disc), std::string("0102" "050100" "060109" "00"));
     const std::string d = body(editStruct(rem, "AlbumEdit", 7, {{"Discs", listMember({disc})}}));
-    CHECK(d.starts_with("0107" "1e"));   // Discs is property 30
+    CHECK(d.starts_with("0107" "1f"));
     // Temporary ids: (n << 8) | 0x1F for performers, | 0x1E for albums, counting from 1 per type.
     const uint64_t p1 = newEditId("PerformerEdit"), p2 = newEditId("PerformerEdit"), a1 = newEditId("AlbumEdit");
     CHECK_EQ(p1 & 0xff, uint64_t(0x1F));

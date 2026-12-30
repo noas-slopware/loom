@@ -3,12 +3,14 @@
 // Paths are on the Core machine: folders are picked with Drive::GetEntries, never typed.
 // Port of src/daemon/LiveStorage.cpp. See docs/ipc-protocol.md "Storage".
 #include "LiveSource2.h"
+#include "FeatureTexts2.h"
 #include "LiveRows2.h"
 #include "RowExtras2.h"
 
 #include "daemon2/Ipc.h"
 
 #include "roon2/intern/Args.h"
+#include "roon2/intern/GapCalls.h"
 #include "roon2/intern/Session.h"
 #include "roon2/intern/Wire.h"
 
@@ -152,6 +154,14 @@ void LiveSource2::publishStorage()
     Json out = Json::object();
     out["locations"] = rows;
     out["defaultIgnorePatterns"] = stringArray(defaults);
+    // "Storage problems" (Roon OS tells the Core about its drives) and where to look at them.
+    Json issues = Json::array();
+    for (const Value &i : locs ? g.decodeInlineList(locs->field("StorageIssues").toByteArray()) : ValueList{})
+        if (const Json row = features::storageProblemRow(features::storageProblem(i)); !jstr(row, "key").empty())
+            issues.push_back(row);
+    out["issues"] = issues;
+    if (!issues.empty())
+        out["issuesUrl"] = "http://" + m_core.host + "/#storage";
     decorateStorage(out);   // legacy iTunes libraries, import locations (LiveSettingsMore2.cpp)
     m_roon.setStorage(out);
 }
@@ -166,6 +176,17 @@ bool LiveSource2::handleStorageCommand(const std::string &command, const Json &a
     const RoonObject *broker = g.object(m_session->serviceOid("Broker"));
     const uint64_t locs = broker ? broker->ref("Locations") : 0;
     const uint64_t browser = broker ? broker->ref("FileBrowser") : 0;
+    if (command == "storageIssueSnooze") {
+        // "Remind me tomorrow": the Core marks them, and sends its Locations again.
+        std::vector<std::string> keys = loom::base::jstringList(jget(args, "keys"));
+        if (const std::string one = jstr(args, "key"); !one.empty())
+            keys.push_back(one);
+        for (const std::string &key : locs ? keys : std::vector<std::string>{}) {
+            const Call c = calls::locationsSnoozeStorageIssue(key);
+            m_session->callNoReply(locs, c.service, c.method, c.types, c.args);
+        }
+        return true;
+    }
     const auto life = m_life.guard();
     const std::string cb = "ResultCallback";
     auto done = [this, life](const std::string &ok) {

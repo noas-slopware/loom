@@ -1316,7 +1316,7 @@ private slots:
             le2.flexInt(2).raw(list({wrap(typeId(api + "AlbumEdit"), ae2)})).flexInt(0);
             QCOMPARE(back.args.toHex(), wrap(typeId(api + "LibraryEdit"), le2).toHex());
         }
-        // Make primary: P (album id 10, oid 901) is cleared, 11 and 12 point at P; AlbumEdit member 25 DuplicateOf.
+        // Make primary: P (album id 10, oid 901) is cleared, 11 and 12 point at P; AlbumEdit member 26 DuplicateOf.
         {
             const Call mp = versionsMakePrimary(rem, {10, 901}, {{10, 901}, {11, 902}, {12, 903}});
             const QString dup = api + "EditOptionalRef<" + api + "AlbumLite>";
@@ -1324,7 +1324,7 @@ private slots:
             const QByteArray point = wrap(typeId(dup), BinaryWriter().flexInt(5).flexLong(901).flexInt(0));
             auto ae = [&](quint64 id, const QByteArray &u) {
                 BinaryWriter b;
-                b.flexInt(1).flexLong(id).flexInt(25).raw(u).flexInt(0);
+                b.flexInt(1).flexLong(id).flexInt(26).raw(u).flexInt(0);
                 return wrap(typeId(api + "AlbumEdit"), b);
             };
             BinaryWriter le;
@@ -1383,16 +1383,16 @@ private slots:
         BinaryWriter lcrit;
         lcrit.flexInt(1).flexInt(1).flexInt(7).boolean(true).integer(100).flexInt(0);
         QCOMPARE(bl.args.toHex(), (Args().sooid(prof).data() + wrap(typeId(api + "RadioBrowseCriteria"), lcrit)).toHex());
-        // All 44 members of LibrarySettingsEdit (TypeDirectory.cs:8582), the Disc* ones included.
-        QCOMPARE(structSchema(api + "LibrarySettingsEdit")->size(), 44);
+        // All 45 members of LibrarySettingsEdit (TypeDirectory.cs of build 1732), DisplayDiscMetadata and the Disc* ones included.
+        QCOMPARE(structSchema(api + "LibrarySettingsEdit")->size(), 45);
         const Call bs = beginSetup(rem, QStringLiteral("RaatAudioDevice"), true);
         QCOMPARE(bs.args.toHex(), wrap(typeId(api + "BeginSetupParameters"), BinaryWriter().flexInt(1).boolean(true).flexInt(0)).toHex());
         const Call pm = libraryPerformMaintenance(rem, true, false, true);
         QCOMPARE(pm.args.toHex(), wrap(typeId(api + "LibraryMaintenance"), BinaryWriter().flexInt(1).boolean(true).flexInt(2).boolean(false).flexInt(3).boolean(true).flexInt(0)).toHex());
-        // LibrarySettingsEdit: only what changed, schema order (UseLocalGenres 2, TrackPreferLocalLyrics 19, ArtistTagDelimiters 43: all 44 members of TypeDirectory.cs:8582).
+        // LibrarySettingsEdit: only what changed, schema order (UseLocalGenres 2, TrackPreferLocalLyrics 20, ArtistTagDelimiters 44 in build 1732).
         const Call es = libraryEditSettings(rem, {{"ArtistTagDelimiters", ";"}, {"TrackPreferLocalLyrics", true}, {"UseLocalGenres", false}});
         QCOMPARE(es.args.toHex(), wrap(typeId(api + "LibrarySettingsEdit"),
-                 BinaryWriter().flexInt(2).optionalBoolean(false).flexInt(19).optionalBoolean(true).flexInt(43).string(QStringLiteral(";")).flexInt(0)).toHex());
+                 BinaryWriter().flexInt(2).optionalBoolean(false).flexInt(20).optionalBoolean(true).flexInt(44).string(QStringLiteral(";")).flexInt(0)).toHex());
         // Autocomplete: Sooid, Terms, MaxCount, IncludeHidden, CancelKey, RequestTimeoutInMs 8000.
         const Call ac = unifiedAutocomplete(rem, prof, QStringLiteral("yuru"), 12, false, QStringLiteral("guid"), 8000);
         QCOMPARE(ac.args.toHex(), wrap(typeId(api + "AutocompleteParameters"),

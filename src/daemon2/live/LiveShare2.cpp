@@ -11,6 +11,7 @@
 #include "daemon2/Ipc.h"
 
 #include "roon2/intern/CatalogCalls.h"
+#include "roon2/intern/GapCalls.h"
 #include "roon2/intern/MoreCalls.h"
 #include "roon2/intern/Session.h"
 
@@ -105,6 +106,18 @@ bool writeFile(const std::string &path, const std::string &bytes)
     return out.good();
 }
 
+// The file a DumpToExcelResult holds: its bytes and extension.
+struct Workbook {
+    std::string data, ext;
+};
+Workbook workbookOf(const ObjectGraph &g, const Bytes &payload)
+{
+    const ValueMap res = g.decodeReturnValue(payload).toMap();
+    const auto data = res.find("Data"), ext = res.find("FileExtension");
+    return {data == res.end() ? std::string() : std::string(data->second.toByteArray()),
+            ext == res.end() ? std::string() : ext->second.toString()};
+}
+
 // The first paragraph of a markdown review, its links reduced to their text: the album card's ReviewText for a
 // non-Rovi source (the client takes MarkdownConverter's FirstDisplayChunk; this paragraph rule is inferred).
 std::string firstChunk(const std::string &markdown)
@@ -157,6 +170,36 @@ std::vector<std::string> LiveSource2::languagePreferences() const
     return l;
 }
 
+// maintenanceExport {dir?}: the "Export to Excel" under Library maintenance's album list (Library::ExportMaintenanceAlbums).
+// The Core makes the workbook; libraryMaintenance.export says how it went.
+void LiveSource2::exportMaintenance(const std::string &dirIn)
+{
+    const std::string dir = dirIn.empty() ? desktopDirectory() : dirIn;
+    const auto say = [this](const char *state, const std::string &text, const std::string &path = {}) {
+        m_maintenance["export"] = Json{{"busy", std::string(state) == "busy"}, {"state", state}, {"text", text}, {"path", path}};
+        publishLibraryMaintenance();
+    };
+    say("busy", "Exporting…");
+    const auto life = m_life.guard();
+    const Call c = calls::exportMaintenanceAlbums();
+    m_session->call(m_session->serviceOid("Library"), c.service, c.method, c.types, c.args, [this, life, say, dir](const CallResult &r) {
+        if (!life || !m_session)
+            return;
+        if (!r.success) {
+            say("failed", r.status == "NotFound"        ? "There are no albums to export."
+                        : r.status == "QuotaExceeded" ? "This list is too large to export to Excel."
+                                                      : "The list could not be exported.");
+            return;
+        }
+        const Workbook book = workbookOf(m_session->graph(), r.payload);
+        const std::string path = uniquePath(dir, "LibraryMaintenance-" + std::to_string(nowTicks()), fixExcelExtension(book.ext));
+        if (!book.data.empty() && writeFile(path, book.data))
+            say("saved", "Saved to " + path, path);
+        else
+            say("failed", "The file could not be saved.");
+    }, 120000);
+}
+
 // ---- Excel and Soundiiz ---------------------------------------------------------------------------------------------------
 
 // spreadsheetExport {format: "excel" | "soundiiz", kind, oid | oids, dir?}: Roon's export cards "Excel" ("Save to desktop",
@@ -198,13 +241,9 @@ void LiveSource2::exportSpreadsheet(const std::string &format, const std::string
             finish(r.status, {});
             return;
         }
-        const ValueMap res = m_session->graph().decodeReturnValue(r.payload).toMap();
-        const auto dataIt = res.find("Data");
-        const auto extIt = res.find("FileExtension");
-        const std::string data = dataIt == res.end() ? std::string() : std::string(dataIt->second.toByteArray());
-        const std::string ext = extIt == res.end() ? std::string() : extIt->second.toString();
-        const std::string path = pathFor(ext);
-        const bool ok = writeFile(path, data);
+        const Workbook book = workbookOf(m_session->graph(), r.payload);
+        const std::string path = pathFor(book.ext);
+        const bool ok = writeFile(path, book.data);
         finish(ok ? "Success" : "UnexpectedError", ok ? path : std::string());
     };
     if (kind == "playlist") {

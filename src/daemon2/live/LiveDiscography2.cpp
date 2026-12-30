@@ -1096,7 +1096,7 @@ std::string LiveSource2::discAlbumKey(uint64_t metadataAlbum) const
 // asked which album to open for each, and discs without one get no "Other versions".
 void LiveSource2::askDiscAlbums(const RoonObject &album, std::string &asked)
 {
-    const RoonObject *discs = m_session->graph().object(album.ref("Discs"));
+    const RoonObject *discs = album.field("HidesDiscMetadata").toBool() ? nullptr : m_session->graph().object(album.ref("Discs"));
     std::vector<uint64_t> ids;
     std::vector<std::string> titles;
     std::string ask;

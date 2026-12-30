@@ -71,6 +71,8 @@ struct MenuFacts {
     bool hasStreamingService = false;
     bool listenLaterOn = true;        // Roon's enable_listen_later bit
     bool linkSharing = false;         // Roon's enable_link_sharing bit (off on her Core: the lab's order)
+    bool playCountSupported = false;  // Library.SupportsSetProfilePlayCount
+    int plays = 0;                    // this profile's
     bool reportJunkBit = false;       // Roon's can_report_junk_content (a staff bit)
 };
 

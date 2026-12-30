@@ -14,6 +14,7 @@ optdepends=(
     'loom-gtk: frontend for GNOME'
     'loom-cli: command-line client (loom)'
     'loom-tui: terminal frontend (loom-tui)'
+    'poppler: previews of PDF booklets'
 )
 provides=('libraat-endpoint.so')
 _raatcommit=131afb7ce64c864bc219889aac403a2e477f6b06

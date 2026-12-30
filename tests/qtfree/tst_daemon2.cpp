@@ -17,6 +17,7 @@
 #include "daemon2/Models.h"
 #include "daemon2/PropStore.h"
 #include "daemon2/RaatEndpointManager2.h"
+#include "daemon2/live/FeatureTexts2.h"
 #include "daemon2/live/ItemMenu2.h"
 #include "daemon2/live/LiveRows2.h"
 
@@ -1515,6 +1516,42 @@ TEST_CASE(historyNamesThePerformers)
     CHECK_EQ(jstr(row, "artist"), std::string("One, Two"));
     CHECK_EQ(jstr(row, "artistKey"), std::string("112"));
     CHECK_EQ(jget(row, "artists").dump(), std::string(R"([{"key":"112","name":"One"},{"name":", "},{"key":"113","name":"Two"}])"));
+}
+
+// The words of docs/ipc-protocol.md "Newer Core features".
+TEST_CASE(featureTexts)
+{
+    using namespace features;
+    const auto text = [](const char *json) { return plainLine(continueLine(Json::parse(json))); };
+    CHECK_EQ(text(R"({"line":{"form":"with","names":["A","B"]}})"), std::string("With A, B"));
+    CHECK_EQ(text(R"({"line":{"form":"withMore","names":["A"]}})"), std::string("With A and more"));
+    CHECK_EQ(text(R"({"line":{"form":"radio","names":["A"]}})"), std::string("A Radio"));
+    CHECK_EQ(text(R"({"lineArtists":["A","B","C"]})"), std::string("With A, B, and more"));
+    CHECK_EQ(text("{}"), std::string());
+    const auto count = [](const char *json) { return continueCount(Json::parse(json)); };
+    CHECK_EQ(count(R"({"kind":"queue","trackIds":["1:1:1","1:1:2"],"playedCount":1})"), std::string("1 track left"));
+    CHECK_EQ(count(R"({"kind":"radio","title":"Miles Davis"})"), std::string("Miles Davis Radio"));
+    CHECK_EQ(count(R"({"kind":"radio","title":"X","radioSeed":{"type":"playArtist"},"trackIds":["1:1:1","1:1:2"]})"), std::string("2 tracks left"));
+    CHECK(continueProgress(Json::parse(R"({"trackIds":["1:1:1"],"playedCount":4})")) == 1.0);
+    CHECK(tinyId("50:9:1234") == std::optional<uint64_t>(1234));
+    CHECK(!tinyId("50:1234") && !tinyId("50:9:x"));
+    // Ticks: 1970-01-01 is 621355968000000000; the kind (UTC) sits in the top two bits.
+    const uint64_t epoch = 621355968000000000ULL | (1ULL << 62);
+    CHECK(dotnetBinaryOf("1970-01-01T00:00:00Z") == std::optional<uint64_t>(epoch));
+    CHECK(dotnetBinaryOf("1970-01-01T00:00:01.0000001Z") == std::optional<uint64_t>(epoch + 10000001));
+    CHECK(dotnetBinaryOf("1970-01-01T09:00:00.5+09:00") == std::optional<uint64_t>(epoch + 5000000));
+    CHECK(!dotnetBinaryOf("yesterday"));
+    CHECK_EQ(copiedEditsText({"IsLive", "OriginalReleaseDate", "IsLive"}), std::string("Edits copied: live, original release date"));
+    CHECK(copiedEditsText({}).starts_with("There were no edits to copy"));
+    StorageProblem p;
+    p.key = "k";
+    p.kind = 5;
+    p.critical = true;
+    CHECK_EQ(jstr(storageProblemRow(p), "title"), std::string("Internal storage is almost out of storage space"));
+    CHECK(contains(jstr(storageProblemRow(p), "text"), "almost full"));
+    p.kind = 6;
+    p.fsType = "apfs";
+    CHECK(contains(jstr(storageProblemRow(p), "text"), "(APFS)"));
 }
 
 HARNESS_MAIN()
