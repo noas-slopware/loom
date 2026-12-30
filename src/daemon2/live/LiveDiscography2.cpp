@@ -507,7 +507,7 @@ void LiveSource2::showDiscography()
     fill.show = [this, wanted, merge, groups](std::vector<Json> rows, bool complete) {
         if (!wanted())
             return;
-        const std::string artist = jstr(m_roon.artist(), "name");
+        const std::string artist = jstr(m_roon.artist(), "name"), artistKey = jstr(m_roon.artist(), "key");
         Json out = Json::array();
         int total = 0;
         size_t at = 0;
@@ -515,7 +515,7 @@ void LiveSource2::showDiscography()
             Json albums = Json::array();
             for (const size_t end = at + group.rows; at < end; ++at)
                 if (!rows[at].is_null())
-                    albums.push_back(std::move(rows[at]));
+                    albums.push_back(openedFrom(artistKey, group.type, std::move(rows[at])));
             if (albums.empty())
                 continue;
             total += int(albums.size());

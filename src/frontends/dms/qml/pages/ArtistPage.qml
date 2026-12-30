@@ -304,7 +304,7 @@ DFlickable {
                         imageKey: modelData.image || ""
                         title: modelData.title || ""
                         subtitle: modelData.showDate || modelData.year || ""
-                        onClicked: root.openAlbum(modelData.key)
+                        onClicked: Window.window.openAlbum(modelData.key, modelData.openFrom)
                         menuKind: "album"; menuOid: modelData.oid || ""
                     }
                 }
@@ -493,7 +493,7 @@ DFlickable {
                                 subtitle: modelData.artist || ""
                                 detail: modelData.format || ""
                                 compilation: !!modelData.compilation; row: modelData; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick
-                                onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key })
+                                onClicked: Window.window.openAlbum(modelData.key, modelData.openFrom); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key })
                                 playable: true
                                 onPlayClicked: Roon.playAlbum(modelData.key, "now")
                             }
@@ -1005,7 +1005,7 @@ DFlickable {
                         subtitle: modelData.artist || ""
                         detail: modelData.format || ""
                         compilation: !!modelData.compilation; row: modelData; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick
-                        onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key })
+                        onClicked: Window.window.openAlbum(modelData.key, modelData.openFrom); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key })
                         playable: true
                         onPlayClicked: Roon.playAlbum(modelData.key, "now")
                     }
@@ -1031,7 +1031,7 @@ DFlickable {
             delegate: Item {
                 required property var modelData
                 width: 184; height: 184 + 72
-                AlbumCell { width: parent.width; imageKey: modelData.image || ""; title: modelData.title || ""; subtitle: modelData.artist || ""; detail: modelData.format || ""; compilation: !!modelData.compilation; row: modelData; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick; onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key }); playable: true; onPlayClicked: Roon.playAlbum(modelData.key, "now") }
+                AlbumCell { width: parent.width; imageKey: modelData.image || ""; title: modelData.title || ""; subtitle: modelData.artist || ""; detail: modelData.format || ""; compilation: !!modelData.compilation; row: modelData; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick; onClicked: Window.window.openAlbum(modelData.key, modelData.openFrom); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key }); playable: true; onPlayClicked: Roon.playAlbum(modelData.key, "now") }
             }
         }
 
@@ -1075,7 +1075,7 @@ DFlickable {
             delegate: Item {
                 required property var modelData
                 width: 184; height: 184 + 72
-                AlbumCell { width: parent.width; imageKey: modelData.image || ""; title: modelData.title || ""; subtitle: modelData.artist || ""; detail: modelData.format || ""; onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key }); playable: true; onPlayClicked: Roon.playAlbum(modelData.key, "now") }
+                AlbumCell { width: parent.width; imageKey: modelData.image || ""; title: modelData.title || ""; subtitle: modelData.artist || ""; detail: modelData.format || ""; onClicked: Window.window.openAlbum(modelData.key, modelData.openFrom); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key }); playable: true; onPlayClicked: Roon.playAlbum(modelData.key, "now") }
             }
         }
         component PeopleShelf: Carousel {

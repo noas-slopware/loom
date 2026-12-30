@@ -63,13 +63,14 @@ QtObject {
         return ok;
     }
 
-    function go(kind, key) {
+    // `from`: an album row's openFrom.
+    function go(kind, key, from) {
         const w = router.window;
         if (!w || key === "")
             return false;
         switch (kind) {
         case "artist": w.openArtist(key); return true;
-        case "album": w.openAlbum(key); return true;
+        case "album": w.openAlbum(key, "", from); return true;
         case "work": w.openWork(key); return true;
         case "genre": w.openGenre(key); return true;
         case "tag": w.openTag(key); return true;

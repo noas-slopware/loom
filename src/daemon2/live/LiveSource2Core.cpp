@@ -181,6 +181,13 @@ Json albumArtistParts(const ObjectGraph *g, const RoonObject &a)
     return parts;
 }
 
+Json openedFrom(const std::string &artist, const std::string &group, Json row)
+{
+    if (group != "MainAlbums" && group != "OtherAlbums")   // their own albums and singles open whole
+        row["openFrom"] = artist;
+    return row;
+}
+
 std::string albumArtistText(const RoonObject &a)
 {
     return plainCredits(albumArtistRaw(a));

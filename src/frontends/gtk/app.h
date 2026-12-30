@@ -63,7 +63,12 @@ public:
     // --- navigation ---
     void navigate(const NavArgs &args);   // sidebar destinations replace the stack, the rest push
     void go(const std::string &page, std::map<std::string, std::string> a = {}) { navigate(NavArgs{page, std::move(a)}); }
-    void openAlbum(const std::string &key) { if (!key.empty()) go("album", {{"key", key}}); }
+    // `performer`: a row's openFrom, the guest whose artist page it is opened from (the album starts with a Focus on them).
+    void openAlbum(const std::string &key, const std::string &performer = {})
+    {
+        if (!key.empty())
+            go("album", performer.empty() ? std::map<std::string, std::string>{{"key", key}} : std::map<std::string, std::string>{{"key", key}, {"performer", performer}});
+    }
     void openArtist(const std::string &key) { if (!key.empty()) go("artist", {{"key", key}}); }
     // An artist loomd named by its PerformerLite object (a menu entry or credit that came without the PerformerId): openArtist {oid}.
     void openArtistByOid(const std::string &oid) { if (!oid.empty()) go("artist", {{"oid", oid}}); }

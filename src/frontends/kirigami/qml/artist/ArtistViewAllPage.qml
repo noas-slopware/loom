@@ -183,7 +183,7 @@ Kirigami.ScrollablePage {
                     if (!grid.people && sel.active)
                         sel.toggle(modelData.oid || "", index, "", modelData.key);
                     else
-                        Router.go(grid.people ? "artist" : "album", modelData.key);
+                        Router.go(grid.people ? "artist" : "album", modelData.key, modelData.openFrom);
                 }
                 onCtrlClicked: if (!grid.people) sel.toggle(modelData.oid || "", index, "", modelData.key)
                 onPlayClicked: Roon.playAlbum(modelData.key, "now")

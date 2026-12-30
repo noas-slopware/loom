@@ -553,7 +553,7 @@ void LiveSource2::performerAlbums(uint64_t lite, const std::string &key, const s
                 Json albums = Json::array();
                 for (const size_t end = at + group.rows; at < end; ++at)
                     if (!rows[at].is_null())
-                        albums.push_back(std::move(rows[at]));
+                        albums.push_back(openedFrom(key, group.type, std::move(rows[at])));
                 if (!albums.empty())
                     out.push_back(Json{{"type", group.type}, {"title", group.title}, {"albums", std::move(albums)}});
             }
@@ -672,11 +672,13 @@ void LiveSource2::openArtist(const std::string &key)
             return out;
         });
         section("GetOneBoxPerformerRecommendedAlbums", "ResultCallback<PerformerRecommendedAlbums>",
-                [albumsIn](const ObjectGraph &g, const Value &v, bool *complete) -> Json {
+                [albumsIn, key](const ObjectGraph &g, const Value &v, bool *complete) -> Json {
             Json out = Json::object();
             out["recommended"] = albumsIn(g, v["RecommendedAlbums"].refOid(), complete);
             out["latest"] = albumsIn(g, v["LatestAlbums"].refOid(), complete);
             out["appearsOn"] = albumsIn(g, v["AppearsOnAlbums"].refOid(), complete);
+            for (Json &row : out["appearsOn"])
+                row = openedFrom(key, "AppearanceAlbums", std::move(row));
             return out;
         });
         section("GetOneBoxSimilarPerformers", "ResultCallback<DataList<PerformerWithExtras>>",

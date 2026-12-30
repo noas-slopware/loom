@@ -1859,10 +1859,13 @@ void RoonController::moveQueueItem(const QString &id, const QString &onId)
 
 void RoonController::playQueueFrom(const QString &id) { emit commandRequested(QStringLiteral("queueFrom"), {{QStringLiteral("id"), id}}); }
 
-void RoonController::openAlbum(const QString &key)
+void RoonController::openAlbum(const QString &key, const QString &performer)
 {
     if (!m_mock) {
-        emit commandRequested(QStringLiteral("openAlbum"), {{QStringLiteral("key"), key}});
+        QVariantMap args{{QStringLiteral("key"), key}};
+        if (!performer.isEmpty())
+            args.insert(QStringLiteral("performer"), performer);
+        emit commandRequested(QStringLiteral("openAlbum"), args);
         return;
     }
     for (int i = 0; i < m_albums.count(); ++i) {

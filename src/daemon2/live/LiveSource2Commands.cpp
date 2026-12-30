@@ -1848,7 +1848,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         return;
     }
     if (command == "openAlbum")
-        openAlbum(jstr(args, "key"));
+        openAlbum(jstr(args, "key"), jstr(args, "performer"));
 }
 
 // The PerformerId openArtist takes for an object a menu or a credit link carries: a PerformerLite / Performer (album main

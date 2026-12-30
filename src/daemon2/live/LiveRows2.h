@@ -53,6 +53,9 @@ std::string plainCredits(const std::string &s);
 std::string markdownCredits(const std::string &s);
 bool hasName(const RoonObject &o);
 Json albumRow(const ObjectGraph &g, const RoonObject &a);
+// An album row of a group on an artist's page: with `openFrom` (the artist's key) where the artist is a guest, which openAlbum
+// takes as `performer`.
+Json openedFrom(const std::string &artist, const std::string &group, Json row);
 Json decodeNamedList(const ObjectGraph &g, const Bytes &payload);
 Json artistRow(const ObjectGraph &g, const RoonObject &p);
 int yearOfBlob(const Value &v);

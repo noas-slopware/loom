@@ -277,7 +277,7 @@ int main(int argc, char **argv)
     p.addOption({QStringLiteral("key"), QStringLiteral("Screenshot hook (needs --dry-run or --mock): press <Key>@<ms>, e.g. Tab@3000, Return@3500, Space@4000, Backtab@4500."), QStringLiteral("spec")});
     p.addOption({QStringLiteral("perf-mark"), QStringLiteral("Perf hook: log resident memory and CPU time at <ms> (and at the shot)."), QStringLiteral("ms")});
     p.addOption({QStringLiteral("perf-scroll"), QStringLiteral("Perf hook: scroll the page from 0 to <y> over <duration> ms, one step per frame, from <start> ms."), QStringLiteral("start:duration:y")});
-    p.addOption({QStringLiteral("perf-open"), QStringLiteral("Perf hook: open <page> (or album:<key>, queue, lyrics) at <ms>, logged."), QStringLiteral("what@ms")});
+    p.addOption({QStringLiteral("perf-open"), QStringLiteral("Perf hook: open <page> (or album:<key>[:<performer>], queue, lyrics) at <ms>, logged."), QStringLiteral("what@ms")});
     p.addOption({QStringLiteral("perf-shots"), QStringLiteral("Perf hook: grab <count> frames every <interval> ms from <start> ms to <prefix>-NN.png."), QStringLiteral("start:interval:count:prefix")});
     p.addOption({QStringLiteral("wheel"), QStringLiteral("Screenshot hook (needs --dry-run or --mock): turn the wheel over <x>,<y> by <notches> (down is positive) at <ms>."), QStringLiteral("x,y,notches@ms")});
     p.addOption({QStringLiteral("press"), QStringLiteral("Screenshot hook (needs --dry-run or --mock): press the visible button or menu entry labelled <text>@<ms>."), QStringLiteral("spec")});
@@ -578,7 +578,7 @@ int main(int argc, char **argv)
                     QMetaObject::invokeMethod(win, "navigate", Q_ARG(QVariant, QStringLiteral("settings")), Q_ARG(QVariant, args));
                 }
                 else if (what.startsWith(QLatin1String("album:")))
-                    QMetaObject::invokeMethod(win, "openAlbum", Q_ARG(QVariant, what.mid(6)));
+                    QMetaObject::invokeMethod(win, "openAlbum", Q_ARG(QVariant, what.section(QLatin1Char(':'), 1, 1)), Q_ARG(QVariant, what.section(QLatin1Char(':'), 2)));   // album:<key>[:<performer>]
                 else if (what == QLatin1String("queue") || what == QLatin1String("lyrics"))
                     QMetaObject::invokeMethod(win, "showPage", Q_ARG(QVariant, what));
                 else

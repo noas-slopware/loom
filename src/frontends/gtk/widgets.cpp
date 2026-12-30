@@ -987,7 +987,7 @@ static void defaultOpen(JsonObject *row, const std::string &kind)
     else if (k == "tag")
         a.openTag(jstr(row, "key"));
     else
-        a.openAlbum(jstr(row, "key"));
+        a.openAlbum(jstr(row, "key"), jstr(row, "openFrom"));
 }
 
 static void defaultPlay(JsonObject *row, const std::string &kind)

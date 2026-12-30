@@ -37,7 +37,7 @@ ColumnLayout {
     readonly property bool ascending: viewNow.ascending === undefined || viewNow.ascending === null ? sortNow !== "Popularity" : !!viewNow.ascending
     readonly property bool onlyComplete: viewNow.complete === undefined ? !!Roon.prefs.onlyCompletePerformances : !!viewNow.complete
     readonly property var modeMap: {
-        const m = {}, own = Array.isArray(viewNow.modes) ? {} : (viewNow.modes || {});
+        const m = {}, own = Ui.isList(viewNow.modes) ? {} : (viewNow.modes || {});
         for (const c of focusColumns)
             m[c.id] = own[c.id] || c.mode || (c.id === "labels" ? "any" : "all");
         return m;
@@ -51,7 +51,7 @@ ColumnLayout {
             else
                 v[k] = delta[k];
         }
-        if (Array.isArray(v.modes))
+        if (Ui.isList(v.modes))
             v.modes = {};
         Roon.muse(recordings ? "artistRecordingsView" : "artistDiscographyView", { view: v });
     }
@@ -206,7 +206,7 @@ ColumnLayout {
             onValueClicked: (column, value) => root.toggleValue(column, value)
             onMoreClicked: column => root.showMore(column)
             onModeChosen: (column, mode) => {
-                const m = Object.assign({}, Array.isArray(root.viewNow.modes) ? {} : (root.viewNow.modes || {}));
+                const m = Object.assign({}, Ui.isList(root.viewNow.modes) ? {} : (root.viewNow.modes || {}));
                 m[column] = mode;
                 root.update({ modes: m });
             }

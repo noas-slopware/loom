@@ -111,8 +111,8 @@ private:
     void resetRecents();
     void addRecentSearch(const Json &item);
     void removeRecentSearches(const std::vector<std::string> &ids);
-    void openAlbum(const std::string &key);
-    void showAlbum(uint64_t albumOid, const Json &base);
+    void openAlbum(const std::string &key, const std::string &performer = {});   // performer: whose page it is opened from
+    void showAlbum(uint64_t albumOid, const Json &base, const std::string &performer = {});
     void updateServices();
     void loadShelf(const Json &args);
     void followZone();

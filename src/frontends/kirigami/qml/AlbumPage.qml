@@ -24,7 +24,18 @@ Kirigami.ScrollablePage {
     readonly property var a: current ? (Roon.album || ({})) : kept
     // Only this page's own item: a page just made is `current` for a moment (before its navArgs arrive) while the
     // global still holds the previous item.
-    onAChanged: if (current && navArgs && navArgs.key && String(a.key || "") === String(navArgs.key)) kept = a
+    onAChanged: {
+        if (!current || !navArgs || !navArgs.key || String(a.key || "") !== String(navArgs.key))
+            return;
+        kept = a;
+        // Opened from a guest's artist page: it starts with a Focus on them, once ("View complete album" and other choices stay).
+        const guest = a.openFocus || ({});
+        if (!guestFocused && navArgs.performer && String(guest.key || "") === String(navArgs.performer)) {
+            guestFocused = true;
+            albumFocus.setPerson(guest.key);
+        }
+    }
+    property bool guestFocused: false
     readonly property bool loaded: !!a.title
     readonly property string status: a.status || "InProgress"
     readonly property bool failed: !loaded && ["NotFound", "NetworkError", "NotLoggedIn", "Error", "Deleted"].indexOf(status) >= 0
@@ -109,7 +120,7 @@ Kirigami.ScrollablePage {
     Timer { id: highlightTimer; interval: 6000; onTriggered: page.highlightKey = "" }
     function reload() {
         if (navArgs && navArgs.key)
-            Roon.openAlbum(String(navArgs.key));
+            Roon.openAlbum(String(navArgs.key), String(navArgs.performer || ""));
     }
     // Screenshots: key "<key>@shotXxx" calls that hook once the page has its data.
     Timer {
@@ -128,7 +139,7 @@ Kirigami.ScrollablePage {
         if (id === tab)
             return;
         tab = id;
-        Router.window.setArgs({ key: navArgs ? navArgs.key : "", tab: id });
+        Router.window.setArgs(Object.assign({}, navArgs || ({}), { tab: id }));
     }
     onNavArgsChanged: {
         const t = navArgs && navArgs.tab ? String(navArgs.tab) : "";

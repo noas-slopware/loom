@@ -79,7 +79,30 @@ ApplicationWindow {
         history = h;
         historyIndex = h.length - 1;
     }
-    function back() { if (historyIndex > 0) historyIndex--; }
+    function back() { step(-1); }
+    function forward() { step(1); }
+    function step(by) {
+        if (!history[historyIndex + by])
+            return;
+        const was = pageEntry;
+        historyIndex += by;
+        if (pageEntry !== was)
+            load(pageEntry.page, pageEntry.args || {});
+    }
+    // Take the current entry off, for a page that opens another one in its place (a bookmark being looked up): the page under
+    // it isn't come back to, so nothing is asked for it.
+    function dropEntry() { if (historyIndex > 0) historyIndex--; }
+    // Loom holds the album, artist, composition and playlist opened last: a page come back to asks for its own again,
+    // unless that is the one still there. The other pages load from their args.
+    function load(page, args) {
+        const same = (o, k) => !!o && String(o[k] || "") === String(args[k] || "");
+        const guest = String((Roon.album.openFocus || {}).key || "");
+        if (page === "album" && args.key && !(same(Roon.album, "key") && guest === String(args.performer || ""))) Roon.openAlbum(args.key, args.performer || "");
+        else if (page === "artist" && args.key && !same(Roon.artist, "key")) Roon.openArtist(args.key, "");
+        else if (page === "artist" && !args.key && args.oid && !same(Roon.artist, "oid")) Roon.openArtist("", args.oid);
+        else if (page === "work" && args.key && !same(Roon.work, "key")) Roon.openWork(args.key);
+        else if (page === "playlist" && args.oid && !same(Roon.playlistInfo, "oid")) Roon.openPlaylist(args.oid);
+    }
     // Update the current entry's args in place (the search page keeps its query there).
     function setArgs(args) {
         const h = history.slice();
@@ -112,7 +135,7 @@ ApplicationWindow {
     // Reopen a page with its data, the same way the links to it do.
     function go(page, args) {
         args = args || {};
-        if (page === "album" && args.key) openAlbum(args.key);
+        if (page === "album" && args.key) openAlbum(args.key, args.performer);
         else if (page === "artist" && (args.key || args.oid)) openArtist(args.key || "", args.oid || "");
         else if (page === "work" && args.key) openWork(args.key);
         else if (page === "playlist" && args.oid) openPlaylist(args.oid);
@@ -157,8 +180,11 @@ ApplicationWindow {
         default: return shellA.pageFor(win.pageEntry.page) || (win.pageEntry.page.startsWith("service:") ? "ServiceRoute" : "PlaceholderRoute");
         }
     }
-    function forward() { if (historyIndex < history.length - 1) historyIndex++; }
-    function openAlbum(key) { Roon.openAlbum(key); navigate("album", { key: key }); }
+    // `performer`: a row's openFrom, the guest whose artist page it is opened from (the album starts with a Focus on them).
+    function openAlbum(key, performer) {
+        Roon.openAlbum(key, performer || "");
+        navigate("album", performer ? { key: key, performer: performer } : { key: key });
+    }
     // The album with tracks highlighted (AlbumPage.highlight): track oids or keys.
     function openAlbumAt(key, highlight) { if (!key) return; Roon.openAlbum(key); navigate("album", { key: key, highlight: highlight || [] }); }
     function openPlaylist(oid) { if (!oid) return; Roon.openPlaylist(oid); navigate("playlist", { oid: oid }); }

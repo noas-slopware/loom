@@ -136,7 +136,7 @@ LoomDialog {
             visible: root.kind !== "artist" && pool.length > 0
             title: "Share credits"
             items: root.credits
-            pool: (Array.isArray(root.ctx.credited) ? root.ctx.credited : []).reduce((acc, c) => acc.concat((c.roles || [c.role]).map(r => ({ oid: c.oid, name: c.name, role: r }))), [])
+            pool: Ui.listOf(root.ctx.credited).reduce((acc, c) => acc.concat(Ui.listOf(c.roles || [c.role]).map(r => ({ oid: c.oid, name: c.name, role: r }))), [])
             onAdd: x => root.credits = root.credits.concat([x])
             onRemove: x => root.credits = root.credits.filter(c => !(c.oid === x.oid && c.role === x.role))
         }
@@ -144,7 +144,7 @@ LoomDialog {
             visible: root.kind === "artist" && pool.length > 0
             title: "Share albums"; nameKey: "title"
             items: root.albums
-            pool: (Array.isArray(root.ctx.discography) ? root.ctx.discography : []).reduce((acc, s) => acc.concat(s.albums || []), []).slice(0, 60)
+            pool: Ui.listOf(root.ctx.discography).reduce((acc, s) => acc.concat(Ui.listOf(s.albums)), []).slice(0, 60)
             onAdd: x => root.albums = root.albums.concat([x])
             onRemove: x => root.albums = root.albums.filter(c => c.oid !== x.oid)
         }

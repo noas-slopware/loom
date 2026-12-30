@@ -29,7 +29,7 @@ Shelf {
         menuKind: "album"
         menuOid: modelData.oid || ""
         menuKey: modelData.key
-        onClicked: Router.go("album", modelData.key)
+        onClicked: Router.go("album", modelData.key, modelData.openFrom)
         onPlayClicked: Roon.playAlbum(modelData.key, "now")
     }
 }

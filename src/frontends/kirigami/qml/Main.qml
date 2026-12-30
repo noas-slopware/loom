@@ -110,7 +110,7 @@ Kirigami.ApplicationWindow {
         }
         const a = meta.args || {};
         switch (meta.page) {
-        case "album": if (a.key) Roon.openAlbum(a.key); break;
+        case "album": if (a.key) Roon.openAlbum(a.key, a.performer || ""); break;
         case "artist": if (a.key) Roon.openArtist(a.key); else if (a.oid) Roon.openArtist("", a.oid); break;
         case "work": if (a.key) Roon.openWork(a.key); break;
         case "playlist": if (a.oid) Roon.openPlaylist(a.oid); break;
@@ -182,7 +182,7 @@ Kirigami.ApplicationWindow {
     function go(page, args) {
         args = args || {};
         switch (page) {
-        case "album": if (args.key) return openAlbum(args.key); break;
+        case "album": if (args.key) return openAlbum(args.key, "", args.performer); break;
         case "artist": if (args.key) return openArtist(args.key); if (args.oid) return openArtistByOid(args.oid); break;
         case "work": if (args.key) return openWork(args.key); break;
         case "playlist": if (args.oid || args.key) return openPlaylist(args.oid || args.key); break;
@@ -226,10 +226,11 @@ Kirigami.ApplicationWindow {
     function addBookmark() { shell.openAddBookmark(bookmarkName(), current.page, current.args || {}); }
     function openBookmark(b) { shell.openBookmark(b); }
 
-    function openAlbum(key, highlightKey) {
+    // `performer`: a row's openFrom, the guest whose artist page it is opened from (the album starts with a Focus on them).
+    function openAlbum(key, highlightKey, performer) {
         if (!key) return null;
-        Roon.openAlbum(String(key));
-        const it = pushNav(albumComp, "album", { key: String(key) });
+        Roon.openAlbum(String(key), String(performer || ""));
+        const it = pushNav(albumComp, "album", performer ? { key: String(key), performer: String(performer) } : { key: String(key) });
         // Roon's track box and a shared track open the album with that track marked.
         if (highlightKey && it && typeof it.highlightTrack === "function")
             it.highlightTrack(String(highlightKey));

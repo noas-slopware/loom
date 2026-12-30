@@ -27,6 +27,7 @@ struct View {
     std::string filter, creditKey, creditName, creditsFilter;
     std::string highlight;   // a shared track link: the track key to mark (SH-05)
     bool favorites = false, creditsOpen = false, focusOpen = false, picks = false, live = false;
+    bool guestFocused = false;   // the album's openFocus was applied
     J focus;   // the album Focus: {focus: [{column, id, text, exclude}], modes: {column: all | any}}
     int disc = 0;   // 0 = all discs
     // Multi-select over the track list: the selection outlives the renders; the toggle is the current render's.
@@ -469,7 +470,7 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
     for (guint i = 0; i < jlen(tracks); ++i) {
         JsonObject *t = jat(tracks, i);
         if (!trackMatches(t, *view)) {
-            hiddenByFocus += focusMatches(t, *view) ? 0 : 1;
+            hiddenByFocus += focusMatches(t, *view) && (view->creditKey.empty() || credited(t, view->creditKey)) ? 0 : 1;
             continue;
         }
         anyShown = true;
@@ -572,10 +573,10 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
         }
         gtk_list_box_append(GTK_LIST_BOX(list), row);
     }
-    // a Focus that hides tracks: the counts and "View complete album"
+    // a Focus (or one person's tracks) that hides tracks: the counts and "View complete album"
     if (hiddenByFocus > 0) {
         JsonArray *f = jarr(view->focus.obj(), "focus");
-        std::string with, without;
+        std::string with = view->creditName, without;
         for (guint i = 0; i < jlen(f); ++i) {
             std::string &dst = jbool(jat(f, i), "exclude") ? without : with;
             dst += (dst.empty() ? "" : ", ") + jstr(jat(f, i), "text");
@@ -595,6 +596,8 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
         gtk_widget_set_name(all, "album-clear-focus");
         onClick(all, [view, rerender] {
             view->focus = J();
+            view->creditKey.clear();
+            view->creditName.clear();
             g_idle_add_once(+[](gpointer p) { (*static_cast<std::function<void()> *>(p))(); delete static_cast<std::function<void()> *>(p); },
                             new std::function<void()>(rerender));
         });
@@ -1046,12 +1049,19 @@ AdwNavigationPage *pageAlbum(const NavArgs &args)
         };
         onDestroy(p.widget(), [sel] { sel->modeChanged = nullptr; });
     }
-    p.onShowing([key] { S().call("openAlbum", J{{"key", key}}); });
+    const std::string performer = args.get("performer");
+    p.onShowing([key, performer] { S().call("openAlbum", performer.empty() ? J{{"key", key}} : J{{"key", key}, {"performer", performer}}); });
     // The album prop holds whichever album was opened last: only this page's album renders here.
-    S().watch(holder, "album", [p, holder, loading, key, tab] {
+    S().watch(holder, "album", [p, holder, loading, key, performer, tab] {
         JsonObject *a = S().propObj("album");
         if (!a || jstr(a, "key") != key)
             return;
+        // Opened from a guest's artist page: it starts with a Focus on them, once ("View complete album" and other choices stay).
+        if (JsonObject *guest = jobj(a, "openFocus"); !tab->guestFocused && !performer.empty() && jstr(guest, "key") == performer) {
+            tab->guestFocused = true;
+            tab->creditKey = performer;
+            tab->creditName = jstr(guest, "name");
+        }
         gtk_widget_set_visible(loading, FALSE);
         if (GtkWidget *sp = detailStatusPage(a)) {   // Roon's not found / network / unavailable / deleted texts
             clearChildren(holder);

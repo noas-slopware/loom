@@ -48,7 +48,7 @@ DFlickable {
     function personIn(t, key) {
         for (const k in t) {
             const v = t[k];
-            if (k === "playlists" || k === "tags" || !Array.isArray(v) || v.length === 0 || typeof v[0] !== "object" || v[0] === null || v[0].key === undefined)
+            if (k === "playlists" || k === "tags" || !Ui.isList(v) || v.length === 0 || typeof v[0] !== "object" || v[0] === null || v[0].key === undefined)
                 continue;
             for (const p of v)
                 if (String(p.key) === String(key))
@@ -70,8 +70,14 @@ DFlickable {
         return out;
     }
     readonly property bool hiddenAlbum: !!album.hidden
-    onAlbumChanged: { if (album.key !== undefined && album.key !== _shownKey) { _shownKey = album.key; trackFilter = ""; onlyFavorites = false; discFilter = 0; creditFilter = null; picked = ({}); trackSel.close(); } }
+    onAlbumChanged: {
+        if (album.key !== undefined && album.key !== _shownKey) { _shownKey = album.key; trackFilter = ""; onlyFavorites = false; discFilter = 0; creditFilter = null; _openFocus = ""; picked = ({}); trackSel.close(); }
+        // Opened from a guest's artist page: it starts with a Focus on them, once ("View complete album" and other choices stay).
+        const guest = album.openFocus || {}, want = String(guest.key || "");
+        if (want !== _openFocus) { _openFocus = want; creditFilter = want !== "" ? { key: want, name: guest.name || "" } : null; }
+    }
     property var _shownKey: undefined
+    property string _openFocus: ""
     function lengthText(secs) {
         const h = Math.floor(secs / 3600), m = Math.round((secs % 3600) / 60);
         return h > 0 ? h + " hr " + m + " min" : m + " min";

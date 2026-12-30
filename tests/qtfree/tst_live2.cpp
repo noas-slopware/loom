@@ -857,7 +857,7 @@ const std::set<std::string> &loomd2Additions()
                                              "isRoonFolder", "subPlaylists", "subFolders", "fileSize", "relativePath", "bpp",
                                              "imageType", "frontCover", "tooLarge", "performedByPeople", "composedBy",
                                              "conductedBy", "featuring", "ensembles", "mainPerformers", "performedLabel",
-                                             "performedText", "recordingDate", "releaseDate", "dateText", "appearsOn",
+                                             "performedText", "recordingDate", "releaseDate", "dateText", "appearsOn", "openFrom",
                                              "productManualUrl", "bridgeManualUrl", "shown", "hiddenCount", "shownCount", "location",
                                              "nextScheduled", "mainPerformerCount", "mainPerformerCountIncludingHidden", "hiddenTrackCount",
                                              "hiddenAlbumCount", "hiddenWorkCount", "localizedNamesEnabled", "profile", "profileName", "mine",
@@ -1594,6 +1594,9 @@ TEST_CASE(loomd2PageCalls)
         {"page menu", callArgs("itemMenu", Json{{"kind", "album"}, {"oid", ""}, {"hint", Json{{"context", "albumPage"}}}})},
         {"edit nothing", callArgs("editLoad", Json{{"kind", "album"}, {"oid", "99999"}})},
         {"open album again", callArgs("openAlbum", Json{{"key", "7001"}})},
+        {"from Lee Morgan's page", callArgs("openAlbum", Json{{"key", "7001"}, {"performer", "15"}})},
+        {"from John Coltrane's page", callArgs("openAlbum", Json{{"key", "7001"}, {"performer", "11"}})},
+        {"an artist", callArgs("openArtist", Json{{"key", "11"}})},
     };
     std::string log;
     const Json rec = record(LOOMD2_PATH, &log, steps);
@@ -1640,6 +1643,23 @@ TEST_CASE(loomd2PageCalls)
     const Json &again = jget(jget(state(14), "props"), "album");
     CHECK_EQ(jstr(again, "status"), std::string("Loaded"));
     CHECK(jget(again, "reviews").is_array() && !jget(again, "reviews").empty());
+    // Opened from the page of somebody who only plays on it, the album starts with a Focus on them; from its main performer's
+    // or from anywhere else it doesn't.
+    const Json &guest = jget(jget(jget(state(15), "props"), "album"), "openFocus");
+    CHECK_EQ(jstr(guest, "key"), std::string("15"));
+    CHECK_EQ(jstr(guest, "name"), std::string("Lee Morgan"));
+    CHECK_EQ(jstr(guest, "oid"), std::string("5231"));
+    CHECK(jget(again, "openFocus").is_null());
+    CHECK_EQ(jstr(jget(jget(state(16), "props"), "album"), "status"), std::string("Loaded"));
+    CHECK(jget(jget(jget(state(16), "props"), "album"), "openFocus").is_null());
+    // The artist page's rows say so themselves: Appears on names the artist, their own albums don't.
+    const Json &person = jget(jget(state(17), "props"), "artist");
+    REQUIRE(!jget(person, "appearsOn").empty());
+    for (const Json &row : jget(person, "appearsOn"))
+        CHECK_EQ(jstr(row, "openFrom"), jstr(person, "key"));
+    for (const Json &group : jget(person, "libraryGroups"))
+        for (const Json &row : jget(group, "albums"))
+            CHECK_EQ(jstr(row, "openFrom"), jstr(group, "type") == "MainAlbums" || jstr(group, "type") == "OtherAlbums" ? std::string() : jstr(person, "key"));
 }
 
 // Headphone EQ opens on the manufacturers: loading the database sends them, before anything is looked for.

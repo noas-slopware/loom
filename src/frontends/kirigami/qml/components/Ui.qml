@@ -58,6 +58,9 @@ QtObject {
             return h + ":" + (m < 10 ? "0" + m : m) + ":" + ss;
         return m + ":" + ss;
     }
+    // A list as a JS Array: one that comes from loomd is a QVariantList, which is only like one (Array.isArray says false). Anything else is [].
+    function isList(v) { return !!v && typeof v === "object" && v.length !== undefined; }
+    function listOf(v) { return isList(v) ? Array.prototype.slice.call(v) : []; }
     // "1 hr 5 min" / "42 min" (album and disc lengths).
     function queueLabel() {
         const qi = Roon.queueInfo || {};

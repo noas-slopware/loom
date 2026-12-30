@@ -1145,7 +1145,7 @@ public:
     }
     Q_INVOKABLE void zoneSetting(const QString &key, const QVariant &value);
 
-    Q_INVOKABLE void openAlbum(const QString &key);
+    Q_INVOKABLE void openAlbum(const QString &key, const QString &performer = QString());   // performer: a row's openFrom
     // Search (Library::UnifiedSearch), laid out like Roon's results page:
     // { terms, state: "searching"|"done"|"timeout"|"error", top, libTop, artists, albums, tracks,
     //   composers, works, playlists, tags, genres, stations }. Items: { kind, key, oid, title,

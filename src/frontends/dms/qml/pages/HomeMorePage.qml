@@ -51,7 +51,7 @@ DFlickable {
                         if (kind === "playlist" || (!kind && modelData.oid && !modelData.key)) root.openPlaylist(modelData.oid);
                         else if (kind === "artist") root.openArtist(modelData.key);
                         else if (kind === "track") root.openAlbum(modelData.albumKey);
-                        else root.openAlbum(modelData.key);
+                        else Window.window.openAlbum(modelData.key, modelData.openFrom);
                     }
                     menuKind: !modelData.oid ? "" : ["album", "track", "artist", "playlist"].indexOf(kind) >= 0 ? kind : ""
                     menuOid: modelData.oid || ""

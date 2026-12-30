@@ -57,8 +57,6 @@ LoomDialog {
         return (s / 3600) + (s === 3600 ? " hour" : " hours");
     }
     function limitText(v) { return Math.round(v * 10) / 10 + (dbScale ? " dB" : ""); }
-    // A QVariantList arrives as an array-like, not a JS Array (Array.isArray is false).
-    function listOf(v) { return v && typeof v === "object" && v.length !== undefined ? Array.prototype.slice.call(v) : []; }
     function setField(key, value) { Roon.muse("zoneSetupSet", { field: key, value: value }); }
     function setLimits(min, max, soft) { Roon.muse("zoneSetupVolumeLimits", { hardMin: min, hardMax: max, soft: soft }); }
     component Head: LineText { font.weight: Style.fontWeightMedium }
@@ -325,7 +323,7 @@ LoomDialog {
             visible: fr.field.kind === "sources"
             width: parent.width
             spacing: Style.spacingXS
-            readonly property var set: root.listOf(fr.field.value)
+            readonly property var set: Ui.listOf(fr.field.value)
             readonly property var opts: fr.field.options || []
             Repeater {
                 model: parent.set
@@ -335,7 +333,7 @@ LoomDialog {
                     spacing: Style.spacingS
                     readonly property var opt: (fr.field.options || []).find(o => o.value === modelData) || ({ label: String(modelData) })
                     LineText { width: parent.width - 40 - Style.spacingS; text: opt.label; anchors.verticalCenter: parent.verticalCenter }
-                    LoomIconButton { iconName: "close"; tooltipText: "Remove"; anchors.verticalCenter: parent.verticalCenter; onClicked: root.setField(fr.field.key, root.listOf(fr.field.value).filter(v => v !== modelData)) }
+                    LoomIconButton { iconName: "close"; tooltipText: "Remove"; anchors.verticalCenter: parent.verticalCenter; onClicked: root.setField(fr.field.key, Ui.listOf(fr.field.value).filter(v => v !== modelData)) }
                 }
             }
             LoomButton {
@@ -348,10 +346,10 @@ LoomDialog {
                 ActionMenu {
                     id: srcMenu
                     y: addSrc.height
-                    items: (fr.field.options || []).filter(o => root.listOf(fr.field.value).indexOf(o.value) < 0).map(o => ({ text: o.label, action: String(o.value) }))
+                    items: (fr.field.options || []).filter(o => Ui.listOf(fr.field.value).indexOf(o.value) < 0).map(o => ({ text: o.label, action: String(o.value) }))
                     onTriggered: a => {
                         const o = (fr.field.options || []).find(x => String(x.value) === a);
-                        if (o) root.setField(fr.field.key, root.listOf(fr.field.value).concat([o.value]));
+                        if (o) root.setField(fr.field.key, Ui.listOf(fr.field.value).concat([o.value]));
                     }
                 }
             }

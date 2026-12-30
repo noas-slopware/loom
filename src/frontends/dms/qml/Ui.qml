@@ -79,6 +79,9 @@ QtObject {
     // supplementary-plane ideographs) means the whole string gets the sans font,
     // like Roon does: the serif display face has no CJK and mixed fallbacks look wrong.
     readonly property var cjkPattern: /[\u1100-\u11FF\u2E80-\u2FDF\u3000-\u303F\u3040-\u30FF\u3100-\u312F\u3130-\u318F\u3190-\u31FF\u3200-\u32FF\u3300-\u33FF\u3400-\u4DBF\u4E00-\u9FFF\uA960-\uA97F\uAC00-\uD7FF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]|[\uD840-\uD87F][\uDC00-\uDFFF]/
+    // A list as a JS Array: one that comes from loomd is a QVariantList, which is only like one (Array.isArray says false). Anything else is [].
+    function isList(v) { return !!v && typeof v === "object" && v.length !== undefined; }
+    function listOf(v) { return isList(v) ? Array.prototype.slice.call(v) : []; }
     function hasCjk(text) {
         return !!text && cjkPattern.test(text);
     }

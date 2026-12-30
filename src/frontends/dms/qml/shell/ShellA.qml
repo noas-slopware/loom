@@ -120,20 +120,20 @@ Item {
             if (!root.pendingBookmark || String(o.id) !== root.pendingBookmark) return;
             root.pendingBookmark = "";
             if (root.win.current.page !== "bookmarkloading") return;
-            const replace = (page, args) => { root.win.back(); root.win.go(page, args); };
+            const replace = (page, args) => { root.win.dropEntry(); root.win.go(page, args); };
             if (["albums", "tracks", "artists", "composers", "works"].indexOf(o.page) >= 0) {
-                root.win.back();
+                root.win.dropEntry();
                 root.win.navigate(o.page === "works" ? "compositions" : o.page, {});
                 return;
             }
             if (o.failed || !o.oid) { root.win.setArgs({ id: String(o.id), failed: true }); return; }
             if (o.page === "album" && o.key) replace("album", { key: String(o.key) });
-            else if (o.page === "artist" && o.key) { root.win.back(); root.win.openArtist(String(o.key)); }
-            else if (o.page === "work" && o.key) { root.win.back(); root.win.openWork(String(o.key)); }
-            else if (o.page === "tag") { root.win.back(); root.win.openTag(String(o.key || o.oid)); }
-            else if (o.page === "mix") { root.win.back(); root.win.openMix(String(o.oid)); }
-            else if (o.page === "artist") { root.win.back(); root.win.openArtist("", String(o.oid)); }
-            else if (o.page === "playlist") { root.win.back(); root.win.openPlaylist(String(o.oid)); }
+            else if (o.page === "artist" && o.key) { root.win.dropEntry(); root.win.openArtist(String(o.key)); }
+            else if (o.page === "work" && o.key) { root.win.dropEntry(); root.win.openWork(String(o.key)); }
+            else if (o.page === "tag") { root.win.dropEntry(); root.win.openTag(String(o.key || o.oid)); }
+            else if (o.page === "mix") { root.win.dropEntry(); root.win.openMix(String(o.oid)); }
+            else if (o.page === "artist") { root.win.dropEntry(); root.win.openArtist("", String(o.oid)); }
+            else if (o.page === "playlist") { root.win.dropEntry(); root.win.openPlaylist(String(o.oid)); }
             else root.win.setArgs({ id: String(o.id), failed: true });
         }
     }

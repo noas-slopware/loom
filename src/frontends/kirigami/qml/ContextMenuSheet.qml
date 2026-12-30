@@ -319,7 +319,7 @@ Item {
             return x;
         // Roon's own list for this item (play_button_logic, loomd's trackMenu.menu.play): labels, order, from-here.
         const rp = host.menuData && host.menuData.play;
-        if (Array.isArray(rp)) {
+        if (Ui.isList(rp)) {
             if (rp.length === 0 && k !== "queue") {
                 x.push({ id: "x:noplay", label: "No Play actions available", enabled: false });
                 x.push({ id: "x:playsettings", label: "Visit Settings to customize Play actions.", icon: "configure" });
