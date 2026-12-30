@@ -100,6 +100,9 @@ void drawEmoji(const Emoji &e, short left, short baseline, int scale)
 {
     static PixMapHandle pix = [] {
         PixMapHandle p = NewPixMap();
+        if (!p)
+            return p;
+        HLockHi(Handle(p));   // for good: CopyMask reads the record itself and may move memory
         (*p)->pixelType = RGBDirect;
         (*p)->pixelSize = 16;
         (*p)->cmpCount = 3;

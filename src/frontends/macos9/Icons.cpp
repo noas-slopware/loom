@@ -112,7 +112,7 @@ void drawIcon(Icon icon, int left, int top)
     GetBackColor(&back);
     ForeColor(blackColor);
     BackColor(whiteColor);
-    CopyMask(reinterpret_cast<BitMap *>(*GetGWorldPixMap(p.world)), &mask, GetPortBitMapForCopyBits(port), &from, &from, &to);
+    CopyMask(GetPortBitMapForCopyBits(p.world), &mask, GetPortBitMapForCopyBits(port), &from, &from, &to);
     RGBForeColor(&fore);
     RGBBackColor(&back);
 }

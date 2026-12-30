@@ -273,7 +273,8 @@ bool Images::draw(const ImageKey &key, const Rect &r, Rect *where)
     GetBackColor(&back);
     ForeColor(blackColor);
     BackColor(whiteColor);
-    CopyBits(reinterpret_cast<BitMap *>(*GetGWorldPixMap(image.world)), GetPortBitMapForCopyBits(port), &from, &to, srcCopy, nullptr);
+    // Not *GetGWorldPixMap(): that record isn't locked, and CopyBits may move memory while it reads it.
+    CopyBits(GetPortBitMapForCopyBits(image.world), GetPortBitMapForCopyBits(port), &from, &to, srcCopy, nullptr);
     RGBForeColor(&fore);
     RGBBackColor(&back);
     return true;
