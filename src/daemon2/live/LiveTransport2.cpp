@@ -457,6 +457,7 @@ void LiveSource2::dropZones()
     m_transport->clock = {-1, -1, -1, -1};
     m_transport->outputEndpoint.clear();
     m_queueItems.clear();   // that session's objects: never released on the next one
+    m_queuePass.reset();
     m_queueRows.clear();    // nor looked up there: another object may have the number
     m_queueOid = 0;
     if (!m_state.props.get("zones").empty())

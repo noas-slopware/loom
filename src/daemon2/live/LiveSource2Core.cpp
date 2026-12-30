@@ -1051,7 +1051,7 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
     m_queueFill.setSingleShot(true);
     m_queueFill.setCallback([this] {
         if (m_session && m_session->state() == Session::State::Ready)
-            fillQueue();
+            m_queuePass ? goOnWithQueue() : fillQueue();
     });
 }
 

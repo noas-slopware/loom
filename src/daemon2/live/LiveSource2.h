@@ -36,6 +36,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -178,6 +179,18 @@ private:
         bool complete = false;   // nothing in it is still on its way
     };
     std::vector<QueueRow> m_queueRows;
+    // One look through the queue: thousands of rows are too much for one turn of the loop on a slow machine, so it stops
+    // when the turn has had enough and goes on in the next. What the queue shows stays as it was until all of it is done.
+    struct QueuePass {
+        std::vector<QueueRow> rows;
+        std::unordered_map<std::string, std::string> profiles;
+        std::unordered_map<uint64_t, size_t> places;   // an item's row of the last time, made when it is needed
+        uint64_t common = 0;   // what every row depends on besides its own objects
+        size_t at = 0, old = 0;   // the next item, and the row of the last time that is probably its own
+        int current = 0;
+        bool complete = true;
+    };
+    std::optional<QueuePass> m_queuePass;
     int m_queueCurrent = 0;
     std::unordered_map<std::string, std::string> m_queueProfiles;   // ProfileId -> name
     Json queueRow(size_t row) const;
@@ -209,7 +222,8 @@ private:
     // ranked by the user's editorial-source order ({text, source, name, url, author}).
     void entityText(const Bytes &external, uint64_t id, const std::string &kind, const std::vector<std::string> &sources,
                     std::function<void(const Json &)> done);
-    void fillQueue();
+    void fillQueue();        // looks through the whole queue again
+    void goOnWithQueue();    // the rest of m_queuePass, or as much as one turn takes
     void publishPlaylists();
     uint64_t profileObjectOid() const;
     void loadTags(std::function<void()> then = {});

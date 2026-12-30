@@ -14,6 +14,7 @@
 #include "base/Unicode.h"
 
 #include <algorithm>
+#include <chrono>
 #include <format>
 #include <memory>
 #include <unordered_map>
@@ -763,6 +764,7 @@ void LiveSource2::loadQueue()
             m_session->release(o);
         m_queueOid = q;
         m_roon.rowQueue()->setRows(Json::array());
+        m_queuePass.reset();
         m_queueRows.clear();
     }
     if (!q)
@@ -787,7 +789,8 @@ void LiveSource2::loadQueue()
                 m_session->release(o);
         }
         m_queueFillTries = 0;
-        m_queueFill.start(0);   // in a turn of its own: thousands of rows
+        m_queuePass.reset();
+        m_queueFill.start(0);   // in a turn of its own
     }, 15000);
 }
 
@@ -934,8 +937,8 @@ void LiveSource2::fillQueue()
     std::unordered_map<std::string, std::string> profileNames;
     for (const RoonObject *p : g.byType("Profile"))
         profileNames[p->field("ProfileId").toByteArray()] = p->str("Name");
-    // What every row depends on besides its own objects.
-    uint64_t common = 0;
+    QueuePass &pass = m_queuePass.emplace();
+    uint64_t &common = pass.common;
     const auto add = [&](std::string_view text) { common = common * 31 + std::hash<std::string_view>{}(text) + 1; };
     std::map<std::string_view, std::string_view> sorted(profileNames.begin(), profileNames.end());
     for (const auto &[id, name] : sorted) {
@@ -946,40 +949,55 @@ void LiveSource2::fillQueue()
     for (const std::string &language : g_nameLanguages)
         add(language);
 
+    pass.current = current;
+    pass.profiles = std::move(profileNames);
+    pass.rows.reserve(m_queueItems.size());
+    goOnWithQueue();
+}
+
+void LiveSource2::goOnWithQueue()
+{
+    const ObjectGraph &g = m_session->graph();
+    QueuePass &pass = *m_queuePass;
+    const int current = pass.current;
+    const auto before = [&](uint64_t item) -> uint64_t {   // mostly the row after the last that was found
+        if (pass.old >= m_queueRows.size() || m_queueRows[pass.old].item != item) {
+            if (pass.places.empty())
+                for (size_t k = 0; k < m_queueRows.size(); ++k)
+                    pass.places.emplace(m_queueRows[k].item, k);
+            const auto it = pass.places.find(item);
+            if (it == pass.places.end())
+                return 0;
+            pass.old = it->second;
+        }
+        const QueueRow &row = m_queueRows[pass.old++];
+        return row.complete ? row.state : 0;
+    };
+    const auto enough = std::chrono::steady_clock::now() + std::chrono::milliseconds(30);
+    while (pass.at < m_queueItems.size()) {
+        const int i = int(pass.at++);
+        const uint64_t place = current < 0 ? 0 : i < current ? 1 : i == current ? 2 : 3;
+        QueueRow row{m_queueItems[size_t(i)], 0, i};
+        bool there = false;
+        row.state = queueRowState(g, row.item, pass.common * 4 + place, before(row.item), &there, &row.complete);
+        pass.complete = pass.complete && row.complete;
+        if (there)
+            pass.rows.push_back(row);
+        if (pass.at % 16 == 0 && pass.at < m_queueItems.size() && std::chrono::steady_clock::now() >= enough) {
+            m_queueFill.start(0);
+            return;
+        }
+    }
+
     // The model makes a row when somebody asks for it, and only rows made from something that changed since the last
     // time are made again: a queue can have thousands, a frontend shows a few, and a track change touches two.
     RowModel *model = m_roon.rowQueue();
     model->setMaker([this](size_t row) { return queueRow(row); });
-    const std::vector<QueueRow> old = std::exchange(m_queueRows, {});
+    const std::vector<QueueRow> old = std::exchange(m_queueRows, std::move(pass.rows));
     m_queueCurrent = current;
-    m_queueProfiles = std::move(profileNames);
-    m_queueRows.reserve(m_queueItems.size());
-    bool complete = true;
-    // An item's row of the last time: mostly the one after the last that was found.
-    std::unordered_map<uint64_t, size_t> places;
-    size_t next = 0;
-    const auto before = [&](uint64_t item) -> uint64_t {
-        if (next >= old.size() || old[next].item != item) {
-            if (places.empty())
-                for (size_t k = 0; k < old.size(); ++k)
-                    places.emplace(old[k].item, k);
-            const auto it = places.find(item);
-            if (it == places.end())
-                return 0;
-            next = it->second;
-        }
-        const QueueRow &row = old[next++];
-        return row.complete ? row.state : 0;
-    };
-    for (int i = 0; i < int(m_queueItems.size()); ++i) {
-        const uint64_t place = current < 0 ? 0 : i < current ? 1 : i == current ? 2 : 3;
-        QueueRow row{m_queueItems[size_t(i)], 0, i};
-        bool there = false;
-        row.state = queueRowState(g, row.item, common * 4 + place, before(row.item), &there, &row.complete);
-        complete = complete && row.complete;
-        if (there)
-            m_queueRows.push_back(row);
-    }
+    m_queueProfiles = std::move(pass.profiles);
+    const bool complete = pass.complete;
+    m_queuePass.reset();
     const std::vector<QueueRow> &now = m_queueRows;
     const size_t oldN = old.size() == size_t(model->count()) ? old.size() : 0;   // 0: somebody else filled it
     size_t pre = 0, suf = 0;
